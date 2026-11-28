@@ -295,13 +295,15 @@ export default function AdminInviteCodes() {
                     <Td>
                       {invite.redeemed ? (
                         <span className="text-sm text-gray-600">
-                          Yes
+                          <span title="Redeemed" role="img" aria-label="Redeemed">
+                            ✅
+                          </span>
                           {invite.redeemed_by_referrer_name && (
                             <span className="ml-1 text-gray-400">({invite.redeemed_by_referrer_name})</span>
                           )}
                         </span>
                       ) : (
-                        <span className="text-sm text-gray-400">No</span>
+                        <span className="text-gray-400">—</span>
                       )}
                     </Td>
                   ),
