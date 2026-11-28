@@ -169,7 +169,8 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
     if ((WISH_SORT_FIELDS as readonly string[]).includes(field)) sortField = r.sortField;
   }
   return {
-    assignedTo: typeof r.assignedTo === "number" && Number.isInteger(r.assignedTo) && r.assignedTo >= 1 ? r.assignedTo : null,
+    // 0 is the unassigned sentinel (no user has id 0)
+    assignedTo: typeof r.assignedTo === "number" && Number.isInteger(r.assignedTo) && r.assignedTo >= 0 ? r.assignedTo : null,
     purchased: (PURCHASED_VALUES as readonly string[]).includes(r.purchased as string) ? (r.purchased as string) : undefined,
     wishType: (WISH_TYPES as readonly string[]).includes(r.wishType as string) ? (r.wishType as string) : undefined,
     cashOnly: (CASH_ONLY_VALUES as readonly string[]).includes(r.cashOnly as string) ? (r.cashOnly as string) : undefined,
@@ -330,10 +331,13 @@ export default function AdminWishes() {
   // A saved assigned-to filter can point at a user that's since been
   // soft-deleted — drop it once the dropdown loads, so the select can't sit
   // blank with an invisible active filter. A failed dropdown fetch is NOT
-  // evidence the user is gone — keep the value.
+  // evidence the user is gone — keep the value. The 0 sentinel (Unassigned)
+  // is not a user id — never drop it.
   useEffect(() => {
     if (usersLoading || usersError) return;
-    setView((prev) => (prev.assignedTo != null && !users.some((u) => u.id === prev.assignedTo) ? { ...prev, assignedTo: null } : prev));
+    setView((prev) =>
+      prev.assignedTo != null && prev.assignedTo > 0 && !users.some((u) => u.id === prev.assignedTo) ? { ...prev, assignedTo: null } : prev
+    );
   }, [users, usersLoading, usersError, setView]);
 
   // Mark-purchased dialog prefills from the full wish detail — the list
@@ -483,6 +487,7 @@ export default function AdminWishes() {
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
           >
             <option value="">All assignees</option>
+            <option value="0">Unassigned</option>
             {users.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.display_name}

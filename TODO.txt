@@ -1,5 +1,3 @@
-Add a way to mark things as unpurchased (to clean up if they marked it wrong)
-Add "unassigned" as a filter option for wishes
 A separate "okay to shop" admin-only checkbox? Maybe they coud use purchaser note? Some way to indicate that something is fine to shop for despite still being listed (so that donors can still choose it / not see a list of only "cash-only" stuff)
 Maybe a faded arrow on columns to indicate that they're sortable? And then the arrows darken when in use.
 Allow users to have multiple roles; for example, a referrer that is also a purchaser (admin-set only)

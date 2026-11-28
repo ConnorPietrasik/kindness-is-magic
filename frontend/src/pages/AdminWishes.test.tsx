@@ -646,6 +646,28 @@ describe("AdminWishes", () => {
     });
   });
 
+  it("sends assigned_to_id 0 when the Unassigned filter is selected", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes")
+      .mockResolvedValueOnce(mockWishListResponse)
+      .mockResolvedValueOnce({ wishes: [], total: 0, page: 1, page_size: 20, total_pages: 0 });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    // "Unassigned" is the 0 sentinel — the backend filters on assigned_to_id IS NULL
+    const assignedSelect = screen.getByLabelText("Assigned to filter");
+    await user.selectOptions(assignedSelect, "0");
+
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ assigned_to_id: 0 }));
+    });
+  });
+
   it("clears checkbox selection when search query changes", async () => {
     const user = userEvent.setup();
     // Auto-advance time so debounce fires quickly without freezing waitFor/userEvent
@@ -1255,6 +1277,22 @@ describe("AdminWishes", () => {
         expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ assigned_to_id: mockUser.id }));
       });
       expect(screen.getByLabelText("Assigned to filter")).toHaveValue(String(mockUser.id));
+    });
+
+    it("keeps a saved Unassigned filter — 0 is a sentinel, not a stale user id", async () => {
+      vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+      vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+      localStorage.setItem("kim:listView:adminWishes:filters", JSON.stringify({ assignedTo: 0 }));
+
+      wrap(<AdminWishes />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Alice")).toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ assigned_to_id: 0 }));
+      });
+      expect(screen.getByLabelText("Assigned to filter")).toHaveValue("0");
     });
 
     it("keeps a saved assigned-to filter when the user dropdown fetch fails (an error is not evidence the user is gone)", async () => {
