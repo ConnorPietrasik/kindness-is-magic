@@ -3,8 +3,9 @@
  *
  * Creates no data, so there is no afterAll cleanup:
  *  - A guest can load /wish-list-guide directly and sees the four sections
- *    in entry order: the family wish ($100), member eligibility/$50, the
- *    tips, and the example lists (family wish, fun, practical).
+ *    in entry order: the family wish, member eligibility and the
+ *    individual-wish price limit, the tips, and the example lists (family
+ *    wish, fun, practical).
  *  - A guest sees the guide link under the Family Wish field on /register-family.
  *  - The footer link from /home reaches the guide. The footer-link assertion
  *    lives here (not in home.spec.ts's LEGAL_PAGES pin) so it stays in one place.
@@ -23,7 +24,7 @@ test.describe("Wish list guide (public)", () => {
     await page.goto("/wish-list-guide");
     await expect(page.getByRole("heading", { name: "Writing Your Wish List", level: 1 })).toBeVisible({ timeout: 10_000 });
 
-    /* Section 1: the family wish (entered first; $100, fulfilled if funds are available) */
+    /* Section 1: the family wish (entered first; fulfilled if funds are available) */
     await expect(page.getByRole("heading", { name: "The family wish" })).toBeVisible();
     await expect(page.getByText(/double the \$50 limit on individual wishes/)).toBeVisible();
     await expect(page.getByText(/fulfilled if funds are available/)).toBeVisible();
@@ -31,7 +32,7 @@ test.describe("Wish list guide (public)", () => {
     await expect(page.getByText("Toaster oven")).toBeVisible();
     await expect(page.getByText("Vacuum cleaner")).toBeVisible();
 
-    /* Section 2: member eligibility and the $50 limit */
+    /* Section 2: member eligibility and the individual-wish price limit */
     await expect(page.getByRole("heading", { name: "Wishes for your family members" })).toBeVisible();
     await expect(page.getByText("Every member of the household gets a gift.")).toBeVisible();
     await expect(page.getByText("Every individual wish has a $50 price limit.")).toBeVisible();

@@ -120,8 +120,9 @@ logger.info("database pool: size=%d max_overflow=%d", POOL_SIZE, MAX_OVERFLOW)
 async def log_request_middleware(request: Request, call_next):
     """Log every HTTP request as a JSON line to stdout.
 
-    Captures: request_id, user_id (from JWT cookie), method, path,
-    status_code, and duration_ms. Adds X-Request-ID to every response.
+    Captures: request_id, user_id and user_role (from JWT cookie),
+    method, path, status_code, and duration_ms. Adds X-Request-ID to
+    every response.
 
     Unhandled exceptions re-raise out of call_next before ServerErrorMiddleware
     (above this middleware) sends the 500, so the audit line is emitted in the

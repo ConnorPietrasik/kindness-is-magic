@@ -1,7 +1,7 @@
 /**
  * Authentication flows — login, logout, root redirects, already-logged-in page.
  *
- * These tests run in the "guest" project (no pre-authenticated state).
+ * These tests use unauthenticated contexts (no storageState).
  * Role-based access control tests live in role-guards.spec.ts.
  */
 import { test, expect, request as playwrightRequest } from "@playwright/test";
@@ -154,8 +154,8 @@ test.describe("Authentication", () => {
     await loginCtx.dispose();
 
     /* Two independent contexts, both pinned to the same pre-rotation token.
-     * Pin via an explicit Cookie header — this Playwright version's
-     * APIRequestContext has no cookie-jar API. */
+     * Pin via an explicit Cookie header (APIRequestContext also has a cookie
+     * jar, but the header keeps the pinned token visible in one place). */
     const cookieHeader = { Cookie: `refresh_token=${sharedToken}` };
     const [ctxA, ctxB] = await Promise.all([
       playwrightRequest.newContext({ baseURL: getBaseUrl() }),

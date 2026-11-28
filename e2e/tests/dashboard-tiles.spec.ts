@@ -54,11 +54,10 @@ test.describe("Admin dashboard tiles", () => {
  * can't be asserted — but every delivery mode converges on the same
  * committed order.
  *
- * Default visible tile order (CSV Import and Sponsorships hidden by
- * default): Manage Users, Manage Referrers, Manage Families, Manage
- * People, Invite Codes, Wish Approval, Deadlines, Manage Wishes, My
- * Assigned Gifts, Wish Cards, Packing Slips, Delivery Slips, Blank Wish
- * Cards, Emails, Thank-You Emails, Zeffy Payments, Browse Families.
+ * The tests assert specific positions in the default visible tile order
+ * (the grid is reset to it first via the gear); the full order lives in
+ * the frontend tile registry. CSV Import and Sponsorships are hidden by
+ * default.
  */
 test.describe("Admin dashboard tile order", () => {
   const tileGrid = (page: Page) => page.locator("div.grid").first().locator("a");

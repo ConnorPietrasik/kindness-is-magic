@@ -839,8 +839,9 @@ class FamilyClaim(Base):
     # Zeffy payment covering this claim — indexed but NOT unique: one payment
     # covers every claim in the cart at once.
     zeffy_payment_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
-    # Groceries add-on ($100) on top of the flat cash amount. Donor-toggled in
-    # the cart (local items) and via the cart item toggle (committed items).
+    # Groceries add-on on top of the flat cash amount (price: the
+    # env-overridable CASH_CLAIM_GROCERIES_AMOUNT_USD in config). Donor-toggled
+    # in the cart (local items) and via the cart item toggle (committed items).
     includes_groceries: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), nullable=False)
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)

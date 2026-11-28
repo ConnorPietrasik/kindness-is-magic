@@ -50,7 +50,7 @@ async function cardTexts(page: Page): Promise<string[]> {
 /**
  * The families sharing a filtered list with our scenario families depend on
  * what concurrently-running e2e specs have alive on this shared stack, so
- * card assertions must never assume page 1 (page size 12). These helpers
+ * card assertions must never assume page 1 (the grid paginates). These helpers
  * walk the grid's pages instead.
  *
  * Two more hazards on this shared stack: (1) every filter/sort/page change

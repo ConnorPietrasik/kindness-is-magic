@@ -36,7 +36,7 @@ export const ROUTES = {
   ADMIN_WISHES: "/admin/wishes",
   ADMIN_ASSIGNED_GIFTS: "/admin/assigned-gifts",
   ADMIN_ASSIGNED_WISH_CARDS: "/admin/assigned-wish-cards",
-  // One page, three tabs (sent log / campaigns / unsubscribes) selected
+  // One page, tabs (sent log / campaigns / unsubscribes) selected
   // by a ?tab= query param — see pages/AdminEmails.tsx.
   ADMIN_EMAILS: "/admin/emails",
   ADMIN_ZEFFY_PAYMENTS: "/admin/zeffy-payments",

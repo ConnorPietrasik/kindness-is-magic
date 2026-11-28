@@ -8,8 +8,8 @@
  * reconciliation page: the unmatched-default payment list, the manual-match
  * modal (pending claims grouped by donor + expected-amount hint), the
  * matched state (linked claim + hidden behind the toggle), the donor's paid
- * state, the donor waiting page picking up an admin match through its ~15s
- * cart poll (success panel with no confirm click), the unmatch correction
+ * state, the donor waiting page picking up an admin match through its
+ * periodic cart poll (success panel with no confirm click), the unmatch correction
  * (confirm dialog reverts the claim to pending and the payment lists
  * unmatched again, claim reads "Awaiting payment"), the dashboard
  * unmatched-payments banner, and the Seen suppression.
@@ -365,7 +365,7 @@ test.describe.serial("Admin Zeffy payments — manual reconciliation (Zeffy mock
         await context.close();
       }
 
-      // The ~15s poll of GET /api/donor/cart sees the cart empty → success
+      // The periodic poll of GET /api/donor/cart sees the cart empty → success
       // panel (the items were paid, not swept, so no false "expired" fallback).
       await expect(d2.page.getByRole("heading", { name: "Your payment was received" })).toBeVisible({ timeout: 45_000 });
       await expect(d2.page.getByRole("button", { name: "View my sponsorships" })).toBeVisible();

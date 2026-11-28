@@ -61,10 +61,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => window.removeEventListener("onFailedRefresh", handler);
   }, [queryClient, navigate]);
 
-  // Initial page load with expired session: fetchCurrentUser throws 401,
-  // query enters error state. Navigate to /login.
-  // Note: fetchCurrentUser now returns null on 401, so this path should
-  // rarely fire — kept as a safety net for edge cases.
+  // Safety net: if the auth query enters error state, navigate to /login.
+  // fetchCurrentUser rejects only on non-401 failures (e.g. network errors)
+  // — a 401 resolves null after the refresh attempt fails, and the expired-
+  // session logout is the onFailedRefresh listener above.
   const navigatedRef = useRef(false);
   useEffect(() => {
     if (status === "error" && !navigatedRef.current) {

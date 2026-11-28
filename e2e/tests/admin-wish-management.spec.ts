@@ -198,7 +198,7 @@ test.describe.serial("Admin Wish Management — mutations", () => {
     // Filter to our isolated family (family names carry the unique suffix)
     await page.getByLabel("Filter by Family").fill(MUTATION_SUFFIX);
 
-    // The fun wish row's ID cell (2nd cell; 1st is the row checkbox) shows the expected display_id
+    // The fun wish row's ID cell (the row checkbox cell precedes it; ID is the first visible column) shows the expected display_id
     const funRow = page.getByRole("row").filter({ hasText: FUN_WISH_DESC });
     await expect(funRow.getByRole("cell").nth(1)).toHaveText(expectedDisplayId, { timeout: 10_000 });
 
@@ -344,7 +344,7 @@ test.describe.serial("Admin Wish Management — mutations", () => {
     await expect(page.getByText("1 wish")).toBeVisible({ timeout: 10_000 });
 
     // Select the test purchaser from the dropdown by its unique display
-    // name — index 1 is the "Unassigned" sentinel, not a user
+    // name (the dropdown leads with placeholder and "Unassigned" sentinel options, not users)
     await page
       .locator("label", { hasText: "Assign to" })
       .locator("..")

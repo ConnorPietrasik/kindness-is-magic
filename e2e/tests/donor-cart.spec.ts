@@ -118,8 +118,8 @@ async function addToCartViaModal(page: Page, familyId: number): Promise<void> {
 }
 
 /**
- * The browse page paginates 12 cards per page and the demo CSV seeds more
- * fully-approved families than one page — narrow to 1-member families so the
+ * The browse page paginates and the demo CSV seeds more
+ * fully-approved families than one page holds — narrow to 1-member families so the
  * scenario cards share page 1 with the demo data. A filter change re-renders
  * the whole page as a spinner, so re-wait for the heading before asserting.
  */

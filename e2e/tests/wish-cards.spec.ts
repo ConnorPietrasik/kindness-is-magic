@@ -9,11 +9,10 @@
  *    type suffix) + role name + age + wish type (adult cards show no
  *    type label) + size/color; the family card shows the family wish's
  *    display ID ("#" + family ID + F).
- *  - The ID + logo are oversized for distance readability: the ID block
- *    takes ~2/3 of the card width (2× the logo's 1/3 cell), logo is 96px.
+ *  - The ID + logo are oversized for distance readability.
  *  - @page margin is 0 so the browser skips its print header/footer (date,
- *    title, URL); the cards' own 24px print margins keep content off the
- *    paper edge on every page.
+ *    title, URL); the cards' own print margins keep content off the paper
+ *    edge on every page.
  *  - The grid is 2×2 (4 cards per US Letter page), cards stay unsplit
  *    under print media, and screen chrome is hidden when printing.
  *
@@ -187,8 +186,8 @@ test.describe.serial("Wish Cards", () => {
     await expect(funCard.locator("span.font-mono")).toHaveText(`#${famDisplayId}-1B`);
     await expect(adultCard.locator("span.font-mono")).toHaveText(`#${famDisplayId}-2X`);
 
-    /* ID + logo oversized for distance readability: huge mono ID in a block
-       ≈ 2/3 of the card width, 96px logo in the remaining 1/3 cell */
+    /* ID + logo oversized for distance readability: the ID block spans
+       ≈2× the logo cell (the assertions pin the font size, ratio, and logo width) */
     const practicalId = practicalCard.locator("span.font-mono");
     const [fontSize, textAlign] = await practicalId.evaluate((el) => {
       const s = getComputedStyle(el);

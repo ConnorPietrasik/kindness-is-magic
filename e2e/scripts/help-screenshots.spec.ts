@@ -433,9 +433,10 @@ test.describe.serial("help page screenshots", () => {
       ["admin-users", "/admin/users", { heading: "Manage Users" }],
       ["admin-referrers", "/admin/referrers", { heading: "Manage Referrers" }],
       ["admin-invite-codes", "/admin/invite-codes", { heading: "Invite Codes",
-        /* Nine columns don't fit the default 960px table width — the page
-           scrolls horizontally and the Status + action columns would be
-           clipped out of the frame; widen it the way the gear menu does */
+        /* The full column set doesn't fit the page's default table width —
+           the page scrolls horizontally and the Status + action columns
+           would be clipped out of the frame; widen it the way the gear
+           menu does */
         prep: async (p) => {
           await p.evaluate(() => window.localStorage.setItem("kim:tableWidth:adminInvites", "full"));
           await p.reload({ waitUntil: "load" });
@@ -537,10 +538,10 @@ test.describe.serial("help page screenshots", () => {
           await p.getByRole("alert").filter({ hasText: /new payment|Up to date/ }).first().waitFor({ state: "visible", timeout: 10_000 });
           await p.goto("/admin/thank-you", { waitUntil: "load" });
         }
-        /* Seven columns don't fit the default 960px table width — the page
-           scrolls horizontally and the Actions column would be clipped out
-           of the frame (and clicking a row action scrolls the container); widen
-           it the way the gear menu does */
+        /* The full column set doesn't fit the table width — the page scrolls
+           horizontally and the Actions column would be clipped out of the
+           frame (and clicking a row action scrolls the container); widen it
+           to full the way the gear menu does */
         await p.evaluate(() => window.localStorage.setItem("kim:tableWidth:adminThankYou", "full"));
         await p.reload({ waitUntil: "load" });
       }, onSettled: async (p) => {

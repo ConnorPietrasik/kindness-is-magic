@@ -1,7 +1,7 @@
 /**
  * Password reset — forgot password flow and invalid token handling.
  *
- * Runs in the "guest" project (no pre-authenticated state).
+ * Uses unauthenticated contexts (no storageState).
  *
  * Note: The full reset flow (extracting token from backend logs) is complex
  * in a Docker environment. This tests the UI states and the API endpoint

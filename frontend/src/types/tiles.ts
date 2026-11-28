@@ -15,7 +15,7 @@ export interface DashboardTileDef {
  * user's custom order is a separate stored list of ALL tile keys (hidden
  * tiles included — they hold their slot), managed by useDashboardTiles.
  * The stored visibility list is a set, never an order. Only roles with an
- * entry here get the tile toggle (currently admins only). A tile's
+ * entry here get the tile toggle. A tile's
  * `visible` flag sets its default — shown on first visit and restored by
  * Reset.
  */

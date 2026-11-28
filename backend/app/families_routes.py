@@ -371,7 +371,7 @@ async def claim_family(
     * Requires authentication with a claim-capable role.
     * Family must be fully reviewed (wish_lock_level == admin) — otherwise 403.
     * Validates family is not already actively claimed.
-    * If commitment_type == "gifts", user must have < 5 active gift claims.
+    * If commitment_type == "gifts", user must have fewer than ``GIFT_CLAIM_CAP`` active gift claims.
     * Cash claims have no limit.
     * For gift claims, a confirmation email is sent to the donor.
 

@@ -20,7 +20,7 @@ import { safeGetItem, safeRemoveItem, safeSetItem } from "../lib/utils";
 
 const WISH_TIPS_CLOSED_KEY = "wish-tips-closed";
 
-/** 5-item digest of the guide's tips (the full guide carries the examples). */
+/** Digest of the guide's tips (the full guide carries the examples). */
 const TIPS = [
   "Every individual wish has a $50 price limit.",
   "Every family member gets a gift: children (under 18) get one practical wish and one fun wish, adults (18+) get one wish, and your family gets one wish for the whole household.",

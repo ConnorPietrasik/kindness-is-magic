@@ -1,10 +1,9 @@
 /**
  * Role-based access control — consolidated role isolation tests.
  *
- * Runs in the "guest" project (no pre-authenticated state).
- * Each test logs in as a specific role and verifies it cannot access
- * routes belonging to other roles. ProtectedRoute redirects wrong-role
- * users to their own dashboard.
+ * Each role test loads a pre-authenticated storageState and verifies it
+ * cannot access routes belonging to other roles. ProtectedRoute redirects
+ * wrong-role users to their own dashboard.
  *
  * Replaces scattered "cannot access X routes" tests that were duplicated
  * across auth, family-flow, purchaser-flow, and delivery-flow specs.

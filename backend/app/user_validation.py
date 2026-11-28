@@ -50,8 +50,9 @@ def validate_phone_number(value: str) -> str:
 
 _EMAIL_RE = re.compile(r"^[\w.+-]+@[\w-]+\.[\w.-]+$")
 
-# Must match the String(120) email columns in models.py (users, sent_emails,
-# email_campaign_recipients, referrer invite tokens, email_preferences).
+# Must match the String(120) email column widths in models.py — every
+# table that stores an email uses this width, so any change here must be
+# mirrored there.
 MAX_EMAIL_LENGTH = 120
 
 

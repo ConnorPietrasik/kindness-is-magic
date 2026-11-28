@@ -689,7 +689,7 @@ async def update_claim(
       change** — re-sending the same type is a plain no-op:
 
       * **gifts→cash** — the claim enters the payment flow (``pending``,
-        a fresh 48h window via ``created_at = now``). The "please pay"
+        a fresh ``CASH_CLAIM_PAYMENT_HOURS`` window via ``created_at = now``). The "please pay"
         nudge goes to the claim's donor for their whole pending cart —
         the total the cart page shows and the Zeffy webhook's exact-match
         rule uses (a one-claim email would quote a total the webhook could

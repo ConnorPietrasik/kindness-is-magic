@@ -160,7 +160,7 @@ test.describe.serial("Admin custom emails", () => {
 
     await page.getByLabel("Message").fill("A draft worth keeping");
 
-    /* Drag the left edge past the 380px min, beyond the 16px park grace */
+    /* Drag the left edge past the min width, beyond the park-grace zone */
     const handle = page.getByRole("slider", { name: "Resize panel" });
     const box = await handle.boundingBox();
     if (!box) throw new Error("Resize panel handle not visible");

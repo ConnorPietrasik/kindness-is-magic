@@ -28,10 +28,10 @@
  *   claims by row id, so the first "role" row in the recipient table is
  *   always the campaign's first delivery.
  * - Delivery is paced per campaign: one email per worker cycle, and a
- *   campaign's consecutive sends are EMAIL_CAMPAIGN_INTERVAL_SECONDS (15s
- *   in the dev stack — .env tunes the default 30s down so these tests stay
- *   fast; it must stay well above the UI's 5s progress refetch, since the
- *   cancel tests detect the first send through the UI) apart — but the
+ *   campaign's consecutive sends are EMAIL_CAMPAIGN_INTERVAL_SECONDS apart
+ *   (.env tunes it down so these tests stay fast; it must stay well above
+ *   the UI's progress-refetch interval, since the cancel tests detect the
+ *   first send through the UI) — but the
  *   interval never spans campaigns. When a campaign settles or is canceled,
  *   the worker moves on after at most one idle poll (~2s) — the minimum
  *   gap between two campaigns' sends — so a campaign created right after
@@ -177,7 +177,7 @@ test.describe.serial("Admin email campaigns", () => {
     const firstRow = page.getByRole("row").filter({ hasText: CANCEL_A });
     await expect(firstRow).toContainText("Sent", { timeout: 45_000 });
 
-    /* We are now inside the 15s pacing gap before the next send — cancel
+    /* We are now inside the pacing gap before the next send — cancel
        immediately so the remaining recipients are deterministically
        pending and get flipped to canceled. */
     await page.getByRole("button", { name: "Cancel campaign" }).click();

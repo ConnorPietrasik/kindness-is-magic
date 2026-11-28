@@ -8,7 +8,7 @@
  * call if lost. Renders the error/empty states, the slip cards, and the
  * print styles (portrait, B&W, hide chrome, keep each slip unsplit).
  *
- * Slips flow in a 2–3 column grid. A transient hidden probe measures the
+ * Slips flow in a 1–3 column grid. A transient hidden probe measures the
  * widest card (longest line, unwrapped) and `chooseSlipColumns` picks the
  * most columns that fit the printable page width, so long content gets
  * fewer, wider columns instead of wrapping or colliding.
