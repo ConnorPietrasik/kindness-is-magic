@@ -194,7 +194,9 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
 
 /** Column key → backend field names (for aliases that need multiple fields). */
 export const COLUMN_FIELD_MAP: Record<string, string[]> = {
-  linked_to: ["referrer_name", "family_name"],
+  // linked_to also needs the IDs (for the link route) even when the
+  // Referrer ID / Family ID columns are hidden
+  linked_to: ["referrer_id", "family_id", "referrer_name", "family_name"],
   referrer_id: ["referrer_id", "referrer_name"],
   delivery: ["delivery_user_id", "delivery_user_name"],
   claim: ["claim_status", "claim_commitment_type", "claim_donor_name", "claim_id"],

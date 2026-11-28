@@ -57,9 +57,10 @@ describe("useColumnVisibility", () => {
     // linked_to resolves to referrer_name + family_name
     expect(result.current.apiColumns).toContain("referrer_name");
     expect(result.current.apiColumns).toContain("family_name");
-    // referrer_id and family_id are not in visibleColumns by default, so not resolved
-    expect(result.current.apiColumns).not.toContain("referrer_id");
-    expect(result.current.apiColumns).not.toContain("family_id");
+    // linked_to resolves to the names AND the IDs — the cell links to the
+    // referrer/family, so the IDs are needed even when those columns are hidden
+    expect(result.current.apiColumns).toContain("referrer_id");
+    expect(result.current.apiColumns).toContain("family_id");
   });
 
   it("always includes id in apiColumns for all resources", () => {
