@@ -13,7 +13,7 @@ from typing import Type, TypeVar
 
 from fastapi import HTTPException, status
 from sqlalchemy import func
-from sqlalchemy.orm import DeclarativeBase, Session
+from sqlalchemy.orm import DeclarativeBase, Session, joinedload
 
 from datetime import datetime, timedelta, timezone
 
@@ -1267,6 +1267,40 @@ def build_packing_slips(db: Session, families: list[Family]) -> list[PackingSlip
 # ---------------------------------------------------------------------------
 # Wish cards (purchaser + admin assigned-gift sheets)
 # ---------------------------------------------------------------------------
+
+
+def resolve_wish_card_wishes(db: Session, wish_ids: str) -> list[Wish]:
+    """Resolve the ``wish_ids`` wish-card parameter to a wish list.
+
+    Comma-separated DB IDs. 422 on non-numeric input, 404 if any ID is
+    deleted or does not exist (the whole request fails — none are skipped).
+    An empty or whitespace-only param yields an empty list. Survivors are
+    returned in the order requested, eager-loaded with ``person`` (and the
+    person's ``family``) and ``family`` for ``build_wish_card_sheet``.
+    """
+    try:
+        requested_ids = [int(x.strip()) for x in wish_ids.split(",") if x.strip()]
+    except ValueError:
+        raise HTTPException(status_code=422, detail="wish_ids must be a comma-separated list of numbers")
+
+    if not requested_ids:
+        return []
+
+    wishes_by_id = {
+        w.id: w
+        for w in (
+            db.query(Wish)
+            .options(joinedload(Wish.person).joinedload(Person.family), joinedload(Wish.family))
+            .filter(Wish.id.in_(requested_ids))
+            .all()
+        )
+    }
+    for rid in requested_ids:
+        wish = wishes_by_id.get(rid)
+        if wish is None or wish.deleted_at is not None:
+            raise HTTPException(status_code=404, detail=f"Wish {rid} not found or deleted")
+
+    return [wishes_by_id[rid] for rid in requested_ids]
 
 
 def build_wish_card_sheet(db: Session, wishes: list[Wish]) -> list[WishCardFamily]:

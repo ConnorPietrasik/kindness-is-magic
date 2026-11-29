@@ -8,7 +8,7 @@
  * a link to the admin family people page.
  */
 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ADMIN_ASSIGNED_GIFT_SORT_FIELDS, type AssignedGiftsListParams, AssignedGiftsView } from "../components/AssignedGifts";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { PageSpinner } from "../components/Spinner";
@@ -38,6 +38,7 @@ export default function AdminAssignedGifts() {
 }
 
 function AdminAssignedGiftsList({ userId }: { userId: number }) {
+  const navigate = useNavigate();
   const { familyMap } = useFamiliesDropdown();
   // useTableWidth syncs with the view's ColumnToggle via window events — the
   // view doesn't render <main>, so the width class applies here.
@@ -45,17 +46,7 @@ function AdminAssignedGiftsList({ userId }: { userId: number }) {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <HeaderBar
-        left={<BackLink to={ROUTES.DASHBOARD} label="Dashboard" />}
-        right={
-          <Link
-            to={ROUTES.ADMIN_ASSIGNED_WISH_CARDS}
-            className="no-print rounded-lg border border-white/30 bg-white/15 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-white/25"
-          >
-            Wish Cards
-          </Link>
-        }
-      />
+      <HeaderBar left={<BackLink to={ROUTES.DASHBOARD} label="Dashboard" />} />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
         <AssignedGiftsView
@@ -74,6 +65,8 @@ function AdminAssignedGiftsList({ userId }: { userId: number }) {
           markPurchasedFn={adminMarkPurchased}
           unmarkPurchasedFn={adminUnmarkPurchased}
           batchMarkPurchasedFn={adminBatchMarkPurchased}
+          onPrintWishCards={(wishIds) => navigate(route.adminAssignedWishCards(wishIds))}
+          onPrintAllWishCards={() => navigate(route.adminAssignedWishCards())}
           renderFamilyCell={(w) => (
             <Link to={route.adminFamilyPeople(w.family_id)} className="text-btn-start hover:underline">
               {familyMap[w.family_id] ?? `Family #${w.family_id}`}

@@ -2523,6 +2523,75 @@ class TestAdminWishCards:
         assert resp.status_code == 200
         assert resp.json() == []
 
+    def test_selected_subset(self, test_client, wish_tree, db):
+        """wish_ids restricts the sheet to the requested wish."""
+        w = wish_tree["wishes"][0]
+        w.assigned_to_id = wish_tree["admin"].id
+        db.commit()
+        self._login_tree_admin(test_client, wish_tree)
+
+        resp = test_client.get(f"/api/admin/wishes/wish-cards?wish_ids={w.id}")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data) == 1
+        person = data[0]["people"][0]
+        assert [w_["id"] for w_ in person["wishes"]] == [w.id]
+
+    def test_selected_ignores_assignment(self, test_client, wish_tree, db):
+        """Unassigned and other-assigned wishes print too — Manage Wishes may print any wish."""
+        from app.auth import get_password_hash
+
+        other_admin = User(
+            email="other_admin2@test.com",
+            hashed_password=get_password_hash("AdminPass123!"),
+            role=UserRole.admin,
+            display_name=None,
+        )
+        db.add(other_admin)
+        db.flush()
+
+        wishes = wish_tree["wishes"]
+        # wishes[0] unassigned, wishes[1] assigned to someone else
+        wishes[0].assigned_to_id = None
+        wishes[1].assigned_to_id = other_admin.id
+        db.commit()
+        self._login_tree_admin(test_client, wish_tree)
+
+        ids = ",".join(str(w.id) for w in wishes)
+        resp = test_client.get(f"/api/admin/wishes/wish-cards?wish_ids={ids}")
+        assert resp.status_code == 200
+        person = resp.json()[0]["people"][0]
+        assert sorted(w_["id"] for w_ in person["wishes"]) == sorted(w.id for w in wishes)
+
+    def test_selected_missing_404(self, test_client, wish_tree):
+        """A nonexistent ID 404s (mirrors the packing-slip family_ids)."""
+        self._login_tree_admin(test_client, wish_tree)
+        w = wish_tree["wishes"][0]
+        resp = test_client.get(f"/api/admin/wishes/wish-cards?wish_ids={w.id},99999")
+        assert resp.status_code == 404
+
+    def test_selected_soft_deleted_404(self, test_client, wish_tree, db):
+        """A soft-deleted ID 404s — it is not silently skipped."""
+        w = wish_tree["wishes"][0]
+        w.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        self._login_tree_admin(test_client, wish_tree)
+
+        resp = test_client.get(f"/api/admin/wishes/wish-cards?wish_ids={w.id}")
+        assert resp.status_code == 404
+
+    def test_selected_non_numeric_422(self, test_client, wish_tree):
+        """Non-numeric param 422s (mirrors the packing-slip family_ids)."""
+        self._login_tree_admin(test_client, wish_tree)
+        resp = test_client.get("/api/admin/wishes/wish-cards?wish_ids=abc")
+        assert resp.status_code == 422
+
+    def test_selected_empty_param_empty_sheet(self, test_client, wish_tree):
+        """An empty/whitespace param is an explicit empty selection — 200 []."""
+        self._login_tree_admin(test_client, wish_tree)
+        assert test_client.get("/api/admin/wishes/wish-cards?wish_ids=").json() == []
+        assert test_client.get("/api/admin/wishes/wish-cards?wish_ids=%20%20").json() == []
+
 
 # ---------------------------------------------------------------------------
 # Authorization tests

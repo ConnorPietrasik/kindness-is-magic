@@ -3,8 +3,9 @@
  *
  * Printable wish-card sheet covering every active wish assigned to the
  * current purchaser: the shared WishCardsPage scoped to the purchaser's
- * assigned gifts. No family PII — the cards are keyed by display IDs,
- * exactly like the public sheet.
+ * assigned gifts. A `?wish_ids=` param restricts the sheet to the selected
+ * wishes (single/batch print from the assigned-gifts list). No family PII —
+ * the cards are keyed by display IDs, exactly like the public sheet.
  */
 
 import { WishCardsPage } from "../components/WishCardsPage";

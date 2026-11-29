@@ -32,7 +32,7 @@ export default function HelpPurchaser() {
               </p>
               <HelpImage
                 src={purchaserGifts}
-                alt="The assigned gifts page with a table of wishes and Edit and Mark purchased buttons"
+                alt="The assigned gifts page with a table of wishes and Edit, Mark purchased, and print buttons"
                 caption="Each row tells you exactly what to buy, for whom, and in what size and color."
               />
               <h3>Reading a row</h3>
@@ -78,9 +78,11 @@ export default function HelpPurchaser() {
           body: (
             <>
               <p>
-                When you buy the gifts, print your <strong>Wish Cards</strong> sheet — the button at the top right of your assigned gifts
-                list, or the card on your dashboard. It has one card per gift you are assigned, grouped by family in your list's default
-                order.
+                When you buy the gifts, print your <strong>Wish Cards</strong> sheet — the <strong>Print all assigned</strong> button at the
+                top of your assigned gifts list, or the card on your dashboard. It has one card per gift you are assigned, grouped by family
+                in your list's default order. Print only a few instead: the row's ⋮ menu has <strong>Print wish card</strong> for a single
+                gift, and the
+                <strong>Print wish cards</strong> button at the top prints just the checked rows.
               </p>
               <HelpImage
                 src={purchaserWishCards}

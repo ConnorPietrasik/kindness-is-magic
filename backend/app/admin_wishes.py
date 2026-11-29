@@ -23,6 +23,7 @@ from app.response_builders import (
     get_active_or_404,
     get_or_404,
     partial_update,
+    resolve_wish_card_wishes,
 )
 from app.schemas import (
     _CLEAR,
@@ -442,6 +443,7 @@ def batch_mark_purchased(
 
 @admin_wishes_router.get("/wish-cards")
 def get_wish_cards(
+    wish_ids: str | None = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ) -> list[WishCardFamily]:
@@ -453,15 +455,22 @@ def get_wish_cards(
     list order, each leading with its family wish (when assigned), then
     people in id order with each person's wishes in type display order.
 
+    ``wish_ids`` (comma-separated) instead targets the given wishes with no
+    assignment filter (the Manage Wishes selection print — mirroring the
+    packing slips' ``family_ids``).
+
     No family PII — the card prints display IDs only.
     """
-    wishes = (
-        db.query(Wish)
-        .options(joinedload(Wish.person).joinedload(Person.family), joinedload(Wish.family))
-        .filter(Wish.deleted_at.is_(None), Wish.assigned_to_id == current_user.id)
-        .order_by(Wish.id)
-        .all()
-    )
+    if wish_ids is not None:
+        wishes = resolve_wish_card_wishes(db, wish_ids)
+    else:
+        wishes = (
+            db.query(Wish)
+            .options(joinedload(Wish.person).joinedload(Person.family), joinedload(Wish.family))
+            .filter(Wish.deleted_at.is_(None), Wish.assigned_to_id == current_user.id)
+            .order_by(Wish.id)
+            .all()
+        )
     result = build_wish_card_sheet(db, wishes)
     logger.info("Admin listed wish cards (families=%d)", len(result))
     return result

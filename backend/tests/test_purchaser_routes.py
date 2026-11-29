@@ -1480,6 +1480,86 @@ class TestPurchaserWishCards:
         assert resp.status_code == 200
         assert resp.json() == []
 
+    def test_selected_subset(self, logged_in_purchaser, purchaser_wish_tree):
+        """wish_ids restricts the sheet to the requested wish."""
+        w = purchaser_wish_tree["wishes"][0]
+
+        resp = logged_in_purchaser.get(f"/api/purchaser/wish-cards?wish_ids={w.id}")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data) == 1
+        fam = data[0]
+        assert fam["family_wish"] is None
+        person = fam["people"][0]
+        assert [w_["id"] for w_ in person["wishes"]] == [w.id]
+        assert person["wishes"][0]["description"] == "A backpack"
+
+    def test_selected_grouped_not_in_request_order(self, test_client, purchaser_sort_tree):
+        """Requested IDs from two families print in grouped family order."""
+        ref_id = purchaser_sort_tree["referrer"].id
+        wants = [purchaser_sort_tree["wishes"]["p2a_practical"], purchaser_sort_tree["wishes"]["p1a_fun"]]
+
+        resp = test_client.post(
+            "/api/auth/login",
+            json={"email": purchaser_sort_tree["purchaser"].email, "password": "PurchSort123!"},
+        )
+        assert resp.status_code == 200
+        resp = test_client.get("/api/purchaser/wish-cards?wish_ids=" + ",".join(str(w.id) for w in wants))
+        assert resp.status_code == 200
+        data = resp.json()
+        # Family 1's block comes first even though its wish was requested last
+        assert [f["display_id"] for f in data] == [f"{ref_id}-1", f"{ref_id}-2"]
+        assert [w_["id"] for w_ in data[0]["people"][0]["wishes"]] == [wants[1].id]
+        assert [w_["id"] for w_ in data[1]["people"][0]["wishes"]] == [wants[0].id]
+
+    def test_selected_unassigned_403(self, logged_in_purchaser, purchaser_wish_tree, second_purchaser, db):
+        """A wish assigned to someone else 403s (mirrors batch-mark-purchased)."""
+        other = purchaser_wish_tree["wishes"][1]
+        other.assigned_to_id = second_purchaser.id
+        db.commit()
+
+        resp = logged_in_purchaser.get(f"/api/purchaser/wish-cards?wish_ids={other.id}")
+        assert resp.status_code == 403
+
+    def test_selected_fail_fast_mixes_403(self, logged_in_purchaser, purchaser_wish_tree, second_purchaser, db):
+        """One unassigned ID among valid ones still 403s — nothing partial."""
+        other = purchaser_wish_tree["wishes"][1]
+        other.assigned_to_id = second_purchaser.id
+        db.commit()
+
+        mine = purchaser_wish_tree["wishes"][0]
+        resp = logged_in_purchaser.get(f"/api/purchaser/wish-cards?wish_ids={mine.id},{other.id}")
+        assert resp.status_code == 403
+
+    def test_selected_missing_404(self, logged_in_purchaser, purchaser_wish_tree):
+        """A nonexistent ID 404s (mirrors the packing-slip family_ids)."""
+        resp = logged_in_purchaser.get(f"/api/purchaser/wish-cards?wish_ids={purchaser_wish_tree['wishes'][0].id},99999")
+        assert resp.status_code == 404
+
+    def test_selected_soft_deleted_404(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """A soft-deleted ID 404s — it is not silently skipped."""
+        w = purchaser_wish_tree["wishes"][0]
+        w.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.get(f"/api/purchaser/wish-cards?wish_ids={w.id}")
+        assert resp.status_code == 404
+
+    def test_selected_non_numeric_422(self, logged_in_purchaser):
+        """Non-numeric param 422s (mirrors the packing-slip family_ids)."""
+        resp = logged_in_purchaser.get("/api/purchaser/wish-cards?wish_ids=abc")
+        assert resp.status_code == 422
+
+    def test_selected_empty_param_empty_sheet(self, logged_in_purchaser):
+        """An empty/whitespace param is an explicit empty selection — 200 []."""
+        resp = logged_in_purchaser.get("/api/purchaser/wish-cards?wish_ids=")
+        assert resp.status_code == 200
+        assert resp.json() == []
+
+        resp = logged_in_purchaser.get("/api/purchaser/wish-cards?wish_ids=%20%20")
+        assert resp.status_code == 200
+        assert resp.json() == []
+
 
 # ---------------------------------------------------------------------------
 # Authorization tests

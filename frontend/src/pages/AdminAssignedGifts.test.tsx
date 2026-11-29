@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssignedGiftsListParams } from "../components/AssignedGifts";
 import { AuthProvider } from "../context/AuthContext";
@@ -110,6 +110,36 @@ function renderPage() {
         <AuthProvider>
           <ToastContainer>
             <AdminAssignedGifts />
+          </ToastContainer>
+        </AuthProvider>
+      </QueryClientProvider>
+    </MemoryRouter>
+  );
+}
+
+/** Renders the page and the wish-card sheet route (as a location probe), so
+    print navigation is asserted on the resulting URL. */
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname + location.search}</div>;
+}
+
+function renderWithPrintRoute() {
+  vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockAdminUser);
+  vi.spyOn(api, "adminGetFamiliesDropdown").mockResolvedValue([
+    { id: 5, family_name: "The Johnsons" },
+    { id: 6, family_name: "The Smiths" },
+  ]);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <MemoryRouter initialEntries={["/admin/assigned-gifts"]}>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <ToastContainer>
+            <Routes>
+              <Route path="/admin/assigned-gifts" element={<AdminAssignedGifts />} />
+              <Route path="/admin/assigned-wish-cards" element={<LocationProbe />} />
+            </Routes>
           </ToastContainer>
         </AuthProvider>
       </QueryClientProvider>
@@ -511,5 +541,32 @@ describe("AdminAssignedGifts", () => {
     await user.click(screen.getByRole("button", { name: "Apply" }));
 
     await waitFor(() => expect(getEditTd()?.getAttribute("colspan")).toBe("9"));
+  });
+
+  it("prints wish cards for the checkbox selection", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
+
+    renderWithPrintRoute();
+    await screen.findByText("Coat");
+
+    expect(screen.getByRole("button", { name: "Print wish cards (0)" })).toBeDisabled();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select wish for Alice" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select wish for Family" }));
+
+    await user.click(screen.getByRole("button", { name: "Print wish cards (2)" }));
+    expect(screen.getByTestId("location")).toHaveTextContent("/admin/assigned-wish-cards?wish_ids=1,2");
+  });
+
+  it("Print all assigned navigates to the sheet with no selection", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish]));
+
+    renderWithPrintRoute();
+    await screen.findByText("Coat");
+
+    await user.click(screen.getByRole("button", { name: "Print all assigned" }));
+    expect(screen.getByTestId("location").textContent).toBe("/admin/assigned-wish-cards");
   });
 });

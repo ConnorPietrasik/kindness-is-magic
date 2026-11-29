@@ -31,6 +31,7 @@ import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { formatDateTime, normalizeUpdatePayload } from "../lib/utils";
 import type { WishBatchMarkPurchased, WishDetail, WishPurchaseMark, WishType } from "../types";
 import type { ColumnDef } from "../types/columns";
+import { ActionsDropdown } from "./ActionsDropdown";
 import { BatchMarkPurchasedDialog } from "./BatchMarkPurchasedDialog";
 import { Button } from "./Button";
 import { Card } from "./Card";
@@ -141,6 +142,16 @@ export interface AssignedGiftsViewProps<
   unmarkPurchasedFn: (id: number) => Promise<WishDetail>;
   /** Batch-mark selected wishes as purchased. */
   batchMarkPurchasedFn: (payload: WishBatchMarkPurchased) => Promise<{ marked_count: number }>;
+  /**
+   * Print wish cards for the given wishes (row kebab + batch button) —
+   * navigates to this page's wish-card sheet with `?wish_ids=`.
+   */
+  onPrintWishCards: (wishIds: number[]) => void;
+  /**
+   * Print the whole-assignment sheet (no `wish_ids`) — the header action
+   * that replaces the old header-bar "Wish Cards" link.
+   */
+  onPrintAllWishCards: () => void;
   /**
    * Family cell (admin: link to the admin family people page;
    * purchaser: link to the public wishlist when admin-locked).
@@ -291,6 +302,8 @@ export function AssignedGiftsView<
   markPurchasedFn,
   unmarkPurchasedFn,
   batchMarkPurchasedFn,
+  onPrintWishCards,
+  onPrintAllWishCards,
   renderFamilyCell,
 }: AssignedGiftsViewProps<ListResponse>) {
   const [view, setView] = usePersistentState(listViewKey(columnResourceKey, "filters"), DEFAULT_VIEW, (raw) =>
@@ -521,6 +534,10 @@ export function AssignedGiftsView<
           <Button onClick={() => setBatchMarkOpen(true)} disabled={selectedIds.size === 0 || batchMarkMut.isPending}>
             Mark purchased ({selectedIds.size})
           </Button>
+          <Button onClick={() => onPrintWishCards(Array.from(selectedIds))} disabled={selectedIds.size === 0}>
+            Print wish cards ({selectedIds.size})
+          </Button>
+          <Button onClick={onPrintAllWishCards}>Print all assigned</Button>
         </div>
       </div>
 
@@ -686,6 +703,7 @@ export function AssignedGiftsView<
                             Mark purchased
                           </Button>
                         )}
+                        <ActionsDropdown items={[{ label: "Print wish card", onClick: () => onPrintWishCards([w.id]) }]} />
                       </div>
                     </Td>
                   </Tr>

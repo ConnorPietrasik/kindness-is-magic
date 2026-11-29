@@ -1,10 +1,15 @@
 /**
  * WishCardsPage — shared printable wish-card sheet page.
  *
- * Used by the purchaser's sheet (every wish assigned to them) and the
- * admin's own sheet ("My Assigned Gifts"): same header, toolbar, states,
- * and the `WishCardSheet` 2×2 US Letter grid with its print styles. The
- * page is read-only — print and attach each card to its gift.
+ * Used by the purchaser's sheet (every wish assigned to them), the admin's
+ * own sheet ("My Assigned Gifts"), and the admin's Manage-Wishes selection
+ * sheet: same header, toolbar, states, and the `WishCardSheet` 2×2 US
+ * Letter grid with its print styles. The page is read-only — print and
+ * attach each card to its gift.
+ *
+ * An optional `?wish_ids=1,2,3` URL param restricts the sheet to those
+ * wishes (single/batch print from the list pages); without it the sheet
+ * covers the user's whole assignment. Parsing mirrors AdminPackingSlips.
  *
  * The endpoint sends family blocks in the assigned-gifts list's grouped
  * default order (re-sorting the list does not change the sheet), each
@@ -14,6 +19,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import type { WishCardFamily } from "../types";
 import { Button } from "./Button";
 import { BackLink, HeaderBar } from "./HeaderBar";
@@ -22,20 +28,35 @@ import { PageSpinner } from "./Spinner";
 import { buildWishCardsFromGroups, WishCardSheet, WishCardView } from "./WishCards";
 
 export interface WishCardsPageProps {
-  /** Fetch the family-grouped wish-card data for the current user. */
-  listFn: () => Promise<WishCardFamily[]>;
-  /** React Query key for the sheet. */
+  /** Fetch the family-grouped wish-card data. *wishIds* (when set) restricts the sheet to those wishes. */
+  listFn: (wishIds?: number[]) => Promise<WishCardFamily[]>;
+  /** React Query key for the sheet (the wish IDs are appended so selections never share the all-sheet cache). */
   queryKey: readonly unknown[];
-  /** Back-link destination (header and error state) — the user's assigned-gifts list. */
+  /** Back-link destination (header and error state) — the list page the print was launched from. */
   backTo: string;
-  /** Back-link label (e.g. "Assigned Gifts", "My Assigned Gifts"). */
+  /** Back-link label (e.g. "Assigned Gifts", "My Assigned Gifts", "Manage Wishes"). */
   backLabel: string;
 }
 
 export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCardsPageProps) {
+  // Optional selection from the list pages' print actions (comma-separated;
+  // non-numeric junk is dropped, mirroring AdminPackingSlips). A param that
+  // parses to nothing (absent or whitespace-only) means "no selection" —
+  // same fetch and copy as no param.
+  const [searchParams] = useSearchParams();
+  const wishIdsParam = searchParams.get("wish_ids");
+  const parsedWishIds = wishIdsParam
+    ? wishIdsParam
+        .split(",")
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n))
+    : undefined;
+  const wishIds = parsedWishIds && parsedWishIds.length > 0 ? parsedWishIds : undefined;
+  const isSelected = (wishIds?.length ?? 0) > 0;
+
   const { data, isLoading, isError, error } = useQuery({
-    queryKey,
-    queryFn: listFn,
+    queryKey: [...queryKey, wishIds],
+    queryFn: () => listFn(wishIds),
   });
 
   if (isLoading) return <PageSpinner />;
@@ -67,8 +88,9 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">Wish Cards</h1>
             <p className="mt-1 text-sm text-gray-600">
-              One card per gift you are assigned — grouped by family, in your assigned gifts list's default order. Print and attach each
-              card to its gift.
+              {isSelected
+                ? "One card per selected wish — grouped by family. Print and attach each card to its gift."
+                : "One card per gift you are assigned — grouped by family, in your assigned gifts list's default order. Print and attach each card to its gift."}
             </p>
             <p className="mt-1 text-xs text-gray-500">
               The numbers are each person's individual ID, and the final letter is the wish type.
@@ -81,8 +103,10 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
 
         {cards.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-white py-12 text-center shadow-sm">
-            <p className="text-gray-500">No wishes to print yet.</p>
-            <p className="mt-1 text-sm text-gray-400">No wishes are assigned to you right now.</p>
+            <p className="text-gray-500">{isSelected ? "No cards to print." : "No wishes to print yet."}</p>
+            <p className="mt-1 text-sm text-gray-400">
+              {isSelected ? "The wish selection is empty." : "No wishes are assigned to you right now."}
+            </p>
           </div>
         ) : (
           <WishCardSheet>

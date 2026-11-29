@@ -236,7 +236,9 @@ export default function HelpAdmin() {
               <h3>Batch assign</h3>
               <p>
                 Check the boxes next to several wishes, then click <strong>Batch assign</strong> to give them all to one purchaser in a
-                single step. Use it when you are assigning a whole family's list to one person.
+                single step. Use it when you are assigning a whole family's list to one person. Next to it,{" "}
+                <strong>Print wish cards</strong>
+                prints cards for just the checked wishes — assigned or not — when you want a card for a specific gift.
               </p>
             </>
           ),
@@ -268,7 +270,7 @@ export default function HelpAdmin() {
               <h3>Assigned gifts</h3>
               <HelpImage
                 src={adminAssignedGifts}
-                alt="The assigned gifts page with a table of wishes and a Mark purchased button"
+                alt="The assigned gifts page with a table of wishes and Mark purchased, Print wish cards, and Print all assigned buttons"
                 caption="The wishes assigned to you, with each gift's purchased status."
               />
               <p>
@@ -286,10 +288,13 @@ export default function HelpAdmin() {
                 caption="One card per assigned gift — the ID, who it is for, and exactly what to buy."
               />
               <p>
-                When you buy the gifts on this list, print your <strong>Wish Cards</strong> sheet — the button at the top right of the page,
-                or the card on your dashboard. It has one card per gift you are assigned, grouped by family in the list's default order.
-                Print the sheet and attach each card to the gift you buy for it. The big number on the card is the wish's ID — the person's
-                ID plus a letter for the wish type (family wishes end in -F).
+                When you buy the gifts on this list, print your <strong>Wish Cards</strong> sheet — the <strong>Print all assigned</strong>{" "}
+                button at the top of the page, or the card on your dashboard. It has one card per gift you are assigned, grouped by family
+                in the list's default order. Print only a few instead: the row's ⋮ menu has <strong>Print wish card</strong> for a single
+                gift, and the
+                <strong>Print wish cards</strong> button at the top prints just the checked rows. Print the sheet and attach each card to
+                the gift you buy for it. The big number on the card is the wish's ID — the person's ID plus a letter for the wish type
+                (family wishes end in -F).
               </p>
               <h3>Packing slips</h3>
               <HelpImage

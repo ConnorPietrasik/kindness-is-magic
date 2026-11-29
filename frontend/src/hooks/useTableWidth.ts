@@ -23,6 +23,10 @@ const DEFAULT_WIDTH_MODES: Record<string, TableWidthMode> = {
   // The purchaser's family column is hidden by default, so its table has
   // fewer columns than the other list pages — wide gives it more room.
   purchaserAssignedGifts: "wide",
+  // Eight columns are visible by default, and the action column holds
+  // Edit + Mark purchased + the ⋮ menu — compact crowds the rows, so the
+  // default is wide.
+  adminAssignedGifts: "wide",
   // Multi-line summary cells (counts, family lists, dates) plus a
   // two-button action column — wide gives the table room.
   adminThankYou: "wide",

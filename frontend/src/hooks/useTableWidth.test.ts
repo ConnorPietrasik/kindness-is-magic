@@ -31,13 +31,16 @@ describe("useTableWidth", () => {
     expect(result.current.widthMode).toBe("compact");
   });
 
-  it.each(["purchaserAssignedGifts", "adminThankYou", "adminFamilies"])("defaults to wide for %s (wide default)", (resourceKey) => {
-    const { result } = renderHook(() => useTableWidth(resourceKey));
+  it.each(["purchaserAssignedGifts", "adminAssignedGifts", "adminThankYou", "adminFamilies"])(
+    "defaults to wide for %s (wide default)",
+    (resourceKey) => {
+      const { result } = renderHook(() => useTableWidth(resourceKey));
 
-    expect(result.current.widthMode).toBe("wide");
-    expect(result.current.widthClass).toBe("max-w-7xl");
-    expect(result.current.defaultMode).toBe("wide");
-  });
+      expect(result.current.widthMode).toBe("wide");
+      expect(result.current.widthClass).toBe("max-w-7xl");
+      expect(result.current.defaultMode).toBe("wide");
+    }
+  );
 
   it("falls back to the resource's default for invalid stored values", () => {
     localStorage.setItem("kim:tableWidth:purchaserAssignedGifts", "invalid");

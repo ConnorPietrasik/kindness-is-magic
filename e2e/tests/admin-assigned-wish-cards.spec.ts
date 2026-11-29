@@ -3,7 +3,7 @@
  * Assigned Gifts"), the same cards as the purchaser's sheet.
  *
  *  - Both entry points open the page: the dashboard "Wish Cards" tile and
- *    the header "Wish Cards" action on the My Assigned Gifts page.
+ *    the "Print all assigned" button on the My Assigned Gifts page.
  *  - The sheet holds one card per assigned wish, grouped by family —
  *    family-wish card first in each block, then people — the same cards as
  *    the purchaser's sheet.
@@ -118,7 +118,7 @@ test.describe.serial("Admin Assigned Wish Cards", () => {
     await authed.dispose();
   });
 
-  test("dashboard tile and assigned-gifts header both open the wish cards page", async ({ browser }) => {
+  test("dashboard tile and assigned-gifts button both open the wish cards page", async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
 
@@ -132,10 +132,10 @@ test.describe.serial("Admin Assigned Wish Cards", () => {
     await expect(page).toHaveURL("/admin/assigned-wish-cards");
     await expect(page.getByRole("heading", { name: "Wish Cards" })).toBeVisible({ timeout: 10_000 });
 
-    /* Assigned-gifts header entry point */
+    /* Assigned-gifts "Print all assigned" entry point */
     await page.goto("/admin/assigned-gifts");
     await expect(page.getByRole("heading", { name: "My Assigned Gifts" })).toBeVisible({ timeout: 10_000 });
-    await page.getByRole("link", { name: "Wish Cards", exact: true }).click();
+    await page.getByRole("button", { name: "Print all assigned" }).click();
     await expect(page).toHaveURL("/admin/assigned-wish-cards");
 
     await context.close();

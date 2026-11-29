@@ -29,6 +29,7 @@ const GUARDS: { role: string; route: string; redirect: RegExp }[] = [
   { role: "referrer", route: "/admin/referrers", redirect: /\/dashboard/ },
   { role: "referrer", route: "/admin/wish-cards", redirect: /\/dashboard/ },
   { role: "referrer", route: "/admin/assigned-wish-cards", redirect: /\/dashboard/ },
+  { role: "referrer", route: "/admin/wishes/wish-cards", redirect: /\/dashboard/ },
   { role: "referrer", route: "/family/dashboard", redirect: /\/dashboard/ },
   { role: "referrer", route: "/purchaser/assigned-gifts", redirect: /\/dashboard/ },
   { role: "referrer", route: "/purchaser/wish-cards", redirect: /\/dashboard/ },
@@ -46,6 +47,7 @@ const GUARDS: { role: string; route: string; redirect: RegExp }[] = [
 
   // Purchaser cannot access admin, referrer, family, delivery routes
   { role: "purchaser", route: "/admin/wishes", redirect: /\/dashboard/ },
+  { role: "purchaser", route: "/admin/wishes/wish-cards", redirect: /\/dashboard/ },
   { role: "purchaser", route: "/admin/assigned-wish-cards", redirect: /\/dashboard/ },
   { role: "purchaser", route: "/referrer/dashboard", redirect: /\/dashboard/ },
   { role: "purchaser", route: "/family/dashboard", redirect: /\/dashboard/ },

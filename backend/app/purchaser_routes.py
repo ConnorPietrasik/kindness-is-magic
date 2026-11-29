@@ -22,6 +22,7 @@ from app.response_builders import (
     get_active_or_404,
     get_or_404,
     partial_update,
+    resolve_wish_card_wishes,
 )
 from app.schemas import (
     _CLEAR,
@@ -265,6 +266,7 @@ def list_wishes(
 
 @purchaser_router.get("/wish-cards")
 def get_wish_cards(
+    wish_ids: str | None = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_purchaser),
 ) -> list[WishCardFamily]:
@@ -276,17 +278,27 @@ def get_wish_cards(
     its family wish (when assigned), then people in id order with each
     person's wishes in type display order.
 
+    ``wish_ids`` (comma-separated) restricts the sheet to the given wishes —
+    each must be active and assigned to the caller (404/403, mirroring
+    batch-mark-purchased); without it, every assigned wish appears.
+
     No family PII — only display IDs, matching the other purchaser
     responses; person given_name/role/age ride along for card rendering
     (the card prints "Son Alice" / "Age 7").
     """
-    wishes = (
-        db.query(Wish)
-        .options(joinedload(Wish.person).joinedload(Person.family), joinedload(Wish.family))
-        .filter(Wish.deleted_at.is_(None), Wish.assigned_to_id == current_user.id)
-        .order_by(Wish.id)
-        .all()
-    )
+    if wish_ids is not None:
+        wishes = resolve_wish_card_wishes(db, wish_ids)
+        for wish in wishes:
+            if wish.assigned_to_id != current_user.id:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Wish {wish.id} is not assigned to you")
+    else:
+        wishes = (
+            db.query(Wish)
+            .options(joinedload(Wish.person).joinedload(Person.family), joinedload(Wish.family))
+            .filter(Wish.deleted_at.is_(None), Wish.assigned_to_id == current_user.id)
+            .order_by(Wish.id)
+            .all()
+        )
     result = build_wish_card_sheet(db, wishes)
     logger.info("Purchaser listed wish cards (families=%d)", len(result))
     return result

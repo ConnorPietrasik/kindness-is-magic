@@ -36,6 +36,7 @@ const AdminDeadlines: LazyExoticComponent<ComponentType<unknown>> = lazy(() => i
 const AdminPackingSlips: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminPackingSlips"));
 const AdminDeliverySlips: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminDeliverySlips"));
 const AdminWishCards: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminWishCards"));
+const AdminWishesWishCards: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminWishesWishCards"));
 const AdminWishes: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminWishes"));
 const AdminAssignedGifts: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminAssignedGifts"));
 const AdminAssignedWishCards: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminAssignedWishCards"));
@@ -219,6 +220,14 @@ export default function App() {
             element={
               <ProtectedRoute roles={["admin"] as UserRole[]}>
                 <AdminWishes />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path={ROUTES.ADMIN_WISHES_WISH_CARDS}
+            element={
+              <ProtectedRoute roles={["admin"] as UserRole[]}>
+                <AdminWishesWishCards />
               </ProtectedRoute>
             }
           />

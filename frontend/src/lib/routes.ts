@@ -34,6 +34,8 @@ export const ROUTES = {
   ADMIN_DELIVERY_SLIPS: "/admin/delivery-slips",
   ADMIN_WISH_CARDS: "/admin/wish-cards",
   ADMIN_WISHES: "/admin/wishes",
+  // Wish cards for a selection made on Manage Wishes (any active wishes).
+  ADMIN_WISHES_WISH_CARDS: "/admin/wishes/wish-cards",
   ADMIN_ASSIGNED_GIFTS: "/admin/assigned-gifts",
   ADMIN_ASSIGNED_WISH_CARDS: "/admin/assigned-wish-cards",
   // One page, tabs (sent log / campaigns / unsubscribes) selected
@@ -133,5 +135,13 @@ export const route = {
     familyIds && familyIds.length > 0 ? `/admin/packing-slips?family_ids=${familyIds.join(",")}` : "/admin/packing-slips",
   adminDeliverySlips: (familyIds?: number[]) =>
     familyIds && familyIds.length > 0 ? `/admin/delivery-slips?family_ids=${familyIds.join(",")}` : "/admin/delivery-slips",
+  // Wish-card sheets — with *wishIds* the sheet is restricted to those wishes
+  // (single/batch print); without, it covers the user's whole assignment.
+  purchaserWishCards: (wishIds?: number[]) =>
+    wishIds && wishIds.length > 0 ? `${ROUTES.PURCHASER_WISH_CARDS}?wish_ids=${wishIds.join(",")}` : ROUTES.PURCHASER_WISH_CARDS,
+  adminAssignedWishCards: (wishIds?: number[]) =>
+    wishIds && wishIds.length > 0 ? `${ROUTES.ADMIN_ASSIGNED_WISH_CARDS}?wish_ids=${wishIds.join(",")}` : ROUTES.ADMIN_ASSIGNED_WISH_CARDS,
+  // Manage Wishes selection print — always navigated with a non-empty selection.
+  adminWishesWishCards: (wishIds: number[]) => `${ROUTES.ADMIN_WISHES_WISH_CARDS}?wish_ids=${wishIds.join(",")}`,
   donorClaimDetail: (id: number | string) => `/donor/claims/${id}`,
 };

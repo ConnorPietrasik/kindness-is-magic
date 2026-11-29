@@ -1,4 +1,3 @@
-Improve the visibility of the "assigned wishes gift cards" button, and add the ability to do that for one particular wish / batch print them via checkbox on the admin manage wishes page + admin and referrer assigned gifts page
 Add the giant wish fields to the "my assigned gifts" page. Admins get all fields, purchasers omit PII stuff
 Be even more explicit on family signup about bio / family_wish not being a spot to shove every person's info
 A separate "okay to shop" admin-only checkbox? Maybe they coud use purchaser note? Some way to indicate that something is fine to shop for despite still being listed (so that donors can still choose it / not see a list of only "cash-only" stuff)

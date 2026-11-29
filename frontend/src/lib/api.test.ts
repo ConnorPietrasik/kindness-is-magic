@@ -851,6 +851,20 @@ describe("admin wish API functions", () => {
     });
     expect(result).toEqual({ assigned_count: 3 });
   });
+
+  it("adminGetWishCards — GET /api/admin/wishes/wish-cards (no filter)", async () => {
+    mockAxiosInstance.get.mockResolvedValueOnce({ data: [] });
+    await apiModule.adminGetWishCards();
+    expect(mockAxiosInstance.get).toHaveBeenCalledWith("/api/admin/wishes/wish-cards");
+  });
+
+  it("adminGetWishCards with wishIds — serializes as CSV", async () => {
+    mockAxiosInstance.get.mockResolvedValueOnce({ data: [] });
+    await apiModule.adminGetWishCards([1, 3]);
+    expect(mockAxiosInstance.get).toHaveBeenCalledWith("/api/admin/wishes/wish-cards", {
+      params: { wish_ids: "1,3" },
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1057,6 +1071,20 @@ describe("purchaser API functions", () => {
     await apiModule.purchaserUpdateWish(7, { purchaser_note: "Left at door" });
     expect(mockAxiosInstance.patch).toHaveBeenCalledWith("/api/purchaser/wishes/7", {
       purchaser_note: "Left at door",
+    });
+  });
+
+  it("purchaserGetWishCards — GET /api/purchaser/wish-cards (no filter)", async () => {
+    mockAxiosInstance.get.mockResolvedValueOnce({ data: [] });
+    await apiModule.purchaserGetWishCards();
+    expect(mockAxiosInstance.get).toHaveBeenCalledWith("/api/purchaser/wish-cards");
+  });
+
+  it("purchaserGetWishCards with wishIds — serializes as CSV", async () => {
+    mockAxiosInstance.get.mockResolvedValueOnce({ data: [] });
+    await apiModule.purchaserGetWishCards([1, 3]);
+    expect(mockAxiosInstance.get).toHaveBeenCalledWith("/api/purchaser/wish-cards", {
+      params: { wish_ids: "1,3" },
     });
   });
 });

@@ -11,7 +11,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ActionsDropdown } from "../components/ActionsDropdown";
 import { ApprovalBadge } from "../components/ApprovalBadge";
 import { Button } from "../components/Button";
@@ -174,6 +174,7 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
 export default function AdminWishes() {
+  const navigate = useNavigate();
   const [view, setView] = usePersistentState(listViewKey("adminWishes", "filters"), DEFAULT_VIEW, sanitizeView);
   // Ephemeral selection / dialog state (not part of the saved view)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -461,6 +462,9 @@ export default function AdminWishes() {
             <Button onClick={() => setBatchAssignOpen(true)} disabled={selectedIds.size === 0 || batchAssignMut.isPending}>
               Batch assign ({selectedIds.size})
             </Button>
+            <Button onClick={() => navigate(route.adminWishesWishCards(Array.from(selectedIds)))} disabled={selectedIds.size === 0}>
+              Print wish cards ({selectedIds.size})
+            </Button>
           </div>
         </div>
 
@@ -725,6 +729,11 @@ export default function AdminWishes() {
                           )}
                           <ActionsDropdown
                             items={[
+                              {
+                                label: "Print wish card",
+                                variant: "secondary" as const,
+                                onClick: () => navigate(route.adminWishesWishCards([w.id])),
+                              },
                               {
                                 label: "Assign…",
                                 variant: "secondary" as const,

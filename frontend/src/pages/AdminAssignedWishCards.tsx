@@ -3,19 +3,21 @@
  *
  * Printable wish-card sheet covering every active wish assigned to the
  * calling admin ("My Assigned Gifts"): the shared WishCardsPage scoped to
- * the admin's own assignments. No family PII on the cards — display IDs
- * only, so each card still matches a gift to its family and person.
+ * the admin's own assignments. A `?wish_ids=` param restricts the sheet to
+ * the selected wishes (single/batch print from the assigned-gifts list).
+ * No family PII on the cards — display IDs only, so each card still matches
+ * a gift to its family and person.
  */
 
 import { WishCardsPage } from "../components/WishCardsPage";
-import { adminGetAssignedWishCards } from "../lib/api";
+import { adminGetWishCards } from "../lib/api";
 import { adminWishCards } from "../lib/queryKeys";
 import { ROUTES } from "../lib/routes";
 
 export default function AdminAssignedWishCards() {
   return (
     <WishCardsPage
-      listFn={adminGetAssignedWishCards}
+      listFn={adminGetWishCards}
       queryKey={adminWishCards}
       backTo={ROUTES.ADMIN_ASSIGNED_GIFTS}
       backLabel="My Assigned Gifts"

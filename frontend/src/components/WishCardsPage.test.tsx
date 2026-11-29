@@ -145,11 +145,11 @@ const createQueryClient = () => new QueryClient({ defaultOptions: { queries: { r
 
 /** Renders the shared page (wired like the purchaser page) inside router +
     query + auth providers (logged out). */
-const renderPage = (listFn: () => Promise<WishCardFamily[]>) => {
+const renderPage = (listFn: (wishIds?: number[]) => Promise<WishCardFamily[]>, url = "/purchaser/wish-cards") => {
   const queryClient = createQueryClient();
   queryClient.setQueryData(auth, null);
   return render(
-    <MemoryRouter initialEntries={["/purchaser/wish-cards"]}>
+    <MemoryRouter initialEntries={[url]}>
       <QueryClientProvider client={queryClient}>
         <ToastContainer>
           <AuthProvider>
@@ -211,5 +211,48 @@ describe("WishCardsPage", () => {
 
     await screen.findByRole("heading", { name: "Unable to Load Wish Cards" });
     expect(screen.getByText("Network Error")).toBeInTheDocument();
+  });
+
+  it("passes the wish_ids URL selection to listFn and shows the selected copy", async () => {
+    const listFn = vi.fn(() => Promise.resolve(mockGroups));
+    renderPage(listFn, "/purchaser/wish-cards?wish_ids=1,2");
+
+    await screen.findAllByRole("article");
+    expect(listFn).toHaveBeenCalledWith([1, 2]);
+    expect(screen.getByText(/One card per selected wish/)).toBeInTheDocument();
+  });
+
+  it("calls listFn with no selection when the param is absent", async () => {
+    const listFn = vi.fn(() => Promise.resolve(mockGroups));
+    renderPage(listFn);
+
+    await screen.findAllByRole("article");
+    expect(listFn).toHaveBeenCalledWith(undefined);
+    expect(screen.queryByText(/One card per selected wish/)).not.toBeInTheDocument();
+  });
+
+  it("drops non-numeric ids from the param", async () => {
+    const listFn = vi.fn(() => Promise.resolve(mockGroups));
+    renderPage(listFn, "/purchaser/wish-cards?wish_ids=1,abc,2");
+
+    await screen.findAllByRole("article");
+    expect(listFn).toHaveBeenCalledWith([1, 2]);
+  });
+
+  it("treats a whitespace-only wish_ids param as no selection", async () => {
+    const listFn = vi.fn(() => Promise.resolve([]));
+    renderPage(listFn, "/purchaser/wish-cards?wish_ids=%20%20");
+
+    // Empty parse collapses to undefined — same fetch as no param
+    expect(listFn).toHaveBeenCalledWith(undefined);
+    await screen.findByText("No wishes to print yet.");
+    expect(screen.getByText("No wishes are assigned to you right now.")).toBeInTheDocument();
+  });
+
+  it("shows the selection empty state when a non-empty selection returns no cards", async () => {
+    renderPage(() => Promise.resolve([]), "/purchaser/wish-cards?wish_ids=1");
+
+    await screen.findByText("No cards to print.");
+    expect(screen.getByText("The wish selection is empty.")).toBeInTheDocument();
   });
 });

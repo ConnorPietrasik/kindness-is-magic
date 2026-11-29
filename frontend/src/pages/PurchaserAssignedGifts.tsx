@@ -10,7 +10,7 @@
  * Purchasers cannot unassign wishes or edit wish definitions.
  */
 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AssignedGiftsView, PURCHASER_ASSIGNED_GIFT_SORT_FIELDS } from "../components/AssignedGifts";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { useTableWidth } from "../hooks/useTableWidth";
@@ -29,23 +29,14 @@ import { ROUTES, route } from "../lib/routes";
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
 export default function PurchaserAssignedGifts() {
+  const navigate = useNavigate();
   // useTableWidth syncs with the view's ColumnToggle via window events — the
   // view doesn't render <main>, so the width class applies here.
   const { widthClass } = useTableWidth("purchaserAssignedGifts");
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <HeaderBar
-        left={<BackLink to={ROUTES.DASHBOARD} label="Dashboard" />}
-        right={
-          <Link
-            to={ROUTES.PURCHASER_WISH_CARDS}
-            className="no-print rounded-lg border border-white/30 bg-white/15 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-white/25"
-          >
-            Wish Cards
-          </Link>
-        }
-      />
+      <HeaderBar left={<BackLink to={ROUTES.DASHBOARD} label="Dashboard" />} />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
         <AssignedGiftsView
@@ -63,6 +54,8 @@ export default function PurchaserAssignedGifts() {
           markPurchasedFn={purchaserMarkPurchased}
           unmarkPurchasedFn={purchaserUnmarkPurchased}
           batchMarkPurchasedFn={purchaserBatchMarkPurchased}
+          onPrintWishCards={(wishIds) => navigate(route.purchaserWishCards(wishIds))}
+          onPrintAllWishCards={() => navigate(route.purchaserWishCards())}
           renderFamilyCell={(w) =>
             w.wish_approval_status === "fully_approved" ? (
               <Link to={route.familyWishList(w.family_id)} className="text-btn-start hover:underline">

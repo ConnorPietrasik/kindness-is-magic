@@ -715,9 +715,14 @@ export function adminBatchMarkPurchased(payload: WishBatchMarkPurchased): Promis
   return apiPost("/api/admin/wishes/batch-mark-purchased", payload);
 }
 
-/** Wish-card data for every active wish assigned to the calling admin (print sheet — no pagination). */
-export function adminGetAssignedWishCards(): Promise<WishCardFamily[]> {
-  return apiGet("/api/admin/wishes/wish-cards");
+/** Wish-card data for the calling admin's print sheet (no pagination).
+ *
+ * Without *wishIds*: every active wish assigned to the admin. With: exactly
+ * those wishes, no assignment filter (the Manage Wishes selection print).
+ */
+export function adminGetWishCards(wishIds?: number[]): Promise<WishCardFamily[]> {
+  const params = wishIds && wishIds.length > 0 ? { wish_ids: wishIds.join(",") } : undefined;
+  return apiGet("/api/admin/wishes/wish-cards", params);
 }
 
 // ---------------------------------------------------------------------------
@@ -1130,9 +1135,14 @@ export function purchaserUpdateWish(wishId: number, payload: Partial<PurchaserWi
   return apiPatch(`/api/purchaser/wishes/${wishId}`, payload);
 }
 
-/** Wish-card data for every active wish assigned to the current purchaser (print sheet — no pagination). */
-export function purchaserGetWishCards(): Promise<WishCardFamily[]> {
-  return apiGet("/api/purchaser/wish-cards");
+/** Wish-card data for the current purchaser's print sheet (no pagination).
+ *
+ * Without *wishIds*: every active wish assigned to the purchaser. With:
+ * exactly those wishes (each must be assigned to the purchaser).
+ */
+export function purchaserGetWishCards(wishIds?: number[]): Promise<WishCardFamily[]> {
+  const params = wishIds && wishIds.length > 0 ? { wish_ids: wishIds.join(",") } : undefined;
+  return apiGet("/api/purchaser/wish-cards", params);
 }
 
 // ---------------------------------------------------------------------------
