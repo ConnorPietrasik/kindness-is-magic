@@ -217,21 +217,21 @@ export default function HelpAdmin() {
               </p>
               <HelpImage
                 src={adminWishes}
-                alt="The manage wishes page with type badges, size and color columns, and a batch assign button"
+                alt="The manage wishes page with type badges, a size column, and a batch assign button"
                 caption="Type badges mark each wish as family, adult, practical, or fun."
               />
               <h3>Reading a row</h3>
               <p>
                 The type badge tells you who the wish is for: a whole-family wish, an adult's wish, or a child's practical or fun wish. The
-                Size and Color columns carry the details a shopper needs. The Purchased column fills in as purchasers buy gifts, and
-                Assigned to shows which purchaser owns the wish. From a row you can mark a gift purchased yourself, or unmark a gift that
-                was marked by mistake — yours or a purchaser's — after a confirm prompt.
+                Size column carries the details a shopper needs. The Purchased column fills in as purchasers buy gifts, and Assigned to
+                shows which purchaser owns the wish. From a row you can mark a gift purchased yourself, or unmark a gift that was marked by
+                mistake — yours or a purchaser's — after a confirm prompt.
               </p>
               <p>
-                Two columns are hidden by default: <strong>Cash Only</strong> (shopping has started, so the family accepts cash sponsorships
-                only) and <strong>Family Approval</strong> (where the family is in the approval flow: entering wishes, waiting on the
-                referrer, waiting on the admin, or fully approved). Toggle them on from the column menu, and use the matching filters above
-                the table to narrow the list.
+                Also hidden by default: <strong>Color</strong> (usually already in the description text), <strong>Cash Only</strong>{" "}
+                (shopping has started, so the family accepts cash sponsorships only), and <strong>Family Approval</strong> (where the family
+                is in the approval flow: entering wishes, waiting on the referrer, waiting on the admin, or fully approved). Toggle them on
+                from the column menu, and use the matching filters above the table to narrow the list.
               </p>
               <h3>Batch assign</h3>
               <p>
@@ -389,8 +389,9 @@ export default function HelpAdmin() {
                   with no email on the payment can't be listed — check the campaigns in the Zeffy dashboard for those.)
                 </li>
                 <li>
-                  <strong>Latest Activity</strong> shows the donor's most recent gift or fulfillment across both sides — the list is
-                  newest-first by default, so the donors you most recently owe a thank-you lead.
+                  <strong>Latest Activity</strong> (hidden by default — toggle it on from the column menu) shows the donor's most recent
+                  gift or fulfillment across both sides. The list is newest-first by default, so the donors you most recently owe a
+                  thank-you lead.
                 </li>
                 <li>
                   <strong>Thanked</strong> shows when the donor was marked thanked, and by whom. Unthanked donors read “Not thanked”.

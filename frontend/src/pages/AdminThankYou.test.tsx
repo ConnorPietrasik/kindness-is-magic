@@ -102,14 +102,31 @@ describe("AdminThankYou", () => {
     expect(aliceRow).toHaveTextContent("The Example Family");
     expect(aliceRow).toHaveTextContent("Not thanked");
     expect(within(aliceRow).getByRole("button", { name: "Mark thanked" })).toBeInTheDocument();
-    // The Latest Activity column is sortable like the other derived columns
-    expect(screen.getByRole("button", { name: "Sort by Latest Activity" })).toBeInTheDocument();
+    // Latest Activity is hidden by default (it duplicates the dates the
+    // adjacent summary columns already show)
+    expect(screen.queryByRole("columnheader", { name: "Latest Activity" })).not.toBeInTheDocument();
 
     const bobRow = screen.getByText("bob@example.com").closest("tr")!;
     expect(bobRow).toHaveTextContent("General");
     expect(bobRow).toHaveTextContent("$125");
     expect(bobRow).toHaveTextContent("Thanked");
     expect(within(bobRow).getByRole("button", { name: "Mark unthanked" })).toBeInTheDocument();
+  });
+
+  it("renders the hidden-by-default Latest Activity column, sortable, when enabled", async () => {
+    localStorage.setItem(
+      "kim:columns:adminThankYou",
+      JSON.stringify(["email", "display_name", "source", "sponsorships", "general_donations", "latest_activity", "thanked"])
+    );
+    vi.spyOn(api, "adminListThankYouDonors").mockResolvedValue(listWith(makeDonor()));
+
+    wrap();
+
+    await screen.findByText("alice@example.com");
+
+    expect(screen.getByRole("columnheader", { name: "Latest Activity" })).toBeInTheDocument();
+    // The Latest Activity column is sortable like the other derived columns
+    expect(screen.getByRole("button", { name: "Sort by Latest Activity" })).toBeInTheDocument();
   });
 
   it("renders the table at wide width by default", async () => {

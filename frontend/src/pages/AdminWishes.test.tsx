@@ -264,7 +264,36 @@ describe("AdminWishes", () => {
     expect(screen.queryByText("null")).not.toBeInTheDocument();
   });
 
-  it("renders the Color column with values and dash for null", async () => {
+  it("hides the Color column by default (the default set already fills the wide table)", async () => {
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    // Color is hidden by default — no header and no value cell
+    expect(screen.queryByRole("columnheader", { name: "Color" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Red")).not.toBeInTheDocument();
+  });
+
+  it("renders the Color column with values and dash for null when enabled", async () => {
+    localStorage.setItem(
+      "kim:columns:adminWishes",
+      JSON.stringify([
+        "display_id",
+        "person_given_name",
+        "family_name",
+        "type",
+        "description",
+        "size",
+        "color",
+        "assigned_to",
+        "purchased_at",
+      ])
+    );
     vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
     vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
 
@@ -1040,7 +1069,8 @@ describe("AdminWishes", () => {
     expect(screen.getByLabelText("Filter by Family")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by Description")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by Size")).toBeInTheDocument();
-    expect(screen.getByLabelText("Filter by Color")).toBeInTheDocument();
+    // Color is hidden by default, so its filter is not rendered either
+    expect(screen.queryByLabelText("Filter by Color")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Filter by Assigned To")).toBeInTheDocument();
 
     // From/to date pair for the visible date column

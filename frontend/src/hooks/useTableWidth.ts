@@ -34,6 +34,16 @@ const DEFAULT_WIDTH_MODES: Record<string, TableWidthMode> = {
   // compact clips the row actions out of view, so the default is wide.
   // Shared with the admin referrer-families page (same resource key).
   adminFamilies: "wide",
+  // Compact clips the Purchased column and the row actions out of view,
+  // so the default is wide.
+  adminWishes: "wide",
+  // Compact clips the Created column out of view, so the default is wide.
+  adminEmailCampaigns: "wide",
+  // Compact clips the action column out of view, so the default is wide.
+  adminZeffyPayments: "wide",
+  // Too wide even for wide, so Created By is hidden by default (see
+  // COLUMNS); without it the table fits the wide width.
+  adminInvites: "wide",
 };
 
 const FALLBACK_WIDTH_MODE: TableWidthMode = "compact";

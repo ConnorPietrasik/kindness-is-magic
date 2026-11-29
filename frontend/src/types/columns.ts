@@ -83,7 +83,10 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "type", label: "Type", visible: true },
     { key: "description", label: "Description", visible: true },
     { key: "size", label: "Size", visible: true },
-    { key: "color", label: "Color", visible: true },
+    // Hidden by default — color is usually already in the description,
+    // and with it visible the default column set overflows even the wide
+    // table width.
+    { key: "color", label: "Color", visible: false },
     { key: "assigned_to", label: "Assigned To", visible: true },
     { key: "purchased_at", label: "Purchased", visible: true },
     { key: "created_at", label: "Created", visible: false },
@@ -160,7 +163,10 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "code", label: "Code", visible: true },
     { key: "family_limit", label: "Family Limit", visible: true },
     { key: "locked_email", label: "Locked Email", visible: true },
-    { key: "created_by_admin_name", label: "Created By", visible: true },
+    // Hidden by default — the default column set already fills the wide
+    // table, so the least essential column (which admin created it) stays
+    // available in the gear menu.
+    { key: "created_by_admin_name", label: "Created By", visible: false },
     { key: "created_at", label: "Created", visible: true },
     { key: "expires_at", label: "Expires", visible: true },
     { key: "redeemed", label: "Redeemed", visible: true },
@@ -183,7 +189,11 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "source", label: "Source", visible: true },
     { key: "sponsorships", label: "Sponsorships", visible: true },
     { key: "general_donations", label: "General Donations", visible: true },
-    { key: "latest_activity", label: "Latest Activity", visible: true },
+    // Hidden by default — this is just the later of the two dates the
+    // adjacent summary columns already show ("Fulfilled …" / "Newest …"),
+    // and with a thanked row's long timestamp the default set overflows
+    // even the wide table.
+    { key: "latest_activity", label: "Latest Activity", visible: false },
     { key: "thanked", label: "Thanked", visible: true },
   ],
   adminEmailCampaigns: [

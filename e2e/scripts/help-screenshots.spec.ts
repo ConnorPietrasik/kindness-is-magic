@@ -433,14 +433,6 @@ test.describe.serial("help page screenshots", () => {
       ["admin-users", "/admin/users", { heading: "Manage Users" }],
       ["admin-referrers", "/admin/referrers", { heading: "Manage Referrers" }],
       ["admin-invite-codes", "/admin/invite-codes", { heading: "Invite Codes",
-        /* The full column set doesn't fit the page's default table width —
-           the page scrolls horizontally and the Status + action columns
-           would be clipped out of the frame; widen it the way the gear
-           menu does */
-        prep: async (p) => {
-          await p.evaluate(() => window.localStorage.setItem("kim:tableWidth:adminInvites", "full"));
-          await p.reload({ waitUntil: "load" });
-        },
         onSettled: async (p) => {
         /* Keep only this run's codes: a re-run without a wipe leaves last
            run's rows (the redeemed one is permanent — it cannot be revoked) */
@@ -457,15 +449,8 @@ test.describe.serial("help page screenshots", () => {
       ["admin-people", "/admin/people", { heading: "Manage People" }],
       ["admin-csv-upload", "/admin/csv-upload", { heading: "CSV Import" }],
       ["admin-deadlines", "/admin/deadlines", { heading: "Event Deadlines" }],
-      ["admin-wishes", "/admin/wishes", { heading: "Manage Wishes", prep: async (p) => {
-        /* Same clipping as the invite-codes page — widen via the gear menu's
-           width preference */
-        await p.evaluate(() => window.localStorage.setItem("kim:tableWidth:adminWishes", "full"));
-        await p.reload({ waitUntil: "load" });
-      } }],
+      ["admin-wishes", "/admin/wishes", { heading: "Manage Wishes" }],
       ["admin-assigned-gifts", "/admin/assigned-gifts", { heading: "My Assigned Gifts", prep: async (p) => {
-        /* Same clipping as the invite-codes page — widen via the gear menu's
-           width preference */
         await p.evaluate(() => window.localStorage.setItem("kim:tableWidth:adminAssignedGifts", "full"));
         await p.reload({ waitUntil: "load" });
       } }],
@@ -538,12 +523,6 @@ test.describe.serial("help page screenshots", () => {
           await p.getByRole("alert").filter({ hasText: /new payment|Up to date/ }).first().waitFor({ state: "visible", timeout: 10_000 });
           await p.goto("/admin/thank-you", { waitUntil: "load" });
         }
-        /* The full column set doesn't fit the table width — the page scrolls
-           horizontally and the Actions column would be clipped out of the
-           frame (and clicking a row action scrolls the container); widen it
-           to full the way the gear menu does */
-        await p.evaluate(() => window.localStorage.setItem("kim:tableWidth:adminThankYou", "full"));
-        await p.reload({ waitUntil: "load" });
       }, onSettled: async (p) => {
         /* One row shows the thanked state: mark the general-donor-campaign
            buyer (prep synced it into the mirror when the zeffy capture

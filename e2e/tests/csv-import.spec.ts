@@ -38,9 +38,13 @@ test.describe("CSV Import", () => {
        to a seeded family via the Family column's search input and check a
        color value from the demo CSV. "Navy" is Emma Williams' practical wish
        color — it only appears as a color cell (her description uses lowercase
-       "navy blue"). */
+       "navy blue"). Color is hidden by default, so re-enable it via the gear
+       first (a fresh context starts at the default layout). */
     await page.goto("/admin/wishes");
     await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+    await page.getByRole("button", { name: "Toggle columns" }).click();
+    await page.getByLabel("Color").check();
+    await page.getByRole("button", { name: "Apply" }).click();
     await page.getByLabel("Filter by Family").fill("The Williams Family");
     await expect(page.getByRole("table")).toContainText("Navy", { timeout: 10_000 });
 
