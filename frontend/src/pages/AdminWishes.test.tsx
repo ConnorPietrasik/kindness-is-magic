@@ -1018,8 +1018,8 @@ describe("AdminWishes", () => {
     // after Person in defs order) must align with the role/age values.
     const ths = Array.from(document.querySelectorAll("thead th"));
     const tds = Array.from(screen.getByText("Winter jacket").closest("tr")!.querySelectorAll("td"));
-    const roleIdx = ths.findIndex((th) => th.textContent === "Role");
-    const ageIdx = ths.findIndex((th) => th.textContent === "Age");
+    const roleIdx = ths.findIndex((th) => th.textContent === "Role⇅");
+    const ageIdx = ths.findIndex((th) => th.textContent === "Age⇅");
     expect(roleIdx).toBeGreaterThan(1);
     expect(tds[roleIdx]).toHaveTextContent("Daughter");
     expect(tds[ageIdx]).toHaveTextContent("9");
@@ -1173,7 +1173,7 @@ describe("AdminWishes", () => {
       expect(screen.getByText("Alice")).toBeInTheDocument();
     });
 
-    const sortButton = () => screen.getByRole("button", { name: "Sort by Description" });
+    const sortButton = () => screen.getByRole("button", { name: /Sort by Description/ });
     const lastListParams = () => {
       const calls = (api.adminListWishes as ReturnType<typeof vi.spyOn>).mock.calls;
       return calls[calls.length - 1]?.[0] as AdminWishesListParams | undefined;
@@ -1189,10 +1189,10 @@ describe("AdminWishes", () => {
     await waitFor(() => expect(lastListParams()?.sort).toBe("-description"));
     expect(sortButton()).toHaveTextContent("↓");
 
-    // cleared → back to the grouped-by-family default
+    // cleared → back to the grouped-by-family default (idle double arrow)
     await user.click(sortButton());
     await waitFor(() => expect(lastListParams()?.sort).toBeUndefined());
-    expect(sortButton()).not.toHaveTextContent(/↑|↓/);
+    expect(sortButton()).toHaveTextContent("⇅");
 
     // The ID header is not sortable
     expect(screen.queryByRole("button", { name: "Sort by ID" })).not.toBeInTheDocument();
@@ -1247,7 +1247,7 @@ describe("AdminWishes", () => {
       const calls = (api.adminListWishes as ReturnType<typeof vi.spyOn>).mock.calls;
       return calls[calls.length - 1]?.[0] as AdminWishesListParams | undefined;
     };
-    const cashOnlyHeader = () => screen.getByRole("button", { name: "Sort by Cash Only" });
+    const cashOnlyHeader = () => screen.getByRole("button", { name: /Sort by Cash Only/ });
     await user.click(cashOnlyHeader());
     await waitFor(() => expect(lastListParams()?.sort).toBe("family_cash_only"));
     await user.click(cashOnlyHeader());

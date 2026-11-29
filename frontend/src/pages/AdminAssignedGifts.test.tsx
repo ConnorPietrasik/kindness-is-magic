@@ -353,7 +353,8 @@ describe("AdminAssignedGifts", () => {
 
   const headerOrder = () => screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
 
-  const defaultHeaders = ["", "ID", "Person", "Family", "Type", "Description", "Size", "Color", "Purchased", "Actions"];
+  // Sortable headers always show the idle ⇅ arrow, so the text content carries it.
+  const defaultHeaders = ["", "ID", "Person⇅", "Family⇅", "Type⇅", "Description⇅", "Size⇅", "Color⇅", "Purchased⇅", "Actions"];
 
   it("cycles column sort asc → desc → default on header click and sends sort", async () => {
     const user = userEvent.setup();
@@ -363,7 +364,7 @@ describe("AdminAssignedGifts", () => {
 
     await screen.findByText("Coat");
 
-    const sortButton = () => screen.getByRole("button", { name: "Sort by Description" });
+    const sortButton = () => screen.getByRole("button", { name: /Sort by Description/ });
 
     // asc
     await user.click(sortButton());
@@ -375,10 +376,10 @@ describe("AdminAssignedGifts", () => {
     await waitFor(() => expect(lastListParams()?.sort).toBe("-description"));
     expect(sortButton()).toHaveTextContent("↓");
 
-    // cleared → back to the grouped-by-family default
+    // cleared → back to the grouped-by-family default (idle double arrow)
     await user.click(sortButton());
     await waitFor(() => expect(lastListParams()?.sort).toBeUndefined());
-    expect(sortButton()).not.toHaveTextContent(/↑|↓/);
+    expect(sortButton()).toHaveTextContent("⇅");
 
     // The ID header is draggable but not sortable
     expect(screen.queryByRole("button", { name: "Sort by ID" })).not.toBeInTheDocument();
@@ -568,7 +569,7 @@ describe("AdminAssignedGifts", () => {
     fireEvent.dragOver(size, { dataTransfer: {} });
     fireEvent.drop(size, { dataTransfer: {} });
 
-    expect(headerOrder()).toEqual(["", "ID", "Person", "Family", "Type", "Description", "Color", "Size", "Purchased", "Actions"]);
+    expect(headerOrder()).toEqual(["", "ID", "Person⇅", "Family⇅", "Type⇅", "Description⇅", "Color⇅", "Size⇅", "Purchased⇅", "Actions"]);
     // The full registry (hidden columns included) in the default order with
     // Color moved before Size
     expect(JSON.parse(localStorage.getItem("kim:columnOrder:adminAssignedGifts")!)).toEqual([
@@ -605,7 +606,7 @@ describe("AdminAssignedGifts", () => {
     cleanup();
     renderPage();
     await screen.findByText("Coat");
-    expect(headerOrder()).toEqual(["", "ID", "Person", "Family", "Type", "Description", "Color", "Size", "Purchased", "Actions"]);
+    expect(headerOrder()).toEqual(["", "ID", "Person⇅", "Family⇅", "Type⇅", "Description⇅", "Color⇅", "Size⇅", "Purchased⇅", "Actions"]);
   });
 
   it("arrow-key reorder moves the focused column and persists", async () => {
@@ -625,7 +626,7 @@ describe("AdminAssignedGifts", () => {
     await user.keyboard("{ArrowLeft}");
 
     // Steps one visible column at a time — Purchased lands before Color
-    expect(headerOrder()).toEqual(["", "ID", "Person", "Family", "Type", "Description", "Size", "Purchased", "Color", "Actions"]);
+    expect(headerOrder()).toEqual(["", "ID", "Person⇅", "Family⇅", "Type⇅", "Description⇅", "Size⇅", "Purchased⇅", "Color⇅", "Actions"]);
     expect(JSON.parse(localStorage.getItem("kim:columnOrder:adminAssignedGifts")!)).toEqual([
       "display_id",
       "person_given_name",

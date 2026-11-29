@@ -12,6 +12,7 @@ import { Link } from "react-router-dom";
 import { ActionsDropdown } from "../components/ActionsDropdown";
 import { Button } from "../components/Button";
 import { ClearViewButton } from "../components/ClearViewButton";
+import { ColumnHeader } from "../components/ColumnHeader";
 import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
@@ -324,14 +325,14 @@ export default function AdminPeople() {
       </div>
     ),
     age: (
-      <button
-        type="button"
-        onClick={handleSortToggle}
-        className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-gray-500 transition-colors hover:text-gray-700"
-      >
-        Age
-        <span className="text-[10px]">{view.sortField === "age" ? "↑" : view.sortField === "-age" ? "↓" : "⇅"}</span>
-      </button>
+      <ColumnHeader
+        label="Age"
+        field="age"
+        sortField={view.sortField ?? ""}
+        columnSearch={{}}
+        onSort={handleSortToggle}
+        onSearchChange={() => {}}
+      />
     ),
     wishes: (
       <div className="flex flex-col gap-1">

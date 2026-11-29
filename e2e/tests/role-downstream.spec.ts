@@ -560,7 +560,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
     await expect(sortBtn).toContainText("↓");
     await expect.poll(async () => (await yOf("Warm winter coat")) < (await yOf("Early practical wish"))).toBe(true);
 
-    // Third click clears the sort — arrow goes away, grouped default returns
+    // Third click clears the sort — arrow reverts to the idle ⇅, grouped default returns
     await sortBtn.click();
     await expect(sortBtn).not.toContainText(/↑|↓/);
 
@@ -584,32 +584,33 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     // No storageState here — a fresh context starts with empty localStorage,
     // so the default layout holds without gear normalization (the Family
-    // column is hidden by default on the purchaser page).
+    // column is hidden by default on the purchaser page). Sortable headers
+    // carry the idle ⇅ arrow glyph in their text.
     const headers = page.locator("thead th[draggable]");
     await expect(headers).toHaveText(
-      ["ID", "Person", "Type", "Description", "Size", "Color", "Purchased"],
+      ["ID", "Person⇅", "Type⇅", "Description⇅", "Size⇅", "Color⇅", "Purchased⇅"],
       { timeout: 10_000 }
     );
 
     // Drag "Color" onto the left edge of "Size" → before it. The drag must
     // start in the cell's padding — starting inside the sort button or
     // filter input is ignored.
-    await headers.filter({ hasText: /^Color$/ }).dragTo(headers.filter({ hasText: /^Size$/ }), {
+    await headers.filter({ hasText: /^Color/ }).dragTo(headers.filter({ hasText: /^Size/ }), {
       sourcePosition: { x: 2, y: 2 },
       targetPosition: { x: 4, y: 8 },
     });
 
-    await expect(headers).toHaveText(["ID", "Person", "Type", "Description", "Color", "Size", "Purchased"]);
+    await expect(headers).toHaveText(["ID", "Person⇅", "Type⇅", "Description⇅", "Color⇅", "Size⇅", "Purchased⇅"]);
 
     // The custom order survives a reload (persisted in localStorage).
     await page.reload({ waitUntil: "networkidle" });
-    await expect(headers).toHaveText(["ID", "Person", "Type", "Description", "Color", "Size", "Purchased"]);
+    await expect(headers).toHaveText(["ID", "Person⇅", "Type⇅", "Description⇅", "Color⇅", "Size⇅", "Purchased⇅"]);
 
     // "Reset order" appears only when the order is customized, and restores.
     const resetOrder = page.getByRole("button", { name: "Reset order" });
     await expect(resetOrder).toBeVisible();
     await resetOrder.click();
-    await expect(headers).toHaveText(["ID", "Person", "Type", "Description", "Size", "Color", "Purchased"]);
+    await expect(headers).toHaveText(["ID", "Person⇅", "Type⇅", "Description⇅", "Size⇅", "Color⇅", "Purchased⇅"]);
     await expect(resetOrder).not.toBeVisible();
 
     await context.close();

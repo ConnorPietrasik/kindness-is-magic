@@ -39,4 +39,22 @@ describe("ColumnHeader", () => {
     // The other box stays collapsed
     expect(to).toHaveClass("date-empty");
   });
+
+  it("always shows the sort arrow: light-grey double arrow when idle, dark single arrow for the active direction", () => {
+    const { rerender } = render(<ColumnHeader {...baseProps} />);
+
+    const idleArrow = screen.getByRole("button", { name: "Sort by Purchased" }).querySelector("span");
+    expect(idleArrow).toHaveTextContent("⇅");
+    expect(idleArrow).toHaveClass("text-gray-300");
+
+    rerender(<ColumnHeader {...baseProps} sortField="purchased_at" />);
+    const ascArrow = screen.getByRole("button", { name: "Sort by Purchased, ascending" }).querySelector("span");
+    expect(ascArrow).toHaveTextContent("↑");
+    expect(ascArrow).toHaveClass("text-gray-800");
+
+    rerender(<ColumnHeader {...baseProps} sortField="-purchased_at" />);
+    const descArrow = screen.getByRole("button", { name: "Sort by Purchased, descending" }).querySelector("span");
+    expect(descArrow).toHaveTextContent("↓");
+    expect(descArrow).toHaveClass("text-gray-800");
+  });
 });

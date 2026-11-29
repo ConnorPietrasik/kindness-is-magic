@@ -283,7 +283,7 @@ describe("AdminThankYou", () => {
 
     wrap();
 
-    let header = await screen.findByRole("button", { name: "Sort by Sponsorships" });
+    let header = await screen.findByRole("button", { name: /Sort by Sponsorships/ });
     await user.click(header);
     await waitFor(() => {
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "claim_count" }));
@@ -291,13 +291,13 @@ describe("AdminThankYou", () => {
 
     // Each sort change refetches through the page spinner (the header
     // unmounts), so re-acquire the settled header before the next click
-    header = await screen.findByRole("button", { name: "Sort by Sponsorships" });
+    header = await screen.findByRole("button", { name: /Sort by Sponsorships/ });
     await user.click(header);
     await waitFor(() => {
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-claim_count" }));
     });
 
-    header = await screen.findByRole("button", { name: "Sort by Sponsorships" });
+    header = await screen.findByRole("button", { name: /Sort by Sponsorships/ });
     await user.click(header);
     await waitFor(() => {
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: undefined }));

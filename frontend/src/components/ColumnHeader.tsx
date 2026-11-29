@@ -2,9 +2,12 @@
  * ColumnHeader — sortable table column header with an optional per-column search input.
  *
  * The label button requests a sort on click (the parent owns the
- * asc → desc → clear cycle and renders state via *sortField*); the search
- * input renders per *searchKind* — "text" sends its value as one list param
- * named *field*, "date" sends `<field>_from` / `<field>_to` day params.
+ * asc → desc → clear cycle and renders state via *sortField*); the arrow
+ * next to the label is always visible — a light-grey double arrow when
+ * idle, a dark single arrow for the active direction — so sortability is
+ * clear before the first click. The search input renders per *searchKind* —
+ * "text" sends its value as one list param named *field*, "date" sends
+ * `<field>_from` / `<field>_to` day params.
  * Date boxes are icon-only while empty (the "date-empty" class hides the
  * mm/dd/yyyy placeholder text — see index.css) and expand when a day is
  * picked. Columns without a *searchKind* (e.g. sort-only or presentational)
@@ -26,7 +29,9 @@ interface ColumnHeaderProps {
 }
 
 export function ColumnHeader({ label, field, searchKind, sortField, columnSearch, onSort, onSearchChange }: ColumnHeaderProps) {
-  const arrow = sortField === field ? "↑" : sortField === `-${field}` ? "↓" : "";
+  const direction = sortField === field ? "ascending" : sortField === `-${field}` ? "descending" : null;
+  const arrow = direction === "ascending" ? "↑" : direction === "descending" ? "↓" : "⇅";
+  const arrowClass = direction ? "text-gray-800" : "text-gray-300";
   const inputClass =
     "rounded border border-gray-200 px-1.5 py-0.5 text-xs outline-none transition-colors focus:border-btn-start focus:ring-1 focus:ring-btn-start/20";
   // From/to day boxes collapse to the calendar icon while empty and expand
@@ -47,11 +52,13 @@ export function ColumnHeader({ label, field, searchKind, sortField, columnSearch
       <button
         type="button"
         onClick={() => onSort(field)}
-        aria-label={`Sort by ${label}`}
+        aria-label={direction ? `Sort by ${label}, ${direction}` : `Sort by ${label}`}
         className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-gray-500 transition-colors hover:text-gray-700"
       >
         {label}
-        {arrow && <span className="text-[10px]">{arrow}</span>}
+        <span aria-hidden="true" className={`text-[10px] ${arrowClass}`}>
+          {arrow}
+        </span>
       </button>
       {searchKind === "text" && (
         <input

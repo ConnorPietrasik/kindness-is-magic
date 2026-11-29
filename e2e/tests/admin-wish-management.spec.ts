@@ -574,7 +574,7 @@ test.describe.serial("Admin Wish Management — spreadsheet view", () => {
     await expect(sortBtn).toContainText("↓");
     await expect.poll(async () => (await yOf(SHEET_WISH_DESC)) < (await yOf(SHEET_FUN_DESC))).toBe(true);
 
-    // Third click clears the sort — arrow goes away, grouped default returns
+    // Third click clears the sort — arrow reverts to the idle ⇅, grouped default returns
     await sortBtn.click();
     await expect(sortBtn).not.toContainText(/↑|↓/);
 

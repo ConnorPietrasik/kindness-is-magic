@@ -293,8 +293,9 @@ test.describe("Admin family people — column order (shared with main people pag
   });
 
   // The Age header on the main people page carries the sort arrow glyph.
-  // (toHaveText matches text content — no space before the glyph; getByRole
-  // matches the accessible name, which does have one.)
+  // toHaveText matches text content — no space before the glyph. The th's
+  // accessible name is composed from the inner sort button's aria-label
+  // ("Sort by Age"), so locate the Age header by text, not accessible name.
   const DEFAULT_PEOPLE_HEADERS = ["ID", "Name", "Age⇅", "Wishes (Practical + Fun)", "Family", "Actions"];
   const DEFAULT_FAMILY_PEOPLE_HEADERS = ["ID", "Name", "Age", "Practical Wish", "Fun Wish", "Actions"];
 
@@ -317,7 +318,7 @@ test.describe("Admin family people — column order (shared with main people pag
     const peopleHeaders = page.locator("thead").getByRole("columnheader");
     await expect(peopleHeaders).toHaveText(DEFAULT_PEOPLE_HEADERS);
 
-    const age = page.getByRole("columnheader", { name: "Age ⇅", exact: true });
+    const age = peopleHeaders.filter({ hasText: /^Age/ });
     const name = page.getByRole("columnheader", { name: "Name", exact: true });
     await age.dragTo(name, { targetPosition: { x: 4, y: 8 } });
     await expect(peopleHeaders).toHaveText(["ID", "Age⇅", "Name", "Wishes (Practical + Fun)", "Family", "Actions"]);

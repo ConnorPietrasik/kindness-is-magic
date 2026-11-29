@@ -63,7 +63,8 @@ const STORAGE_ADMIN = "storage/admin.json";
 /** Draggable column headers of the assigned-gifts table (checkbox/Actions excluded). */
 const giftHeaders = (page: import("@playwright/test").Page) => page.locator("thead th[draggable]");
 
-const DEFAULT_GIFT_HEADERS = ["ID", "Person", "Family", "Type", "Description", "Size", "Color", "Purchased"];
+// Sortable headers carry the idle ⇅ arrow glyph in their text.
+const DEFAULT_GIFT_HEADERS = ["ID", "Person⇅", "Family⇅", "Type⇅", "Description⇅", "Size⇅", "Color⇅", "Purchased⇅"];
 
 /**
  * Column order/visibility preferences persist in the page's localStorage,
@@ -78,12 +79,14 @@ const resetColumnsViaGear = async (page: import("@playwright/test").Page) => {
 };
 
 /**
- * Header cell by its visible text — the th's accessible name is composed
+ * Header cell by its visible text prefix — the th's accessible name is composed
  * from the inner sort button / filter input aria-labels, so
  * getByRole("columnheader", { name: … }) is not a reliable locator here.
+ * Sortable headers carry the idle ⇅ arrow glyph in their text, so match a
+ * prefix, not the full label.
  */
 const headerCell = (page: import("@playwright/test").Page, label: string) =>
-  giftHeaders(page).filter({ hasText: new RegExp(`^${label}$`) });
+  giftHeaders(page).filter({ hasText: new RegExp(`^${label}`) });
 
 const state: {
   referrerId?: number;
@@ -429,7 +432,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await expect(sortBtn).toContainText("↓");
     await expect.poll(async () => (await yOf(WISH_DESC)) < (await yOf(BATCH_WISH_DESC))).toBe(true);
 
-    // Third click clears the sort — arrow goes away, grouped default returns
+    // Third click clears the sort — arrow reverts to the idle ⇅, grouped default returns
     await sortBtn.click();
     await expect(sortBtn).not.toContainText(/↑|↓/);
 
@@ -458,26 +461,26 @@ test.describe.serial("Admin Assigned Gifts", () => {
 
     await expect(giftHeaders(page)).toHaveText([
       "ID",
-      "Person",
-      "Family",
-      "Type",
-      "Description",
-      "Color",
-      "Size",
-      "Purchased",
+      "Person⇅",
+      "Family⇅",
+      "Type⇅",
+      "Description⇅",
+      "Color⇅",
+      "Size⇅",
+      "Purchased⇅",
     ]);
 
     // The custom order survives a reload (persisted in localStorage).
     await page.reload({ waitUntil: "networkidle" });
     await expect(giftHeaders(page)).toHaveText([
       "ID",
-      "Person",
-      "Family",
-      "Type",
-      "Description",
-      "Color",
-      "Size",
-      "Purchased",
+      "Person⇅",
+      "Family⇅",
+      "Type⇅",
+      "Description⇅",
+      "Color⇅",
+      "Size⇅",
+      "Purchased⇅",
     ]);
 
     // "Reset order" appears only when the order is customized, and restores.

@@ -11,6 +11,7 @@ import { useNavigate } from "react-router-dom";
 import { AdminEmailComposer } from "../components/AdminEmailComposer";
 import { Button } from "../components/Button";
 import { ClearViewButton } from "../components/ClearViewButton";
+import { ColumnHeader } from "../components/ColumnHeader";
 import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
@@ -375,14 +376,14 @@ export default function AdminFamilies() {
       </div>
     ),
     person_count: (
-      <button
-        type="button"
-        onClick={handleSortToggle}
-        className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-gray-500 transition-colors hover:text-gray-700"
-      >
-        Person Count
-        <span className="text-[10px]">{view.sortField === "person_count" ? "↑" : view.sortField === "-person_count" ? "↓" : "⇅"}</span>
-      </button>
+      <ColumnHeader
+        label="Person Count"
+        field="person_count"
+        sortField={view.sortField ?? ""}
+        columnSearch={{}}
+        onSort={handleSortToggle}
+        onSearchChange={() => {}}
+      />
     ),
     verification_status: "Verification",
     wish_approval_status: "Wish Approval",
