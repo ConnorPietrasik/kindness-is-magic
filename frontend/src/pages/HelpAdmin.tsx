@@ -251,12 +251,14 @@ export default function HelpAdmin() {
               <p>Some wishes arrive without their cards, or the cards get damaged. The blank wish card page exists for those moments.</p>
               <HelpImage
                 src={adminWishCards}
-                alt="The blank wish cards page showing printable person cards and a family wish card with a Print button"
+                alt="The blank wish cards page showing printable person cards and a family wish card with a print layout dropdown and a Print button"
                 caption="Set how many person and family cards you need, then print."
               />
               <p>
                 Choose how many person cards and family cards to print. Each person card has lines for name, age, wish type, wish, size, and
-                color; the family card holds the whole-household wish. Fill the cards in by hand and attach each card to its gift.
+                color; the family card holds the whole-household wish. Fill the cards in by hand and attach each card to its gift. The
+                <strong>Print layout</strong> dropdown next to the Print button works like the one on your assigned wish cards: Standard
+                fits 4 full-size cards per page, Compact shrinks them to 9 per page, and Dense fits 12 smaller ones.
               </p>
             </>
           ),
@@ -284,7 +286,7 @@ export default function HelpAdmin() {
               <h3>Wish cards</h3>
               <HelpImage
                 src={adminAssignedWishCards}
-                alt="The wish cards page: a grid of printable cards, one per assigned wish, each showing the wish's ID, and a Print button"
+                alt="The wish cards page: a grid of printable cards, one per assigned wish, each showing the wish's ID, a print layout dropdown, and a Print button"
                 caption="One card per assigned gift — the ID, who it is for, and exactly what to buy."
               />
               <p>
@@ -294,7 +296,8 @@ export default function HelpAdmin() {
                 gift, and the
                 <strong>Print wish cards</strong> button at the top prints just the checked rows. Print the sheet and attach each card to
                 the gift you buy for it. The big number on the card is the wish's ID — the person's ID plus a letter for the wish type
-                (family wishes end in -F).
+                (family wishes end in -F). The <strong>Print layout</strong> dropdown next to the Print button chooses the sheet's density:
+                Standard fits 4 full-size cards per page, Compact shrinks the cards to fit 9 per page, and Dense fits 12 smaller ones.
               </p>
               <h3>Packing slips</h3>
               <HelpImage

@@ -1,6 +1,12 @@
 import type { Page, Locator } from "@playwright/test";
 import { expect } from "@playwright/test";
 
+/** Count the pages of a rendered PDF (one "/Type /Page" object per page;
+    the "/Type /Pages" tree node is excluded by the [^s] boundary). */
+export function countPdfPages(pdf: Buffer): number {
+  return (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+}
+
 /**
  * Navigate a paginated table's pages until a row containing the given text
  * is found, or we run out of pages. Returns a Locator to the row if found,

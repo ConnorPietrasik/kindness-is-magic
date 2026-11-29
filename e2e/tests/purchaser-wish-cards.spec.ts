@@ -10,15 +10,20 @@
  *  - Cards are keyed by display IDs (no family PII); person cards carry role
  *    name + age + wish type (adult cards show no type label).
  *  - Print guarantees match the public sheet: 2×2 US Letter grid, unsplit
- *    cards, hidden chrome, @page margin 0.
+ *    cards, hidden chrome, @page margin 0 — and the print-layout options
+ *    keep the same unsplit/margin guarantees: compact (3×3, 9 per page)
+ *    and dense (3×4, 12 per page, tighter 0.1in print margins).
  *
  * Self-contained: setup creates a referrer with two families (first: child
  * + adult, second: a single child) plus two fresh purchaser users (admin
  * API), assigns every wish of both families to the first purchaser, and
- * cleans everything up in afterAll.
+ * cleans everything up in afterAll. A second scenario repeats the setup
+ * with 12 all-worst-case wishes to pin the per-page card counts under
+ * maximum card content.
  */
 import { expect, test } from "@playwright/test";
 import { loginAs } from "../helpers/auth";
+import { countPdfPages } from "../helpers/assertions";
 import {
   batchAssignWishesViaApi,
   createFamilyViaApi,
@@ -277,6 +282,66 @@ test.describe.serial("Purchaser Wish Cards", () => {
     await context.close();
   });
 
+  test("compact layout: 3×3 grid, shrunken 3.1in cards, unchanged print margins", async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await loginAs(page, { email: testData.purchaserEmail, password: PASSWORD });
+    await page.goto("/purchaser/wish-cards");
+    await expect(page.locator("article.wish-card")).toHaveCount(7, { timeout: 10_000 });
+
+    await page.getByLabel("Print layout").selectOption("compact");
+
+    /* The 3×3 grid (9 cards per US Letter page) holds on screen too */
+    const grid = page.locator(".wish-cards-grid");
+    expect(await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(3);
+
+    /* Print media: the card box is 3.1in tall in plain inches (the content
+       wrapper is zoomed instead), cards stay whole, and the 0.25in print
+       margins (24px) are unchanged */
+    await page.emulateMedia({ media: "print" });
+    const cards = page.locator("article.wish-card");
+    const count = await cards.count();
+    expect(await cards.nth(0).evaluate((el) => getComputedStyle(el).minHeight)).toBe("297.6px");
+    expect(await cards.nth(0).evaluate((el) => getComputedStyle(el).marginTop)).toBe("24px");
+    for (let i = 0; i < count; i++) {
+      expect(await cards.nth(i).evaluate((el) => getComputedStyle(el).breakInside)).toBe("avoid");
+      expect(await cards.nth(i).locator(".wish-card-inner").evaluate((el) => getComputedStyle(el).zoom)).toBe("0.6");
+    }
+
+    await context.close();
+  });
+
+  test("dense layout: 3×4 grid, shrunken 2.5in cards, tighter print margins", async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await loginAs(page, { email: testData.purchaserEmail, password: PASSWORD });
+    await page.goto("/purchaser/wish-cards");
+    await expect(page.locator("article.wish-card")).toHaveCount(7, { timeout: 10_000 });
+
+    await page.getByLabel("Print layout").selectOption("dense");
+
+    /* The 3×4 grid (12 cards per US Letter page) holds on screen too */
+    const grid = page.locator(".wish-cards-grid");
+    expect(await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(3);
+
+    /* Print media: the card box is 2.5in tall in plain inches (the content
+       wrapper is zoomed instead), cards stay whole, and the dense layout
+       uses the tighter 0.1in print margins (9.6px) */
+    await page.emulateMedia({ media: "print" });
+    const cards = page.locator("article.wish-card");
+    const count = await cards.count();
+    expect(await cards.nth(0).evaluate((el) => getComputedStyle(el).minHeight)).toBe("240px");
+    expect(await cards.nth(0).evaluate((el) => getComputedStyle(el).marginTop)).toBe("9.6px");
+    for (let i = 0; i < count; i++) {
+      expect(await cards.nth(i).evaluate((el) => getComputedStyle(el).breakInside)).toBe("avoid");
+      expect(await cards.nth(i).locator(".wish-card-inner").evaluate((el) => getComputedStyle(el).zoom)).toBe("0.55");
+    }
+
+    await context.close();
+  });
+
   test("shows the empty state when nothing is assigned", async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -286,6 +351,133 @@ test.describe.serial("Purchaser Wish Cards", () => {
 
     await expect(page.getByText("No wishes to print yet.")).toBeVisible({ timeout: 10_000 });
     await expect(page.locator("article.wish-card")).toHaveCount(0);
+
+    await context.close();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Worst-case content fit                                              */
+/* ------------------------------------------------------------------ */
+
+/** 100 unbroken characters — the strictest wrapping case (overflow-wrap
+    must break the word). Every wish in this scenario carries it, so every
+    card renders at maximum content. */
+const WORST_CASE_WISH = "x".repeat(100);
+
+const worstCase: {
+  referrerId?: number;
+  referrerUserId?: number;
+  familyId?: number;
+  personIds: number[];
+  purchaserEmail: string;
+  purchaserUserId?: number;
+} = {
+  personIds: [],
+  purchaserEmail: `e2e-pwc-worst-${SUFFIX}@example.com`,
+};
+
+test.describe.serial("Purchaser Wish Cards — worst-case content", () => {
+  test.beforeAll(async ({ request: req }) => {
+    const api = await loginViaApi(req);
+
+    const referrer = await createReferrerWithUser(api, {
+      name: `E2E PWC Worst Ref ${SUFFIX}`,
+      familyLimit: 5,
+      phoneNumber: "555-000-9997",
+      email: `e2e-pwc-worst-ref-${SUFFIX}@example.com`,
+      password: PASSWORD,
+    });
+    worstCase.referrerId = referrer.referrerId;
+    worstCase.referrerUserId = referrer.userId;
+
+    /* One family → exactly 12 wishes: family wish + 5 children
+       (practical + fun each) + 1 adult */
+    const fam = await createFamilyViaApi(api, referrer.referrerId, {
+      familyName: `E2E PWC Worst Family ${SUFFIX}`,
+      familyWish: WORST_CASE_WISH,
+      contactName: `PWC Worst Contact ${SUFFIX}`,
+      phoneNumber: "555-444-6666",
+      address: `3 PWC Worst Lane ${SUFFIX}`,
+    });
+    worstCase.familyId = fam.familyId;
+
+    for (let i = 1; i <= 5; i++) {
+      const person = await createPersonViaApi(api, fam.familyId, {
+        givenName: `Worst Child ${i} ${SUFFIX}`,
+        role: i % 2 ? "son" : "daughter",
+        age: 6 + i,
+        wish: WORST_CASE_WISH,
+        /* First child also gets size + color (two extra card lines) */
+        size: i === 1 ? "XL" : undefined,
+        color: i === 1 ? "Turquoise" : undefined,
+        funWish: WORST_CASE_WISH,
+      });
+      worstCase.personIds.push(person.personId);
+    }
+    const adult = await createPersonViaApi(api, fam.familyId, {
+      givenName: `Worst Adult ${SUFFIX}`,
+      role: "father",
+      age: 45,
+      wish: WORST_CASE_WISH,
+    });
+    worstCase.personIds.push(adult.personId);
+
+    worstCase.purchaserUserId = await createPurchaserViaApi(api, worstCase.purchaserEmail);
+    const { wishes } = await listWishesViaApi(api, { familyId: fam.familyId });
+    await batchAssignWishesViaApi(api, wishes.map((w) => w.id), worstCase.purchaserUserId);
+    await api.dispose();
+  });
+
+  test.afterAll(async ({ request: req }) => {
+    const authed = await loginViaApi(req);
+    for (const personId of worstCase.personIds) await deletePersonViaApi(authed, personId);
+    if (worstCase.familyId) await deleteFamilyViaApi(authed, worstCase.familyId);
+    if (worstCase.purchaserUserId) await deleteUserViaApi(authed, worstCase.purchaserUserId);
+    if (worstCase.referrerUserId) await deleteUserViaApi(authed, worstCase.referrerUserId);
+    if (worstCase.referrerId) await deleteReferrerViaApi(authed, worstCase.referrerId);
+    await authed.dispose();
+  });
+
+  test("dense: worst-case content stays in the 2.5in box — 12 cards fill exactly one page", async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await loginAs(page, { email: worstCase.purchaserEmail, password: PASSWORD });
+    await page.goto("/purchaser/wish-cards");
+    await expect(page.locator("article.wish-card")).toHaveCount(12, { timeout: 10_000 });
+
+    await page.getByLabel("Print layout").selectOption("dense");
+    await page.emulateMedia({ media: "print" });
+
+    /* No card may grow past the 2.5in (240px) box — a taller card would
+       overflow the 4th row and break the 12-per-page guarantee */
+    const cards = page.locator("article.wish-card");
+    const heights = await cards.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    for (const h of heights) expect(h).toBeLessThanOrEqual(240.01);
+
+    expect(countPdfPages(await page.pdf({ format: "Letter", printBackground: true }))).toBe(1);
+
+    await context.close();
+  });
+
+  test("compact: worst-case content stays in the 3.1in box — 9 per page", async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await loginAs(page, { email: worstCase.purchaserEmail, password: PASSWORD });
+    await page.goto("/purchaser/wish-cards");
+    await expect(page.locator("article.wish-card")).toHaveCount(12, { timeout: 10_000 });
+
+    await page.getByLabel("Print layout").selectOption("compact");
+    await page.emulateMedia({ media: "print" });
+
+    const cards = page.locator("article.wish-card");
+    const heights = await cards.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    for (const h of heights) expect(h).toBeLessThanOrEqual(297.61);
+
+    /* 12 cards = 9 on page 1 + 3 on page 2 */
+    expect(countPdfPages(await page.pdf({ format: "Letter", printBackground: true }))).toBe(2);
 
     await context.close();
   });

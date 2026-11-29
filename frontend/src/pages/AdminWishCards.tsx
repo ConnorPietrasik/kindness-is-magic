@@ -7,16 +7,16 @@
  * so an admin can handwrite the details and attach a card to each gift.
  *
  * Fully static — the page is behind the admin-only route but makes no API
- * calls; the card counts are local UI state. The blank card chrome
- * re-implements the filled card layout page-locally (the grid and print
- * styles come from the shared `WishCardSheet`).
+ * calls; the card counts and the print-layout choice are local UI state.
+ * The blank card chrome re-implements the filled card layout page-locally
+ * (the grid and print styles come from the shared `WishCardSheet`).
  */
 
 import { useState } from "react";
 import { Button } from "../components/Button";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { Logo } from "../components/Logo";
-import { WishCardSheet } from "../components/WishCards";
+import { type WishCardLayout, WishCardLayoutSelect, WishCardSheet } from "../components/WishCards";
 import { ROUTES } from "../lib/routes";
 
 /* ------------------------------------------------------------------ */
@@ -58,6 +58,8 @@ export default function AdminWishCards() {
   // empty/garbage text is clamped to 0 by buildBlankCards.
   const [personCount, setPersonCount] = useState("3");
   const [familyCount, setFamilyCount] = useState("1");
+  // Print layout — local UI state, like the counts.
+  const [layout, setLayout] = useState<WishCardLayout>("standard");
 
   const cards = buildBlankCards(Number(personCount), Number(familyCount));
 
@@ -100,9 +102,12 @@ export default function AdminWishCards() {
               </label>
             </div>
           </div>
-          <Button variant="secondary" onClick={() => window.print()}>
-            🖨️ Print
-          </Button>
+          <div className="flex items-center gap-3">
+            <WishCardLayoutSelect value={layout} onChange={setLayout} />
+            <Button variant="secondary" onClick={() => window.print()}>
+              🖨️ Print
+            </Button>
+          </div>
         </div>
 
         {cards.length === 0 ? (
@@ -110,7 +115,7 @@ export default function AdminWishCards() {
             <p className="text-gray-500">No cards to print — set the counts above.</p>
           </div>
         ) : (
-          <WishCardSheet>
+          <WishCardSheet layout={layout}>
             {cards.map((card) => (
               <BlankCardView key={card.key} card={card} />
             ))}
@@ -129,15 +134,17 @@ function BlankCardView({ card }: { card: BlankCard }) {
   if (card.kind === "family") {
     return (
       <article className="wish-card wish-card--family flex flex-col rounded-xl border-2 border-green-700 bg-green-50 p-5">
-        <CardIdLine className="text-green-900" />
-        <h2 className="mt-4 text-2xl font-bold text-green-900">Family Wish</h2>
-        {/* Wish field — the label tops the rest of the card, which stays
-            blank for handwriting */}
-        <div className="mt-3 flex-1">
-          <p className="text-xl font-semibold text-green-900">Wish:</p>
-        </div>
-        <div className="text-lg font-semibold text-green-900">
-          <SizeColorLines />
+        <div className="wish-card-inner flex flex-1 flex-col">
+          <CardIdLine className="text-green-900" />
+          <h2 className="mt-4 text-2xl font-bold text-green-900">Family Wish</h2>
+          {/* Wish field — the label tops the rest of the card, which stays
+              blank for handwriting */}
+          <div className="mt-3 flex-1">
+            <p className="text-xl font-semibold text-green-900">Wish:</p>
+          </div>
+          <div className="text-lg font-semibold text-green-900">
+            <SizeColorLines />
+          </div>
         </div>
       </article>
     );
@@ -145,22 +152,24 @@ function BlankCardView({ card }: { card: BlankCard }) {
 
   return (
     <article className="wish-card flex flex-col rounded-xl border border-slate-300 bg-white p-5">
-      <CardIdLine className="text-gray-700" />
-      {/* Name label at the filled card's heading size */}
-      <h2 className="mt-4 text-2xl font-bold text-gray-900">Name:</h2>
-      {/* Subline with the age and wish-type labels — the wide gap after
-          "Age:" is the space to write the age in */}
-      <p className="mt-1 flex items-center gap-x-8 text-sm font-medium text-gray-600">
-        <span>Age:</span>
-        <span>Wish type:</span>
-      </p>
-      {/* Wish field — the label tops the rest of the card, which stays blank
-          for handwriting */}
-      <div className="mt-3 flex-1">
-        <p className="text-xl font-semibold text-gray-900">Wish:</p>
-      </div>
-      <div className="text-lg font-semibold text-gray-900">
-        <SizeColorLines />
+      <div className="wish-card-inner flex flex-1 flex-col">
+        <CardIdLine className="text-gray-700" />
+        {/* Name label at the filled card's heading size */}
+        <h2 className="mt-4 text-2xl font-bold text-gray-900">Name:</h2>
+        {/* Subline with the age and wish-type labels — the wide gap after
+            "Age:" is the space to write the age in */}
+        <p className="mt-1 flex items-center gap-x-8 text-sm font-medium text-gray-600">
+          <span>Age:</span>
+          <span>Wish type:</span>
+        </p>
+        {/* Wish field — the label tops the rest of the card, which stays blank
+            for handwriting */}
+        <div className="mt-3 flex-1">
+          <p className="text-xl font-semibold text-gray-900">Wish:</p>
+        </div>
+        <div className="text-lg font-semibold text-gray-900">
+          <SizeColorLines />
+        </div>
       </div>
     </article>
   );

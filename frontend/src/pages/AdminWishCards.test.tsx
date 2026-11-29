@@ -145,6 +145,26 @@ describe("AdminWishCards page", () => {
     expect(printSpy).toHaveBeenCalledOnce();
   });
 
+  it("offers the print layout options and switches the sheet grid to compact", async () => {
+    const user = userEvent.setup();
+    const view = renderPage();
+
+    const select = screen.getByRole("combobox", { name: "Print layout" });
+    expect(select).toHaveValue("standard");
+
+    await user.selectOptions(select, "compact");
+    const grid = view.container.querySelector(".wish-cards-grid");
+    expect(grid).toHaveClass("wish-cards-grid--compact");
+
+    await user.selectOptions(select, "dense");
+    expect(grid).toHaveClass("wish-cards-grid--dense");
+    expect(grid).not.toHaveClass("wish-cards-grid--compact");
+
+    await user.selectOptions(select, "standard");
+    expect(grid).not.toHaveClass("wish-cards-grid--compact");
+    expect(grid).not.toHaveClass("wish-cards-grid--dense");
+  });
+
   it("links back to the dashboard", () => {
     renderPage();
 

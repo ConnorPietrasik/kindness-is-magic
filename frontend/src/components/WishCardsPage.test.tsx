@@ -199,6 +199,26 @@ describe("WishCardsPage", () => {
     expect(printSpy).toHaveBeenCalledOnce();
   });
 
+  it("offers the print layout options and switches the sheet grid to compact", async () => {
+    const user = userEvent.setup();
+    const view = renderPage(() => Promise.resolve(mockGroups));
+
+    const select = await screen.findByRole("combobox", { name: "Print layout" });
+    expect(select).toHaveValue("standard");
+
+    await user.selectOptions(select, "compact");
+    const grid = view.container.querySelector(".wish-cards-grid");
+    expect(grid).toHaveClass("wish-cards-grid--compact");
+
+    await user.selectOptions(select, "dense");
+    expect(grid).toHaveClass("wish-cards-grid--dense");
+    expect(grid).not.toHaveClass("wish-cards-grid--compact");
+
+    await user.selectOptions(select, "standard");
+    expect(grid).not.toHaveClass("wish-cards-grid--compact");
+    expect(grid).not.toHaveClass("wish-cards-grid--dense");
+  });
+
   it("shows the empty state when no wishes are assigned", async () => {
     renderPage(() => Promise.resolve([]));
 

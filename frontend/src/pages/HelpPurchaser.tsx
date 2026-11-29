@@ -86,13 +86,18 @@ export default function HelpPurchaser() {
               </p>
               <HelpImage
                 src={purchaserWishCards}
-                alt="The wish cards page: a grid of printable cards, one per assigned wish, each showing the wish's ID, and a Print button"
+                alt="The wish cards page: a grid of printable cards, one per assigned wish, each showing the wish's ID, a print layout dropdown, and a Print button"
                 caption="One card per gift — the ID, who it is for, and exactly what to buy."
               />
               <p>
                 Print the sheet and attach each card to the gift you buy for it. The big number on the card is the wish's ID — the person's
                 ID plus a letter for the wish type (family wishes end in -F) — which is how the delivery team matches each gift to the right
                 family and person.
+              </p>
+              <p>
+                The <strong>Print layout</strong> dropdown next to the Print button chooses the sheet's density: <strong>Standard</strong>
+                fits 4 full-size cards per page, <strong>Compact</strong> shrinks the cards to fit 9 per page, and <strong>Dense</strong>{" "}
+                fits 12 smaller ones — easier to cut out and keep in your pocket while you shop.
               </p>
             </>
           ),

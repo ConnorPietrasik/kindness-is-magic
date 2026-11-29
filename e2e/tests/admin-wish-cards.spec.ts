@@ -8,12 +8,16 @@
  *    heading and no Name/Age labels.
  *  - The count inputs re-render the card set.
  *  - Print media mirrors the public wish-cards sheet: 2-column grid,
- *    unsplit cards, hidden screen chrome, @page margin 0.
+ *    unsplit cards, hidden screen chrome, @page margin 0 — and the
+ *    print-layout options keep the same unsplit/margin guarantees: compact
+ *    (3×3, 9 per page) and dense (3×4, 12 per page, tighter 0.1in print
+ *    margins — 12 cards fill exactly one US Letter page).
  *
  * Self-contained: the page is static (no API, no data), so this spec uses
  * only the admin storageState — no setup or teardown.
  */
 import { test, expect } from "@playwright/test";
+import { countPdfPages } from "../helpers/assertions";
 
 test.describe("Admin Blank Wish Cards", () => {
   test("dashboard tile links to the blank wish cards page", async ({ browser }) => {
@@ -120,6 +124,87 @@ test.describe("Admin Blank Wish Cards", () => {
       return null;
     });
     expect(pageMargin).toBe("0px");
+
+    await context.close();
+  });
+
+  test("compact layout: 3×3 grid, shrunken 3.1in cards, unchanged print margins", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/wish-cards");
+
+    await page.getByLabel("Print layout").selectOption("compact");
+
+    /* The 3×3 grid (9 cards per US Letter page) holds on screen too */
+    const grid = page.locator(".wish-cards-grid");
+    expect(await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(3);
+
+    /* Print media: the card box is 3.1in tall in plain inches (the content
+       wrapper is zoomed instead), cards stay whole, and the 0.25in print
+       margins (24px) are unchanged */
+    await page.emulateMedia({ media: "print" });
+    const cards = page.locator("article.wish-card");
+    const count = await cards.count();
+    expect(await cards.nth(0).evaluate((el) => getComputedStyle(el).minHeight)).toBe("297.6px");
+    expect(await cards.nth(0).evaluate((el) => getComputedStyle(el).marginTop)).toBe("24px");
+    for (let i = 0; i < count; i++) {
+      expect(await cards.nth(i).evaluate((el) => getComputedStyle(el).breakInside)).toBe("avoid");
+      expect(await cards.nth(i).locator(".wish-card-inner").evaluate((el) => getComputedStyle(el).zoom)).toBe("0.6");
+    }
+
+    await context.close();
+  });
+
+  test("dense layout: 3×4 grid, shrunken 2.5in cards, tighter print margins", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/wish-cards");
+
+    await page.getByLabel("Print layout").selectOption("dense");
+
+    /* The 3×4 grid (12 cards per US Letter page) holds on screen too */
+    const grid = page.locator(".wish-cards-grid");
+    expect(await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(3);
+
+    /* Print media: the card box is 2.5in tall in plain inches (the content
+       wrapper is zoomed instead), cards stay whole, and the dense layout
+       uses the tighter 0.1in print margins (9.6px) */
+    await page.emulateMedia({ media: "print" });
+    const cards = page.locator("article.wish-card");
+    const count = await cards.count();
+    expect(await cards.nth(0).evaluate((el) => getComputedStyle(el).minHeight)).toBe("240px");
+    expect(await cards.nth(0).evaluate((el) => getComputedStyle(el).marginTop)).toBe("9.6px");
+    for (let i = 0; i < count; i++) {
+      expect(await cards.nth(i).evaluate((el) => getComputedStyle(el).breakInside)).toBe("avoid");
+      expect(await cards.nth(i).locator(".wish-card-inner").evaluate((el) => getComputedStyle(el).zoom)).toBe("0.55");
+    }
+
+    await context.close();
+  });
+
+  test("dense layout paginates 12 cards per US Letter page", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/wish-cards");
+    await page.getByLabel("Print layout").selectOption("dense");
+
+    await page.getByLabel("Person cards").fill("9");
+    await page.getByLabel("Family cards").fill("3");
+    await expect(page.locator("article.wish-card")).toHaveCount(12, { timeout: 10_000 });
+
+    /* 12 cards fill exactly one US Letter page — no card spills over */
+    await page.emulateMedia({ media: "print" });
+    expect(countPdfPages(await page.pdf({ format: "Letter", printBackground: true }))).toBe(1);
+
+    /* 13 cards need a second page (the 13th starts page 2) */
+    await page.emulateMedia({ media: "screen" });
+    await page.getByLabel("Person cards").fill("10");
+    await expect(page.locator("article.wish-card")).toHaveCount(13);
+    await page.emulateMedia({ media: "print" });
+    expect(countPdfPages(await page.pdf({ format: "Letter", printBackground: true }))).toBe(2);
 
     await context.close();
   });

@@ -3,19 +3,22 @@
  *
  * Used by the public per-family sheet (FamilyWishCards) and the purchaser's
  * sheet covering every assigned wish (PurchaserWishCards): the same card
- * layout, 2×2 US Letter grid (4 cards per page), and print styles (B&W,
- * cards unsplit, screen chrome hidden).
+ * layout and print styles (B&W, cards unsplit, screen chrome hidden), in
+ * one of three print layouts:
+ *
+ *  - standard — 2×2 US Letter grid (4 cards per page) at the card's full
+ *    size (3.7in × 4.9in);
+ *  - compact — 3×3 grid (9 cards per page) with shrunken cards (2.6in ×
+ *    3.1in, content zoomed 0.6);
+ *  - dense — 3×4 grid (12 cards per page) with smaller cards (2.6in ×
+ *    2.5in, content zoomed 0.55, tighter 0.1in print margins) for the
+ *    densest pocket-size sheets; the purchaser/admin print pages offer the
+ *    choice, the public page stays standard.
  *
  * Each card leads with the wish ID + logo oversized for distance
  * readability — the ID block takes ~2/3 of the card width, the logo the
  * remaining 1/3. The family-wish card keeps a heavier green border so the
  * two card styles stay distinguishable in B&W.
- *
- * Print contract (e2e asserts on it): `.wish-cards-grid` is 2 columns,
- * `article.wish-card` keeps `break-inside: avoid` under print media, and
- * `@page` margin is 0 so the browser skips its print header/footer — the
- * cards' own 0.25in print margins keep content off the paper edge on every
- * page.
  */
 
 import type { ReactNode } from "react";
@@ -127,23 +130,64 @@ export function buildWishCardsFromGroups(groups: WishCardFamily[]): WishCard[] {
 /* Sheet                                                               */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* Print layout                                                        */
+/* ------------------------------------------------------------------ */
+
+export type WishCardLayout = "standard" | "compact" | "dense";
+
+/** The toolbar option list — the labels carry the per-page counts. */
+export const WISH_CARD_LAYOUT_OPTIONS: { value: WishCardLayout; label: string }[] = [
+  { value: "standard", label: "Standard — 4 per page" },
+  { value: "compact", label: "Compact — 9 per page" },
+  { value: "dense", label: "Dense — 12 per page" },
+];
+
+/**
+ * Print-layout picker for the sheet toolbars. The option labels are
+ * self-describing, so the select ships without a visible label (aria-label
+ * only).
+ */
+export function WishCardLayoutSelect({ value, onChange }: { value: WishCardLayout; onChange: (layout: WishCardLayout) => void }) {
+  return (
+    <select
+      aria-label="Print layout"
+      value={value}
+      onChange={(e) => onChange(e.target.value as WishCardLayout)}
+      className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700 transition-colors focus:border-btn-start focus:outline-none focus:ring-1 focus:ring-btn-start/50"
+    >
+      {WISH_CARD_LAYOUT_OPTIONS.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export interface WishCardSheetProps {
   /** One card element per card (keyed), in print order. */
   children: ReactNode;
+  /** Print layout — "standard" (2×2, 4 cards/US Letter page, the default),
+      "compact" (3×3, 9 cards/page), or "dense" (3×4, 12 cards/page). */
+  layout?: WishCardLayout;
 }
 
 /**
- * The 2×2 wish-card grid plus the print styles that ship with it.
+ * The wish-card grid plus the print styles that ship with it.
  *
- * Four cards fit per US Letter page on screen and under print media alike.
- * The styles are page-agnostic: they target the grid/card classes, the
- * page's `.no-print` chrome, and the page's <main>.
+ * Standard: four cards per US Letter page (2×2), on screen and under print
+ * media alike. Compact: nine per page (3×3); dense: twelve (3×4). In both
+ * dense layouts the card box stays in plain inches (cut lines and the print
+ * margins keep their shape) and the card content is zoomed instead, so the
+ * screen preview matches the print. The styles are page-agnostic: they
+ * target the grid/card classes, the page's `.no-print` chrome, and the
+ * page's <main>.
  */
-export function WishCardSheet({ children }: WishCardSheetProps) {
+export function WishCardSheet({ children, layout = "standard" }: WishCardSheetProps) {
   return (
     <>
-      <div className="wish-cards-grid">{children}</div>
-      {/* Print styles — US Letter, 2×2 grid, 4 cards per page */}
+      <div className={layout === "standard" ? "wish-cards-grid" : `wish-cards-grid wish-cards-grid--${layout}`}>{children}</div>
       <style>{`
         /* @page margin 0 — with any margin, the browser draws its print
            header/footer (date, page title, URL) in that space. The visual
@@ -163,6 +207,35 @@ export function WishCardSheet({ children }: WishCardSheetProps) {
           page-break-inside: avoid;
           overflow-wrap: break-word;
         }
+        /* Compact layout — 3×3 (9 cards per US Letter page). Page fit
+           (print): 3 rows × (3.1in card + 2×0.25in margins) = 10.8in <
+           11in; width: 3 × 2.6in + 2 × 0.15in gaps = 8.1in → 0.2in side
+           margins. The card box stays 3.1in tall in plain inches — the
+           content wrapper is zoomed instead. */
+        .wish-cards-grid--compact {
+          grid-template-columns: repeat(3, minmax(0, 2.6in));
+          gap: 0.15in;
+        }
+        .wish-cards-grid--compact .wish-card { min-height: 3.1in; }
+        .wish-cards-grid--compact .wish-card-inner { zoom: 0.6; }
+        /* Dense layout — 3×4 (12 cards per US Letter page). Page fit
+           (print): 4 rows × (2.5in card + 2×0.1in margins) = 10.8in <
+           11in; the width is the compact grid's (3 × 2.6in + 2 × 0.15in
+           gaps = 8.1in → 0.2in side margins). The card's top/bottom
+           padding drops from 20px to 12px and the content wrapper zooms
+           0.55. */
+        .wish-cards-grid--dense {
+          grid-template-columns: repeat(3, minmax(0, 2.6in));
+          /* row-gap 0.2in matches the print row gap (2×0.1in card
+             margins) so the screen preview mirrors the sheet */
+          gap: 0.2in 0.15in;
+        }
+        .wish-cards-grid--dense .wish-card {
+          min-height: 2.5in;
+          padding-top: 12px;
+          padding-bottom: 12px;
+        }
+        .wish-cards-grid--dense .wish-card-inner { zoom: 0.55; }
         @media print {
           .no-print { display: none !important; }
           body { background: white !important; }
@@ -182,6 +255,9 @@ export function WishCardSheet({ children }: WishCardSheetProps) {
             box-shadow: none !important;
           }
           .wish-card--family { border-width: 3px !important; }
+          /* Dense uses tighter top/bottom print margins (0.1in) to fit
+             the 4th row — 0.25in would not. */
+          .wish-cards-grid--dense .wish-card { margin: 0.1in 0; }
         }
       `}</style>
     </>
@@ -196,18 +272,20 @@ export function WishCardView({ card }: { card: WishCard }) {
   if (card.kind === "family") {
     return (
       <article className="wish-card wish-card--family flex flex-col rounded-xl border-2 border-green-700 bg-green-50 p-5">
-        {/* ID + logo oversized for distance readability — ID block ≈ 2/3 of
-            the card width, logo the remaining 1/3 */}
-        <div className="flex items-center">
-          <div className="flex w-1/3 justify-center">
-            <Logo className="h-24 w-24" variant="print" />
+        <div className="wish-card-inner flex flex-1 flex-col">
+          {/* ID + logo oversized for distance readability — ID block ≈ 2/3 of
+              the card width, logo the remaining 1/3 */}
+          <div className="flex items-center">
+            <div className="flex w-1/3 justify-center">
+              <Logo className="h-24 w-24" variant="print" />
+            </div>
+            <span className="w-2/3 text-right font-mono text-4xl font-black leading-none text-green-900">#{card.display_id}</span>
           </div>
-          <span className="w-2/3 text-right font-mono text-4xl font-black leading-none text-green-900">#{card.display_id}</span>
-        </div>
-        <h2 className="mt-4 text-2xl font-bold text-green-900">Family Wish</h2>
-        <p className="mt-3 flex-1 text-xl font-semibold leading-snug text-gray-900">{card.description}</p>
-        <div className="text-lg font-semibold text-green-900">
-          <SizeColorLines card={card} />
+          <h2 className="mt-4 text-2xl font-bold text-green-900">Family Wish</h2>
+          <p className="mt-3 flex-1 text-xl font-semibold leading-snug text-gray-900">{card.description}</p>
+          <div className="text-lg font-semibold text-green-900">
+            <SizeColorLines card={card} />
+          </div>
         </div>
       </article>
     );
@@ -215,22 +293,24 @@ export function WishCardView({ card }: { card: WishCard }) {
 
   return (
     <article className="wish-card flex flex-col rounded-xl border border-slate-300 bg-white p-5">
-      {/* ID + logo oversized for distance readability — ID block ≈ 2/3 of
-          the card width, logo the remaining 1/3 */}
-      <div className="flex items-center">
-        <div className="flex w-1/3 justify-center">
-          <Logo className="h-24 w-24" variant="print" />
+      <div className="wish-card-inner flex flex-1 flex-col">
+        {/* ID + logo oversized for distance readability — ID block ≈ 2/3 of
+            the card width, logo the remaining 1/3 */}
+        <div className="flex items-center">
+          <div className="flex w-1/3 justify-center">
+            <Logo className="h-24 w-24" variant="print" />
+          </div>
+          <span className="w-2/3 text-right font-mono text-4xl font-black leading-none text-gray-700">#{card.display_id}</span>
         </div>
-        <span className="w-2/3 text-right font-mono text-4xl font-black leading-none text-gray-700">#{card.display_id}</span>
-      </div>
-      <h2 className="mt-4 text-2xl font-bold text-gray-900">{card.name}</h2>
-      <p className="mt-1 text-sm font-medium text-gray-600">
-        Age {card.age}
-        {card.wish_type ? ` · ${card.wish_type}` : ""}
-      </p>
-      <p className="mt-3 flex-1 text-xl font-semibold leading-snug text-gray-900">{card.description}</p>
-      <div className="text-lg font-semibold text-gray-900">
-        <SizeColorLines card={card} />
+        <h2 className="mt-4 text-2xl font-bold text-gray-900">{card.name}</h2>
+        <p className="mt-1 text-sm font-medium text-gray-600">
+          Age {card.age}
+          {card.wish_type ? ` · ${card.wish_type}` : ""}
+        </p>
+        <p className="mt-3 flex-1 text-xl font-semibold leading-snug text-gray-900">{card.description}</p>
+        <div className="text-lg font-semibold text-gray-900">
+          <SizeColorLines card={card} />
+        </div>
       </div>
     </article>
   );

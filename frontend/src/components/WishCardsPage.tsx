@@ -3,9 +3,9 @@
  *
  * Used by the purchaser's sheet (every wish assigned to them), the admin's
  * own sheet ("My Assigned Gifts"), and the admin's Manage-Wishes selection
- * sheet: same header, toolbar, states, and the `WishCardSheet` 2×2 US
- * Letter grid with its print styles. The page is read-only — print and
- * attach each card to its gift.
+ * sheet: same header, toolbar (including the standard/compact/dense
+ * print-layout option), states, and the `WishCardSheet` grid with its print
+ * styles. The page is read-only — print and attach each card to its gift.
  *
  * An optional `?wish_ids=1,2,3` URL param restricts the sheet to those
  * wishes (single/batch print from the list pages); without it the sheet
@@ -19,13 +19,14 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { WishCardFamily } from "../types";
 import { Button } from "./Button";
 import { BackLink, HeaderBar } from "./HeaderBar";
 import { PageError } from "./PageError";
 import { PageSpinner } from "./Spinner";
-import { buildWishCardsFromGroups, WishCardSheet, WishCardView } from "./WishCards";
+import { buildWishCardsFromGroups, type WishCardLayout, WishCardLayoutSelect, WishCardSheet, WishCardView } from "./WishCards";
 
 export interface WishCardsPageProps {
   /** Fetch the family-grouped wish-card data. *wishIds* (when set) restricts the sheet to those wishes. */
@@ -39,6 +40,9 @@ export interface WishCardsPageProps {
 }
 
 export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCardsPageProps) {
+  // Print layout — local UI state (the sheet is print-only; the choice is not
+  // server data and is not persisted).
+  const [layout, setLayout] = useState<WishCardLayout>("standard");
   // Optional selection from the list pages' print actions (comma-separated;
   // non-numeric junk is dropped, mirroring AdminPackingSlips). A param that
   // parses to nothing (absent or whitespace-only) means "no selection" —
@@ -96,9 +100,12 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
               The numbers are each person's individual ID, and the final letter is the wish type.
             </p>
           </div>
-          <Button variant="secondary" onClick={() => window.print()}>
-            🖨️ Print
-          </Button>
+          <div className="flex items-center gap-3">
+            <WishCardLayoutSelect value={layout} onChange={setLayout} />
+            <Button variant="secondary" onClick={() => window.print()}>
+              🖨️ Print
+            </Button>
+          </div>
         </div>
 
         {cards.length === 0 ? (
@@ -109,7 +116,7 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
             </p>
           </div>
         ) : (
-          <WishCardSheet>
+          <WishCardSheet layout={layout}>
             {cards.map((card) => (
               <WishCardView key={card.key} card={card} />
             ))}
