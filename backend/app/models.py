@@ -227,6 +227,23 @@ class WishLockLevel(str, enum.Enum):
     admin = "admin"
 
 
+class WishApprovalStatus(str, enum.Enum):
+    """Derived wish approval workflow state (sent by the API in place of the raw lock level).
+
+    * ``entering_wishes`` — family is still adding people/wishes (or revising
+      after a referrer rejection); no review request pending.
+    * ``waiting_referrer`` — family requested review; referrer hasn't acted.
+    * ``waiting_admin`` — referrer approved; admin hasn't (or admin rejected
+      and the referrer hasn't re-submitted).
+    * ``fully_approved`` — admin approved; wishes visible to donors.
+    """
+
+    entering_wishes = "entering_wishes"
+    waiting_referrer = "waiting_referrer"
+    waiting_admin = "waiting_admin"
+    fully_approved = "fully_approved"
+
+
 class Family(Base):
     __tablename__ = "family"
     __table_args__ = (
@@ -281,6 +298,17 @@ class Family(Base):
 
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @property
+    def wish_approval_status(self) -> WishApprovalStatus:
+        """Derived approval workflow position (see :class:`WishApprovalStatus`)."""
+        if self.wish_lock_level == WishLockLevel.admin:
+            return WishApprovalStatus.fully_approved
+        if self.wish_lock_level == WishLockLevel.referrer:
+            return WishApprovalStatus.waiting_admin
+        if self.wish_review_requested_at is not None:
+            return WishApprovalStatus.waiting_referrer
+        return WishApprovalStatus.entering_wishes
 
     referrer: Mapped["Referrer | None"] = relationship("Referrer", back_populates="families")
     persons: Mapped[list["Person"]] = relationship("Person", back_populates="family", cascade="all, delete-orphan")

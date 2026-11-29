@@ -50,7 +50,7 @@ export interface AdminFamiliesListParams extends AdminListParams {
   search_phone?: string;
   search_wish?: string;
   verification_status?: string;
-  wish_lock_level?: string;
+  wish_approval_status?: string;
   min_person_count?: number;
   max_person_count?: number;
 }
@@ -92,7 +92,7 @@ export interface AdminWishesListParams extends AdminListParams {
   wish_type?: string;
   /** Owner-family state filters (omitted = all). */
   family_cash_only?: boolean;
-  family_wish_lock_level?: string;
+  family_wish_approval_status?: string;
   // Per-column text search
   description?: string;
   size?: string;

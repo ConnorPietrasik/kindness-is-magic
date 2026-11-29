@@ -144,7 +144,7 @@ class TestAdminResetWishState:
         resp = test_client.post(f"/api/admin/families/{fam.id}/reset-wish-state")
         assert resp.status_code == 200
         body = resp.json()
-        assert body["wish_lock_level"] == WishLockLevel.family
+        assert body["wish_approval_status"] == "entering_wishes"
         assert body["wish_review_requested_at"] is None
         assert body["wish_rejection_reason"] is None
 
@@ -157,7 +157,7 @@ class TestAdminResetWishState:
         resp = test_client.post(f"/api/admin/families/{fam.id}/reset-wish-state")
         assert resp.status_code == 200
         body = resp.json()
-        assert body["wish_lock_level"] == WishLockLevel.family
+        assert body["wish_approval_status"] == "entering_wishes"
 
     def test_200_resets_already_family_locked(self, test_client: TestClient, admin_user, locked_family):
         """Reset on an already family-locked family is a no-op (still succeeds)."""
@@ -168,7 +168,7 @@ class TestAdminResetWishState:
         resp = test_client.post(f"/api/admin/families/{fam.id}/reset-wish-state")
         assert resp.status_code == 200
         body = resp.json()
-        assert body["wish_lock_level"] == WishLockLevel.family
+        assert body["wish_approval_status"] == "entering_wishes"
 
     def test_clears_rejection_reason(self, test_client: TestClient, admin_user, referrer_locked_family_with_review, db: Session):
         """Reset clears any existing rejection reason."""

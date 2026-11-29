@@ -64,7 +64,7 @@ export default function PurchaserAssignedGifts() {
           unmarkPurchasedFn={purchaserUnmarkPurchased}
           batchMarkPurchasedFn={purchaserBatchMarkPurchased}
           renderFamilyCell={(w) =>
-            w.wish_lock_level === "admin" ? (
+            w.wish_approval_status === "fully_approved" ? (
               <Link to={route.familyWishList(w.family_id)} className="text-btn-start hover:underline">
                 {w.family_display_id}
               </Link>

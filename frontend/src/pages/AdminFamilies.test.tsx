@@ -35,7 +35,7 @@ function makeFamily(overrides: Partial<FamilyDetail>): FamilyDetail {
     deleted_at: null,
     person_count: 0,
     verification_status: "verified",
-    wish_lock_level: "family",
+    wish_approval_status: "entering_wishes",
     wish_review_requested_at: null,
     wish_rejection_reason: null,
     referrer_notes: null,
@@ -67,7 +67,7 @@ const mockFamily2 = makeFamily({
   contact_name: "Sam Smith",
   family_wish: "A tent",
   phone_number: "5557654321",
-  wish_lock_level: "admin",
+  wish_approval_status: "fully_approved",
 });
 
 const mockFamilyDeleted = makeFamily({
@@ -409,7 +409,7 @@ describe("AdminFamilies", () => {
     expect(screen.queryByText(/Edit admin-approved family\?/)).not.toBeInTheDocument();
   });
 
-  it("dropdown items respect the wish lock level", async () => {
+  it("dropdown items respect the wish approval status", async () => {
     const user = userEvent.setup();
     mockListApis();
 
@@ -419,7 +419,7 @@ describe("AdminFamilies", () => {
       expect(screen.getByText("The Johnsons")).toBeInTheDocument();
     });
 
-    // Row 0 — family lock: "Unapprove" hidden, "Fully approve" shown
+    // Row 0 — entering wishes: "Unapprove" hidden, "Fully approve" shown
     let menu = await openRowMenu(user, 0);
     expect(within(menu).queryByRole("menuitem", { name: "Unapprove" })).not.toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Fully approve" })).toBeInTheDocument();
@@ -428,7 +428,7 @@ describe("AdminFamilies", () => {
     await user.click(triggers[0]!); // close
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
-    // Row 1 — admin lock: "Unapprove" shown, "Fully approve" hidden
+    // Row 1 — fully approved: "Unapprove" shown, "Fully approve" hidden
     menu = await openRowMenu(user, 1);
     expect(within(menu).getByRole("menuitem", { name: "Unapprove" })).toBeInTheDocument();
     expect(within(menu).queryByRole("menuitem", { name: "Fully approve" })).not.toBeInTheDocument();
@@ -762,7 +762,7 @@ describe("AdminFamilies — persisted view state", () => {
       minPersonCount: "",
       maxPersonCount: "",
       verificationStatus: "",
-      lockLevel: "",
+      approvalStatus: "",
       sortField: null,
       newestFirst: false,
     });

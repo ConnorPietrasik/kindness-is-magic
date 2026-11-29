@@ -48,7 +48,7 @@ function makeFamily(overrides: Partial<FamilyDetail> & Pick<FamilyDetail, "id" |
     deleted_at: null,
     person_count: 3,
     verification_status: "verified",
-    wish_lock_level: "family",
+    wish_approval_status: "entering_wishes",
     wish_review_requested_at: null,
     wish_rejection_reason: null,
     referrer_notes: null,
@@ -65,11 +65,11 @@ const familyEditable = makeFamily({ id: 1, family_name: "The Smiths" });
 const familyRejectedByAdmin = makeFamily({
   id: 2,
   family_name: "The Joneses",
-  wish_lock_level: "referrer",
+  wish_approval_status: "waiting_admin",
   wish_rejection_reason: "Please add more details",
 });
-const familyAwaitingAdmin = makeFamily({ id: 3, family_name: "The Browns", wish_lock_level: "referrer" });
-const familyAdminLocked = makeFamily({ id: 4, family_name: "The Greens", wish_lock_level: "admin" });
+const familyAwaitingAdmin = makeFamily({ id: 3, family_name: "The Browns", wish_approval_status: "waiting_admin" });
+const familyAdminLocked = makeFamily({ id: 4, family_name: "The Greens", wish_approval_status: "fully_approved" });
 
 const allFamilies = [familyEditable, familyRejectedByAdmin, familyAwaitingAdmin, familyAdminLocked];
 

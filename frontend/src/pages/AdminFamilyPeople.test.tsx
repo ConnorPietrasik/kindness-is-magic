@@ -30,7 +30,7 @@ const mockFamily: FamilyDetail = {
   deleted_at: null,
   person_count: 1,
   verification_status: "verified",
-  wish_lock_level: "family",
+  wish_approval_status: "entering_wishes",
   wish_review_requested_at: null,
   wish_rejection_reason: null,
   referrer_notes: null,
@@ -158,7 +158,7 @@ describe("AdminFamilyPeople", () => {
   });
 
   it("hides Fully approve and shows View wish list for admin-locked families", async () => {
-    renderPage({ wish_lock_level: "admin" });
+    renderPage({ wish_approval_status: "fully_approved" });
 
     await screen.findAllByText("The Johnsons");
     expect(screen.queryByRole("button", { name: "Fully approve" })).not.toBeInTheDocument();
@@ -253,7 +253,7 @@ describe("AdminFamilyPeople", () => {
 
   it("fully approve flow confirms and calls API", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "adminApproveWishes").mockResolvedValue({ ...mockFamily, wish_lock_level: "admin" });
+    vi.spyOn(api, "adminApproveWishes").mockResolvedValue({ ...mockFamily, wish_approval_status: "fully_approved" });
     renderPage();
 
     await user.click(await screen.findByRole("button", { name: "Fully approve" }));

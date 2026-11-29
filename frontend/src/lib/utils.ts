@@ -1,4 +1,4 @@
-import type { EmailStatus, WishLockLevel } from "../types";
+import type { EmailStatus, WishApprovalStatus } from "../types";
 
 /**
  * Safe localStorage access — wrappers that never throw.
@@ -184,16 +184,16 @@ export function humanize(str: string | null | undefined): string {
 }
 
 /**
- * getLockLevelRowClass — row highlight class for a family by wish lock level.
+ * getApprovalStatusRowClass — row highlight class for a family by wish approval status.
  *
- * Admin-locked rows get a green tint, referrer-locked rows an amber tint.
+ * Fully approved rows get a green tint, waiting-admin rows an amber tint.
  * Soft-deleted rows are never highlighted. Accepts any object with the two
  * relevant fields (FamilyDetail, FamilySummary, …).
  */
-export function getLockLevelRowClass(family: { deleted_at: string | null; wish_lock_level: string }): string {
+export function getApprovalStatusRowClass(family: { deleted_at: string | null; wish_approval_status: string }): string {
   if (family.deleted_at != null) return "";
-  if (family.wish_lock_level === "admin") return "bg-emerald-50";
-  if (family.wish_lock_level === "referrer") return "bg-amber-50";
+  if (family.wish_approval_status === "fully_approved") return "bg-emerald-50";
+  if (family.wish_approval_status === "waiting_admin") return "bg-amber-50";
   return "";
 }
 
@@ -317,18 +317,17 @@ export function nowIso(): string {
 /**
  * isFamilyLocked — determine whether a family's wishes are locked for editing.
  *
- * A family is locked when:
- * - wish_lock_level is not "family" (referrer or admin has taken control), or
- * - a review request is pending (wish_review_requested_at is set).
+ * A family is locked unless it is still entering wishes — i.e. locked for
+ * editing once it is waiting on the referrer, waiting on the admin, or fully
+ * approved.
  */
 export interface FamilyLockFields {
-  wish_lock_level: string;
-  wish_review_requested_at: string | null;
+  wish_approval_status: string;
 }
 
 export function isFamilyLocked(family: FamilyLockFields | null | undefined): boolean {
   if (family == null) return false;
-  return family.wish_lock_level !== "family" || family.wish_review_requested_at != null;
+  return family.wish_approval_status !== "entering_wishes";
 }
 
 /**
@@ -353,15 +352,15 @@ export function isExpiredInvite(invite: InviteExpiryFields): boolean {
  * take on a family. Single source of truth shared by the referrer families
  * list and detail pages:
  *
- * - `"submit"` — family is at the family lock level (regardless of whether
- *   the family itself requested review): locking submits it to the admin
- *   review queue.
- * - `"resubmit"` — admin rejected the wishes (referrer lock + rejection
+ * - `"submit"` — family is still at the family lock (entering_wishes or
+ *   waiting_referrer, regardless of whether the family itself requested
+ *   review): locking submits it to the admin review queue.
+ * - `"resubmit"` — admin rejected the wishes (waiting_admin + rejection
  *   reason): re-submits after the referrer fixes them.
- * - `null` — no action (admin lock, or already awaiting admin review).
+ * - `null` — no action (fully approved, or already awaiting admin review).
  */
 export interface WishSubmitFields {
-  wish_lock_level: WishLockLevel;
+  wish_approval_status: WishApprovalStatus;
   wish_rejection_reason: string | null;
 }
 
@@ -369,8 +368,8 @@ export type WishSubmitAction = "submit" | "resubmit" | null;
 
 export function getWishSubmitAction(family: WishSubmitFields | null | undefined): WishSubmitAction {
   if (family == null) return null;
-  if (family.wish_lock_level === "family") return "submit";
-  if (family.wish_lock_level === "referrer" && family.wish_rejection_reason != null) return "resubmit";
+  if (family.wish_approval_status === "entering_wishes" || family.wish_approval_status === "waiting_referrer") return "submit";
+  if (family.wish_approval_status === "waiting_admin" && family.wish_rejection_reason != null) return "resubmit";
   return null;
 }
 

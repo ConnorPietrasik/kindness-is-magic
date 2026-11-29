@@ -19,6 +19,7 @@ from app.models import (
     Referrer,
     User,
     UserRole,
+    WishApprovalStatus,
     WishLockLevel,
 )
 from sqlalchemy import or_ as sql_or
@@ -50,7 +51,14 @@ from app.schemas import (
     FamilyReviewRequest,
     PackingSlipItem,
 )
-from app.search_sort import FAMILY_PERSON_COUNT, FAMILY_SORT_FIELDS, FAMILY_WISH, build_sort_clause, escape_like
+from app.search_sort import (
+    FAMILY_PERSON_COUNT,
+    FAMILY_SORT_FIELDS,
+    FAMILY_WISH,
+    build_sort_clause,
+    escape_like,
+    family_approval_status_condition,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +91,7 @@ def list_families(
     search_phone: str | None = Query(None),
     search_wish: str | None = Query(None),
     verification_status: FamilyVerificationStatus | None = Query(None),
-    wish_lock_level: WishLockLevel | None = Query(None),
+    wish_approval_status: WishApprovalStatus | None = Query(None),
     min_person_count: int | None = Query(None, ge=0),
     max_person_count: int | None = Query(None, ge=0),
     sort: str | None = Query(None),
@@ -132,8 +140,8 @@ def list_families(
     if verification_status is not None:
         query = query.filter(Family.verification_status == verification_status)
 
-    if wish_lock_level is not None:
-        query = query.filter(Family.wish_lock_level == wish_lock_level)
+    if wish_approval_status is not None:
+        query = query.filter(family_approval_status_condition(Family, wish_approval_status))
 
     if min_person_count is not None:
         query = query.filter(FAMILY_PERSON_COUNT >= min_person_count)

@@ -4,12 +4,12 @@
  * View/edit a specific family and manage its people.
  * Thin wrapper around HierarchicalManage.
  *
- * Wish lock features:
- * - Show current wish lock state
- * - "Submit for admin review" when lock_level = "family"
- * - "Re-submit for admin review" when lock_level = "referrer" + rejection_reason
+ * Wish approval features:
+ * - Show current wish approval status (badge)
+ * - "Submit for admin review" while entering wishes or awaiting the referrer
+ * - "Re-submit for admin review" when the admin rejected (rejection reason set)
  * - Show rejection reason banner if present
- * - Disable family/people edit controls when lock_level = "admin"
+ * - Disable family/people edit controls when fully approved
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -31,8 +31,8 @@ import { InternalNotesSection } from "../components/InternalNotesSection";
 import { PersonForm } from "../components/PersonForm";
 import { Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { WishApprovalBadge } from "../components/WishApprovalBadge";
 import { WishCellAdult, WishCellType } from "../components/WishCell";
-import { WishLockBadge } from "../components/WishLockBadge";
 import { useToast } from "../context/ToastContext";
 import {
   createReferrerFamilyPerson,
@@ -92,7 +92,7 @@ export default function ReferrerFamilyDetail() {
               <PeopleTable
                 rows={rows as PersonDetail[]}
                 callbacks={callbacks}
-                lockLevel={(ctx?.parentData as FamilyDetail | undefined)?.wish_lock_level}
+                approvalStatus={(ctx?.parentData as FamilyDetail | undefined)?.wish_approval_status}
               />
             ),
             title: "People",
@@ -138,10 +138,10 @@ function FamilyCard(props: HierarchicalManageParentRenderProps<FamilyDetail> & {
     },
   });
 
-  // Lock state
-  const lockLevel = data?.wish_lock_level ?? "family";
+  // Approval state
+  const approvalStatus = data?.wish_approval_status ?? "entering_wishes";
   const rejectionReason = data?.wish_rejection_reason ?? null;
-  const isLockedByAdmin = lockLevel === "admin";
+  const isLockedByAdmin = approvalStatus === "fully_approved";
 
   // Determine action button (shared rules with the referrer families list)
   const submitAction = getWishSubmitAction(data ?? undefined);
@@ -151,17 +151,17 @@ function FamilyCard(props: HierarchicalManageParentRenderProps<FamilyDetail> & {
   return (
     <Card className="mb-6">
       {/* Wish lock state banner */}
-      {data && lockLevel === "admin" && (
+      {data && approvalStatus === "fully_approved" && (
         <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-700">
           <span className="font-medium">Admin-approved:</span> This family is fully approved and visible to donors. Editing is locked.
         </div>
       )}
-      {data && lockLevel === "referrer" && rejectionReason && (
+      {data && approvalStatus === "waiting_admin" && rejectionReason && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700">
           <span className="font-medium">Admin rejection:</span> {rejectionReason}
         </div>
       )}
-      {data && lockLevel === "referrer" && !rejectionReason && (
+      {data && approvalStatus === "waiting_admin" && !rejectionReason && (
         <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-700">
           <span className="font-medium">Awaiting admin review:</span> This family's wishes have been submitted for admin approval.
         </div>
@@ -176,11 +176,11 @@ function FamilyCard(props: HierarchicalManageParentRenderProps<FamilyDetail> & {
               {data.person_count ?? 0} person{(data.person_count ?? 0) !== 1 ? "s" : ""}
             </span>
           )}
-          {data && <WishLockBadge level={lockLevel} />}
+          {data && <WishApprovalBadge status={approvalStatus} />}
         </div>
         <div className="flex items-center gap-2">
           {/* View wish list link (only when locked) */}
-          {lockLevel === "admin" && (
+          {approvalStatus === "fully_approved" && (
             <Link
               to={route.familyWishList(famId)}
               target="_blank"
@@ -285,13 +285,13 @@ function FamilyCard(props: HierarchicalManageParentRenderProps<FamilyDetail> & {
 function PeopleTable({
   rows,
   callbacks,
-  lockLevel,
+  approvalStatus,
 }: {
   rows: PersonDetail[];
   callbacks: HierarchicalManageChildCallbacks;
-  lockLevel?: string;
+  approvalStatus?: string;
 }) {
-  const isLockedByAdmin = lockLevel === "admin";
+  const isLockedByAdmin = approvalStatus === "fully_approved";
 
   return (
     <Table className="mb-6">

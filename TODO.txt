@@ -1,6 +1,6 @@
-Add the giant wish fields to the "my assigned gifts" page
+Improve the visibility of the "assigned wishes gift cards" button, and add the ability to do that for one particular wish / batch print them via checkbox on the admin manage wishes page + admin and referrer assigned gifts page
+Add the giant wish fields to the "my assigned gifts" page. Admins get all fields, purchasers omit PII stuff
 Be even more explicit on family signup about bio / family_wish not being a spot to shove every person's info
-Add a "waiting on referrer" status for families, so replacing the lock_level column everywhere with a more detailed status thing (Not done -> Waiting for referrer approval -> Waiting for admin approval -> Fully approved), exact naming not important
 A separate "okay to shop" admin-only checkbox? Maybe they coud use purchaser note? Some way to indicate that something is fine to shop for despite still being listed (so that donors can still choose it / not see a list of only "cash-only" stuff)
 Maybe a faded arrow on columns to indicate that they're sortable? And then the arrows darken when in use.
 Allow users to have multiple roles; for example, a referrer that is also a purchaser (admin-set only)

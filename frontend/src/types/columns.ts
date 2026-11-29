@@ -32,7 +32,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "phone_number", label: "Phone", visible: false },
     { key: "person_count", label: "Person Count", visible: false },
     { key: "verification_status", label: "Verification", visible: false },
-    { key: "wish_lock_level", label: "Lock Level", visible: false },
+    { key: "wish_approval_status", label: "Wish Approval", visible: false },
     { key: "wish_review_requested_at", label: "Review Requested", visible: false },
     { key: "wish_rejection_reason", label: "Rejection Reason", visible: false },
   ],
@@ -73,8 +73,8 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "family_bio", label: "Bio", visible: false },
     { key: "family_referrer_notes", label: "Referrer Notes", visible: false },
     { key: "family_cash_only", label: "Cash Only", visible: false },
-    // The family's wish_lock_level, shown under approval-friendly names
-    { key: "family_wish_lock_level", label: "Family Approval", visible: false },
+    // The family's wish_approval_status, shown under the approval workflow names
+    { key: "family_wish_approval_status", label: "Family Approval", visible: false },
     // Referrer fields
     { key: "referrer_name", label: "Referrer", visible: false },
     { key: "referrer_phone_number", label: "Referrer Phone", visible: false },

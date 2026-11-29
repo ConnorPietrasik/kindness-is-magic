@@ -337,7 +337,7 @@ function FamilyCard(
 
   const queryClient = useQueryClient();
   const toast = useToast();
-  const lockLevel = data?.wish_lock_level ?? "family";
+  const approvalStatus = data?.wish_approval_status ?? "entering_wishes";
   const familyKey = adminFamilyDetail(String(famId));
 
   // Fully-approve action (skips referrer review, makes the family visible to donors)
@@ -391,7 +391,7 @@ function FamilyCard(
           )}
         </div>
         <div className="flex items-center gap-2">
-          {lockLevel === "admin" && (
+          {approvalStatus === "fully_approved" && (
             <Link
               to={route.familyWishList(famId)}
               target="_blank"
@@ -401,7 +401,7 @@ function FamilyCard(
               View wish list
             </Link>
           )}
-          {data && lockLevel !== "admin" && (
+          {data && approvalStatus !== "fully_approved" && (
             <Button
               variant="success"
               className="h-8 px-3 text-xs"

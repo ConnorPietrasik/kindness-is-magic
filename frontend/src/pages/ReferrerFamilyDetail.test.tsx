@@ -32,7 +32,7 @@ const mockFamily: FamilyDetail = {
   deleted_at: null,
   person_count: 3,
   verification_status: "verified",
-  wish_lock_level: "family",
+  wish_approval_status: "entering_wishes",
   wish_review_requested_at: null,
   wish_rejection_reason: null,
   referrer_notes: "Called twice, prefers email",
@@ -50,18 +50,18 @@ const mockFamilyNoNotes: FamilyDetail = {
 
 const mockFamilyAdminLocked: FamilyDetail = {
   ...mockFamily,
-  wish_lock_level: "admin",
+  wish_approval_status: "fully_approved",
 };
 
 const mockFamilyRejectedByAdmin: FamilyDetail = {
   ...mockFamily,
-  wish_lock_level: "referrer",
+  wish_approval_status: "waiting_admin",
   wish_rejection_reason: "Please add more details",
 };
 
 const mockFamilyAwaitingAdmin: FamilyDetail = {
   ...mockFamily,
-  wish_lock_level: "referrer",
+  wish_approval_status: "waiting_admin",
 };
 
 function createQueryClient() {

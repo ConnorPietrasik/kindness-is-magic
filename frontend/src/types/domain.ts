@@ -130,8 +130,10 @@ export interface ReferrerInviteRemindResponse extends ReferrerInviteSummary {
 /** Family verification status — mirrors backend FamilyVerificationStatus enum. */
 export type FamilyVerificationStatus = "pending" | "verified" | "rejected";
 
-/** Wish lock level — who has final edit control on a family's wishes. */
-export type WishLockLevel = "family" | "referrer" | "admin";
+/** Derived wish approval status — mirrors backend WishApprovalStatus.
+ * Sent in place of the raw lock level; the backend derives it from the
+ * lock + pending review request. */
+export type WishApprovalStatus = "entering_wishes" | "waiting_referrer" | "waiting_admin" | "fully_approved";
 
 /** Mirrors FamilySummary. */
 export interface FamilySummary {
@@ -146,7 +148,7 @@ export interface FamilySummary {
   deleted_at: string | null;
   person_count: number;
   verification_status: FamilyVerificationStatus;
-  wish_lock_level: WishLockLevel;
+  wish_approval_status: WishApprovalStatus;
   wish_review_requested_at: string | null;
   wish_rejection_reason: string | null;
   has_notes: boolean;
@@ -173,7 +175,7 @@ export interface FamilyDetail {
   deleted_at: string | null;
   person_count?: number;
   verification_status: FamilyVerificationStatus;
-  wish_lock_level: WishLockLevel;
+  wish_approval_status: WishApprovalStatus;
   wish_review_requested_at: string | null;
   wish_rejection_reason: string | null;
   /** Admin-set cash-only lock ("already shopping"); omitted in column-filtered
@@ -205,7 +207,7 @@ export interface FamilySelfServiceDetail {
   deleted_at: string | null;
   person_count: number;
   verification_status: FamilyVerificationStatus;
-  wish_lock_level: WishLockLevel;
+  wish_approval_status: WishApprovalStatus;
   wish_review_requested_at: string | null;
   wish_rejection_reason: string | null;
 }
@@ -331,7 +333,7 @@ export interface WishListSummary {
   /** Null when the owner family doesn't exist (or the column is filtered out). */
   family_cash_only: boolean | null;
   /** Null when the owner family doesn't exist (or the column is filtered out). */
-  family_wish_lock_level: WishLockLevel | null;
+  family_wish_approval_status: WishApprovalStatus | null;
   /** Null when the owner family has no referrer (or it is soft-deleted). */
   referrer_name: string | null;
   referrer_phone_number: string | null;
@@ -866,8 +868,8 @@ export interface PurchaserWishSummary {
   family_id: number;
   /** Presentational hierarchical position (e.g. "3-2-1"-style, family form "2-3"); "0" when not enumerated. */
   family_display_id: string;
-  /** Gates the public wishlist link — only admin-locked families are publicly viewable. */
-  wish_lock_level: WishLockLevel | null;
+  /** Gates the public wishlist link — only fully approved families are publicly viewable. */
+  wish_approval_status: WishApprovalStatus | null;
   assigned_to_id: number | null;
   purchased_at: string | null;
   purchased_where: string | null;

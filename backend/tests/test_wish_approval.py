@@ -200,7 +200,7 @@ class TestFamilyRequestCancelReview:
         resp = test_client.post("/api/family/me/request-review")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["wish_lock_level"] == "family"
+        assert data["wish_approval_status"] == "waiting_referrer"
         assert data["wish_review_requested_at"] is not None
         assert data["wish_rejection_reason"] is None
 
@@ -310,7 +310,7 @@ class TestReferrerApproveReject:
         resp = test_client.post(f"/api/referrer/families/{family.id}/approve-wishes")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["wish_lock_level"] == "referrer"
+        assert data["wish_approval_status"] == "waiting_admin"
         assert data["wish_review_requested_at"] is not None
 
     def test_referrer_can_reject_wishes(self, test_client, referrer_user, family, db):
@@ -323,7 +323,7 @@ class TestReferrerApproveReject:
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert data["wish_lock_level"] == "family"
+        assert data["wish_approval_status"] == "entering_wishes"
         assert data["wish_review_requested_at"] is None
         assert data["wish_rejection_reason"] == "Wishes need more detail"
 
@@ -340,7 +340,7 @@ class TestReferrerApproveReject:
         resp = test_client.post(f"/api/referrer/families/{family.id}/approve-wishes")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["wish_lock_level"] == "referrer"
+        assert data["wish_approval_status"] == "waiting_admin"
         assert data["wish_review_requested_at"] is not None
 
     def test_referrer_cannot_approve_when_fully_approved(self, test_client, referrer_user, family, db):
@@ -380,7 +380,7 @@ class TestAdminApproveReject:
         resp = test_client.post(f"/api/admin/families/{family.id}/approve-wishes")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["wish_lock_level"] == "admin"
+        assert data["wish_approval_status"] == "fully_approved"
         assert data["wish_review_requested_at"] is None
 
     def test_admin_can_reject_wishes(self, test_client, admin, family, db):
@@ -394,7 +394,7 @@ class TestAdminApproveReject:
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert data["wish_lock_level"] == "referrer"
+        assert data["wish_approval_status"] == "waiting_admin"
         assert data["wish_review_requested_at"] is None
         assert data["wish_rejection_reason"] == "Please add more details"
 
@@ -407,7 +407,7 @@ class TestAdminApproveReject:
         resp = test_client.post(f"/api/admin/families/{family.id}/approve-wishes")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["wish_lock_level"] == "admin"
+        assert data["wish_approval_status"] == "fully_approved"
         assert data["wish_review_requested_at"] is None
         assert data["wish_rejection_reason"] is None
 
@@ -489,7 +489,7 @@ class TestReferrerResubmitAfterAdminRejection:
         resp = test_client.post(f"/api/referrer/families/{family.id}/approve-wishes")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["wish_lock_level"] == "referrer"
+        assert data["wish_approval_status"] == "waiting_admin"
         assert data["wish_review_requested_at"] is not None
         assert data["wish_rejection_reason"] is None
 

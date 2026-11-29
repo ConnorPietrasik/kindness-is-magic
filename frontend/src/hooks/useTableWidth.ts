@@ -26,6 +26,10 @@ const DEFAULT_WIDTH_MODES: Record<string, TableWidthMode> = {
   // Multi-line summary cells (counts, family lists, dates) plus a
   // two-button action column — wide gives the table room.
   adminThankYou: "wide",
+  // Eight columns are visible by default (Referrer Notes among them) —
+  // compact clips the row actions out of view, so the default is wide.
+  // Shared with the admin referrer-families page (same resource key).
+  adminFamilies: "wide",
 };
 
 const FALLBACK_WIDTH_MODE: TableWidthMode = "compact";

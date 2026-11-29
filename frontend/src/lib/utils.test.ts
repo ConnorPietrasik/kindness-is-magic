@@ -7,7 +7,7 @@ import {
   formatDay,
   formatEmailStatus,
   fromDatetimeLocalValue,
-  getLockLevelRowClass,
+  getApprovalStatusRowClass,
   getPendingClaimFamilyId,
   getWishSubmitAction,
   humanize,
@@ -613,22 +613,23 @@ describe("pending claim family id", () => {
   });
 });
 
-describe("getLockLevelRowClass", () => {
-  it("returns the green tint for admin-locked families", () => {
-    expect(getLockLevelRowClass({ deleted_at: null, wish_lock_level: "admin" })).toBe("bg-emerald-50");
+describe("getApprovalStatusRowClass", () => {
+  it("returns the green tint for fully approved families", () => {
+    expect(getApprovalStatusRowClass({ deleted_at: null, wish_approval_status: "fully_approved" })).toBe("bg-emerald-50");
   });
 
-  it("returns the amber tint for referrer-locked families", () => {
-    expect(getLockLevelRowClass({ deleted_at: null, wish_lock_level: "referrer" })).toBe("bg-amber-50");
+  it("returns the amber tint for families waiting on admin", () => {
+    expect(getApprovalStatusRowClass({ deleted_at: null, wish_approval_status: "waiting_admin" })).toBe("bg-amber-50");
   });
 
-  it("returns no class for family-level locks", () => {
-    expect(getLockLevelRowClass({ deleted_at: null, wish_lock_level: "family" })).toBe("");
+  it("returns no class for entering-wishes or waiting-referrer families", () => {
+    expect(getApprovalStatusRowClass({ deleted_at: null, wish_approval_status: "entering_wishes" })).toBe("");
+    expect(getApprovalStatusRowClass({ deleted_at: null, wish_approval_status: "waiting_referrer" })).toBe("");
   });
 
-  it("returns no class for soft-deleted families regardless of lock level", () => {
-    expect(getLockLevelRowClass({ deleted_at: "2025-02-02T00:00:00Z", wish_lock_level: "admin" })).toBe("");
-    expect(getLockLevelRowClass({ deleted_at: "2025-02-02T00:00:00Z", wish_lock_level: "referrer" })).toBe("");
+  it("returns no class for soft-deleted families regardless of status", () => {
+    expect(getApprovalStatusRowClass({ deleted_at: "2025-02-02T00:00:00Z", wish_approval_status: "fully_approved" })).toBe("");
+    expect(getApprovalStatusRowClass({ deleted_at: "2025-02-02T00:00:00Z", wish_approval_status: "waiting_admin" })).toBe("");
   });
 });
 
@@ -638,24 +639,20 @@ describe("isFamilyLocked", () => {
     expect(isFamilyLocked(undefined)).toBe(false);
   });
 
-  it("returns false when lock level is family and no review requested", () => {
-    expect(isFamilyLocked({ wish_lock_level: "family", wish_review_requested_at: null })).toBe(false);
+  it("returns false for entering_wishes", () => {
+    expect(isFamilyLocked({ wish_approval_status: "entering_wishes" })).toBe(false);
   });
 
-  it("returns true when lock level is referrer", () => {
-    expect(isFamilyLocked({ wish_lock_level: "referrer", wish_review_requested_at: null })).toBe(true);
+  it("returns true for waiting_referrer", () => {
+    expect(isFamilyLocked({ wish_approval_status: "waiting_referrer" })).toBe(true);
   });
 
-  it("returns true when lock level is admin", () => {
-    expect(isFamilyLocked({ wish_lock_level: "admin", wish_review_requested_at: null })).toBe(true);
+  it("returns true for waiting_admin", () => {
+    expect(isFamilyLocked({ wish_approval_status: "waiting_admin" })).toBe(true);
   });
 
-  it("returns true when review is requested even if lock level is family", () => {
-    expect(isFamilyLocked({ wish_lock_level: "family", wish_review_requested_at: "2025-01-01T00:00:00Z" })).toBe(true);
-  });
-
-  it("returns true when both locked and review requested", () => {
-    expect(isFamilyLocked({ wish_lock_level: "admin", wish_review_requested_at: "2025-01-01T00:00:00Z" })).toBe(true);
+  it("returns true for fully_approved", () => {
+    expect(isFamilyLocked({ wish_approval_status: "fully_approved" })).toBe(true);
   });
 });
 
@@ -686,25 +683,29 @@ describe("getWishSubmitAction", () => {
     expect(getWishSubmitAction(undefined)).toBeNull();
   });
 
-  it("returns submit at family lock with no rejection reason", () => {
-    expect(getWishSubmitAction({ wish_lock_level: "family", wish_rejection_reason: null })).toBe("submit");
+  it("returns submit for entering_wishes with no rejection reason", () => {
+    expect(getWishSubmitAction({ wish_approval_status: "entering_wishes", wish_rejection_reason: null })).toBe("submit");
   });
 
-  it("returns submit at family lock even with a stale rejection reason", () => {
-    expect(getWishSubmitAction({ wish_lock_level: "family", wish_rejection_reason: "Needs more detail" })).toBe("submit");
+  it("returns submit for entering_wishes even with a stale rejection reason", () => {
+    expect(getWishSubmitAction({ wish_approval_status: "entering_wishes", wish_rejection_reason: "Needs more detail" })).toBe("submit");
   });
 
-  it("returns resubmit at referrer lock with a rejection reason", () => {
-    expect(getWishSubmitAction({ wish_lock_level: "referrer", wish_rejection_reason: "Admin rejected" })).toBe("resubmit");
+  it("returns submit while waiting_referrer (the family already requested review)", () => {
+    expect(getWishSubmitAction({ wish_approval_status: "waiting_referrer", wish_rejection_reason: null })).toBe("submit");
   });
 
-  it("returns null at referrer lock awaiting admin review (no rejection reason)", () => {
-    expect(getWishSubmitAction({ wish_lock_level: "referrer", wish_rejection_reason: null })).toBeNull();
+  it("returns resubmit at waiting_admin with a rejection reason", () => {
+    expect(getWishSubmitAction({ wish_approval_status: "waiting_admin", wish_rejection_reason: "Admin rejected" })).toBe("resubmit");
   });
 
-  it("returns null at admin lock regardless of rejection reason", () => {
-    expect(getWishSubmitAction({ wish_lock_level: "admin", wish_rejection_reason: null })).toBeNull();
-    expect(getWishSubmitAction({ wish_lock_level: "admin", wish_rejection_reason: "stale" })).toBeNull();
+  it("returns null at waiting_admin awaiting admin review (no rejection reason)", () => {
+    expect(getWishSubmitAction({ wish_approval_status: "waiting_admin", wish_rejection_reason: null })).toBeNull();
+  });
+
+  it("returns null for fully_approved regardless of rejection reason", () => {
+    expect(getWishSubmitAction({ wish_approval_status: "fully_approved", wish_rejection_reason: null })).toBeNull();
+    expect(getWishSubmitAction({ wish_approval_status: "fully_approved", wish_rejection_reason: "stale" })).toBeNull();
   });
 });
 

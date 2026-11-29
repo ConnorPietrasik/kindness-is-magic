@@ -714,17 +714,17 @@ describe("family wish review API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("requestFamilyReview — POST /api/family/me/request-review", async () => {
-    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 1, wish_lock_level: "family" } });
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 1, wish_approval_status: "entering_wishes" } });
     const result = await apiModule.requestFamilyReview();
     expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/family/me/request-review");
-    expect(result).toEqual({ id: 1, wish_lock_level: "family" });
+    expect(result).toEqual({ id: 1, wish_approval_status: "entering_wishes" });
   });
 
   it("cancelFamilyReview — POST /api/family/me/cancel-review", async () => {
-    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 1, wish_lock_level: "family" } });
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 1, wish_approval_status: "entering_wishes" } });
     const result = await apiModule.cancelFamilyReview();
     expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/family/me/cancel-review");
-    expect(result).toEqual({ id: 1, wish_lock_level: "family" });
+    expect(result).toEqual({ id: 1, wish_approval_status: "entering_wishes" });
   });
 });
 
@@ -742,19 +742,19 @@ describe("referrer wish review API functions", () => {
   });
 
   it("referrerApproveWishes — POST /api/referrer/families/:id/approve-wishes", async () => {
-    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5, wish_lock_level: "referrer" } });
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5, wish_approval_status: "waiting_admin" } });
     const result = await apiModule.referrerApproveWishes(5);
     expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/referrer/families/5/approve-wishes");
-    expect(result).toEqual({ id: 5, wish_lock_level: "referrer" });
+    expect(result).toEqual({ id: 5, wish_approval_status: "waiting_admin" });
   });
 
   it("referrerRejectWishes — POST /api/referrer/families/:id/reject-wishes with reason", async () => {
-    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5, wish_lock_level: "family" } });
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5, wish_approval_status: "entering_wishes" } });
     const result = await apiModule.referrerRejectWishes(5, "Needs more detail");
     expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/referrer/families/5/reject-wishes", {
       reason: "Needs more detail",
     });
-    expect(result).toEqual({ id: 5, wish_lock_level: "family" });
+    expect(result).toEqual({ id: 5, wish_approval_status: "entering_wishes" });
   });
 });
 
@@ -772,26 +772,26 @@ describe("admin wish review API functions", () => {
   });
 
   it("adminApproveWishes — POST /api/admin/families/:id/approve-wishes", async () => {
-    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5, wish_lock_level: "admin" } });
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5, wish_approval_status: "fully_approved" } });
     const result = await apiModule.adminApproveWishes(5);
     expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/admin/families/5/approve-wishes");
-    expect(result).toEqual({ id: 5, wish_lock_level: "admin" });
+    expect(result).toEqual({ id: 5, wish_approval_status: "fully_approved" });
   });
 
   it("adminRejectWishes — POST /api/admin/families/:id/reject-wishes with reason", async () => {
-    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5, wish_lock_level: "referrer" } });
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5, wish_approval_status: "waiting_admin" } });
     const result = await apiModule.adminRejectWishes(5, "Wishes too vague");
     expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/admin/families/5/reject-wishes", {
       reason: "Wishes too vague",
     });
-    expect(result).toEqual({ id: 5, wish_lock_level: "referrer" });
+    expect(result).toEqual({ id: 5, wish_approval_status: "waiting_admin" });
   });
 
   it("adminResetWishState — POST /api/admin/families/:id/reset-wish-state", async () => {
-    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5, wish_lock_level: "family" } });
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5, wish_approval_status: "entering_wishes" } });
     const result = await apiModule.adminResetWishState(5);
     expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/admin/families/5/reset-wish-state");
-    expect(result).toEqual({ id: 5, wish_lock_level: "family" });
+    expect(result).toEqual({ id: 5, wish_approval_status: "entering_wishes" });
   });
 });
 

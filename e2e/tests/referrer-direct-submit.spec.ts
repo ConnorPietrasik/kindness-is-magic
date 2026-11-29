@@ -104,7 +104,7 @@ test.describe("Referrer Direct Submit", () => {
        * Step 3 — Row moves to referrer lock (submit action gone)
        * ═══════════════════════════════════════════════════════════ */
       await expect(submitButton).toBeHidden({ timeout: 10_000 });
-      /* Amber row tint marks the referrer lock level */
+      /* Amber row tint marks the waiting-admin state */
       await expect(familyRow).toHaveClass(/bg-amber-50/, { timeout: 10_000 });
 
       await referrerContext.close();

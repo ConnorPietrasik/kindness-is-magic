@@ -31,7 +31,7 @@ describe("useTableWidth", () => {
     expect(result.current.widthMode).toBe("compact");
   });
 
-  it.each(["purchaserAssignedGifts", "adminThankYou"])("defaults to wide for %s (wide default)", (resourceKey) => {
+  it.each(["purchaserAssignedGifts", "adminThankYou", "adminFamilies"])("defaults to wide for %s (wide default)", (resourceKey) => {
     const { result } = renderHook(() => useTableWidth(resourceKey));
 
     expect(result.current.widthMode).toBe("wide");

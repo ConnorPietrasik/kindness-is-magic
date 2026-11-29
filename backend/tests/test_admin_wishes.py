@@ -558,7 +558,7 @@ class TestListWishesNewFields:
             "family_bio",
             "family_referrer_notes",
             "family_cash_only",
-            "family_wish_lock_level",
+            "family_wish_approval_status",
             "referrer_name",
             "referrer_phone_number",
             "referrer_pickup_window",
@@ -603,17 +603,17 @@ class TestOwnerFamilyStateFields:
         assert len(by_family["Second Family"]) == 3
         for item in by_family["Wish Family"]:
             assert item["family_cash_only"] is True
-            assert item["family_wish_lock_level"] == "admin"
+            assert item["family_wish_approval_status"] == "fully_approved"
         for item in by_family["Second Family"]:
             assert item["family_cash_only"] is False
-            assert item["family_wish_lock_level"] == "referrer"
+            assert item["family_wish_approval_status"] == "waiting_admin"
 
     def test_columns_selection_sends_requested_state_fields(self, logged_in_admin, wish_tree):
         """columns=... whitelists the new fields like the other family fields."""
-        resp = logged_in_admin.get("/api/admin/wishes?columns=family_cash_only,family_wish_lock_level")
+        resp = logged_in_admin.get("/api/admin/wishes?columns=family_cash_only,family_wish_approval_status")
         assert resp.status_code == 200
         for item in resp.json()["wishes"]:
-            assert set(item) == {"id", "type", "description", "family_id", "family_cash_only", "family_wish_lock_level"}
+            assert set(item) == {"id", "type", "description", "family_id", "family_cash_only", "family_wish_approval_status"}
 
     def test_filter_by_cash_only(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
         """cash-only filter matches across both owner paths (3 wishes per family)."""
@@ -630,29 +630,43 @@ class TestOwnerFamilyStateFields:
         assert resp.json()["total"] == 3
         assert {w["family_name"] for w in resp.json()["wishes"]} == {"Second Family"}
 
-    def test_filter_by_wish_lock_level(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
-        """Each lock level keeps only that family's wishes."""
+    def test_filter_by_wish_approval_status(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
+        """Each approval status keeps only that family's wishes."""
         wish_tree["family"].wish_lock_level = WishLockLevel.admin
         second_family_with_wishes["family"].wish_lock_level = WishLockLevel.referrer
         db.commit()
 
-        resp = logged_in_admin.get("/api/admin/wishes?family_wish_lock_level=admin")
+        resp = logged_in_admin.get("/api/admin/wishes?family_wish_approval_status=fully_approved")
         assert resp.status_code == 200
         assert resp.json()["total"] == 3
         assert {w["family_name"] for w in resp.json()["wishes"]} == {"Wish Family"}
 
-        resp = logged_in_admin.get("/api/admin/wishes?family_wish_lock_level=referrer")
+        resp = logged_in_admin.get("/api/admin/wishes?family_wish_approval_status=waiting_admin")
         assert resp.status_code == 200
         assert resp.json()["total"] == 3
         assert {w["family_name"] for w in resp.json()["wishes"]} == {"Second Family"}
 
-        # No family remains at the family level
-        resp = logged_in_admin.get("/api/admin/wishes?family_wish_lock_level=family")
+        # No family remains entering wishes
+        resp = logged_in_admin.get("/api/admin/wishes?family_wish_approval_status=entering_wishes")
         assert resp.status_code == 200
         assert resp.json()["total"] == 0
 
-    def test_filter_by_wish_lock_level_invalid_422(self, logged_in_admin, wish_tree):
-        resp = logged_in_admin.get("/api/admin/wishes?family_wish_lock_level=bogus")
+    def test_filter_waiting_referrer(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
+        """waiting_referrer matches the family lock with a pending review request only."""
+        from datetime import datetime, timezone
+
+        wish_tree["family"].wish_lock_level = WishLockLevel.family
+        wish_tree["family"].wish_review_requested_at = datetime.now(timezone.utc)
+        second_family_with_wishes["family"].wish_lock_level = WishLockLevel.family
+        db.commit()
+
+        resp = logged_in_admin.get("/api/admin/wishes?family_wish_approval_status=waiting_referrer")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 3
+        assert {w["family_name"] for w in resp.json()["wishes"]} == {"Wish Family"}
+
+    def test_filter_by_wish_approval_status_invalid_422(self, logged_in_admin, wish_tree):
+        resp = logged_in_admin.get("/api/admin/wishes?family_wish_approval_status=bogus")
         assert resp.status_code == 422
 
 
@@ -1014,18 +1028,33 @@ class TestWishSorting:
         names = [w["family_name"] for w in resp.json()["wishes"]]
         assert names == ["Wish Family"] * 3 + ["Second Family"] * 3
 
-    def test_sort_family_wish_lock_level(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
-        """Lock levels sort by approval progression (family < referrer < admin)."""
+    def test_sort_family_wish_approval_status(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
+        """Approval statuses sort by workflow progression (entering < waiting_referrer < waiting_admin < fully_approved)."""
         wish_tree["family"].wish_lock_level = WishLockLevel.admin
         second_family_with_wishes["family"].wish_lock_level = WishLockLevel.referrer
         db.commit()
 
-        resp = logged_in_admin.get("/api/admin/wishes?sort=family_wish_lock_level")
+        resp = logged_in_admin.get("/api/admin/wishes?sort=family_wish_approval_status")
         assert resp.status_code == 200
         names = [w["family_name"] for w in resp.json()["wishes"]]
         assert names == ["Second Family"] * 3 + ["Wish Family"] * 3
 
-        resp = logged_in_admin.get("/api/admin/wishes?sort=-family_wish_lock_level")
+        resp = logged_in_admin.get("/api/admin/wishes?sort=-family_wish_approval_status")
+        assert resp.status_code == 200
+        names = [w["family_name"] for w in resp.json()["wishes"]]
+        assert names == ["Wish Family"] * 3 + ["Second Family"] * 3
+
+    def test_sort_family_wish_approval_status_waiting_states(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
+        """Below the referrer lock, the pending review request decides the rank: entering sorts before waiting_referrer."""
+        wish_tree["family"].wish_review_requested_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = logged_in_admin.get("/api/admin/wishes?sort=family_wish_approval_status")
+        assert resp.status_code == 200
+        names = [w["family_name"] for w in resp.json()["wishes"]]
+        assert names == ["Second Family"] * 3 + ["Wish Family"] * 3
+
+        resp = logged_in_admin.get("/api/admin/wishes?sort=-family_wish_approval_status")
         assert resp.status_code == 200
         names = [w["family_name"] for w in resp.json()["wishes"]]
         assert names == ["Wish Family"] * 3 + ["Second Family"] * 3

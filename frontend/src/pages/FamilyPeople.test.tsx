@@ -29,7 +29,7 @@ const mockFamily: FamilySelfServiceDetail = {
   deleted_at: null,
   person_count: 2,
   verification_status: "verified",
-  wish_lock_level: "family",
+  wish_approval_status: "entering_wishes",
   wish_review_requested_at: null,
   wish_rejection_reason: null,
 };
@@ -237,7 +237,7 @@ describe("FamilyPeople", () => {
 
   describe("wish lock", () => {
     it("hides editing and shows the admin-locked message when the family is admin-locked", async () => {
-      renderPage({ family: { wish_lock_level: "admin" } });
+      renderPage({ family: { wish_approval_status: "fully_approved" } });
 
       await screen.findByText("Manage People");
       expect(screen.queryByRole("button", { name: "+ Add person" })).not.toBeInTheDocument();
@@ -252,7 +252,7 @@ describe("FamilyPeople", () => {
     });
 
     it("shows the awaiting-review message while a review request is pending", async () => {
-      renderPage({ family: { wish_review_requested_at: "2025-11-02T00:00:00Z" } });
+      renderPage({ family: { wish_approval_status: "waiting_referrer", wish_review_requested_at: "2025-11-02T00:00:00Z" } });
 
       await screen.findByText("Manage People");
       expect(screen.queryByRole("button", { name: "+ Add person" })).not.toBeInTheDocument();
@@ -260,7 +260,7 @@ describe("FamilyPeople", () => {
     });
 
     it("shows the contact-referrer message when locked at the referrer level", async () => {
-      renderPage({ family: { wish_lock_level: "referrer", wish_rejection_reason: "Wishes need more specificity" } });
+      renderPage({ family: { wish_approval_status: "waiting_admin", wish_rejection_reason: "Wishes need more specificity" } });
 
       await screen.findByText("Manage People");
       expect(screen.queryByRole("button", { name: "+ Add person" })).not.toBeInTheDocument();

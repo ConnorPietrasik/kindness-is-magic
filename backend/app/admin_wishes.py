@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.database import get_db
 from app.display_ids import compute_display_ids, wish_display_id
-from app.models import Family, Person, Referrer, User, UserRole, Wish, WishLockLevel, WishType
+from app.models import Family, Person, Referrer, User, UserRole, Wish, WishApprovalStatus, WishType
 from app.permissions import require_admin
 from app.response_builders import (
     apply_purchase_fields,
@@ -45,6 +45,7 @@ from app.search_sort import (
     WISH_SORT_FIELDS,
     _utc_day_start,
     escape_like,
+    family_approval_status_condition,
     wish_global_search_terms,
     wish_grouped_order,
 )
@@ -93,7 +94,7 @@ def list_wishes(
     search: str | None = Query(None),
     wish_type: WishType | None = Query(None),
     family_cash_only: bool | None = Query(None),
-    family_wish_lock_level: WishLockLevel | None = Query(None),
+    family_wish_approval_status: WishApprovalStatus | None = Query(None),
     columns: str | None = Query(None),
     sort: str | None = Query(None),
     # Per-column text search: one optional param per text-searchable field
@@ -241,8 +242,13 @@ def list_wishes(
     # person's family or the wish's direct family), like family_id.
     if family_cash_only is not None:
         query = query.filter(or_(Family.cash_only == family_cash_only, DIRECT_FAMILY.cash_only == family_cash_only))
-    if family_wish_lock_level is not None:
-        query = query.filter(or_(Family.wish_lock_level == family_wish_lock_level, DIRECT_FAMILY.wish_lock_level == family_wish_lock_level))
+    if family_wish_approval_status is not None:
+        query = query.filter(
+            or_(
+                family_approval_status_condition(Family, family_wish_approval_status),
+                family_approval_status_condition(DIRECT_FAMILY, family_wish_approval_status),
+            )
+        )
 
     total = query.count()
 

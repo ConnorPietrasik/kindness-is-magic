@@ -146,8 +146,8 @@ async function ensurePaidFixture(api: Parameters<typeof createIsolatedFamilyScen
   let familyId: number | null = null;
   const famsResp = await api.get("/api/admin/families", { params: { search_name: FIXTURE_FAMILY_NAME, page_size: 50 } });
   if (famsResp.ok()) {
-    const fams = ((await famsResp.json()).families ?? []) as Array<{ id: number; wish_lock_level: string }>;
-    familyId = fams.find((f) => f.wish_lock_level === "admin")?.id ?? null;
+    const fams = ((await famsResp.json()).families ?? []) as Array<{ id: number; wish_approval_status: string }>;
+    familyId = fams.find((f) => f.wish_approval_status === "fully_approved")?.id ?? null;
   }
   if (familyId == null) {
     let referrerId: number | null = null;

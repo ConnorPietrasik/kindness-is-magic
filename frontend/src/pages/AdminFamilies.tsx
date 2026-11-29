@@ -54,7 +54,7 @@ import {
   adminWishes,
 } from "../lib/queryKeys";
 import { route } from "../lib/routes";
-import { getLockLevelRowClass, normalizeUpdatePayload, parseNonNegativeInt, sanitizeNonNegativeInt } from "../lib/utils";
+import { getApprovalStatusRowClass, normalizeUpdatePayload, parseNonNegativeInt, sanitizeNonNegativeInt } from "../lib/utils";
 import type { AdminFamiliesListParams, FamilyDetail, FamilyPayload } from "../types";
 
 /* ------------------------------------------------------------------ */
@@ -70,7 +70,7 @@ interface AdminFamiliesView {
   minPersonCount: string;
   maxPersonCount: string;
   verificationStatus: string;
-  lockLevel: string;
+  approvalStatus: string;
   sortField: string | null;
   newestFirst: boolean;
 }
@@ -84,13 +84,13 @@ const DEFAULT_VIEW: AdminFamiliesView = {
   minPersonCount: "",
   maxPersonCount: "",
   verificationStatus: "",
-  lockLevel: "",
+  approvalStatus: "",
   sortField: null,
   newestFirst: false,
 };
 
 const VERIFICATION_STATUSES = ["pending", "verified", "rejected"] as const;
-const LOCK_LEVELS = ["family", "referrer", "admin"] as const;
+const APPROVAL_STATUSES = ["entering_wishes", "waiting_referrer", "waiting_admin", "fully_approved"] as const;
 const SORT_FIELDS = ["person_count", "-person_count"] as const;
 
 function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
@@ -107,7 +107,9 @@ function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
     verificationStatus: (VERIFICATION_STATUSES as readonly string[]).includes(r.verificationStatus as string)
       ? (r.verificationStatus as string)
       : undefined,
-    lockLevel: (LOCK_LEVELS as readonly string[]).includes(r.lockLevel as string) ? (r.lockLevel as string) : undefined,
+    approvalStatus: (APPROVAL_STATUSES as readonly string[]).includes(r.approvalStatus as string)
+      ? (r.approvalStatus as string)
+      : undefined,
     sortField: (SORT_FIELDS as readonly string[]).includes(r.sortField as string) ? (r.sortField as string) : null,
     newestFirst: r.newestFirst === true,
   };
@@ -175,7 +177,7 @@ export default function AdminFamilies() {
     view.minPersonCount !== "" ||
     view.maxPersonCount !== "" ||
     view.verificationStatus !== "" ||
-    view.lockLevel !== "" ||
+    view.approvalStatus !== "" ||
     view.sortField !== null ||
     view.newestFirst ||
     isDeletedView ||
@@ -193,7 +195,7 @@ export default function AdminFamilies() {
       search_phone: debouncedSearchPhone || undefined,
       search_wish: debouncedSearchWish || undefined,
       verification_status: view.verificationStatus || undefined,
-      wish_lock_level: view.lockLevel || undefined,
+      wish_approval_status: view.approvalStatus || undefined,
       min_person_count: parseNonNegativeInt(debouncedMinPersonCount),
       max_person_count: parseNonNegativeInt(debouncedMaxPersonCount),
       sort: view.newestFirst ? "-created_at" : view.sortField || undefined,
@@ -209,7 +211,7 @@ export default function AdminFamilies() {
       debouncedMinPersonCount,
       debouncedMaxPersonCount,
       view.verificationStatus,
-      view.lockLevel,
+      view.approvalStatus,
       view.sortField,
       view.newestFirst,
     ]
@@ -280,7 +282,7 @@ export default function AdminFamilies() {
     if (!editingId) return;
     const payload = normalizeUpdatePayload(formData, detail as FamilyDetail) as FamilyPayload;
     // If family is admin-locked, ask for confirmation
-    if (detail?.wish_lock_level === "admin") {
+    if (detail?.wish_approval_status === "fully_approved") {
       pendingPayload.current = payload;
       setLockEditConfirm(true);
       return;
@@ -383,7 +385,7 @@ export default function AdminFamilies() {
       </button>
     ),
     verification_status: "Verification",
-    wish_lock_level: "Lock Level",
+    wish_approval_status: "Wish Approval",
     wish_review_requested_at: "Review Requested",
     wish_rejection_reason: "Rejection Reason",
   };
@@ -437,18 +439,19 @@ export default function AdminFamilies() {
               <option value="rejected">Rejected</option>
             </select>
             <select
-              aria-label="Lock level filter"
-              value={view.lockLevel}
+              aria-label="Wish approval status filter"
+              value={view.approvalStatus}
               onChange={(e) => {
-                setView((v) => ({ ...v, lockLevel: e.target.value }));
+                setView((v) => ({ ...v, approvalStatus: e.target.value }));
                 pagination.goToPage(1);
               }}
               className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
             >
-              <option value="">All lock levels</option>
-              <option value="family">Family</option>
-              <option value="referrer">Referrer</option>
-              <option value="admin">Admin</option>
+              <option value="">All approval statuses</option>
+              <option value="entering_wishes">Entering wishes</option>
+              <option value="waiting_referrer">Waiting referrer</option>
+              <option value="waiting_admin">Waiting admin</option>
+              <option value="fully_approved">Fully approved</option>
             </select>
             <div className="flex items-center gap-1.5">
               <input
@@ -526,7 +529,7 @@ export default function AdminFamilies() {
               ) : (
                 families.map((f) => (
                   <React.Fragment key={f.id}>
-                    <Tr data-id={f.id} className={getLockLevelRowClass(f)}>
+                    <Tr data-id={f.id} className={getApprovalStatusRowClass(f)}>
                       <FamilyTableRow
                         family={f}
                         visibleColumns={displayColumns}

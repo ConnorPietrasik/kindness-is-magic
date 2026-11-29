@@ -67,8 +67,8 @@ def _build_purchaser_wish_item(wish: Wish, person: Person | None, family_display
     Reuses ``build_wish_detail`` for the shared wish+person fields,
     then swaps ``person_family_name`` for ``family_id`` (no PII).
     *person* is ``None`` for family wishes.
-    Includes ``wish_lock_level`` so the frontend can gate the
-    public wishlist link on admin lock (family is already loaded
+    Includes ``wish_approval_status`` so the frontend can gate the
+    public wishlist link on ``fully_approved`` (family is already loaded
     via joinedload — no extra query), ``family_display_id`` and
     ``display_id`` (both pre-computed by the caller from batched
     position maps) for presentational display.
@@ -77,7 +77,7 @@ def _build_purchaser_wish_item(wish: Wish, person: Person | None, family_display
     family = _wish_family(wish)
     data["family_id"] = family.id if family is not None else wish.family_id
     data["family_display_id"] = family_display_id
-    data["wish_lock_level"] = family.wish_lock_level if family is not None else None
+    data["wish_approval_status"] = family.wish_approval_status if family is not None else None
     del data["person_family_name"]
     return data
 

@@ -19,7 +19,7 @@ const ALL_COLUMNS = [
   "phone_number",
   "person_count",
   "verification_status",
-  "wish_lock_level",
+  "wish_approval_status",
   "wish_review_requested_at",
   "wish_rejection_reason",
 ];
@@ -41,7 +41,7 @@ function makeFamily(overrides: Partial<FamilyDetail> = {}): FamilyDetail {
     deleted_at: null,
     person_count: 3,
     verification_status: "verified",
-    wish_lock_level: "family",
+    wish_approval_status: "entering_wishes",
     wish_review_requested_at: null,
     wish_rejection_reason: null,
     cash_only: false,
@@ -138,7 +138,7 @@ describe("FamilyTableRow", () => {
   });
 
   it("admin-locked row: Unapprove shown, Fully approve hidden, wish-list link present", async () => {
-    const { user } = renderRow({ family: makeFamily({ wish_lock_level: "admin" }) });
+    const { user } = renderRow({ family: makeFamily({ wish_approval_status: "fully_approved" }) });
 
     expect(screen.getByRole("link", { name: "View wish list" })).toBeInTheDocument();
 
@@ -183,7 +183,7 @@ describe("FamilyTableRow", () => {
   });
 
   it("menu callbacks fire for delete, unapprove, and fully approve", async () => {
-    const { user, callbacks } = renderRow({ family: makeFamily({ wish_lock_level: "referrer" }) });
+    const { user, callbacks } = renderRow({ family: makeFamily({ wish_approval_status: "waiting_admin" }) });
 
     const menu = await openMenu(user);
     await user.click(within(menu).getByRole("menuitem", { name: "Fully approve" }));

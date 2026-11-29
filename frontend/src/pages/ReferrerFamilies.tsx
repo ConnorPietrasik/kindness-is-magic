@@ -38,7 +38,7 @@ import {
   referrerReviewQueue,
 } from "../lib/queryKeys";
 import { ROUTES, route } from "../lib/routes";
-import { getLockLevelRowClass, getWishSubmitAction, normalizeUpdatePayload } from "../lib/utils";
+import { getApprovalStatusRowClass, getWishSubmitAction, normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload } from "../types";
 
 export default function ReferrerFamilies() {
@@ -176,7 +176,7 @@ export default function ReferrerFamilies() {
                   const submitAction = getWishSubmitAction(f);
                   return (
                     <React.Fragment key={f.id}>
-                      <Tr className={getLockLevelRowClass(f)}>
+                      <Tr className={getApprovalStatusRowClass(f)}>
                         <Td className="whitespace-nowrap text-xs text-gray-400">{f.display_id}</Td>
                         <Td className="font-medium text-gray-900">
                           {f.family_name}
@@ -185,7 +185,7 @@ export default function ReferrerFamilies() {
                               📝
                             </span>
                           )}
-                          {f.wish_lock_level === "admin" && (
+                          {f.wish_approval_status === "fully_approved" && (
                             <Link
                               to={route.familyWishList(f.id)}
                               target="_blank"

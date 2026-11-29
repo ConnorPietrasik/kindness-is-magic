@@ -42,7 +42,7 @@ from app.models import (
     WISH_COLOR_MAX_LENGTH,
     WISH_DESCRIPTION_MAX_LENGTH,
     WISH_SIZE_MAX_LENGTH,
-    WishLockLevel,
+    WishApprovalStatus,
     WishType,
 )
 from app.auth import PASSWORD_MAX_LENGTH
@@ -983,7 +983,7 @@ class FamilyDetail(BaseModel):
     verification_status: FamilyVerificationStatus
     deleted_at: datetime | None = None
     person_count: int | None = None
-    wish_lock_level: WishLockLevel
+    wish_approval_status: WishApprovalStatus
     wish_review_requested_at: datetime | None = None
     wish_rejection_reason: Optional[str] = None
     cash_only: bool = False
@@ -1017,7 +1017,7 @@ class FamilySelfServiceDetail(BaseModel):
     verification_status: FamilyVerificationStatus
     deleted_at: datetime | None
     person_count: int
-    wish_lock_level: WishLockLevel
+    wish_approval_status: WishApprovalStatus
     wish_review_requested_at: datetime | None = None
     wish_rejection_reason: Optional[str] = None
 
@@ -1036,7 +1036,7 @@ class FamilySummary(BaseModel):
     verification_status: FamilyVerificationStatus
     deleted_at: datetime | None
     person_count: int = 0
-    wish_lock_level: WishLockLevel
+    wish_approval_status: WishApprovalStatus
     wish_review_requested_at: datetime | None = None
     wish_rejection_reason: Optional[str] = None
     has_notes: bool = False
@@ -1303,7 +1303,7 @@ class WishListSummary(BaseModel):
     family_bio: str | None = None
     family_referrer_notes: str | None = None
     family_cash_only: bool | None = None
-    family_wish_lock_level: WishLockLevel | None = None
+    family_wish_approval_status: WishApprovalStatus | None = None
     referrer_name: str | None = None
     referrer_phone_number: str | None = None
     referrer_pickup_window: datetime | None = None
@@ -1332,8 +1332,8 @@ class PurchaserWishSummary(BaseModel):
     Includes wish details, person context, and family context for wishlist
     linking: ``family_id`` (DB key for the route), ``family_display_id``
     (presentational, unscoped flat format — same as the public wish-list
-    heading), and ``wish_lock_level`` (gates the public wishlist link on
-    admin lock; the public endpoint 404s for non-admin-locked families).
+    heading), and ``wish_approval_status`` (gates the public wishlist link on
+    ``fully_approved``; the public endpoint 404s for other statuses).
     No PII (family_name, contact_name, phone_number excluded).
     """
 
@@ -1347,7 +1347,7 @@ class PurchaserWishSummary(BaseModel):
     person_given_name: str | None = None
     family_id: int
     family_display_id: str = "0"
-    wish_lock_level: WishLockLevel | None = None
+    wish_approval_status: WishApprovalStatus | None = None
     assigned_to_id: int | None = None
     purchased_at: datetime | None = None
     purchased_where: str | None = None

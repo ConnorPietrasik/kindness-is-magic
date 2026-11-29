@@ -4,13 +4,12 @@
  * Shows the family's own info and a quick link to manage people.
  * Family users can edit their own family info and navigate to people management.
  *
- * Wish lock states:
- * - family + no request + no rejection → normal editing
- * - family + no request + rejection → show rejection reason, allow editing
- * - family + requested → "Awaiting referrer review" + cancel button
- * - referrer + rejection → admin rejected, contact referrer
- * - referrer (no rejection) → referrer reviewed, locked
- * - admin → fully approved and visible to donors
+ * Wish approval states — the derived WishApprovalStatus drives FamilyLockBanner
+ * (rejectionReason splits each state in two):
+ * - entering_wishes → normal editing (show rejection reason + re-request if rejected)
+ * - waiting_referrer → "Awaiting referrer review" + cancel button
+ * - waiting_admin → admin rejected, contact referrer (or reviewed, locked)
+ * - fully_approved → fully approved and visible to donors
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -114,8 +113,7 @@ export default function FamilyDashboard() {
         {/* ── Wish lock state banner ──────────────────────────── */}
         {familyInfo && (
           <FamilyLockBanner
-            lockLevel={familyInfo.wish_lock_level}
-            requestedAt={familyInfo.wish_review_requested_at}
+            status={familyInfo.wish_approval_status}
             rejectionReason={familyInfo.wish_rejection_reason}
             onRequestReview={handleRequestReview}
             onCancelReview={handleCancelReview}

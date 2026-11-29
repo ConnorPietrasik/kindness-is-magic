@@ -7,7 +7,7 @@ helper, and the correlated aggregate subqueries behind them.
 
 from datetime import date, datetime, timezone
 
-from sqlalchemy import ColumnElement, String, case, func, select
+from sqlalchemy import ColumnElement, String, and_, case, func, select
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm.util import AliasedClass
 
@@ -22,6 +22,8 @@ from app.models import (
     SentEmail,
     User,
     Wish,
+    WishApprovalStatus,
+    WishLockLevel,
     WishType,
 )
 
@@ -156,6 +158,45 @@ def _owner_family_column(attr: str, *, as_text: bool = False) -> ColumnElement:
     return col.cast(String) if as_text else col
 
 
+def family_approval_status_rank(fam: Family | AliasedClass) -> ColumnElement:
+    """CASE rank (0–3) for a family's derived approval status.
+
+    The status spans two columns (``wish_lock_level`` + ``wish_review_requested_at``),
+    so sorting needs an explicit rank. Mirrors ``Family.wish_approval_status``:
+    ``entering_wishes`` = 0, ``waiting_referrer`` = 1, ``waiting_admin`` = 2,
+    ``fully_approved`` = 3. *fam* is ``Family`` or an alias of it.
+    """
+    return case(
+        (fam.wish_lock_level == WishLockLevel.admin, 3),
+        (fam.wish_lock_level == WishLockLevel.referrer, 2),
+        (fam.wish_review_requested_at.isnot(None), 1),
+        else_=0,
+    )
+
+
+def _owner_approval_status_rank() -> ColumnElement:
+    """Owner-family approval-status rank for the wish list (coalesced across both family paths)."""
+    lock = func.coalesce(Family.wish_lock_level, DIRECT_FAMILY.wish_lock_level)
+    requested = func.coalesce(Family.wish_review_requested_at, DIRECT_FAMILY.wish_review_requested_at)
+    return case(
+        (lock == WishLockLevel.admin, 3),
+        (lock == WishLockLevel.referrer, 2),
+        (requested.isnot(None), 1),
+        else_=0,
+    )
+
+
+def family_approval_status_condition(fam: Family | AliasedClass, status: WishApprovalStatus) -> ColumnElement:
+    """SQL filter: *fam* (``Family`` or an alias of it) is at derived approval *status*."""
+    if status is WishApprovalStatus.entering_wishes:
+        return and_(fam.wish_lock_level == WishLockLevel.family, fam.wish_review_requested_at.is_(None))
+    if status is WishApprovalStatus.waiting_referrer:
+        return and_(fam.wish_lock_level == WishLockLevel.family, fam.wish_review_requested_at.isnot(None))
+    if status is WishApprovalStatus.waiting_admin:
+        return fam.wish_lock_level == WishLockLevel.referrer
+    return fam.wish_lock_level == WishLockLevel.admin
+
+
 # Reusable correlated subqueries: aggregate stats over active persons per family.
 # Used by sort registries, filter logic, and public family list endpoint.
 FAMILY_PERSON_COUNT = (
@@ -185,7 +226,7 @@ FAMILY_SORT_FIELDS: dict[str, ColumnElement] = {
     "id": Family.id,
     "created_at": Family.created_at,
     "verification_status": Family.verification_status,
-    "wish_lock_level": Family.wish_lock_level,
+    "wish_approval_status": family_approval_status_rank(Family),
     "referrer_id": func.coalesce(Family.referrer_id, 0),
     "person_count": FAMILY_PERSON_COUNT,
 }
@@ -255,7 +296,7 @@ WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "family_bio": _owner_family_column("bio"),
     "family_referrer_notes": _owner_family_column("referrer_notes"),
     "family_cash_only": _owner_family_column("cash_only"),
-    "family_wish_lock_level": _owner_family_column("wish_lock_level"),
+    "family_wish_approval_status": _owner_approval_status_rank(),
     "referrer_name": WISH_REFERRER.name,
     "referrer_phone_number": WISH_REFERRER.phone_number,
     "referrer_pickup_window": WISH_REFERRER.pickup_window,

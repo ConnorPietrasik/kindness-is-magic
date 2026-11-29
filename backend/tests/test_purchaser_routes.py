@@ -242,8 +242,8 @@ class TestPurchaserListWishes:
             # fixture family is the only active one, so position is 1
             ref_id = purchaser_wish_tree["referrer"].id
             assert w["family_display_id"] == f"{ref_id}-1"
-            # Family is created at default lock level — reported for link gating
-            assert w["wish_lock_level"] == WishLockLevel.family.value
+            # Family is created at the default approval status — reported for link gating
+            assert w["wish_approval_status"] == "entering_wishes"
 
     def test_list_includes_color(self, logged_in_purchaser, purchaser_wish_tree, db):
         """Purchaser wish summaries include the color field."""
@@ -291,8 +291,8 @@ class TestPurchaserListWishes:
         assert by_family[purchaser_wish_tree["family"].id]["family_display_id"] == f"{ref_id}-1"
         assert by_family[fam2.id]["family_display_id"] == "0"
 
-    def test_list_wish_lock_level_reflects_admin_lock(self, logged_in_purchaser, purchaser_wish_tree, db):
-        """wish_lock_level in list items tracks the family's current lock level."""
+    def test_list_wish_approval_status_reflects_full_approval(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """wish_approval_status in list items tracks the family's current approval status."""
         purchaser_wish_tree["family"].wish_lock_level = WishLockLevel.admin
         db.commit()
 
@@ -301,7 +301,7 @@ class TestPurchaserListWishes:
         data = resp.json()
         assert len(data["wishes"]) == 2
         for w in data["wishes"]:
-            assert w["wish_lock_level"] == WishLockLevel.admin.value
+            assert w["wish_approval_status"] == "fully_approved"
 
     def test_list_includes_family_wish(self, logged_in_purchaser, purchaser_wish_tree, db):
         """An assigned family wish appears with null person fields and family context."""
@@ -318,7 +318,7 @@ class TestPurchaserListWishes:
         assert fam_item["family_id"] == purchaser_wish_tree["family"].id
         ref_id = purchaser_wish_tree["referrer"].id
         assert fam_item["family_display_id"] == f"{ref_id}-1"
-        assert fam_item["wish_lock_level"] == WishLockLevel.family.value
+        assert fam_item["wish_approval_status"] == "entering_wishes"
 
     def test_list_excludes_unassigned_wishes(self, logged_in_purchaser, purchaser_wish_tree, db):
         """Unassigned wishes are not shown to the purchaser."""

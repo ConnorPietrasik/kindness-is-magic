@@ -822,7 +822,7 @@ async def register_family(
             verification_status=family.verification_status,
             deleted_at=family.deleted_at,
             person_count=person_count,
-            wish_lock_level=family.wish_lock_level,
+            wish_approval_status=family.wish_approval_status,
             wish_review_requested_at=family.wish_review_requested_at,
             wish_rejection_reason=family.wish_rejection_reason,
         ),

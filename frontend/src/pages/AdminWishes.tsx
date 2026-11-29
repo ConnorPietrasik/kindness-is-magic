@@ -30,7 +30,7 @@ import { OptionalLabel } from "../components/OptionalLabel";
 import { Pagination } from "../components/Pagination";
 import { PageSpinner, Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
-import { WishLockBadge } from "../components/WishLockBadge";
+import { WISH_APPROVAL_STATUS_LABELS, WishApprovalBadge } from "../components/WishApprovalBadge";
 import { WishTypeBadge } from "../components/WishTypeBadge";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
@@ -57,10 +57,10 @@ import {
   type AdminWishUpdate,
   personRoleLabel,
   type UserDropdownItem,
+  type WishApprovalStatus,
   type WishBatchAssign,
   type WishDetail,
   type WishListResponse,
-  type WishLockLevel,
   type WishPurchaseMark,
   type WishType,
 } from "../types";
@@ -94,19 +94,8 @@ const DEFAULT_VIEW: AdminWishesView = {
 
 const PURCHASED_VALUES = ["all", "true", "false"] as const;
 const CASH_ONLY_VALUES = ["all", "true", "false"] as const;
-const APPROVAL_VALUES = ["", "family", "referrer", "admin"] as const;
+const APPROVAL_VALUES = ["", "entering_wishes", "waiting_referrer", "waiting_admin", "fully_approved"] as const;
 const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
-
-/**
- * Admin-facing label for the family's wish lock level — the Family Approval
- * column and filter show approval terminology instead of the raw lock level,
- * so admins don't need to know the lock model.
- */
-const APPROVAL_LABELS: Record<WishLockLevel, string> = {
-  family: "Unapproved",
-  referrer: "Awaiting approval",
-  admin: "Approved",
-};
 // Mirrors the backend's wish sort whitelist — an unknown field would only
 // silently fall back to the default sort, so stale values are dropped.
 const WISH_SORT_FIELDS = [
@@ -132,7 +121,7 @@ const WISH_SORT_FIELDS = [
   "family_bio",
   "family_referrer_notes",
   "family_cash_only",
-  "family_wish_lock_level",
+  "family_wish_approval_status",
   "referrer_name",
   "referrer_phone_number",
   "referrer_pickup_window",
@@ -288,7 +277,7 @@ export default function AdminWishes() {
       assigned_to_id: view.assignedTo ?? undefined,
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       family_cash_only: view.cashOnly === "true" ? true : view.cashOnly === "false" ? false : undefined,
-      family_wish_lock_level: view.approvalStatus || undefined,
+      family_wish_approval_status: view.approvalStatus || undefined,
       search: debouncedSearch || undefined,
       wish_type: view.wishType || undefined,
       sort: view.sortField || undefined,
@@ -535,9 +524,9 @@ export default function AdminWishes() {
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
           >
             <option value="">All approval statuses</option>
-            {(Object.keys(APPROVAL_LABELS) as WishLockLevel[]).map((level) => (
+            {(Object.keys(WISH_APPROVAL_STATUS_LABELS) as WishApprovalStatus[]).map((level) => (
               <option key={level} value={level}>
-                {APPROVAL_LABELS[level]}
+                {WISH_APPROVAL_STATUS_LABELS[level]}
               </option>
             ))}
           </select>
@@ -651,8 +640,8 @@ export default function AdminWishes() {
                       )}
                     </Td>
                   ),
-                  family_wish_lock_level: (
-                    <Td>{w.family_wish_lock_level ? <WishLockBadge level={w.family_wish_lock_level} labels={APPROVAL_LABELS} /> : "—"}</Td>
+                  family_wish_approval_status: (
+                    <Td>{w.family_wish_approval_status ? <WishApprovalBadge status={w.family_wish_approval_status} /> : "—"}</Td>
                   ),
                   referrer_name: <Td>{w.referrer_name ?? "—"}</Td>,
                   referrer_phone_number: <Td className="whitespace-nowrap">{w.referrer_phone_number ?? "—"}</Td>,

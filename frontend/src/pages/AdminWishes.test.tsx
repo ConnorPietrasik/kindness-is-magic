@@ -39,7 +39,7 @@ const mockWish1: WishListSummary = {
   referrer_name: "Sam Referrer",
   referrer_phone_number: "555-0202",
   family_cash_only: false,
-  family_wish_lock_level: "admin",
+  family_wish_approval_status: "fully_approved",
   assigned_to_id: null,
   assigned_to_name: null,
   purchased_at: null,
@@ -73,7 +73,7 @@ const mockWish2: WishListSummary = {
   referrer_name: "Sam Referrer",
   referrer_phone_number: "555-0202",
   family_cash_only: false,
-  family_wish_lock_level: "admin",
+  family_wish_approval_status: "fully_approved",
   assigned_to_id: 3,
   assigned_to_name: "Jane Admin",
   purchased_at: "2025-12-01T10:00:00Z",
@@ -105,7 +105,7 @@ const mockFamilyWish: WishListSummary = {
   family_bio: null,
   family_referrer_notes: null,
   family_cash_only: null,
-  family_wish_lock_level: null,
+  family_wish_approval_status: null,
   referrer_name: null,
   referrer_phone_number: null,
   assigned_to_id: null,
@@ -1165,11 +1165,11 @@ describe("AdminWishes", () => {
     // in the approval filter's options
     const cashOnlyRow = screen.getByText("Winter jacket").closest("tr");
     expect(cashOnlyRow).toContainElement(screen.getByRole("img", { name: "Cash only" }));
-    expect(screen.getAllByText("Approved")).toHaveLength(2);
+    expect(screen.getAllByText("Fully approved")).toHaveLength(2);
 
     // Family wish row (no owner family data): both cells fall back to a dash
     const familyWishRow = screen.getByText("A weekend at the beach").closest("tr");
-    expect(familyWishRow).not.toHaveTextContent("Approved");
+    expect(familyWishRow).not.toHaveTextContent("Fully approved");
     expect(familyWishRow).not.toContainElement(screen.getByRole("img", { name: "Cash only" }));
 
     // Both new headers sort via the standard asc → desc cycle
@@ -1201,13 +1201,13 @@ describe("AdminWishes", () => {
     };
 
     // Defaults are not sent
-    expect(lastListParams()?.family_wish_lock_level).toBeUndefined();
+    expect(lastListParams()?.family_wish_approval_status).toBeUndefined();
     expect(lastListParams()?.family_cash_only).toBeUndefined();
 
-    // The select options carry the admin-facing approval labels; the raw
-    // lock level goes on the wire
-    await user.selectOptions(screen.getByLabelText("Family approval filter"), "referrer");
-    await waitFor(() => expect(lastListParams()?.family_wish_lock_level).toBe("referrer"));
+    // The select options carry the approval workflow labels; the status value
+    // goes on the wire
+    await user.selectOptions(screen.getByLabelText("Family approval filter"), "waiting_admin");
+    await waitFor(() => expect(lastListParams()?.family_wish_approval_status).toBe("waiting_admin"));
 
     await user.selectOptions(screen.getByLabelText("Cash only filter"), "false");
     await waitFor(() => expect(lastListParams()?.family_cash_only).toBe(false));
@@ -1216,7 +1216,7 @@ describe("AdminWishes", () => {
     await user.selectOptions(screen.getByLabelText("Family approval filter"), "");
     await user.selectOptions(screen.getByLabelText("Cash only filter"), "all");
     await waitFor(() => {
-      expect(lastListParams()?.family_wish_lock_level).toBeUndefined();
+      expect(lastListParams()?.family_wish_approval_status).toBeUndefined();
       expect(lastListParams()?.family_cash_only).toBeUndefined();
     });
   });

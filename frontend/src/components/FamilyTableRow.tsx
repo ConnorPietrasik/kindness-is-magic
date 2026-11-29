@@ -8,6 +8,7 @@ import { Button } from "./Button";
 import { ClaimBadge } from "./ClaimBadge";
 import { DisplayId } from "./DisplayId";
 import { Td } from "./Table";
+import { WishApprovalBadge } from "./WishApprovalBadge";
 
 export interface FamilyTableRowProps {
   family: FamilyDetail;
@@ -48,8 +49,8 @@ export interface FamilyTableRowProps {
  *
  * Renders the `<Td>` cells for a family row in the order of `visibleColumns`,
  * so every admin family table renders identical columns from a shared cell map.
- * The surrounding `<Tr>` (with the lock-level row highlight from
- * `getLockLevelRowClass`), the header, and any expanded edit row stay with
+ * The surrounding `<Tr>` (with the approval-status row highlight from
+ * `getApprovalStatusRowClass`), the header, and any expanded edit row stay with
  * the page/table that owns them.
  */
 export function FamilyTableRow({
@@ -83,7 +84,7 @@ export function FamilyTableRow({
     family_name: (
       <Td className={f.deleted_at != null ? "text-gray-400" : ""}>
         {f.family_name}
-        {f.deleted_at == null && !isDeletedView && f.wish_lock_level === "admin" && (
+        {f.deleted_at == null && !isDeletedView && f.wish_approval_status === "fully_approved" && (
           <Link
             to={route.familyWishList(f.id)}
             target="_blank"
@@ -149,9 +150,9 @@ export function FamilyTableRow({
         <ApprovalBadge status={f.verification_status} />
       </Td>
     ),
-    wish_lock_level: (
+    wish_approval_status: (
       <Td>
-        <span className="text-xs capitalize">{f.wish_lock_level}</span>
+        <WishApprovalBadge status={f.wish_approval_status} />
       </Td>
     ),
     wish_review_requested_at: (
@@ -208,7 +209,7 @@ export function FamilyTableRow({
                         },
                       ]
                     : []),
-                  ...(f.wish_lock_level !== "family"
+                  ...(f.wish_approval_status !== "entering_wishes"
                     ? [
                         {
                           label: "Unapprove",
@@ -217,7 +218,7 @@ export function FamilyTableRow({
                         },
                       ]
                     : []),
-                  ...(f.wish_lock_level !== "admin"
+                  ...(f.wish_approval_status !== "fully_approved"
                     ? [
                         {
                           label: "Fully approve",

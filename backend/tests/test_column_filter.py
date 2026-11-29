@@ -109,7 +109,7 @@ class TestApplyColumnFilter:
             phone_number="555-0000",
             address="123 Main St",
             person_count=0,
-            wish_lock_level="family",
+            wish_approval_status="entering_wishes",
             deleted_at=None,
         )
 

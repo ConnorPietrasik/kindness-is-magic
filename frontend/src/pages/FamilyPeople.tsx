@@ -4,7 +4,8 @@
  * List, create, edit, delete people for the current family.
  * Uses useCrudManager for data fetching and mutations.
  *
- * When the family's wish lock level is not "family", editing is disabled.
+ * Editing is disabled once the family is past the entering-wishes state —
+ * while its wishes await referrer or admin review, or once fully approved.
  */
 
 import { useQuery } from "@tanstack/react-query";
@@ -96,9 +97,9 @@ export default function FamilyPeople() {
           <div className="mb-6 rounded-xl border border-gray-200 bg-gray-50 px-6 py-4 text-sm text-gray-700 shadow-sm">
             <p className="font-medium">Editing is currently locked.</p>
             <p className="mt-1 text-xs text-gray-500">
-              {familyInfo?.wish_lock_level === "admin"
+              {familyInfo?.wish_approval_status === "fully_approved"
                 ? "Your family profile is fully approved and visible to donors. Contact your referrer if changes are needed."
-                : familyInfo?.wish_review_requested_at
+                : familyInfo?.wish_approval_status === "waiting_referrer"
                   ? "Your profile is awaiting referrer review. You'll be able to edit again after review."
                   : "Contact your referrer to request changes."}
             </p>

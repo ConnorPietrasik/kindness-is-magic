@@ -54,7 +54,7 @@ import {
   adminWishes,
 } from "../lib/queryKeys";
 import { ROUTES } from "../lib/routes";
-import { formatDateTime, getLockLevelRowClass, normalizeUpdatePayload } from "../lib/utils";
+import { formatDateTime, getApprovalStatusRowClass, normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload, ReferrerDetail } from "../types";
 
 /* ------------------------------------------------------------------ */
@@ -308,7 +308,7 @@ const familyHeaders: Record<string, React.ReactNode> = {
   phone_number: "Phone",
   person_count: "People",
   verification_status: "Verification",
-  wish_lock_level: "Lock Level",
+  wish_approval_status: "Wish Approval",
   wish_review_requested_at: "Review Requested",
   wish_rejection_reason: "Rejection Reason",
 };
@@ -360,7 +360,7 @@ function FamiliesTable({
       <TableBody>
         {rows.map((f) => (
           <React.Fragment key={f.id}>
-            <Tr className={getLockLevelRowClass(f)}>
+            <Tr className={getApprovalStatusRowClass(f)}>
               <FamilyTableRow
                 family={f}
                 visibleColumns={displayColumns}

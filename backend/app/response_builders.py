@@ -783,9 +783,9 @@ def build_wish_list_item(
     *person* is ``None`` for family wishes, which resolve their family
     directly from ``wish.family_id``; person-wishes resolve it through the
     person. The owner family's fields (name, contact, phone, address,
-    verification status, bio, referrer notes, cash-only flag, wish lock
-    level) come from that family; the
-    referrer's fields (name, phone, pickup window) come from its referrer.
+    verification status, bio, referrer notes, cash-only flag, wish
+    approval status) come from that family; the referrer's fields (name,
+    phone, pickup window) come from its referrer.
 
     Pass *display_id* as the pre-computed wish display id (the owner's flat
     display id + type suffix); it stays None when the caller did not
@@ -832,7 +832,7 @@ def build_wish_list_item(
         "family_bio": owner_family.bio if owner_family is not None else None,
         "family_referrer_notes": owner_family.referrer_notes if owner_family is not None else None,
         "family_cash_only": owner_family.cash_only if owner_family is not None else None,
-        "family_wish_lock_level": owner_family.wish_lock_level if owner_family is not None else None,
+        "family_wish_approval_status": owner_family.wish_approval_status if owner_family is not None else None,
         "referrer_name": referrer.name if referrer is not None else None,
         "referrer_phone_number": referrer.phone_number if referrer is not None else None,
         "referrer_pickup_window": referrer.pickup_window if referrer is not None else None,
@@ -955,7 +955,7 @@ def build_family_detail(
         "verification_status": fam.verification_status,
         "deleted_at": fam.deleted_at,
         "person_count": person_count,
-        "wish_lock_level": fam.wish_lock_level,
+        "wish_approval_status": fam.wish_approval_status,
         "wish_review_requested_at": fam.wish_review_requested_at,
         "wish_rejection_reason": fam.wish_rejection_reason,
         "cash_only": fam.cash_only,
@@ -1102,7 +1102,7 @@ def build_family_list_item(fam: Family, ctx: FamilyListContext, *, display_id: s
         "verification_status": fam.verification_status,
         "deleted_at": fam.deleted_at,
         "person_count": ctx.count_map.get(fam.id, 0),
-        "wish_lock_level": fam.wish_lock_level,
+        "wish_approval_status": fam.wish_approval_status,
         "wish_review_requested_at": fam.wish_review_requested_at,
         "wish_rejection_reason": fam.wish_rejection_reason,
         "cash_only": fam.cash_only,

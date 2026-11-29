@@ -33,7 +33,7 @@ const mockResponse: FamilySelfRegisterResponse = {
     deleted_at: null,
     person_count: 0,
     verification_status: "verified",
-    wish_lock_level: "family",
+    wish_approval_status: "entering_wishes",
     wish_review_requested_at: null,
     wish_rejection_reason: null,
     has_notes: false,

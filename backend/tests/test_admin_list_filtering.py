@@ -1,7 +1,7 @@
 """Tests for admin list endpoint filtering, searching, and sorting.
 
 Covers the new query params added across all admin list endpoints:
-- search, approval_status (referrers), verification_status (families), wish_lock_level, wish_type, sort
+- search, approval_status (referrers), verification_status (families), wish_approval_status, wish_type, sort
 - deleted endpoints sort by deleted_at DESC
 """
 
@@ -59,6 +59,21 @@ def _make_families(db: Session, names: list[str], statuses: list[str] | None = N
         families.append(f)
     db.commit()
     return [db.refresh(f) or f for f in families]
+
+
+def _make_family_approval_states(db: Session) -> list:
+    """One family per derived approval status (for filter tests).
+
+    Order: entering_wishes, waiting_referrer, waiting_admin, fully_approved.
+    """
+    from datetime import datetime, timezone
+
+    families = _make_families(db, ["A", "B", "C", "D"], lock_levels=["family", "family", "referrer", "admin"])
+    families[1].wish_review_requested_at = datetime.now(timezone.utc)
+    db.commit()
+    for f in families:
+        db.refresh(f)
+    return families
 
 
 def _make_users(db: Session, emails: list[str], display_names: list[str], roles: list[str] | None = None):
@@ -200,7 +215,7 @@ class TestReferrersSort:
 
 
 # =========================================================================
-# Families — search, verification_status, wish_lock_level, sort
+# Families — search, verification_status, wish_approval_status, sort
 # =========================================================================
 
 
@@ -376,30 +391,51 @@ class TestFamiliesVerificationStatus:
         assert resp.status_code == 422
 
 
-class TestFamiliesWishLockLevel:
-    def test_filter_family_lock(self, test_client: TestClient, admin_user, db: Session):
-        _make_families(db, ["A", "B", "C"], lock_levels=["family", "referrer", "admin"])
+class TestFamiliesWishApprovalStatus:
+    def test_filter_entering_wishes(self, test_client: TestClient, admin_user, db: Session):
+        _make_family_approval_states(db)
         _admin_login(test_client)
 
-        resp = test_client.get("/api/admin/families", params={"wish_lock_level": "family"})
+        resp = test_client.get("/api/admin/families", params={"wish_approval_status": "entering_wishes"})
         assert resp.status_code == 200
         assert resp.json()["total"] == 1
+        assert resp.json()["families"][0]["family_name"] == "A"
 
-    def test_filter_referrer_lock(self, test_client: TestClient, admin_user, db: Session):
-        _make_families(db, ["A", "B", "C"], lock_levels=["family", "referrer", "admin"])
+    def test_filter_waiting_referrer(self, test_client: TestClient, admin_user, db: Session):
+        """The family lock with a pending review request filters separately from entering_wishes."""
+        _make_family_approval_states(db)
         _admin_login(test_client)
 
-        resp = test_client.get("/api/admin/families", params={"wish_lock_level": "referrer"})
+        resp = test_client.get("/api/admin/families", params={"wish_approval_status": "waiting_referrer"})
         assert resp.status_code == 200
         assert resp.json()["total"] == 1
+        assert resp.json()["families"][0]["family_name"] == "B"
 
-    def test_filter_admin_lock(self, test_client: TestClient, admin_user, db: Session):
-        _make_families(db, ["A", "B", "C"], lock_levels=["family", "referrer", "admin"])
+    def test_filter_waiting_admin(self, test_client: TestClient, admin_user, db: Session):
+        _make_family_approval_states(db)
         _admin_login(test_client)
 
-        resp = test_client.get("/api/admin/families", params={"wish_lock_level": "admin"})
+        resp = test_client.get("/api/admin/families", params={"wish_approval_status": "waiting_admin"})
         assert resp.status_code == 200
         assert resp.json()["total"] == 1
+        assert resp.json()["families"][0]["family_name"] == "C"
+
+    def test_filter_fully_approved(self, test_client: TestClient, admin_user, db: Session):
+        _make_family_approval_states(db)
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"wish_approval_status": "fully_approved"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 1
+        assert resp.json()["families"][0]["family_name"] == "D"
+
+    def test_filter_invalid_422(self, test_client: TestClient, admin_user, db: Session):
+        """An invalid status value (incl. old lock values) is rejected with 422, not a 500 from the DB."""
+        _make_family_approval_states(db)
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"wish_approval_status": "family"})
+        assert resp.status_code == 422
 
 
 class TestFamiliesSort:
@@ -444,6 +480,21 @@ class TestFamiliesSort:
         names = [f["family_name"] for f in resp.json()["families"]]
         # Most recently created first
         assert names == ["Third", "Second", "First"]
+
+    def test_sort_wish_approval_status(self, test_client: TestClient, admin_user, db: Session):
+        """Approval status sorts by workflow progression (entering < waiting_referrer < waiting_admin < fully_approved)."""
+        _make_family_approval_states(db)
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"sort": "wish_approval_status"})
+        assert resp.status_code == 200
+        names = [f["family_name"] for f in resp.json()["families"]]
+        assert names == ["A", "B", "C", "D"]
+
+        resp = test_client.get("/api/admin/families", params={"sort": "-wish_approval_status"})
+        assert resp.status_code == 200
+        names = [f["family_name"] for f in resp.json()["families"]]
+        assert names == ["D", "C", "B", "A"]
 
 
 # =========================================================================
@@ -981,7 +1032,7 @@ class TestCombinedFilters:
         _make_families(db, ["Smith A", "Smith B"], lock_levels=["family", "admin"])
         _admin_login(test_client)
 
-        resp = test_client.get("/api/admin/families", params={"search": "Smith", "wish_lock_level": "admin"})
+        resp = test_client.get("/api/admin/families", params={"search": "Smith", "wish_approval_status": "fully_approved"})
         assert resp.status_code == 200
         body = resp.json()
         assert body["total"] == 1

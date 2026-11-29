@@ -36,10 +36,10 @@ const adminLockedWish: PurchaserWishSummary = {
   person_given_name: "Alice",
   family_id: 5,
   family_display_id: "2-1",
-  wish_lock_level: "admin",
+  wish_approval_status: "fully_approved",
 };
 
-const familyLockedWish: PurchaserWishSummary = {
+const unapprovedWish: PurchaserWishSummary = {
   ...wishBase,
   id: 2,
   display_id: "2-2-F",
@@ -50,7 +50,7 @@ const familyLockedWish: PurchaserWishSummary = {
   person_given_name: null,
   family_id: 6,
   family_display_id: "2-2",
-  wish_lock_level: "family",
+  wish_approval_status: "entering_wishes",
 };
 
 const mockWishDetail: WishDetail = {
@@ -105,7 +105,7 @@ describe("PurchaserAssignedGifts", () => {
   it("renders assigned wishes and only links admin-locked families", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "purchaserListWishes").mockResolvedValue({
-      wishes: [adminLockedWish, familyLockedWish],
+      wishes: [adminLockedWish, unapprovedWish],
       total: 2,
       page: 1,
       page_size: 50,
@@ -147,7 +147,7 @@ describe("PurchaserAssignedGifts", () => {
 
   it("shows the fixed ID column with each wish's display_id", async () => {
     vi.spyOn(api, "purchaserListWishes").mockResolvedValue({
-      wishes: [adminLockedWish, familyLockedWish],
+      wishes: [adminLockedWish, unapprovedWish],
       total: 2,
       page: 1,
       page_size: 50,
@@ -281,7 +281,7 @@ describe("PurchaserAssignedGifts", () => {
   it("batch marks selected wishes through the dialog", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "purchaserListWishes").mockResolvedValue({
-      wishes: [adminLockedWish, familyLockedWish],
+      wishes: [adminLockedWish, unapprovedWish],
       total: 2,
       page: 1,
       page_size: 50,
@@ -313,7 +313,7 @@ describe("PurchaserAssignedGifts", () => {
     const user = userEvent.setup();
     vi.spyOn(api, "purchaserListWishes")
       .mockResolvedValueOnce({
-        wishes: [adminLockedWish, familyLockedWish],
+        wishes: [adminLockedWish, unapprovedWish],
         total: 2,
         page: 1,
         page_size: 50,
@@ -386,7 +386,7 @@ describe("PurchaserAssignedGifts", () => {
 
   it("cycles column sort asc → desc → default on header click and sends sort", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish, familyLockedWish]));
+    vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish, unapprovedWish]));
 
     renderPage();
 
@@ -415,7 +415,7 @@ describe("PurchaserAssignedGifts", () => {
 
   it("renders per-column filter inputs without a Family filter or sort", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish, familyLockedWish]));
+    vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish, unapprovedWish]));
 
     renderPage();
 
@@ -469,7 +469,7 @@ describe("PurchaserAssignedGifts", () => {
   });
 
   it("drag reorders columns, persists to localStorage, and survives remount", async () => {
-    vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish, familyLockedWish]));
+    vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish, unapprovedWish]));
 
     const view = renderPage();
     await screen.findByText("Coat");

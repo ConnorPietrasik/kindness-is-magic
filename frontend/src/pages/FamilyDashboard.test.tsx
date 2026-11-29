@@ -29,7 +29,7 @@ const familyBase: FamilySelfServiceDetail = {
   deleted_at: null,
   person_count: 3,
   verification_status: "verified",
-  wish_lock_level: "family",
+  wish_approval_status: "entering_wishes",
   wish_review_requested_at: null,
   wish_rejection_reason: null,
 };
@@ -79,7 +79,7 @@ describe("FamilyDashboard", () => {
     const user = userEvent.setup();
     const requestSpy = vi
       .spyOn(api, "requestFamilyReview")
-      .mockResolvedValue({ ...familyBase, wish_review_requested_at: "2025-12-01T00:00:00Z" });
+      .mockResolvedValue({ ...familyBase, wish_approval_status: "waiting_referrer", wish_review_requested_at: "2025-12-01T00:00:00Z" });
 
     renderDashboard(familyBase);
 
@@ -92,10 +92,10 @@ describe("FamilyDashboard", () => {
     expect(await screen.findByText("Review requested")).toBeInTheDocument();
   });
 
-  it("locks editing and the people link when the referrer has locked wishes", async () => {
+  it("locks editing and the people link when the family is fully approved", async () => {
     renderDashboard({
       ...familyBase,
-      wish_lock_level: "admin",
+      wish_approval_status: "fully_approved",
     });
 
     await waitFor(() => {

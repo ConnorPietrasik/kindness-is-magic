@@ -1,23 +1,22 @@
 /**
- * FamilyLockBanner — shows the current wish lock state and actions for a family user.
+ * FamilyLockBanner — shows the current wish approval state and actions for a family user.
  *
- * Renders different banners for each lock state:
- * - Editable (request review)
- * - Rejected by referrer (show reason + re-request)
- * - Awaiting referrer review (cancel request)
- * - Rejected by admin (show reason)
- * - Referrer reviewed (locked)
- * - Admin approved (fully visible to donors)
+ * Renders different banners for each approval state:
+ * - Entering wishes (request review)
+ * - Entering wishes, rejected by referrer (show reason + re-request)
+ * - Waiting on referrer review (cancel request)
+ * - Waiting on admin, rejected by admin (show reason)
+ * - Waiting on admin (locked)
+ * - Fully approved (fully visible to donors)
  */
 
 import { useState } from "react";
-import type { WishLockLevel } from "../types";
+import type { WishApprovalStatus } from "../types";
 import { Button } from "./Button";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface FamilyLockBannerProps {
-  lockLevel: WishLockLevel;
-  requestedAt: string | null;
+  status: WishApprovalStatus;
   rejectionReason: string | null;
   onRequestReview: () => void;
   onCancelReview: () => void;
@@ -26,8 +25,7 @@ interface FamilyLockBannerProps {
 }
 
 export function FamilyLockBanner({
-  lockLevel,
-  requestedAt,
+  status,
   rejectionReason,
   onRequestReview,
   onCancelReview,
@@ -36,8 +34,8 @@ export function FamilyLockBanner({
 }: FamilyLockBannerProps) {
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
 
-  // family + no request + no rejection → editable, show request button
-  if (lockLevel === "family" && !requestedAt && !rejectionReason) {
+  // entering wishes + no rejection → editable, show request button
+  if (status === "entering_wishes" && !rejectionReason) {
     return (
       <>
         <div className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-gray-200 bg-white px-6 py-4 shadow-sm">
@@ -79,8 +77,8 @@ export function FamilyLockBanner({
     );
   }
 
-  // family + no request + rejection → show rejection, allow re-request
-  if (lockLevel === "family" && !requestedAt && rejectionReason) {
+  // entering wishes + rejection → show rejection, allow re-request
+  if (status === "entering_wishes" && rejectionReason) {
     return (
       <>
         <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-6 py-4 text-sm text-amber-800 shadow-sm">
@@ -124,8 +122,8 @@ export function FamilyLockBanner({
     );
   }
 
-  // family + requested → awaiting referrer review
-  if (lockLevel === "family" && requestedAt) {
+  // waiting on referrer review
+  if (status === "waiting_referrer") {
     return (
       <div className="mb-6 flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50 px-6 py-4 shadow-sm">
         <div>
@@ -135,7 +133,7 @@ export function FamilyLockBanner({
         <Button
           variant="secondary"
           className="h-8 px-3 text-xs whitespace-nowrap flex-shrink-0"
-          onClick={() => onCancelReview()}
+          onClick={onCancelReview}
           loading={cancelMutPending}
         >
           {cancelMutPending ? "Cancelling…" : "Cancel request"}
@@ -144,8 +142,8 @@ export function FamilyLockBanner({
     );
   }
 
-  // referrer + rejection → admin rejected, contact referrer
-  if (lockLevel === "referrer" && rejectionReason) {
+  // waiting on admin + rejection → admin rejected, contact referrer
+  if (status === "waiting_admin" && rejectionReason) {
     return (
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-6 py-4 text-sm text-amber-800 shadow-sm">
         <p className="font-medium">Your admin sent this back for revisions:</p>
@@ -155,8 +153,8 @@ export function FamilyLockBanner({
     );
   }
 
-  // referrer (no rejection) → referrer reviewed, locked
-  if (lockLevel === "referrer") {
+  // waiting on admin (no rejection) → referrer reviewed, locked
+  if (status === "waiting_admin") {
     return (
       <div className="mb-6 rounded-xl border border-gray-200 bg-gray-50 px-6 py-4 text-sm text-gray-700 shadow-sm">
         <p className="font-medium">Your family profile has been reviewed by your referrer and is now locked.</p>
@@ -165,8 +163,8 @@ export function FamilyLockBanner({
     );
   }
 
-  // admin → fully approved
-  if (lockLevel === "admin") {
+  // fully approved
+  if (status === "fully_approved") {
     return (
       <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-6 py-4 text-sm text-emerald-800 shadow-sm">
         <p className="font-medium">Your family profile is fully approved and visible to donors. ✨</p>
