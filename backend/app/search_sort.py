@@ -303,19 +303,30 @@ WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "assigned_to_name": ASSIGNED_USER.display_name,
 }
 
-# Sort fields the purchaser wish list accepts — exactly the columns the
-# purchaser UI can sort: no family/assignee/created fields (the purchaser
-# response carries no family PII and assigned-to is always self).
+# Sort fields the purchaser wish list accepts — the columns the purchaser UI
+# can sort: no family-PII fields (family name/contact/phone/address,
+# referrer identity and notes) and no assigned-to (always self).
+# The owner-family fields reuse the admin wish list's coalesce expressions,
+# so the purchaser query must join the shared Family/DIRECT_FAMILY/WISH_REFERRER
+# aliases like the admin list does.
 PURCHASER_WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "type": Wish.type,
     "description": Wish.description,
     "size": Wish.size,
     "color": Wish.color,
     "person_given_name": Person.given_name,
+    "person_role": Person.role,
+    "person_age": Person.age,
+    "person_note": Person.note,
+    "family_bio": _owner_family_column("bio"),
+    "family_cash_only": _owner_family_column("cash_only"),
+    "family_wish_approval_status": _owner_approval_status_rank(),
+    "referrer_pickup_window": WISH_REFERRER.pickup_window,
     "purchased_at": Wish.purchased_at,
     "purchased_where": Wish.purchased_where,
     "received_at": Wish.received_at,
     "purchaser_note": Wish.purchaser_note,
+    "created_at": Wish.created_at,
 }
 
 # Owner-family columns exposed as wish list fields: item field name →

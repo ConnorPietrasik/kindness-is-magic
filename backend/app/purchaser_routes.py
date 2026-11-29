@@ -8,12 +8,12 @@ import math
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_
-from sqlalchemy.orm import Session, aliased, joinedload
+from sqlalchemy import and_, func, or_
+from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.display_ids import compute_display_ids, wish_display_id
-from app.models import Family, Person, User, Wish, WishType
+from app.models import Family, Person, Referrer, User, Wish, WishType
 from app.permissions import require_purchaser
 from app.response_builders import (
     apply_purchase_fields,
@@ -35,8 +35,11 @@ from app.schemas import (
     WishCardFamily,
 )
 from app.search_sort import (
+    DIRECT_FAMILY,
     PURCHASER_WISH_SORT_FIELDS,
     WISH_DATE_RANGE_FIELDS,
+    WISH_REFERRER,
+    WISH_SEARCH_EXACT_FIELDS,
     WISH_SEARCH_FIELDS,
     _utc_day_start,
     escape_like,
@@ -62,7 +65,9 @@ def _wish_family(wish: Wish) -> Family | None:
     return wish.family
 
 
-def _build_purchaser_wish_item(wish: Wish, person: Person | None, family_display_id: str, display_id: str, db: Session) -> dict:
+def _build_purchaser_wish_item(
+    wish: Wish, person: Person | None, family_display_id: str, display_id: str, referrer: Referrer | None, db: Session
+) -> dict:
     """Build a dict suitable for PurchaserWishSummary.
 
     Reuses ``build_wish_detail`` for the shared wish+person fields,
@@ -72,13 +77,25 @@ def _build_purchaser_wish_item(wish: Wish, person: Person | None, family_display
     public wishlist link on ``fully_approved`` (family is already loaded
     via joinedload — no extra query), ``family_display_id`` and
     ``display_id`` (both pre-computed by the caller from batched
-    position maps) for presentational display.
+    position maps) for presentational display, and the non-PII
+    person/family/referrer context (person role/age/note; family
+    bio/cash-only flag; the owner family's referrer pickup window —
+    *referrer* pre-fetched by the caller; soft-deleted referrers are
+    None). Family PII (name, contact, phone, address) and the referrer's
+    identity/notes stay excluded.
     """
     data = build_wish_detail(wish, person, db, display_id=display_id)
     family = _wish_family(wish)
     data["family_id"] = family.id if family is not None else wish.family_id
     data["family_display_id"] = family_display_id
     data["wish_approval_status"] = family.wish_approval_status if family is not None else None
+    data["person_role"] = person.role if person is not None else None
+    data["person_age"] = person.age if person is not None else None
+    data["person_note"] = person.note if person is not None else None
+    data["family_bio"] = family.bio if family is not None else None
+    data["family_cash_only"] = family.cash_only if family is not None else None
+    data["referrer_pickup_window"] = referrer.pickup_window if referrer is not None else None
+    data["created_at"] = wish.created_at
     del data["person_family_name"]
     return data
 
@@ -101,11 +118,16 @@ def list_wishes(
     sort: str | None = Query(None),
     # Per-column text search: one optional param per text-searchable field
     # (named after the item field) — substring ILIKE with LIKE wildcards
-    # escaped, ANDed together.
+    # escaped, whole (case-insensitive) value for the closed-vocabulary
+    # role/age fields, ANDed together.
     description: str | None = Query(None),
     size: str | None = Query(None),
     color: str | None = Query(None),
     person_given_name: str | None = Query(None),
+    person_role: str | None = Query(None),
+    person_age: str | None = Query(None),
+    person_note: str | None = Query(None),
+    family_bio: str | None = Query(None),
     purchased_where: str | None = Query(None),
     purchaser_note: str | None = Query(None),
     # Per-column date ranges: inclusive day boundaries in UTC.
@@ -113,6 +135,10 @@ def list_wishes(
     purchased_at_to: date | None = Query(None),
     received_at_from: date | None = Query(None),
     received_at_to: date | None = Query(None),
+    created_at_from: date | None = Query(None),
+    created_at_to: date | None = Query(None),
+    referrer_pickup_window_from: date | None = Query(None),
+    referrer_pickup_window_to: date | None = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_purchaser),
 ) -> PurchaserWishListResponse:
@@ -130,23 +156,33 @@ def list_wishes(
 
     Each text-searchable field also has its own optional param (named
     after the item field; substring, case-insensitive, LIKE wildcards
-    escaped) and ``purchased_at`` / ``received_at`` each have
-    ``<field>_from`` / ``<field>_to`` inclusive UTC day-boundary params;
-    all of them AND with the other filters. An explicit ``sort`` naming a
-    ``PURCHASER_WISH_SORT_FIELDS`` column (``-`` prefix for descending)
-    orders by that single column instead, with NULLs last in both
-    directions and an id tie-breaker; unknown or empty values fall back
-    to the grouped default.
+    escaped — the closed-vocabulary role/age fields match as whole values)
+    and ``purchased_at`` / ``received_at`` / ``created_at`` /
+    ``referrer_pickup_window`` each have ``<field>_from`` / ``<field>_to``
+    inclusive UTC day-boundary params; all of them AND with the other
+    filters. An explicit ``sort`` naming a ``PURCHASER_WISH_SORT_FIELDS``
+    column (``-`` prefix for descending) orders by that single column
+    instead, with NULLs last in both directions and an id tie-breaker;
+    unknown or empty values fall back to the grouped default.
     """
     # Phase 1: filter query.  The explicit Person outer-join is needed for
     # the given-name search; the family joins serve the grouped default
-    # order (owner family = the person's family or the wish's own family).
-    direct_family = aliased(Family)
+    # order (owner family = the person's family or the wish's own family)
+    # and the owner-family coalesce search/sort expressions; the referrer
+    # join (soft-delete check in the ON clause) serves the pickup-window
+    # search/sort — same shared aliases as the admin wish list.
     query = (
         db.query(Wish)
         .outerjoin(Person, Wish.person_id == Person.id)
         .outerjoin(Family, Person.family_id == Family.id)
-        .outerjoin(direct_family, Wish.family_id == direct_family.id)
+        .outerjoin(DIRECT_FAMILY, Wish.family_id == DIRECT_FAMILY.id)
+        .outerjoin(
+            WISH_REFERRER,
+            and_(
+                WISH_REFERRER.id == func.coalesce(Family.referrer_id, DIRECT_FAMILY.referrer_id),
+                WISH_REFERRER.deleted_at.is_(None),
+            ),
+        )
         .filter(
             Wish.deleted_at.is_(None),
             Wish.assigned_to_id == current_user.id,
@@ -174,17 +210,28 @@ def list_wishes(
         "size": size,
         "color": color,
         "person_given_name": person_given_name,
+        "person_role": person_role,
+        "person_age": person_age,
+        "person_note": person_note,
+        "family_bio": family_bio,
         "purchased_where": purchased_where,
         "purchaser_note": purchaser_note,
     }.items():
         if value is None:
             continue
-        query = query.filter(WISH_SEARCH_FIELDS[field].ilike(f"%{escape_like(value)}%", escape="\\"))
+        pattern = escape_like(value)
+        if field in WISH_SEARCH_EXACT_FIELDS:
+            # Closed vocabulary (enum/age cast to text): whole-value match.
+            query = query.filter(WISH_SEARCH_FIELDS[field].ilike(pattern, escape="\\"))
+        else:
+            query = query.filter(WISH_SEARCH_FIELDS[field].ilike(f"%{pattern}%", escape="\\"))
     # Per-column date ranges: from = start of that UTC day (inclusive),
     # to = end of that UTC day (exclusive next-midnight bound).
     for field, (from_day, to_day) in {
         "purchased_at": (purchased_at_from, purchased_at_to),
         "received_at": (received_at_from, received_at_to),
+        "created_at": (created_at_from, created_at_to),
+        "referrer_pickup_window": (referrer_pickup_window_from, referrer_pickup_window_to),
     }.items():
         if from_day is not None:
             query = query.filter(WISH_DATE_RANGE_FIELDS[field] >= _utc_day_start(from_day))
@@ -205,7 +252,7 @@ def list_wishes(
         column = PURCHASER_WISH_SORT_FIELDS[field]
         order_by = [(column.desc() if sort.startswith("-") else column.asc()).nullslast(), Wish.id]
     else:
-        order_by = wish_grouped_order(direct_family)
+        order_by = wish_grouped_order(DIRECT_FAMILY)
     wish_ids = [w.id for w in query.order_by(*order_by).offset((page - 1) * page_size).limit(page_size).all()]
 
     # Phase 2: re-query the page's wish IDs with joinedload to build items —
@@ -236,6 +283,19 @@ def list_wishes(
     page_persons = [w.person for w in wishes if w.person is not None]
     person_display_map = compute_display_ids(db, "person", page_persons, scope=None) if page_persons else {}
 
+    # Batch-collect the page's owner-family referrers for the pickup window
+    # (soft-deleted referrers display as None — same as the admin list).
+    referrer_map: dict[int, Referrer] = {}
+    owner_referrer_ids: set[int] = set()
+    for w in wishes:
+        family = _wish_family(w)
+        if family is not None and family.referrer_id is not None:
+            owner_referrer_ids.add(family.referrer_id)
+    if owner_referrer_ids:
+        referrer_map = {
+            r.id: r for r in db.query(Referrer).filter(Referrer.id.in_(owner_referrer_ids), Referrer.deleted_at.is_(None)).all()
+        }
+
     def _wish_display_id(w: Wish) -> str:
         if w.person_id is not None:
             owner_display_id = person_display_map.get(w.person.id, "0") if w.person is not None else "0"
@@ -244,10 +304,21 @@ def list_wishes(
             owner_display_id = display_id_map.get(fam.id, "0") if fam is not None else "0"
         return wish_display_id(owner_display_id, w.type)
 
+    def _owner_referrer(w: Wish) -> Referrer | None:
+        family = _wish_family(w)
+        if family is None or family.referrer_id is None:
+            return None
+        return referrer_map.get(family.referrer_id)
+
     items = [
         PurchaserWishSummary(
             **_build_purchaser_wish_item(
-                w, w.person, display_id_map.get(_wish_family(w).id if _wish_family(w) else 0, "0"), _wish_display_id(w), db
+                w,
+                w.person,
+                display_id_map.get(_wish_family(w).id if _wish_family(w) else 0, "0"),
+                _wish_display_id(w),
+                _owner_referrer(w),
+                db,
             )
         )
         for w in wishes

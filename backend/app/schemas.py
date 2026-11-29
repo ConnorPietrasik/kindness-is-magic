@@ -1334,7 +1334,14 @@ class PurchaserWishSummary(BaseModel):
     (presentational, unscoped flat format — same as the public wish-list
     heading), and ``wish_approval_status`` (gates the public wishlist link on
     ``fully_approved``; the public endpoint 404s for other statuses).
-    No PII (family_name, contact_name, phone_number excluded).
+
+    Carries the non-PII admin-list context: person role/age/note (all public
+    on the family wish list), family bio/cash-only flag, the owner family's
+    referrer pickup window, and ``created_at``. No PII (family_name,
+    contact_name, phone_number, address, referrer identity and referrer
+    notes excluded). Person fields are None for family wishes; family/
+    referrer fields are None when the owner family (or its referrer)
+    doesn't exist (or the referrer is soft-deleted).
     """
 
     id: int
@@ -1345,14 +1352,21 @@ class PurchaserWishSummary(BaseModel):
     color: str | None = None
     person_id: int | None = None
     person_given_name: str | None = None
+    person_role: PersonRole | None = None
+    person_age: int | None = None
+    person_note: str | None = None
     family_id: int
     family_display_id: str = "0"
+    family_bio: str | None = None
+    family_cash_only: bool | None = None
     wish_approval_status: WishApprovalStatus | None = None
+    referrer_pickup_window: datetime | None = None
     assigned_to_id: int | None = None
     purchased_at: datetime | None = None
     purchased_where: str | None = None
     received_at: datetime | None = None
     purchaser_note: str | None = None
+    created_at: datetime | None = None
 
 
 class PurchaserWishUpdate(BaseModel):

@@ -59,7 +59,22 @@ const personWish: WishListSummary = {
   color: "Blue",
   person_id: 1,
   person_given_name: "Alice",
+  person_role: "daughter",
+  person_age: 8,
+  person_note: "Likes blue",
   family_id: 5,
+  family_name: "The Johnsons",
+  family_contact_name: "Jane",
+  family_phone_number: "555-0100",
+  family_address: "1 Elm St",
+  family_bio: "Board-game fans",
+  family_referrer_notes: "Call before 5",
+  family_cash_only: true,
+  family_wish_approval_status: "fully_approved",
+  referrer_name: "Hope Center",
+  referrer_phone_number: "555-0200",
+  referrer_pickup_window: "2026-06-01T09:00:00Z",
+  created_at: "2026-01-15T10:30:00Z",
 };
 
 const familyWish: WishListSummary = {
@@ -396,6 +411,93 @@ describe("AdminAssignedGifts", () => {
     expect(screen.queryByLabelText("Filter by Purchaser Note")).not.toBeInTheDocument();
   });
 
+  it("offers the full Manage Wishes column set and renders the new columns", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
+
+    renderPage();
+    await screen.findByText("Coat");
+
+    // The gear offers the same column set as Manage Wishes — every new
+    // column is toggleable, the verification-status column is not
+    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    const newLabels = [
+      "Role",
+      "Age",
+      "Person Note",
+      "Contact",
+      "Phone",
+      "Address",
+      "Bio",
+      "Referrer Notes",
+      "Cash Only",
+      "Family Approval",
+      "Referrer",
+      "Referrer Phone",
+      "Pickup Window",
+      "Assigned To",
+      "Created",
+    ];
+    for (const label of newLabels) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    }
+    expect(screen.queryByLabelText("Verification")).not.toBeInTheDocument();
+    for (const label of newLabels) {
+      await user.click(screen.getByLabelText(label));
+    }
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    // The new columns render from the list fields; the family-wish row
+    // (null person/family context) shows placeholders
+    await waitFor(() => expect(screen.getByRole("columnheader", { name: "Role" })).toBeInTheDocument());
+    const row1 = screen.getByRole("row", { name: /Coat/ });
+    expect(within(row1).getByText("Daughter")).toBeInTheDocument();
+    expect(within(row1).getByText("8")).toBeInTheDocument();
+    expect(within(row1).getByText("Likes blue")).toBeInTheDocument();
+    expect(within(row1).getByText("Jane")).toBeInTheDocument();
+    expect(within(row1).getByText("555-0100")).toBeInTheDocument();
+    expect(within(row1).getByText("1 Elm St")).toBeInTheDocument();
+    expect(within(row1).getByText("Board-game fans")).toBeInTheDocument();
+    expect(within(row1).getByText("Call before 5")).toBeInTheDocument();
+    expect(within(row1).getByRole("img", { name: "Cash only" })).toBeInTheDocument();
+    expect(within(row1).getByText("Fully approved")).toBeInTheDocument();
+    expect(within(row1).getByText("Hope Center")).toBeInTheDocument();
+    expect(within(row1).getByText("555-0200")).toBeInTheDocument();
+    expect(within(row1).getByText(new Date("2026-06-01T09:00:00Z").toLocaleDateString())).toBeInTheDocument();
+    expect(within(row1).getByText("Admin")).toBeInTheDocument();
+    const row2 = screen.getByRole("row", { name: /LEGO/ });
+    expect(within(row2).getAllByText("—").length).toBeGreaterThan(0);
+  });
+
+  it("sends a columns param that always carries the dialog prefill fields", async () => {
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
+
+    renderPage();
+    await screen.findByText("Coat");
+
+    // Default visibility: the columns param carries the visible columns' fields, id, and
+    // the mark-purchased dialog's prefill fields — even though Purchased Where,
+    // Purchaser Note, and Received At are hidden columns
+    const columns = lastListParams()?.columns;
+    expect(columns).toBeDefined();
+    for (const f of [
+      "id",
+      "display_id",
+      "person_given_name",
+      "family_name",
+      "type",
+      "description",
+      "size",
+      "color",
+      "purchased_at",
+      "purchased_where",
+      "purchaser_note",
+      "received_at",
+    ]) {
+      expect(columns).toContain(f);
+    }
+  });
+
   it("sends debounced per-column filter values to the list endpoint", async () => {
     const user = userEvent.setup();
     vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 });
@@ -467,15 +569,32 @@ describe("AdminAssignedGifts", () => {
     fireEvent.drop(size, { dataTransfer: {} });
 
     expect(headerOrder()).toEqual(["", "ID", "Person", "Family", "Type", "Description", "Color", "Size", "Purchased", "Actions"]);
+    // The full registry (hidden columns included) in the default order with
+    // Color moved before Size
     expect(JSON.parse(localStorage.getItem("kim:columnOrder:adminAssignedGifts")!)).toEqual([
       "display_id",
       "person_given_name",
+      "person_role",
+      "person_age",
+      "person_note",
       "family_name",
+      "family_contact_name",
+      "family_phone_number",
+      "family_address",
+      "family_bio",
+      "family_referrer_notes",
+      "family_cash_only",
+      "family_wish_approval_status",
+      "referrer_name",
+      "referrer_phone_number",
+      "referrer_pickup_window",
       "type",
       "description",
       "color",
       "size",
+      "assigned_to",
       "purchased_at",
+      "created_at",
       "purchased_where",
       "received_at",
       "purchaser_note",
@@ -510,12 +629,27 @@ describe("AdminAssignedGifts", () => {
     expect(JSON.parse(localStorage.getItem("kim:columnOrder:adminAssignedGifts")!)).toEqual([
       "display_id",
       "person_given_name",
+      "person_role",
+      "person_age",
+      "person_note",
       "family_name",
+      "family_contact_name",
+      "family_phone_number",
+      "family_address",
+      "family_bio",
+      "family_referrer_notes",
+      "family_cash_only",
+      "family_wish_approval_status",
+      "referrer_name",
+      "referrer_phone_number",
+      "referrer_pickup_window",
       "type",
       "description",
       "size",
       "purchased_at",
       "color",
+      "assigned_to",
+      "created_at",
       "purchased_where",
       "received_at",
       "purchaser_note",

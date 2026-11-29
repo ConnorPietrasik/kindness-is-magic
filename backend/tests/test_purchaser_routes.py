@@ -231,10 +231,22 @@ class TestPurchaserListWishes:
         assert len(data["wishes"]) == 2
         for w in data["wishes"]:
             assert w["assigned_to_id"] == purchaser_wish_tree["purchaser"].id
-            # No PII fields
+            # No PII fields (family or referrer identity)
             assert "family_name" not in w
             assert "contact_name" not in w
             assert "phone_number" not in w
+            assert "address" not in w
+            assert "referrer_name" not in w
+            assert "referrer_phone_number" not in w
+            assert "referrer_notes" not in w
+            # Non-PII context fields (person + owner family + referrer window)
+            assert w["person_role"] == "son"
+            assert w["person_age"] == 10
+            assert w["person_note"] is None
+            assert w["family_bio"] is None
+            assert w["family_cash_only"] is False
+            assert w["referrer_pickup_window"] is None
+            assert w["created_at"] is not None
             # Has family_id for wishlist linking
             assert "family_id" in w
             assert w["family_id"] == purchaser_wish_tree["family"].id
@@ -315,6 +327,9 @@ class TestPurchaserListWishes:
         fam_item = [w for w in data["wishes"] if w["type"] == "family"][0]
         assert fam_item["person_id"] is None
         assert fam_item["person_given_name"] is None
+        assert fam_item["person_role"] is None
+        assert fam_item["person_age"] is None
+        assert fam_item["person_note"] is None
         assert fam_item["family_id"] == purchaser_wish_tree["family"].id
         ref_id = purchaser_wish_tree["referrer"].id
         assert fam_item["family_display_id"] == f"{ref_id}-1"
@@ -544,6 +559,134 @@ class TestPurchaserSort:
         assert items[0]["id"] == wishes[0].id
         assert all(w["purchased_at"] is None for w in items[1:])
 
+    def test_sort_person_age_nulls_last(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """person_age: the younger person's wish sorts first; the family wish
+        (NULL age) sorts last in both directions."""
+        wishes = purchaser_wish_tree["wishes"]
+        purchaser_id = purchaser_wish_tree["purchaser"].id
+        assign_family_wish(db, purchaser_wish_tree)
+        person2 = Person(family_id=purchaser_wish_tree["family"].id, given_name="LittleSibling", age=7, role=PersonRole.daughter)
+        db.add(person2)
+        db.flush()
+        w3 = Wish(person_id=person2.id, type=WishType.fun, description="A kite", assigned_to_id=purchaser_id)
+        db.add(w3)
+        db.commit()
+        fam_wish = db.query(Wish).filter(Wish.family_id == purchaser_wish_tree["family"].id, Wish.type == WishType.family).first()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?sort=person_age")
+        assert resp.status_code == 200
+        assert [w["id"] for w in resp.json()["wishes"]] == [w3.id, wishes[0].id, wishes[1].id, fam_wish.id]
+        # Descending: the NULL-age family wish still sorts last
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?sort=-person_age")
+        assert [w["id"] for w in resp.json()["wishes"]] == [wishes[0].id, wishes[1].id, w3.id, fam_wish.id]
+
+    def test_sort_created_at(self, logged_in_purchaser, purchaser_wish_tree, db):
+        wishes = purchaser_wish_tree["wishes"]
+        wishes[0].created_at = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        wishes[1].created_at = datetime(2026, 2, 1, 0, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?sort=created_at")
+        assert resp.status_code == 200
+        assert [w["id"] for w in resp.json()["wishes"]] == [wishes[0].id, wishes[1].id]
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?sort=-created_at")
+        assert [w["id"] for w in resp.json()["wishes"]] == [wishes[1].id, wishes[0].id]
+
+    def test_sort_family_bio_nulls_last(self, test_client, purchaser_sort_tree, db):
+        """family_bio resolves across both owner paths (person + family
+        wishes); families without a bio sort last in both directions."""
+        resp = test_client.post(
+            "/api/auth/login",
+            json={"email": purchaser_sort_tree["purchaser"].email, "password": "PurchSort123!"},
+        )
+        assert resp.status_code == 200
+        tree = purchaser_sort_tree
+        tree["fam2"].bio = "Board-game lovers"
+        tree["fam1"].bio = "Chess masters"
+        # A third family (same referrer) with no bio — its wishes are the NULL rows
+        fam3 = make_family(
+            db,
+            family_wish="PSort Third Family family wish",
+            referrer_id=tree["referrer"].id,
+            family_name="PSort Third Family",
+            contact_name="PSort Third Contact",
+            phone_number="555-4000-0004",
+            verification_status=FamilyVerificationStatus.verified,
+        )
+        db.flush()
+        p3 = Person(family_id=fam3.id, given_name="PSort Third A", age=10, role=PersonRole.son)
+        db.add(p3)
+        db.flush()
+        w3 = Wish(person_id=p3.id, type=WishType.practical, description="PSort Third A practical", assigned_to_id=tree["purchaser"].id)
+        db.add(w3)
+        fam3_wish = db.query(Wish).filter(Wish.family_id == fam3.id, Wish.type == WishType.family).first()
+        fam3_wish.assigned_to_id = tree["purchaser"].id
+        db.commit()
+
+        early = [
+            "PSort Second Family family wish",
+            "PSort Second A practical",
+            "PSort Second A fun",
+            "PSort Second B practical",
+            "PSort Second B fun",
+        ]
+        late = [
+            "PSort First Family family wish",
+            "PSort First A practical",
+            "PSort First A fun",
+            "PSort First B practical",
+            "PSort First B fun",
+        ]
+        nulls = ["PSort Third Family family wish", "PSort Third A practical"]
+        resp = test_client.get("/api/purchaser/wishes?sort=family_bio")
+        assert resp.status_code == 200
+        assert [w["description"] for w in resp.json()["wishes"]] == early + late + nulls
+        # Descending: bio order reverses, the NULL-bio family still sorts last
+        resp = test_client.get("/api/purchaser/wishes?sort=-family_bio")
+        assert [w["description"] for w in resp.json()["wishes"]] == late + early + nulls
+
+    def test_sort_referrer_pickup_window(self, test_client, purchaser_sort_tree, db):
+        """referrer_pickup_window sorts by the owner family's (active) referrer's
+        window, across both owner paths."""
+        resp = test_client.post(
+            "/api/auth/login",
+            json={"email": purchaser_sort_tree["purchaser"].email, "password": "PurchSort123!"},
+        )
+        assert resp.status_code == 200
+        tree = purchaser_sort_tree
+        ref2 = Referrer(
+            name="Second Pickup Referrer",
+            family_limit=10,
+            phone_number="555-4000-0009",
+            family_invite_code="KFI-PSORT2",
+            approval_status=ReferrerApprovalStatus.approved,
+        )
+        db.add(ref2)
+        db.flush()
+        tree["fam2"].referrer_id = ref2.id
+        tree["referrer"].pickup_window = datetime(2026, 6, 1, 9, 0, 0, tzinfo=timezone.utc)
+        ref2.pickup_window = datetime(2026, 7, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        earlier = [
+            "PSort First Family family wish",
+            "PSort First A practical",
+            "PSort First A fun",
+            "PSort First B practical",
+            "PSort First B fun",
+        ]
+        later = [
+            "PSort Second Family family wish",
+            "PSort Second A practical",
+            "PSort Second A fun",
+            "PSort Second B practical",
+            "PSort Second B fun",
+        ]
+        resp = test_client.get("/api/purchaser/wishes?sort=referrer_pickup_window")
+        assert resp.status_code == 200
+        assert [w["description"] for w in resp.json()["wishes"]] == earlier + later
+        resp = test_client.get("/api/purchaser/wishes?sort=-referrer_pickup_window")
+        assert [w["description"] for w in resp.json()["wishes"]] == later + earlier
+
     def test_unknown_or_empty_sort_falls_back_to_grouped_default(self, test_client, purchaser_sort_tree):
         """Unknown or empty sort values keep the grouped-by-family default order."""
         resp = test_client.post(
@@ -600,6 +743,40 @@ class TestPurchaserPerColumnSearch:
         assert resp.status_code == 200
         assert resp.json()["total"] == 2
         resp = logged_in_purchaser.get("/api/purchaser/wishes?person_given_name=NoSuchKid")
+        assert resp.json()["total"] == 0
+
+    def test_person_role_and_age_whole_value(self, logged_in_purchaser, purchaser_wish_tree):
+        """Role/age are closed vocabularies: whole case-insensitive values match, prefixes don't."""
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?person_role=son")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 2
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?person_role=SON")
+        assert resp.json()["total"] == 2
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?person_role=so")
+        assert resp.json()["total"] == 0
+        # Age: "1" hits nothing (no substring), "10" hits both
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?person_age=1")
+        assert resp.json()["total"] == 0
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?person_age=10")
+        assert resp.json()["total"] == 2
+
+    def test_person_note(self, logged_in_purchaser, purchaser_wish_tree, db):
+        purchaser_wish_tree["person"].note = "Allergic to peanuts"
+        db.commit()
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?person_note=peanuts")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 2
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?person_note=chocolate")
+        assert resp.json()["total"] == 0
+
+    def test_family_bio(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """family_bio matches the owner family's bio (person wishes resolve it via the person)."""
+        purchaser_wish_tree["family"].bio = "A family that loves board games"
+        db.commit()
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?family_bio=board+games")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 2
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?family_bio=chess")
         assert resp.json()["total"] == 0
 
     def test_purchased_where(self, logged_in_purchaser, purchaser_wish_tree, db):
@@ -722,6 +899,42 @@ class TestPurchaserDateRangeSearch:
         resp = logged_in_purchaser.get("/api/purchaser/wishes?received_at_from=2026-04-05&received_at_to=2026-04-05")
         assert resp.status_code == 200
         assert [w["id"] for w in resp.json()["wishes"]] == [w1.id]
+
+    def test_created_at_range(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """created_at from/to day boundaries (same-day selects that day only)."""
+        w1, w2 = purchaser_wish_tree["wishes"]
+        w1.created_at = datetime(2026, 5, 1, 12, 0, 0, tzinfo=timezone.utc)
+        w2.created_at = datetime(2026, 5, 2, 12, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?created_at_from=2026-05-02&created_at_to=2026-05-02")
+        assert resp.status_code == 200
+        assert [w["id"] for w in resp.json()["wishes"]] == [w2.id]
+
+    def test_referrer_pickup_window_range(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """The owner family's referrer pickup window filters by day boundaries."""
+        purchaser_wish_tree["referrer"].pickup_window = datetime(2026, 6, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?referrer_pickup_window_from=2026-06-01&referrer_pickup_window_to=2026-06-01")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 2
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?referrer_pickup_window_from=2026-06-02")
+        assert resp.json()["total"] == 0
+
+    def test_referrer_pickup_window_null_for_soft_deleted_referrer(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """A soft-deleted referrer joins as NULL — its pickup window is None and unmatchable."""
+        ref = purchaser_wish_tree["referrer"]
+        ref.pickup_window = datetime(2026, 6, 1, 9, 0, 0, tzinfo=timezone.utc)
+        ref.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes")
+        assert resp.status_code == 200
+        for w in resp.json()["wishes"]:
+            assert w["referrer_pickup_window"] is None
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?referrer_pickup_window_from=2026-06-01")
+        assert resp.json()["total"] == 0
 
     def test_malformed_date_422(self, logged_in_purchaser):
         resp = logged_in_purchaser.get("/api/purchaser/wishes?purchased_at_from=not-a-date")

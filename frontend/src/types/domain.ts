@@ -865,16 +865,29 @@ export interface PurchaserWishSummary {
   person_id: number | null;
   /** Null for family wishes (no person). */
   person_given_name: string | null;
+  /** Null for family wishes (no person). */
+  person_role: PersonRole | null;
+  /** Null for family wishes (no person). */
+  person_age: number | null;
+  /** Null for family wishes (no person). */
+  person_note: string | null;
   family_id: number;
   /** Presentational hierarchical position (e.g. "3-2-1"-style, family form "2-3"); "0" when not enumerated. */
   family_display_id: string;
+  /** Null when the owner family has no bio (or doesn't exist). */
+  family_bio: string | null;
+  /** Null when the owner family doesn't exist. */
+  family_cash_only: boolean | null;
   /** Gates the public wishlist link — only fully approved families are publicly viewable. */
   wish_approval_status: WishApprovalStatus | null;
+  /** Null when the owner family has no referrer (or it is soft-deleted). */
+  referrer_pickup_window: string | null;
   assigned_to_id: number | null;
   purchased_at: string | null;
   purchased_where: string | null;
   received_at: string | null;
   purchaser_note: string | null;
+  created_at: string | null;
 }
 
 /** Partial update for a wish by a purchaser — only purchaser_note and received_at. */

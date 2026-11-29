@@ -29,7 +29,15 @@ import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
 import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { formatDateTime, normalizeUpdatePayload } from "../lib/utils";
-import type { WishBatchMarkPurchased, WishDetail, WishPurchaseMark, WishType } from "../types";
+import {
+  type PersonRole,
+  personRoleLabel,
+  type WishApprovalStatus,
+  type WishBatchMarkPurchased,
+  type WishDetail,
+  type WishPurchaseMark,
+  type WishType,
+} from "../types";
 import type { ColumnDef } from "../types/columns";
 import { ActionsDropdown } from "./ActionsDropdown";
 import { BatchMarkPurchasedDialog } from "./BatchMarkPurchasedDialog";
@@ -47,6 +55,7 @@ import { OptionalLabel } from "./OptionalLabel";
 import { Pagination } from "./Pagination";
 import { PageSpinner, Spinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "./Table";
+import { WishApprovalBadge } from "./WishApprovalBadge";
 import { WishTypeBadge } from "./WishTypeBadge";
 
 /* ------------------------------------------------------------------ */
@@ -55,7 +64,10 @@ import { WishTypeBadge } from "./WishTypeBadge";
 
 /**
  * Minimal wish shape required by the assigned-gifts table and dialogs
- * (satisfied by both WishListSummary and PurchaserWishSummary).
+ * (satisfied by both WishListSummary and PurchaserWishSummary). Context
+ * fields are optional: each response only carries its own (the purchaser
+ * response has no family PII or assignee name; the admin response has no
+ * family_display_id / wish_approval_status).
  */
 export interface AssignedGiftRow extends MarkPurchasedDialogWish {
   id: number;
@@ -64,6 +76,30 @@ export interface AssignedGiftRow extends MarkPurchasedDialogWish {
   description: string;
   size: string | null;
   color: string | null;
+  // Person context (null for family wishes)
+  person_role?: PersonRole | null;
+  person_age?: number | null;
+  person_note?: string | null;
+  // Family context — admin rows carry the PII fields, purchaser rows don't
+  family_name?: string | null;
+  family_contact_name?: string | null;
+  family_phone_number?: string | null;
+  family_address?: string | null;
+  family_bio?: string | null;
+  family_referrer_notes?: string | null;
+  family_cash_only?: boolean | null;
+  family_wish_approval_status?: WishApprovalStatus | null;
+  // Purchaser-only: family identified by display ID, approval status gates
+  // the public wishlist link
+  family_display_id?: string;
+  wish_approval_status?: WishApprovalStatus | null;
+  // Referrer context (purchaser rows carry the pickup window only)
+  referrer_name?: string | null;
+  referrer_phone_number?: string | null;
+  referrer_pickup_window?: string | null;
+  // Assignee (admin rows only — purchaser responses carry no name)
+  assigned_to_name?: string | null;
+  created_at?: string | null;
 }
 
 /** List params built by this component (filters only — scoping is up to the page's listFn). */
@@ -79,7 +115,18 @@ export interface AssignedGiftsListParams {
   size?: string;
   color?: string;
   person_given_name?: string;
+  person_role?: string;
+  person_age?: string;
+  person_note?: string;
   family_name?: string;
+  family_contact_name?: string;
+  family_phone_number?: string;
+  family_address?: string;
+  family_bio?: string;
+  family_referrer_notes?: string;
+  referrer_name?: string;
+  referrer_phone_number?: string;
+  assigned_to_name?: string;
   purchased_where?: string;
   purchaser_note?: string;
   // Per-column date ranges (YYYY-MM-DD, inclusive UTC day boundaries)
@@ -87,6 +134,13 @@ export interface AssignedGiftsListParams {
   purchased_at_to?: string;
   received_at_from?: string;
   received_at_to?: string;
+  created_at_from?: string;
+  created_at_to?: string;
+  referrer_pickup_window_from?: string;
+  referrer_pickup_window_to?: string;
+  // Column selection (admin instance only — the self-service endpoint has
+  // no `columns` param)
+  columns?: string[];
 }
 
 /** Internal form state — only the purchase-tracking fields this view edits. */
@@ -119,6 +173,13 @@ export interface AssignedGiftsViewProps<
    * family column key differs per page).
    */
   columnResourceKey: "adminAssignedGifts" | "purchaserAssignedGifts";
+  /**
+   * Per-column search map for this instance (column key → input kind) —
+   * mirrors the backend search params the instance's list endpoint
+   * supports. Pass ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH or
+   * PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH.
+   */
+  columnSearch: Record<string, "text" | "date">;
   /**
    * Backend sort whitelist for this instance's list endpoint — persisted
    * sort values outside it are dropped on rehydration (they'd be sent and
@@ -166,23 +227,66 @@ export interface AssignedGiftsViewProps<
 const DEFAULT_PAGE_SIZE = 50;
 
 /**
- * Per-column search for the assigned-gifts table: column key → input kind.
- * Keys absent from the map get no search input ("type" is sortable only, the
- * purchaser family column is presentational only); "display_id" is neither
- * searchable nor sortable. Text inputs filter via the list-param field of
- * the same name; date columns send `<field>_from` / `<field>_to`.
+ * Per-column search for the assigned-gifts table, per instance: column key
+ * → input kind. The two instances differ — the purchaser endpoint supports
+ * only its non-PII fields, and family_cash_only / family_wish_approval_status
+ * get no per-column search on either (parity with Manage Wishes, where those
+ * are filter dropdowns). Keys absent from the map get no search input ("type"
+ * is sortable only, the purchaser family column is presentational only);
+ * "display_id" is neither searchable nor sortable. Text inputs filter via the
+ * list-param field of the same name; date columns send `<field>_from` /
+ * `<field>_to`.
  */
-const ASSIGNED_GIFTS_COLUMN_SEARCH: Record<string, "text" | "date"> = {
+// Mirrors the admin Manage Wishes column search, minus family_verification_status
+// (the page has no such column).
+export const ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH: Record<string, "text" | "date"> = {
   person_given_name: "text",
+  person_role: "text",
+  person_age: "text",
+  person_note: "text",
   family_name: "text",
+  family_contact_name: "text",
+  family_phone_number: "text",
+  family_address: "text",
+  family_bio: "text",
+  family_referrer_notes: "text",
+  referrer_name: "text",
+  referrer_phone_number: "text",
+  referrer_pickup_window: "date",
   description: "text",
   size: "text",
   color: "text",
+  assigned_to: "text",
   purchased_at: "date",
+  created_at: "date",
   purchased_where: "text",
   received_at: "date",
   purchaser_note: "text",
 };
+// Only the fields the purchaser endpoint supports — no family PII, no
+// referrer identity.
+export const PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH: Record<string, "text" | "date"> = {
+  person_given_name: "text",
+  person_role: "text",
+  person_age: "text",
+  person_note: "text",
+  family_bio: "text",
+  description: "text",
+  size: "text",
+  color: "text",
+  referrer_pickup_window: "date",
+  purchased_at: "date",
+  created_at: "date",
+  purchased_where: "text",
+  received_at: "date",
+  purchaser_note: "text",
+};
+
+/** List-param field for a column key (assigned_to → assigned_to_name — the
+ * backend has no `assigned_to` field or param). */
+function fieldFor(key: string): string {
+  return key === "assigned_to" ? "assigned_to_name" : key;
+}
 
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
@@ -207,7 +311,8 @@ const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
  * silently fall back to the default sort, so stale values are dropped).
  * The two differ: the purchaser list supports a strict subset.
  */
-// Mirrors the backend's WISH_SORT_FIELDS (admin wishes list).
+// Mirrors the backend's WISH_SORT_FIELDS (admin wishes list), minus
+// family_verification_status — the page has no such column.
 export const ADMIN_ASSIGNED_GIFT_SORT_FIELDS = [
   "description",
   "type",
@@ -227,9 +332,10 @@ export const ADMIN_ASSIGNED_GIFT_SORT_FIELDS = [
   "family_contact_name",
   "family_phone_number",
   "family_address",
-  "family_verification_status",
   "family_bio",
   "family_referrer_notes",
+  "family_cash_only",
+  "family_wish_approval_status",
   "referrer_name",
   "referrer_phone_number",
   "referrer_pickup_window",
@@ -242,33 +348,44 @@ export const PURCHASER_ASSIGNED_GIFT_SORT_FIELDS = [
   "size",
   "color",
   "person_given_name",
+  "person_role",
+  "person_age",
+  "person_note",
+  "family_bio",
+  "family_cash_only",
+  "family_wish_approval_status",
+  "referrer_pickup_window",
   "purchased_at",
   "purchased_where",
   "received_at",
   "purchaser_note",
+  "created_at",
 ] as const;
 
-// Lazily built (ASSIGNED_GIFTS_COLUMN_SEARCH lives just above); sanitize
-// runs at mount, after module evaluation.
-function knownColumnSearchKeys(): Set<string> {
+function knownColumnSearchKeys(columnSearch: Record<string, "text" | "date">): Set<string> {
   const keys = new Set<string>();
-  for (const [key, kind] of Object.entries(ASSIGNED_GIFTS_COLUMN_SEARCH)) {
-    if (kind === "text") keys.add(key);
+  for (const [key, kind] of Object.entries(columnSearch)) {
+    const field = fieldFor(key);
+    if (kind === "text") keys.add(field);
     else {
-      keys.add(`${key}_from`);
-      keys.add(`${key}_to`);
+      keys.add(`${field}_from`);
+      keys.add(`${field}_to`);
     }
   }
   return keys;
 }
 
-export function sanitizeAssignedGiftsView(raw: unknown, sortFields: readonly string[]): Partial<AssignedGiftsView> {
+export function sanitizeAssignedGiftsView(
+  raw: unknown,
+  sortFields: readonly string[],
+  columnSearch: Record<string, "text" | "date">
+): Partial<AssignedGiftsView> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const columnSearch: Record<string, string> = {};
+  const columnSearchValues: Record<string, string> = {};
   if (typeof r.columnSearch === "object" && r.columnSearch !== null && !Array.isArray(r.columnSearch)) {
-    const known = knownColumnSearchKeys();
+    const known = knownColumnSearchKeys(columnSearch);
     for (const [k, v] of Object.entries(r.columnSearch)) {
-      if (known.has(k) && typeof v === "string") columnSearch[k] = v;
+      if (known.has(k) && typeof v === "string") columnSearchValues[k] = v;
     }
   }
   let sortField: string | undefined;
@@ -281,7 +398,7 @@ export function sanitizeAssignedGiftsView(raw: unknown, sortFields: readonly str
     wishType: (WISH_TYPES as readonly string[]).includes(r.wishType as string) ? (r.wishType as string) : undefined,
     search: typeof r.search === "string" ? r.search : undefined,
     sortField,
-    columnSearch: Object.keys(columnSearch).length > 0 ? columnSearch : undefined,
+    columnSearch: Object.keys(columnSearchValues).length > 0 ? columnSearchValues : undefined,
   };
 }
 
@@ -295,6 +412,7 @@ export function AssignedGiftsView<
   invalidationKeys,
   listFn,
   columnResourceKey,
+  columnSearch,
   sortFields,
   familyColumn,
   detailFn,
@@ -307,7 +425,7 @@ export function AssignedGiftsView<
   renderFamilyCell,
 }: AssignedGiftsViewProps<ListResponse>) {
   const [view, setView] = usePersistentState(listViewKey(columnResourceKey, "filters"), DEFAULT_VIEW, (raw) =>
-    sanitizeAssignedGiftsView(raw, sortFields)
+    sanitizeAssignedGiftsView(raw, sortFields, columnSearch)
   );
   // Ephemeral selection / dialog state (not part of the saved view)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -354,8 +472,10 @@ export function AssignedGiftsView<
     pagination.page !== pagination.defaultPage ||
     pagination.pageSize !== pagination.defaultPageSize;
 
-  // Column visibility + user column order (each page persists under its own key)
-  const { visibleColumns, defs } = useColumnVisibility(columnResourceKey);
+  // Column visibility + user column order (each page persists under its own
+  // key). apiColumns carries the essential always-include fields (e.g. the
+  // mark-purchased dialog's prefill fields) — see useColumnVisibility.
+  const { visibleColumns, defs, apiColumns } = useColumnVisibility(columnResourceKey);
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder(columnResourceKey, visibleColumns);
 
   // Visible columns in the user's custom order — that order is the sheet
@@ -374,17 +494,18 @@ export function AssignedGiftsView<
       const visibleKeys = new Set<string>();
       for (const d of defs) {
         if (!visibleColumns.includes(d.key)) continue;
-        const kind = ASSIGNED_GIFTS_COLUMN_SEARCH[d.key];
-        if (kind === "text") visibleKeys.add(d.key);
+        const kind = columnSearch[d.key];
+        const field = fieldFor(d.key);
+        if (kind === "text") visibleKeys.add(field);
         else if (kind === "date") {
-          visibleKeys.add(`${d.key}_from`);
-          visibleKeys.add(`${d.key}_to`);
+          visibleKeys.add(`${field}_from`);
+          visibleKeys.add(`${field}_to`);
         }
       }
       const kept = Object.fromEntries(Object.entries(prev.columnSearch).filter(([key]) => visibleKeys.has(key)));
       return Object.keys(kept).length === Object.keys(prev.columnSearch).length ? prev : { ...prev, columnSearch: kept };
     });
-  }, [visibleColumns, defs, setView]);
+  }, [visibleColumns, defs, columnSearch, setView]);
 
   // Per-column search params — non-empty entries only (empty → omitted)
   const columnSearchParams = useMemo(() => {
@@ -400,12 +521,16 @@ export function AssignedGiftsView<
     () => ({
       ...pagination.params,
       ...columnSearchParams,
+      // Column selection is admin-instance only — the self-service endpoint
+      // has no `columns` param. Essential fields (the mark-purchased dialog's
+      // prefill set) are always included by useColumnVisibility.
+      columns: columnResourceKey === "adminAssignedGifts" ? apiColumns : undefined,
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       search: debouncedSearch || undefined,
       wish_type: view.wishType || undefined,
       sort: view.sortField || undefined,
     }),
-    [pagination.params, columnSearchParams, view.purchased, debouncedSearch, view.wishType, view.sortField]
+    [pagination.params, columnSearchParams, columnResourceKey, apiColumns, view.purchased, debouncedSearch, view.wishType, view.sortField]
   );
 
   // CRUD manager — list/detail/update only (no create/delete for wishes)
@@ -612,8 +737,8 @@ export function AssignedGiftsView<
                 ) : (
                   <ColumnHeader
                     label={defByKey[key]?.label ?? key}
-                    field={key}
-                    searchKind={ASSIGNED_GIFTS_COLUMN_SEARCH[key]}
+                    field={fieldFor(key)}
+                    searchKind={columnSearch[key]}
                     sortField={view.sortField}
                     columnSearch={view.columnSearch}
                     onSort={handleSortClick}
@@ -628,10 +753,40 @@ export function AssignedGiftsView<
             {wishes.map((w) => {
               // Body cells in the user's column order — the family cell is
               // keyed per page (admin: family_name, purchaser: family_display_id).
+              // The approval cell renders from the field its instance carries
+              // (admin: family_wish_approval_status, purchaser: wish_approval_status).
+              const approvalStatus = w.family_wish_approval_status ?? w.wish_approval_status;
               const wishCells: Record<string, React.ReactNode> = {
                 display_id: <Td className="whitespace-nowrap font-mono text-xs">{w.display_id ?? "—"}</Td>,
                 person_given_name: <Td>{w.person_given_name ?? "Family"}</Td>,
+                person_role: <Td>{w.person_role ? personRoleLabel(w.person_role) : "—"}</Td>,
+                person_age: <Td>{w.person_age ?? "—"}</Td>,
+                person_note: <Td className="max-w-xs text-xs truncate">{w.person_note || "—"}</Td>,
                 [familyColumn.key]: <Td>{renderFamilyCell(w)}</Td>,
+                family_contact_name: <Td>{w.family_contact_name ?? "—"}</Td>,
+                family_phone_number: <Td className="whitespace-nowrap">{w.family_phone_number ?? "—"}</Td>,
+                family_address: <Td className="max-w-xs truncate">{w.family_address ?? "—"}</Td>,
+                family_bio: <Td className="max-w-xs truncate">{w.family_bio ?? "—"}</Td>,
+                family_referrer_notes: <Td className="max-w-xs text-xs truncate">{w.family_referrer_notes || "—"}</Td>,
+                family_cash_only: (
+                  <Td>
+                    {w.family_cash_only ? (
+                      <span title="Cash only" role="img" aria-label="Cash only">
+                        ✅
+                      </span>
+                    ) : (
+                      <span className="text-xs text-gray-400">—</span>
+                    )}
+                  </Td>
+                ),
+                family_wish_approval_status: <Td>{approvalStatus ? <WishApprovalBadge status={approvalStatus} /> : "—"}</Td>,
+                referrer_name: <Td>{w.referrer_name ?? "—"}</Td>,
+                referrer_phone_number: <Td className="whitespace-nowrap">{w.referrer_phone_number ?? "—"}</Td>,
+                referrer_pickup_window: (
+                  <Td className="whitespace-nowrap text-xs">
+                    {w.referrer_pickup_window ? new Date(w.referrer_pickup_window).toLocaleDateString() : "—"}
+                  </Td>
+                ),
                 type: (
                   <Td>
                     <WishTypeBadge type={w.type} />
@@ -640,6 +795,7 @@ export function AssignedGiftsView<
                 description: <Td className="max-w-xs truncate">{w.description}</Td>,
                 size: <Td>{w.size ?? "—"}</Td>,
                 color: <Td>{w.color ?? "—"}</Td>,
+                assigned_to: <Td>{w.assigned_to_name ?? "—"}</Td>,
                 purchased_at: (
                   <Td>
                     {w.purchased_at ? (
@@ -650,6 +806,9 @@ export function AssignedGiftsView<
                       <span className="text-xs text-gray-400">—</span>
                     )}
                   </Td>
+                ),
+                created_at: (
+                  <Td className="whitespace-nowrap text-xs text-gray-500">{w.created_at ? formatDateTime(w.created_at) : "—"}</Td>
                 ),
                 purchased_where: <Td className="max-w-xs text-xs truncate">{w.purchased_where || "—"}</Td>,
                 received_at: (

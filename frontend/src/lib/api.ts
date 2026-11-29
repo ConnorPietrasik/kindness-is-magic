@@ -1090,12 +1090,16 @@ export interface PurchaserWishesListParams extends PaginationParams {
   search?: string;
   wish_type?: string;
   sort?: string;
-  // Per-column text search (no family_name — purchaser responses carry no
-  // family PII)
+  // Per-column text search (no family PII — purchaser responses carry no
+  // family name/contact/phone/address and no referrer identity)
   description?: string;
   size?: string;
   color?: string;
   person_given_name?: string;
+  person_role?: string;
+  person_age?: string;
+  person_note?: string;
+  family_bio?: string;
   purchased_where?: string;
   purchaser_note?: string;
   // Per-column date ranges (YYYY-MM-DD, inclusive UTC day boundaries)
@@ -1103,6 +1107,10 @@ export interface PurchaserWishesListParams extends PaginationParams {
   purchased_at_to?: string;
   received_at_from?: string;
   received_at_to?: string;
+  created_at_from?: string;
+  created_at_to?: string;
+  referrer_pickup_window_from?: string;
+  referrer_pickup_window_to?: string;
 }
 
 /** List wishes assigned to the current purchaser. */

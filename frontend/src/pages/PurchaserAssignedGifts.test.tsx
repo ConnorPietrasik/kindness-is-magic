@@ -18,6 +18,13 @@ import PurchaserAssignedGifts from "./PurchaserAssignedGifts";
 
 const wishBase = {
   person_id: 1,
+  person_role: null,
+  person_age: null,
+  person_note: null,
+  family_bio: null,
+  family_cash_only: false,
+  referrer_pickup_window: null,
+  created_at: "2026-01-15T10:30:00Z",
   assigned_to_id: null,
   purchased_at: null,
   purchased_where: null,
@@ -34,6 +41,12 @@ const adminLockedWish: PurchaserWishSummary = {
   size: "S",
   color: "Blue",
   person_given_name: "Alice",
+  person_role: "daughter",
+  person_age: 8,
+  person_note: "Likes blue",
+  family_bio: "A family that loves board games",
+  family_cash_only: true,
+  referrer_pickup_window: "2026-06-01T09:00:00Z",
   family_id: 5,
   family_display_id: "2-1",
   wish_approval_status: "fully_approved",
@@ -512,15 +525,25 @@ describe("PurchaserAssignedGifts", () => {
     fireEvent.drop(size, { dataTransfer: {} });
 
     expect(headerOrder()).toEqual(["", "ID", "Person", "Type", "Description", "Color", "Size", "Purchased", "Actions"]);
+    // The full registry (hidden columns included) in the default order with
+    // Color moved before Size
     expect(JSON.parse(localStorage.getItem("kim:columnOrder:purchaserAssignedGifts")!)).toEqual([
       "display_id",
       "person_given_name",
+      "person_role",
+      "person_age",
+      "person_note",
       "family_display_id",
+      "family_bio",
+      "family_cash_only",
+      "family_wish_approval_status",
+      "referrer_pickup_window",
       "type",
       "description",
       "color",
       "size",
       "purchased_at",
+      "created_at",
       "purchased_where",
       "received_at",
       "purchaser_note",
@@ -532,6 +555,47 @@ describe("PurchaserAssignedGifts", () => {
     renderPage();
     await screen.findByText("Coat");
     expect(headerOrder()).toEqual(["", "ID", "Person", "Type", "Description", "Color", "Size", "Purchased", "Actions"]);
+  });
+
+  it("offers the non-PII context columns and never offers family PII", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish, unapprovedWish]));
+
+    renderPage();
+    await screen.findByText("Coat");
+
+    // The gear offers the non-PII context columns…
+    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    for (const label of ["Role", "Age", "Person Note", "Bio", "Cash Only", "Family Approval", "Pickup Window", "Created"]) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    }
+    // …and never family PII, referrer identity, or the assignee (always self)
+    for (const label of ["Contact", "Phone", "Address", "Referrer", "Referrer Phone", "Referrer Notes", "Assigned To"]) {
+      expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
+    }
+    for (const label of ["Role", "Age", "Person Note", "Bio", "Cash Only", "Family Approval", "Pickup Window", "Created"]) {
+      await user.click(screen.getByLabelText(label));
+    }
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    // The new columns render from the non-PII response fields; the family
+    // wish row (null person context) shows placeholders
+    await waitFor(() => expect(screen.getByRole("columnheader", { name: "Role" })).toBeInTheDocument());
+    const row1 = screen.getByRole("row", { name: /Coat/ });
+    expect(within(row1).getByText("Daughter")).toBeInTheDocument();
+    expect(within(row1).getByText("8")).toBeInTheDocument();
+    expect(within(row1).getByText("Likes blue")).toBeInTheDocument();
+    expect(within(row1).getByText("A family that loves board games")).toBeInTheDocument();
+    expect(within(row1).getByRole("img", { name: "Cash only" })).toBeInTheDocument();
+    expect(within(row1).getByText(new Date("2026-06-01T09:00:00Z").toLocaleDateString())).toBeInTheDocument();
+    expect(within(row1).getByText("Fully approved")).toBeInTheDocument();
+    const row2 = screen.getByRole("row", { name: /LEGO/ });
+    expect(within(row2).getByText("Entering wishes")).toBeInTheDocument();
+    // The null person fields render as placeholders
+    expect(within(row2).getAllByText("—").length).toBeGreaterThan(0);
+
+    // The self-service endpoint has no `columns` param — it is never sent
+    expect(((lastListParams() ?? {}) as Record<string, unknown>).columns).toBeUndefined();
   });
 
   it("prints a single wish card from the row menu", async () => {

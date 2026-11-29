@@ -93,31 +93,65 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
   ],
   // Assigned-gifts pages — the family column key differs per page (admin:
   // family_name, purchaser: family_display_id), so each page gets its own
-  // entry rather than sharing adminWishes. Default-visible set = today's
-  // table; the purchase-tracking columns are hidden by default, as is the
-  // purchaser's Family column (a subset of the wish display_id).
+  // entry rather than sharing adminWishes. Same column set and grouping as
+  // adminWishes except family_verification_status (not useful in the
+  // assigned context); the purchaser registry additionally drops family
+  // PII, referrer identity/notes, and assigned_to (always the purchaser).
+  // New columns default hidden — the default-visible set is today's table.
   adminAssignedGifts: [
     { key: "display_id", label: "ID", visible: true },
+    // Person (owner) fields
     { key: "person_given_name", label: "Person", visible: true },
+    { key: "person_role", label: "Role", visible: false },
+    { key: "person_age", label: "Age", visible: false },
+    { key: "person_note", label: "Person Note", visible: false },
+    // Family fields
     { key: "family_name", label: "Family", visible: true },
+    { key: "family_contact_name", label: "Contact", visible: false },
+    { key: "family_phone_number", label: "Phone", visible: false },
+    { key: "family_address", label: "Address", visible: false },
+    { key: "family_bio", label: "Bio", visible: false },
+    { key: "family_referrer_notes", label: "Referrer Notes", visible: false },
+    { key: "family_cash_only", label: "Cash Only", visible: false },
+    { key: "family_wish_approval_status", label: "Family Approval", visible: false },
+    // Referrer fields
+    { key: "referrer_name", label: "Referrer", visible: false },
+    { key: "referrer_phone_number", label: "Referrer Phone", visible: false },
+    { key: "referrer_pickup_window", label: "Pickup Window", visible: false },
+    // Wish's own attributes
     { key: "type", label: "Type", visible: true },
     { key: "description", label: "Description", visible: true },
     { key: "size", label: "Size", visible: true },
     { key: "color", label: "Color", visible: true },
+    // Always the current admin on this page — available, not shown
+    { key: "assigned_to", label: "Assigned To", visible: false },
     { key: "purchased_at", label: "Purchased", visible: true },
+    { key: "created_at", label: "Created", visible: false },
     { key: "purchased_where", label: "Purchased Where", visible: false },
     { key: "received_at", label: "Received At", visible: false },
     { key: "purchaser_note", label: "Purchaser Note", visible: false },
   ],
   purchaserAssignedGifts: [
     { key: "display_id", label: "ID", visible: true },
+    // Person (owner) fields
     { key: "person_given_name", label: "Person", visible: true },
+    { key: "person_role", label: "Role", visible: false },
+    { key: "person_age", label: "Age", visible: false },
+    { key: "person_note", label: "Person Note", visible: false },
+    // Family fields — no PII; the family is identified by display ID only
     { key: "family_display_id", label: "Family", visible: false },
+    { key: "family_bio", label: "Bio", visible: false },
+    { key: "family_cash_only", label: "Cash Only", visible: false },
+    // Rendered from the purchaser response's wish_approval_status field
+    { key: "family_wish_approval_status", label: "Family Approval", visible: false },
+    { key: "referrer_pickup_window", label: "Pickup Window", visible: false },
+    // Wish's own attributes
     { key: "type", label: "Type", visible: true },
     { key: "description", label: "Description", visible: true },
     { key: "size", label: "Size", visible: true },
     { key: "color", label: "Color", visible: true },
     { key: "purchased_at", label: "Purchased", visible: true },
+    { key: "created_at", label: "Created", visible: false },
     { key: "purchased_where", label: "Purchased Where", visible: false },
     { key: "received_at", label: "Received At", visible: false },
     { key: "purchaser_note", label: "Purchaser Note", visible: false },

@@ -304,6 +304,61 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await context.close();
   });
 
+  test("new context columns render, and the Age column filters and sorts", async ({ browser }) => {
+    if (!state.adminUserId) test.skip();
+
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+
+    await page.goto("/admin/assigned-gifts");
+    await page.waitForLoadState("networkidle");
+    await resetColumnsViaGear(page);
+
+    // Reveal new columns via the gear (they default to hidden)
+    const newLabels = ["Role", "Age", "Referrer", "Pickup Window", "Created"];
+    await page.getByRole("button", { name: "Toggle columns" }).click();
+    for (const label of newLabels) {
+      await page.getByLabel(label, { exact: true }).check();
+    }
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    for (const label of newLabels) {
+      await expect(headerCell(page, label)).toBeVisible({ timeout: 10_000 });
+    }
+
+    // Cells render from the list fields (scenario: the first person is a
+    // 7-year-old son referred by `E2E Ref <suffix>`)
+    const ourRow = page.getByRole("row").filter({ hasText: WISH_DESC });
+    const batchRow = page.getByRole("row").filter({ hasText: BATCH_WISH_DESC });
+    await expect(ourRow.getByText("Son", { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(ourRow.getByText(`E2E Ref ${SUFFIX}`, { exact: true })).toBeVisible();
+
+    // Age header sort: asc puts the age-7 person first, desc last
+    const yOf = (text: string) =>
+      page
+        .getByRole("row")
+        .filter({ hasText: text })
+        .first()
+        .boundingBox()
+        .then((box) => box!.y);
+    const ageSort = page.getByRole("button", { name: "Sort by Age" });
+    await ageSort.click();
+    await expect(ageSort).toContainText("↑");
+    await expect.poll(async () => (await yOf(WISH_DESC)) < (await yOf(BATCH_WISH_DESC))).toBe(true);
+    await ageSort.click();
+    await expect(ageSort).toContainText("↓");
+    await expect.poll(async () => (await yOf(BATCH_WISH_DESC)) < (await yOf(WISH_DESC))).toBe(true);
+    await ageSort.click(); // clear — the filter below starts from the default order
+
+    // Age per-column filter (exact whole-value): the age-7 person's row
+    // stays, the age-9 and age-10 rows drop
+    await page.getByLabel("Filter by Age").fill("7");
+    await expect(ourRow).toBeVisible({ timeout: 10_000 });
+    await expect(batchRow).toBeHidden();
+    await expect(page.getByRole("row").filter({ hasText: DATE_WISH_DESC })).toBeHidden();
+
+    await context.close();
+  });
+
   test("purchased_at date range narrows the table", async ({ browser }) => {
     if (!state.dateWishId) test.skip();
 

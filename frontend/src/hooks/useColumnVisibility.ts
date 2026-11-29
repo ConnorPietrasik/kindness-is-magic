@@ -78,6 +78,10 @@ export function useColumnVisibility(resourceKey: string) {
     // purchased button depends on it, so hiding the column must not change
     // which button a purchased row offers
     if (resourceKey === "adminWishes") resolved.add("purchased_at");
+    // The admin assigned-gifts mark-purchased dialog prefills from the row
+    // (no detail refetch) — its fields must survive column hiding
+    if (resourceKey === "adminAssignedGifts")
+      for (const f of ["person_given_name", "purchased_at", "purchased_where", "purchaser_note", "received_at"]) resolved.add(f);
     return Array.from(resolved);
   }, [resourceKey, visibleColumns]);
 

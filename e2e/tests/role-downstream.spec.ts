@@ -421,9 +421,9 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
     // The Family column is hidden by default (a subset of the wish display_id)
     // — reveal it via the gear to check the cell's link gating.
     await page.getByRole("button", { name: "Toggle columns" }).click();
-    await page.getByLabel("Family").check();
+    await page.getByLabel("Family", { exact: true }).check();
     await page.getByRole("button", { name: "Apply" }).click();
-    await expect(page.getByRole("columnheader", { name: "Family" })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("columnheader", { name: "Family", exact: true })).toBeVisible({ timeout: 10_000 });
 
     // Rows are identified by exact person-name cell (family display_id is dynamic)
     const approvedRows = page
@@ -472,6 +472,58 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     // No Family filter on the purchaser page (responses carry no family PII)
     expect(await page.getByLabel("Filter by Family").count()).toBe(0);
+
+    await context.close();
+  });
+
+  test("purchaser sees non-PII context columns but never family PII", async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
+    await page.goto("/purchaser/assigned-gifts");
+    await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+
+    // The gear offers the non-PII context columns…
+    const newLabels = ["Role", "Age", "Person Note", "Bio", "Cash Only", "Family Approval", "Pickup Window", "Created"];
+    await page.getByRole("button", { name: "Toggle columns" }).click();
+    for (const label of newLabels) {
+      await expect(page.getByLabel(label, { exact: true })).toBeVisible({ timeout: 10_000 });
+    }
+    // …and never family PII, referrer identity, or the assignee (always self)
+    for (const label of ["Contact", "Phone", "Address", "Referrer", "Referrer Phone", "Referrer Notes", "Assigned To"]) {
+      expect(await page.getByLabel(label, { exact: true }).count()).toBe(0);
+    }
+    for (const label of ["Role", "Age", "Family Approval", "Pickup Window", "Created"]) {
+      await page.getByLabel(label, { exact: true }).check();
+    }
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+
+    // Cells render from the non-PII response fields: the main family is
+    // fully approved, its child is a 7-year-old son, and the referrer has
+    // no pickup window ("—"); the created date is set (no placeholder)
+    const coatRow = page.getByRole("row").filter({ hasText: "Warm winter coat" });
+    await expect(coatRow.getByText("Son", { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(coatRow.getByText("Fully approved")).toBeVisible();
+    // Address the pickup cell by column position — the row carries other
+    // "—" cells (Color, Purchased), so a generic "some cell is —" check
+    // would not catch a pickup-window regression
+    const headers = page.locator("thead th[draggable]");
+    const pickupIndex = (await headers.allTextContents()).findIndex((t) => t.trim().startsWith("Pickup Window"));
+    // The row's first cell is the selection checkbox, so data cells are offset by one
+    await expect(coatRow.getByRole("cell").nth(pickupIndex + 1)).toHaveText("—");
+
+    // Age per-column filter (exact whole-value): the age-7 rows stay, the
+    // age-9 early-family row drops
+    await page.getByLabel("Filter by Age").fill("7");
+    await expect(coatRow).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("row").filter({ hasText: "LEGO set" })).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: "Early practical wish" })).toBeHidden();
 
     await context.close();
   });
