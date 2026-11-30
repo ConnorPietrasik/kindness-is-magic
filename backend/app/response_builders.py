@@ -583,20 +583,23 @@ def restore_family_cascade(db: Session, family_id: int) -> None:
     )
 
 
-def batch_load_person_counts(db: Session, family_ids: list[int]) -> dict[int, int]:
-    """Load the active (non-deleted) person count for a batch of family IDs.
+def batch_load_person_counts(db: Session, family_ids: list[int], *, include_deleted: bool = False) -> dict[int, int]:
+    """Load the person count for a batch of family IDs.
 
-    Returns ``{family_id: count}`` (families with no active persons are
+    By default counts active (non-deleted) persons only. With
+    *include_deleted* the full roster counts regardless of deletion state —
+    for the admin /deleted family list, whose cascade delete soft-deletes
+    the family's people.
+
+    Returns ``{family_id: count}`` (families with no matching persons are
     omitted; use ``.get(fid, 0)``).
     """
     if not family_ids:
         return {}
-    rows = (
-        db.query(Person.family_id, func.count(Person.id))
-        .filter(Person.family_id.in_(family_ids), Person.deleted_at.is_(None))
-        .group_by(Person.family_id)
-        .all()
-    )
+    filters = [Person.family_id.in_(family_ids)]
+    if not include_deleted:
+        filters.append(Person.deleted_at.is_(None))
+    rows = db.query(Person.family_id, func.count(Person.id)).filter(*filters).group_by(Person.family_id).all()
     return {fid: cnt for fid, cnt in rows}
 
 
@@ -614,19 +617,21 @@ def batch_load_person_wishes(db: Session, person_ids: list[int]) -> dict[int, li
     return result
 
 
-def batch_load_family_wishes(db: Session, family_ids: list[int]) -> dict[int, str]:
-    """Load the active family wish description for a batch of family IDs.
+def batch_load_family_wishes(db: Session, family_ids: list[int], *, include_deleted: bool = False) -> dict[int, str]:
+    """Load the family wish description for a batch of family IDs.
 
-    Returns ``{family_id: description}`` (families without an active family
+    By default loads the active family wish; with *include_deleted* the
+    (cascade-)soft-deleted one too — for the admin /deleted family list.
+
+    Returns ``{family_id: description}`` (families without a matching family
     wish are omitted).
     """
     if not family_ids:
         return {}
-    rows = (
-        db.query(Wish.family_id, Wish.description)
-        .filter(Wish.family_id.in_(family_ids), Wish.type == WishType.family, Wish.deleted_at.is_(None))
-        .all()
-    )
+    filters = [Wish.family_id.in_(family_ids), Wish.type == WishType.family]
+    if not include_deleted:
+        filters.append(Wish.deleted_at.is_(None))
+    rows = db.query(Wish.family_id, Wish.description).filter(*filters).all()
     return {fid: desc for fid, desc in rows}
 
 
@@ -994,6 +999,7 @@ def load_family_list_context(
     include_claim: bool = False,
     show_status_labels: bool = False,
     include_contact_email: bool = False,
+    include_deleted_children: bool = False,
 ) -> FamilyListContext:
     """Batch-load the lookup maps needed to build a family list page.
 
@@ -1011,15 +1017,22 @@ def load_family_list_context(
     ``columns`` param never contains it and the lookup would be skipped
     forever. Only the admin active list opts in; other callers (referrer
     self-service, admin deleted list) must leave it off.
+
+    ``include_deleted_children`` makes the person_count and family_wish maps
+    include soft-deleted rows (the admin /deleted family list, whose cascade
+    delete soft-deletes the family's people and wish — otherwise every
+    deleted row would display 0 / no wish).
     """
     if cols is None:
         cols = ColumnRequest.parse(None)
 
     family_ids = [f.id for f in families]
 
-    count_map: dict[int, int] = batch_load_person_counts(db, family_ids) if cols.needs("person_count") else {}
+    count_map = batch_load_person_counts(db, family_ids, include_deleted=include_deleted_children) if cols.needs("person_count") else {}
 
-    family_wish_map = batch_load_family_wishes(db, family_ids) if cols.needs("family_wish") else {}
+    family_wish_map = (
+        batch_load_family_wishes(db, family_ids, include_deleted=include_deleted_children) if cols.needs("family_wish") else {}
+    )
 
     pos_map: dict[int, str] = {}
     if cols.needs("display_id"):

@@ -7,14 +7,12 @@ import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import String
 from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.database import get_db
 from app.display_ids import compute_display_ids
 from app.models import Family, FamilyVerificationStatus, Person, User, Wish
-from sqlalchemy import or_ as sql_or
 from app.permissions import require_admin
 from app.response_builders import (
     batch_load_person_wishes,
@@ -42,7 +40,7 @@ from app.schemas import (
     WishUpdate,
     validate_wishes_for_age,
 )
-from app.search_sort import PERSON_SORT_FIELDS, build_sort_clause, escape_like
+from app.search_sort import PERSON_SORT_FIELDS, apply_person_list_filters, build_sort_clause
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +78,9 @@ def list_people(
     matching the referrer/family's own view. In the flat view, the format
     is {referrer_id_or_0}-{family_position}-{person_position}.
     """
-    # Optional wish join — only when wish-related search is active
+    # Optional wish join — only when wish-related search is active. The join
+    # intentionally does not filter Wish.deleted_at (established behavior —
+    # see apply_person_list_filters).
     needs_wish_search = search is not None or search_wish is not None
     query = (
         db.query(Person).join(Family).outerjoin(Wish, Wish.person_id == Person.id) if needs_wish_search else db.query(Person).join(Family)
@@ -96,28 +96,16 @@ def list_people(
     # Multi-field search: each active filter is ANDed together.
     # `search` uses OR across all fields (including wish.description via join).
     # Targeted params search single fields.
-    if search is not None:
-        pattern = f"%{escape_like(search)}%"
-        query = query.filter(
-            sql_or(
-                Person.given_name.ilike(pattern, escape="\\"),
-                Person.role.cast(String).ilike(pattern, escape="\\"),
-                Person.note.ilike(pattern, escape="\\"),
-                Wish.description.ilike(pattern, escape="\\"),
-            )
-        )
-    if search_name is not None:
-        query = query.filter(Person.given_name.ilike(f"%{escape_like(search_name)}%", escape="\\"))
-    if search_role is not None:
-        query = query.filter(Person.role.cast(String).ilike(f"%{escape_like(search_role)}%", escape="\\"))
-    if search_note is not None:
-        query = query.filter(Person.note.ilike(f"%{escape_like(search_note)}%", escape="\\"))
-    if search_wish is not None:
-        query = query.filter(Wish.description.ilike(f"%{escape_like(search_wish)}%", escape="\\"))
-    if min_age is not None:
-        query = query.filter(Person.age >= min_age)
-    if max_age is not None:
-        query = query.filter(Person.age <= max_age)
+    query = apply_person_list_filters(
+        query,
+        search=search,
+        search_name=search_name,
+        search_role=search_role,
+        search_note=search_note,
+        search_wish=search_wish,
+        min_age=min_age,
+        max_age=max_age,
+    )
 
     # Deduplicate when wish join is active (a person with multiple wishes would
     # otherwise appear multiple times in the result set). Plain DISTINCT is
@@ -153,17 +141,49 @@ def list_deleted_people(
     page_size: int = Query(50, ge=1, le=200),
     family_id: int | None = Query(None),
     columns: str | None = Query(None),
+    search: str | None = Query(None),
+    search_name: str | None = Query(None),
+    search_role: str | None = Query(None),
+    search_note: str | None = Query(None),
+    search_wish: str | None = Query(None),
+    min_age: int | None = Query(None, ge=0),
+    max_age: int | None = Query(None, ge=0),
+    sort: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ) -> PersonListResponse:
-    """List soft-deleted people."""
-    query = db.query(Person).filter(Person.deleted_at.isnot(None))
+    """List soft-deleted people.
+
+    Accepts the same search/age/sort params as the live list. Unlike the
+    live list, deleted people are shown regardless of their family's state
+    (a family cascade delete removes the family and its people together).
+    """
+    # Optional wish join — only when wish-related search is active. The join
+    # must not filter Wish.deleted_at: a person's cascade delete soft-deletes
+    # its wishes, and the deleted view must stay searchable by that (now
+    # soft-deleted) wish text.
+    needs_wish_search = search is not None or search_wish is not None
+    query = db.query(Person).outerjoin(Wish, Wish.person_id == Person.id) if needs_wish_search else db.query(Person)
+    query = query.filter(Person.deleted_at.isnot(None))
     if family_id is not None:
         query = query.filter(Person.family_id == family_id)
+    query = apply_person_list_filters(
+        query,
+        search=search,
+        search_name=search_name,
+        search_role=search_role,
+        search_note=search_note,
+        search_wish=search_wish,
+        min_age=min_age,
+        max_age=max_age,
+    )
+    if needs_wish_search:
+        query = query.distinct()
 
     total = query.count()
     offset = (page - 1) * page_size
-    people = query.order_by(Person.deleted_at.desc(), Person.id).offset(offset).limit(page_size).all()
+    sort_clause = build_sort_clause(sort, PERSON_SORT_FIELDS, Person.deleted_at.desc())
+    people = query.order_by(sort_clause, Person.id).offset(offset).limit(page_size).all()
 
     items = [PersonDetail(**build_person_list_item(p, display_id="DELETED", wishes=[])) for p in people]
 

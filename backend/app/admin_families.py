@@ -22,7 +22,6 @@ from app.models import (
     WishApprovalStatus,
     WishLockLevel,
 )
-from sqlalchemy import or_ as sql_or
 from app.permissions import require_admin
 from app.response_builders import (
     attach_family_wish,
@@ -52,12 +51,12 @@ from app.schemas import (
     PackingSlipItem,
 )
 from app.search_sort import (
-    FAMILY_PERSON_COUNT,
+    FAMILY_PERSON_COUNT_INCL_DELETED,
     FAMILY_SORT_FIELDS,
-    FAMILY_WISH,
+    FAMILY_SORT_FIELDS_DELETED,
+    FAMILY_WISH_INCL_DELETED,
+    apply_family_list_filters,
     build_sort_clause,
-    escape_like,
-    family_approval_status_condition,
 )
 
 logger = logging.getLogger(__name__)
@@ -118,35 +117,18 @@ def list_families(
 
     # Multi-field search: each active filter is ANDed together.
     # `search` uses OR across all fields; targeted params search single fields.
-    if search is not None:
-        pattern = f"%{escape_like(search)}%"
-        query = query.filter(
-            sql_or(
-                Family.family_name.ilike(pattern, escape="\\"),
-                Family.contact_name.ilike(pattern, escape="\\"),
-                Family.phone_number.ilike(pattern, escape="\\"),
-                FAMILY_WISH.ilike(pattern, escape="\\"),
-            )
-        )
-    if search_name is not None:
-        query = query.filter(Family.family_name.ilike(f"%{escape_like(search_name)}%", escape="\\"))
-    if search_contact is not None:
-        query = query.filter(Family.contact_name.ilike(f"%{escape_like(search_contact)}%", escape="\\"))
-    if search_phone is not None:
-        query = query.filter(Family.phone_number.ilike(f"%{escape_like(search_phone)}%", escape="\\"))
-    if search_wish is not None:
-        query = query.filter(FAMILY_WISH.ilike(f"%{escape_like(search_wish)}%", escape="\\"))
-
-    if verification_status is not None:
-        query = query.filter(Family.verification_status == verification_status)
-
-    if wish_approval_status is not None:
-        query = query.filter(family_approval_status_condition(Family, wish_approval_status))
-
-    if min_person_count is not None:
-        query = query.filter(FAMILY_PERSON_COUNT >= min_person_count)
-    if max_person_count is not None:
-        query = query.filter(FAMILY_PERSON_COUNT <= max_person_count)
+    query = apply_family_list_filters(
+        query,
+        search=search,
+        search_name=search_name,
+        search_contact=search_contact,
+        search_phone=search_phone,
+        search_wish=search_wish,
+        verification_status=verification_status,
+        wish_approval_status=wish_approval_status,
+        min_person_count=min_person_count,
+        max_person_count=max_person_count,
+    )
 
     total = query.count()
     offset = (page - 1) * page_size
@@ -183,21 +165,52 @@ def list_deleted_families(
     page_size: int = Query(50, ge=1, le=200),
     referrer_id: int | None = Query(None),
     columns: str | None = Query(None),
+    search: str | None = Query(None),
+    search_name: str | None = Query(None),
+    search_contact: str | None = Query(None),
+    search_phone: str | None = Query(None),
+    search_wish: str | None = Query(None),
+    verification_status: FamilyVerificationStatus | None = Query(None),
+    wish_approval_status: WishApprovalStatus | None = Query(None),
+    min_person_count: int | None = Query(None, ge=0),
+    max_person_count: int | None = Query(None, ge=0),
+    sort: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ) -> FamilyListResponse:
-    """List soft-deleted families."""
+    """List soft-deleted families.
+
+    Accepts the same search/status/count/sort params as the live list. The
+    cascade delete soft-deletes a family's people and family wish, so wish
+    search and the person count/sort read those rows in any state — the
+    deleted view stays searchable by the family's former wish and roster.
+    """
     query = db.query(Family).filter(Family.deleted_at.isnot(None))
     if referrer_id is not None:
         query = query.filter(Family.referrer_id == referrer_id)
+    query = apply_family_list_filters(
+        query,
+        search=search,
+        search_name=search_name,
+        search_contact=search_contact,
+        search_phone=search_phone,
+        search_wish=search_wish,
+        verification_status=verification_status,
+        wish_approval_status=wish_approval_status,
+        min_person_count=min_person_count,
+        max_person_count=max_person_count,
+        wish_expr=FAMILY_WISH_INCL_DELETED,
+        person_count_expr=FAMILY_PERSON_COUNT_INCL_DELETED,
+    )
 
     total = query.count()
     offset = (page - 1) * page_size
-    families = query.order_by(Family.deleted_at.desc(), Family.id).offset(offset).limit(page_size).all()
+    sort_clause = build_sort_clause(sort, FAMILY_SORT_FIELDS_DELETED, Family.deleted_at.desc())
+    families = query.order_by(sort_clause, Family.id).offset(offset).limit(page_size).all()
 
     # Conditional lookups
     cols = ColumnRequest.parse(columns)
-    ctx = load_family_list_context(db, families, cols, scope=referrer_id, include_claim=False)
+    ctx = load_family_list_context(db, families, cols, scope=referrer_id, include_claim=False, include_deleted_children=True)
 
     items = [FamilyDetail(**build_family_list_item(f, ctx, display_id="DELETED")) for f in families]
 

@@ -7,8 +7,8 @@ helper, and the correlated aggregate subqueries behind them.
 
 from datetime import date, datetime, timezone
 
-from sqlalchemy import ColumnElement, String, and_, case, func, select
-from sqlalchemy.orm import aliased
+from sqlalchemy import ColumnElement, String, and_, case, func, or_, select
+from sqlalchemy.orm import Query, aliased
 from sqlalchemy.orm.util import AliasedClass
 
 from app.models import (
@@ -16,8 +16,10 @@ from app.models import (
     EmailPreference,
     Family,
     FamilyClaim,
+    FamilyVerificationStatus,
     Person,
     Referrer,
+    ReferrerApprovalStatus,
     ReferrerInviteToken,
     SentEmail,
     User,
@@ -221,6 +223,141 @@ FAMILY_WISH = (
     .scalar_subquery()
 )
 
+# /deleted-list variants of the two active-only aggregates above: a family's
+# cascade delete soft-deletes its people and family wish, so the active-only
+# expressions read 0 / NULL for every deleted family. These ignore
+# deleted_at so the deleted view can still search, filter, and sort on the
+# family's former wish and roster (the display-side counterparts are the
+# include_deleted_children lookups in response_builders.py).
+FAMILY_PERSON_COUNT_INCL_DELETED = select(func.count(Person.id)).where(Person.family_id == Family.id).correlate(Family).scalar_subquery()
+
+# At most one family wish row exists per family in any state (active or
+# soft-deleted) — attach_family_wish updates the active row in place and
+# hard-deletes a soft-deleted remnant before creating a new one — so this
+# scalar subquery is unambiguous.
+FAMILY_WISH_INCL_DELETED = (
+    select(Wish.description).where(Wish.family_id == Family.id, Wish.type == WishType.family).correlate(Family).scalar_subquery()
+)
+
+
+# ---------------------------------------------------------------------------
+# List filter helpers (shared by the live and /deleted admin list endpoints
+# so the two cannot drift apart)
+# ---------------------------------------------------------------------------
+
+
+def apply_family_list_filters(
+    query: Query,
+    *,
+    search: str | None,
+    search_name: str | None,
+    search_contact: str | None,
+    search_phone: str | None,
+    search_wish: str | None,
+    verification_status: FamilyVerificationStatus | None,
+    wish_approval_status: WishApprovalStatus | None,
+    min_person_count: int | None,
+    max_person_count: int | None,
+    wish_expr: ColumnElement = FAMILY_WISH,
+    person_count_expr: ColumnElement = FAMILY_PERSON_COUNT,
+) -> Query:
+    """Apply the admin family list's search/status/count filters to *query*.
+
+    Each provided filter is ANDed together; ``search`` ORs across family
+    name, contact, phone, and the family wish; targeted params search single
+    fields.
+
+    *wish_expr* and *person_count_expr* default to the active-only
+    expressions (live list). The /deleted list passes the INCL_DELETED
+    variants, because a family's cascade delete soft-deletes its wish and
+    people.
+    """
+    if search is not None:
+        pattern = f"%{escape_like(search)}%"
+        query = query.filter(
+            or_(
+                Family.family_name.ilike(pattern, escape="\\"),
+                Family.contact_name.ilike(pattern, escape="\\"),
+                Family.phone_number.ilike(pattern, escape="\\"),
+                wish_expr.ilike(pattern, escape="\\"),
+            )
+        )
+    if search_name is not None:
+        query = query.filter(Family.family_name.ilike(f"%{escape_like(search_name)}%", escape="\\"))
+    if search_contact is not None:
+        query = query.filter(Family.contact_name.ilike(f"%{escape_like(search_contact)}%", escape="\\"))
+    if search_phone is not None:
+        query = query.filter(Family.phone_number.ilike(f"%{escape_like(search_phone)}%", escape="\\"))
+    if search_wish is not None:
+        query = query.filter(wish_expr.ilike(f"%{escape_like(search_wish)}%", escape="\\"))
+    if verification_status is not None:
+        query = query.filter(Family.verification_status == verification_status)
+    if wish_approval_status is not None:
+        query = query.filter(family_approval_status_condition(Family, wish_approval_status))
+    if min_person_count is not None:
+        query = query.filter(person_count_expr >= min_person_count)
+    if max_person_count is not None:
+        query = query.filter(person_count_expr <= max_person_count)
+    return query
+
+
+def apply_person_list_filters(
+    query: Query,
+    *,
+    search: str | None,
+    search_name: str | None,
+    search_role: str | None,
+    search_note: str | None,
+    search_wish: str | None,
+    min_age: int | None,
+    max_age: int | None,
+) -> Query:
+    """Apply the admin people list's search/age filters to *query*.
+
+    Each provided filter is ANDed together; ``search`` ORs across given
+    name, role, note, and wish descriptions. The caller outer-joins Wish
+    when *search* or *search_wish* is set (and deduplicates with
+    ``distinct()`` in that case, since the join duplicates person rows).
+
+    The join must not filter on ``Wish.deleted_at``: the /deleted list
+    relies on it matching cascade-soft-deleted wishes, and the live list has
+    always matched individually deleted wishes too.
+    """
+    if search is not None:
+        pattern = f"%{escape_like(search)}%"
+        query = query.filter(
+            or_(
+                Person.given_name.ilike(pattern, escape="\\"),
+                Person.role.cast(String).ilike(pattern, escape="\\"),
+                Person.note.ilike(pattern, escape="\\"),
+                Wish.description.ilike(pattern, escape="\\"),
+            )
+        )
+    if search_name is not None:
+        query = query.filter(Person.given_name.ilike(f"%{escape_like(search_name)}%", escape="\\"))
+    if search_role is not None:
+        query = query.filter(Person.role.cast(String).ilike(f"%{escape_like(search_role)}%", escape="\\"))
+    if search_note is not None:
+        query = query.filter(Person.note.ilike(f"%{escape_like(search_note)}%", escape="\\"))
+    if search_wish is not None:
+        query = query.filter(Wish.description.ilike(f"%{escape_like(search_wish)}%", escape="\\"))
+    if min_age is not None:
+        query = query.filter(Person.age >= min_age)
+    if max_age is not None:
+        query = query.filter(Person.age <= max_age)
+    return query
+
+
+def apply_referrer_list_filters(query: Query, *, search: str | None, approval_status: ReferrerApprovalStatus | None) -> Query:
+    """Apply the admin referrers list's search/status filters to *query*."""
+    if search is not None:
+        pattern = f"%{escape_like(search)}%"
+        query = query.filter(Referrer.name.ilike(pattern, escape="\\"))
+    if approval_status is not None:
+        query = query.filter(Referrer.approval_status == approval_status)
+    return query
+
+
 FAMILY_SORT_FIELDS: dict[str, ColumnElement] = {
     "family_name": Family.family_name,
     "id": Family.id,
@@ -229,6 +366,15 @@ FAMILY_SORT_FIELDS: dict[str, ColumnElement] = {
     "wish_approval_status": family_approval_status_rank(Family),
     "referrer_id": func.coalesce(Family.referrer_id, 0),
     "person_count": FAMILY_PERSON_COUNT,
+}
+
+# /deleted list variant: person_count reads the full roster, because the
+# cascade delete soft-deletes the family's people (FAMILY_PERSON_COUNT would
+# be 0 for every deleted family). Everything else sorts on family columns
+# the cascade doesn't touch.
+FAMILY_SORT_FIELDS_DELETED: dict[str, ColumnElement] = {
+    **FAMILY_SORT_FIELDS,
+    "person_count": FAMILY_PERSON_COUNT_INCL_DELETED,
 }
 
 CLAIM_SORT_FIELDS: dict[str, ColumnElement] = {

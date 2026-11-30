@@ -2,7 +2,8 @@
 
 Covers the new query params added across all admin list endpoints:
 - search, approval_status (referrers), verification_status (families), wish_approval_status, wish_type, sort
-- deleted endpoints sort by deleted_at DESC
+- /deleted endpoints accept the same search/filter/sort params as their
+  live counterparts (default order stays deleted_at DESC)
 """
 
 from datetime import datetime, timedelta, timezone
@@ -93,6 +94,37 @@ def _make_users(db: Session, emails: list[str], display_names: list[str], roles:
         users.append(u)
     db.commit()
     return [db.refresh(u) or u for u in users]
+
+
+def _delete_families_api(client: TestClient, families: list) -> None:
+    """Soft-delete each family through the real API endpoint.
+
+    The cascade soft-deletes the family's people and family wish — the state
+    the /deleted endpoints must handle — so tests build it through this path
+    instead of setting deleted_at directly.
+    """
+    for f in families:
+        resp = client.delete(f"/api/admin/families/{f.id}")
+        assert resp.status_code == 204
+
+
+def _delete_people_api(client: TestClient, people: list) -> None:
+    """Soft-delete each person through the real API endpoint (cascades to their wishes)."""
+    for p in people:
+        resp = client.delete(f"/api/admin/people/{p.id}")
+        assert resp.status_code == 204
+
+
+def _delete_referrers_api(client: TestClient, referrers: list) -> None:
+    for r in referrers:
+        resp = client.delete(f"/api/admin/referrers/{r.id}")
+        assert resp.status_code == 204
+
+
+def _delete_users_api(client: TestClient, users: list) -> None:
+    for u in users:
+        resp = client.delete(f"/api/admin/users/{u.id}")
+        assert resp.status_code == 204
 
 
 # =========================================================================
@@ -1010,6 +1042,441 @@ class TestDeletedUsersSort:
         assert resp.status_code == 200
         names = [u["display_name"] for u in resp.json()["users"]]
         assert names == ["First", "Second"]
+
+
+# =========================================================================
+# Deleted endpoints — search/filter/sort params
+# (regression: these params were previously declared only on the live
+# endpoints; FastAPI silently dropped them on the /deleted variants)
+#
+# Deleted state is created through the real DELETE endpoints so the cascade
+# (people/wishes soft-deleted) is part of the state under test.
+# =========================================================================
+
+
+class TestDeletedFamiliesFiltering:
+    def _make_deleted_families(self, test_client: TestClient, db: Session, names: list[str], **kwargs):
+        families = _make_families(db, names, **kwargs)
+        _admin_login(test_client)
+        _delete_families_api(test_client, families)
+        return families
+
+    def test_search_name(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_families(test_client, db, ["Smith Family", "Jones Family", "Brown Family"])
+
+        resp = test_client.get("/api/admin/families/deleted", params={"search_name": "Jones"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Jones Family"
+
+    def test_search_contact(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_families(test_client, db, ["Smith Family", "Jones Family"])
+
+        resp = test_client.get("/api/admin/families/deleted", params={"search_contact": "Contact 1"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 1
+
+    def test_search_phone(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_families(test_client, db, ["Smith Family", "Jones Family"])
+
+        resp = test_client.get("/api/admin/families/deleted", params={"search_phone": "111-0001"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 1
+
+    def test_search_wish(self, test_client: TestClient, admin_user, db: Session):
+        """Wish search matches the family wish even though the cascade soft-deleted it."""
+        from app.models import FamilyVerificationStatus, WishLockLevel
+
+        f1 = make_family(
+            db,
+            family_name="Alpha",
+            family_wish="Bicycle for the kids",
+            contact_name="C1",
+            phone_number="555-000-0001",
+            verification_status=FamilyVerificationStatus.verified,
+            wish_lock_level=WishLockLevel.family,
+        )
+        f2 = make_family(
+            db,
+            family_name="Beta",
+            family_wish="Winter coats please",
+            contact_name="C2",
+            phone_number="555-000-0002",
+            verification_status=FamilyVerificationStatus.verified,
+            wish_lock_level=WishLockLevel.family,
+        )
+        db.add_all([f1, f2])
+        db.commit()
+        _admin_login(test_client)
+        _delete_families_api(test_client, [f1, f2])
+
+        resp = test_client.get("/api/admin/families/deleted", params={"search_wish": "Bicycle"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Alpha"
+
+    def test_search_all_fields(self, test_client: TestClient, admin_user, db: Session):
+        from app.response_builders import attach_family_wish
+
+        families = _make_families(db, ["Smith Family", "Jones Family"])
+        for f in families:
+            attach_family_wish(db, f, "Toys and games" if f.family_name == "Smith Family" else "School supplies")
+        db.commit()
+        _admin_login(test_client)
+        _delete_families_api(test_client, families)
+
+        for value in ("Jones", "Contact 1", "111-0001", "Toys"):
+            resp = test_client.get("/api/admin/families/deleted", params={"search": value})
+            assert resp.status_code == 200
+            assert resp.json()["total"] == 1, f"search={value!r} should match exactly one family"
+
+    def test_verification_status_filter(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_families(test_client, db, ["A", "B", "C"], statuses=["verified", "pending", "verified"])
+
+        resp = test_client.get("/api/admin/families/deleted", params={"verification_status": "pending"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "B"
+
+    def test_wish_approval_status_filter(self, test_client: TestClient, admin_user, db: Session):
+        families = _make_family_approval_states(db)
+        _admin_login(test_client)
+        _delete_families_api(test_client, families)
+
+        resp = test_client.get("/api/admin/families/deleted", params={"wish_approval_status": "waiting_referrer"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "B"
+
+    def test_min_max_person_count(self, test_client: TestClient, admin_user, db: Session):
+        """Person-count filter reads the full roster, which the cascade soft-deletes."""
+        from app.models import Person, PersonRole
+
+        f1 = make_family(
+            db,
+            family_name="Big Family",
+            family_wish="W",
+            contact_name="C1",
+            phone_number="555-222-0001",
+        )
+        f2 = make_family(
+            db,
+            family_name="Small Family",
+            family_wish="W",
+            contact_name="C2",
+            phone_number="555-222-0002",
+        )
+        db.add_all([f1, f2])
+        db.commit()
+        # Two persons in f1, none in f2
+        db.add(Person(family_id=f1.id, given_name="P1", age=10, role=PersonRole.son))
+        db.add(Person(family_id=f1.id, given_name="P2", age=12, role=PersonRole.son))
+        db.commit()
+        _admin_login(test_client)
+        _delete_families_api(test_client, [f1, f2])
+
+        resp = test_client.get("/api/admin/families/deleted", params={"min_person_count": 1})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Big Family"
+
+        resp = test_client.get("/api/admin/families/deleted", params={"max_person_count": 1})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Small Family"
+
+    def test_sort_family_name(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_families(test_client, db, ["Charlie", "Alice", "Bob"])
+
+        resp = test_client.get("/api/admin/families/deleted", params={"sort": "family_name"})
+        assert resp.status_code == 200
+        names = [f["family_name"] for f in resp.json()["families"]]
+        assert names == ["Alice", "Bob", "Charlie"]
+
+        resp = test_client.get("/api/admin/families/deleted", params={"sort": "-family_name"})
+        assert resp.status_code == 200
+        names = [f["family_name"] for f in resp.json()["families"]]
+        assert names == ["Charlie", "Bob", "Alice"]
+
+    def test_filter_and_sort_combined(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_families(test_client, db, ["Smith A", "Smith B", "Jones A"])
+
+        resp = test_client.get(
+            "/api/admin/families/deleted",
+            params={"search_name": "Smith", "sort": "-family_name"},
+        )
+        assert resp.status_code == 200
+        names = [f["family_name"] for f in resp.json()["families"]]
+        assert names == ["Smith B", "Smith A"]
+
+
+class TestDeletedPeopleFiltering:
+    def _make_deleted_people(self, test_client: TestClient, db: Session, family, specs: list[tuple[str, int, str, str | None]]) -> list:
+        """Create people, then soft-delete them through the real API endpoint.
+
+        The cascade soft-deletes the people's wishes — the /deleted list
+        must stay searchable by that (now soft-deleted) wish text.
+        """
+        from app.models import Person, PersonRole
+
+        people = []
+        for name, age, role, note in specs:
+            p = Person(family_id=family.id, given_name=name, age=age, role=PersonRole[role], note=note or "")
+            db.add(p)
+            people.append(p)
+        db.commit()
+        _admin_login(test_client)
+        _delete_people_api(test_client, people)
+        return people
+
+    def test_search_name(self, test_client: TestClient, admin_user, family_record, db: Session):
+        self._make_deleted_people(
+            test_client, db, family_record, [("Alice", 10, "son", None), ("Bob", 10, "son", None), ("Charlie", 10, "son", None)]
+        )
+
+        resp = test_client.get("/api/admin/people/deleted", params={"search_name": "Bob"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["people"][0]["given_name"] == "Bob"
+
+    def test_search_role(self, test_client: TestClient, admin_user, family_record, db: Session):
+        self._make_deleted_people(test_client, db, family_record, [("Alice", 30, "mother", None), ("Bob", 10, "son", None)])
+
+        resp = test_client.get("/api/admin/people/deleted", params={"search_role": "Son"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 1
+
+    def test_search_note(self, test_client: TestClient, admin_user, family_record, db: Session):
+        self._make_deleted_people(test_client, db, family_record, [("Alice", 10, "son", "Allergic to peanuts"), ("Bob", 10, "son", None)])
+
+        resp = test_client.get("/api/admin/people/deleted", params={"search_note": "peanuts"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 1
+
+    def test_search_wish(self, test_client: TestClient, admin_user, family_record, db: Session):
+        """Wish search matches the person's wishes even though the cascade soft-deleted them."""
+        from app.models import Person, PersonRole, Wish, WishType
+
+        p1 = Person(family_id=family_record.id, given_name="Alice", age=10, role=PersonRole.son)
+        db.add(p1)
+        db.flush()
+        db.add(Wish(person_id=p1.id, type=WishType.practical, description="Lego set"))
+        p2 = Person(family_id=family_record.id, given_name="Bob", age=10, role=PersonRole.son)
+        db.add(p2)
+        db.flush()
+        db.add(Wish(person_id=p2.id, type=WishType.practical, description="Backpack"))
+        db.commit()
+        _admin_login(test_client)
+        _delete_people_api(test_client, [p1, p2])
+
+        resp = test_client.get("/api/admin/people/deleted", params={"search_wish": "Lego"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["people"][0]["given_name"] == "Alice"
+
+    def test_search_all_fields(self, test_client: TestClient, admin_user, family_record, db: Session):
+        from app.models import Person, PersonRole, Wish, WishType
+
+        p1 = Person(family_id=family_record.id, given_name="Alice", age=10, role=PersonRole.daughter, note="Tall kid")
+        db.add(p1)
+        db.flush()
+        db.add(Wish(person_id=p1.id, type=WishType.practical, description="Science kit"))
+        p2 = Person(family_id=family_record.id, given_name="Bob", age=10, role=PersonRole.son, note="Quiet")
+        db.add(p2)
+        db.flush()
+        db.add(Wish(person_id=p2.id, type=WishType.practical, description="Jacket"))
+        db.commit()
+        _admin_login(test_client)
+        _delete_people_api(test_client, [p1, p2])
+
+        for value in ("Alice", "Daughter", "Tall", "Science"):
+            resp = test_client.get("/api/admin/people/deleted", params={"search": value})
+            assert resp.status_code == 200
+            assert resp.json()["total"] == 1, f"search={value!r} should match exactly one person"
+
+    def test_min_max_age(self, test_client: TestClient, admin_user, family_record, db: Session):
+        self._make_deleted_people(test_client, db, family_record, [("A", 5, "son", None), ("B", 10, "son", None), ("C", 15, "son", None)])
+
+        resp = test_client.get("/api/admin/people/deleted", params={"min_age": 10})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 2
+
+        resp = test_client.get("/api/admin/people/deleted", params={"min_age": 10, "max_age": 10})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["people"][0]["given_name"] == "B"
+
+    def test_sort_given_name(self, test_client: TestClient, admin_user, family_record, db: Session):
+        self._make_deleted_people(
+            test_client, db, family_record, [("Charlie", 10, "son", None), ("Alice", 10, "son", None), ("Bob", 10, "son", None)]
+        )
+
+        resp = test_client.get("/api/admin/people/deleted", params={"sort": "given_name"})
+        assert resp.status_code == 200
+        names = [p["given_name"] for p in resp.json()["people"]]
+        assert names == ["Alice", "Bob", "Charlie"]
+
+        resp = test_client.get("/api/admin/people/deleted", params={"sort": "-age"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 3
+
+    def test_wish_search_with_non_id_sort(self, test_client: TestClient, admin_user, family_record, db: Session):
+        """The deleted view uses the same wish join/dedup path as the live list.
+
+        Alice's two matching wishes are cascade soft-deleted with her, so the
+        join must match soft-deleted wish rows for the dedup to matter.
+        """
+        from app.models import Person, PersonRole, Wish, WishType
+
+        p1 = Person(family_id=family_record.id, given_name="Alice", age=10, role=PersonRole.son)
+        db.add(p1)
+        db.flush()
+        db.add(Wish(person_id=p1.id, type=WishType.fun, description="Lego set"))
+        db.add(Wish(person_id=p1.id, type=WishType.practical, description="Lego truck"))
+        p2 = Person(family_id=family_record.id, given_name="Bob", age=10, role=PersonRole.son)
+        db.add(p2)
+        db.flush()
+        db.add(Wish(person_id=p2.id, type=WishType.fun, description="Art supplies"))
+        db.commit()
+        _admin_login(test_client)
+        _delete_people_api(test_client, [p1, p2])
+
+        resp = test_client.get("/api/admin/people/deleted", params={"search_wish": "Lego", "sort": "given_name"})
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["people"][0]["given_name"] == "Alice"
+
+    def test_filter_and_sort_combined(self, test_client: TestClient, admin_user, family_record, db: Session):
+        # Alice and Bob are daughters, Charlie is a son
+        self._make_deleted_people(
+            test_client,
+            db,
+            family_record,
+            [("Alice", 10, "daughter", None), ("Bob", 12, "daughter", None), ("Charlie", 8, "son", None)],
+        )
+
+        resp = test_client.get(
+            "/api/admin/people/deleted",
+            params={"search_role": "Daughter", "sort": "given_name"},
+        )
+        assert resp.status_code == 200
+        names = [p["given_name"] for p in resp.json()["people"]]
+        assert names == ["Alice", "Bob"]
+
+
+class TestDeletedReferrersFiltering:
+    def _make_deleted_referrers(self, test_client: TestClient, db: Session, names: list[str], statuses: list[str] | None = None):
+        referrers = _make_referrers(db, names, statuses)
+        _admin_login(test_client)
+        _delete_referrers_api(test_client, referrers)
+        return referrers
+
+    def test_search_name(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_referrers(test_client, db, ["Alpha Org", "Beta Org", "Gamma Org"])
+
+        resp = test_client.get("/api/admin/referrers/deleted", params={"search": "Beta"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["referrers"][0]["name"] == "Beta Org"
+
+    def test_approval_status_filter(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_referrers(test_client, db, ["A", "B", "C"], ["approved", "pending", "approved"])
+
+        resp = test_client.get("/api/admin/referrers/deleted", params={"approval_status": "pending"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["referrers"][0]["name"] == "B"
+
+    def test_sort_name(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_referrers(test_client, db, ["Charlie", "Alice", "Bob"])
+
+        resp = test_client.get("/api/admin/referrers/deleted", params={"sort": "name"})
+        assert resp.status_code == 200
+        names = [r["name"] for r in resp.json()["referrers"]]
+        assert names == ["Alice", "Bob", "Charlie"]
+
+    def test_search_and_status_combined(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_referrers(
+            test_client, db, ["Alpha Approved", "Alpha Pending", "Beta Approved"], ["approved", "pending", "approved"]
+        )
+
+        resp = test_client.get("/api/admin/referrers/deleted", params={"search": "Alpha", "approval_status": "approved"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["referrers"][0]["name"] == "Alpha Approved"
+
+
+class TestDeletedUsersFiltering:
+    def _make_deleted_users(
+        self, test_client: TestClient, db: Session, emails: list[str], display_names: list[str], roles: list[str] | None = None
+    ) -> list:
+        users = _make_users(db, emails, display_names, roles)
+        _admin_login(test_client)
+        _delete_users_api(test_client, users)
+        return users
+
+    def test_search_email(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_users(test_client, db, ["alpha@test.com", "beta@test.com"], ["Alpha", "Beta"])
+
+        resp = test_client.get("/api/admin/users/deleted", params={"search": "alpha@"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["users"][0]["email"] == "alpha@test.com"
+
+    def test_search_display_name(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_users(test_client, db, ["a@test.com", "b@test.com"], ["Alice", "Bob"])
+
+        resp = test_client.get("/api/admin/users/deleted", params={"search": "ali"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["users"][0]["display_name"] == "Alice"
+
+    def test_roles_filter(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_users(test_client, db, ["a@test.com", "b@test.com"], ["A", "B"], ["delivery", "purchaser"])
+
+        resp = test_client.get("/api/admin/users/deleted", params={"roles": "delivery"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["users"][0]["email"] == "a@test.com"
+
+    def test_sort_display_name(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_users(test_client, db, ["a@test.com", "b@test.com", "c@test.com"], ["Charlie", "Alice", "Bob"])
+
+        resp = test_client.get("/api/admin/users/deleted", params={"sort": "display_name"})
+        assert resp.status_code == 200
+        names = [u["display_name"] for u in resp.json()["users"]]
+        assert names == ["Alice", "Bob", "Charlie"]
+
+    def test_search_and_roles_combined(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_users(
+            test_client,
+            db,
+            ["alpha@test.com", "beta@test.com", "gamma@test.com"],
+            ["Alpha One", "Beta One", "Gamma Two"],
+            ["delivery", "delivery", "purchaser"],
+        )
+
+        resp = test_client.get("/api/admin/users/deleted", params={"search": "One", "roles": "delivery"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 2
 
 
 # =========================================================================

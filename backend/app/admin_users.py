@@ -162,6 +162,19 @@ def _apply_role_filter(query, roles: str | None):
     return query
 
 
+def _apply_user_search(query, search: str | None):
+    """Apply the admin user list's email/display-name search to *query*."""
+    if search is not None:
+        pattern = f"%{escape_like(search)}%"
+        query = query.filter(
+            or_(
+                User.email.ilike(pattern, escape="\\"),
+                User.display_name.ilike(pattern, escape="\\"),
+            )
+        )
+    return query
+
+
 @user_admin_router.get("/dropdown")
 def get_users_dropdown(
     roles: str | None = Query(None),
@@ -197,14 +210,7 @@ def list_users(
     """
     query = db.query(User).filter(User.deleted_at.is_(None))
     query = _apply_role_filter(query, roles)
-    if search is not None:
-        pattern = f"%{escape_like(search)}%"
-        query = query.filter(
-            or_(
-                User.email.ilike(pattern, escape="\\"),
-                User.display_name.ilike(pattern, escape="\\"),
-            )
-        )
+    query = _apply_user_search(query, search)
     total = query.count()
 
     sort_clause = build_sort_clause(sort, USER_SORT_FIELDS, User.id.asc())
@@ -241,22 +247,21 @@ def list_deleted_users(
     roles: str | None = Query(None),
     search: str | None = Query(None),
     columns: str | None = Query(None),
+    sort: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ) -> UserListResponse:
-    """List soft-deleted users. ``roles`` is an optional comma-separated role filter."""
+    """List soft-deleted users.
+
+    ``roles`` is an optional comma-separated role filter. Accepts the same
+    search/sort params as the live list.
+    """
     query = db.query(User).filter(User.deleted_at.isnot(None))
     query = _apply_role_filter(query, roles)
-    if search is not None:
-        pattern = f"%{escape_like(search)}%"
-        query = query.filter(
-            or_(
-                User.email.ilike(pattern, escape="\\"),
-                User.display_name.ilike(pattern, escape="\\"),
-            )
-        )
+    query = _apply_user_search(query, search)
     total = query.count()
-    users = query.order_by(User.deleted_at.desc(), User.id).offset((page - 1) * page_size).limit(page_size).all()
+    sort_clause = build_sort_clause(sort, USER_SORT_FIELDS, User.deleted_at.desc())
+    users = query.order_by(sort_clause, User.id).offset((page - 1) * page_size).limit(page_size).all()
 
     # Conditional lookups
     cols = ColumnRequest.parse(columns)

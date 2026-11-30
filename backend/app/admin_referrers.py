@@ -40,7 +40,7 @@ from app.schemas import (
     ReferrerDropdownItem,
     ReferrerListResponse,
 )
-from app.search_sort import REFERRER_SORT_FIELDS, build_sort_clause, escape_like
+from app.search_sort import REFERRER_SORT_FIELDS, apply_referrer_list_filters, build_sort_clause
 
 logger = logging.getLogger(__name__)
 
@@ -74,12 +74,7 @@ def list_referrers(
     """List active (non-deleted) referrers."""
     query = db.query(Referrer).filter(Referrer.deleted_at.is_(None))
 
-    if search is not None:
-        pattern = f"%{escape_like(search)}%"
-        query = query.filter(Referrer.name.ilike(pattern, escape="\\"))
-
-    if approval_status is not None:
-        query = query.filter(Referrer.approval_status == approval_status)
+    query = apply_referrer_list_filters(query, search=search, approval_status=approval_status)
 
     total = query.count()
 
@@ -137,13 +132,21 @@ def list_deleted_referrers(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     columns: str | None = Query(None),
+    search: str | None = Query(None),
+    approval_status: ReferrerApprovalStatus | None = Query(None),
+    sort: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ) -> ReferrerListResponse:
-    """List soft-deleted referrers."""
+    """List soft-deleted referrers.
+
+    Accepts the same search/status/sort params as the live list.
+    """
     query = db.query(Referrer).filter(Referrer.deleted_at.isnot(None))
+    query = apply_referrer_list_filters(query, search=search, approval_status=approval_status)
     total = query.count()
-    referrers = query.order_by(Referrer.deleted_at.desc(), Referrer.id).offset((page - 1) * page_size).limit(page_size).all()
+    sort_clause = build_sort_clause(sort, REFERRER_SORT_FIELDS, Referrer.deleted_at.desc())
+    referrers = query.order_by(sort_clause, Referrer.id).offset((page - 1) * page_size).limit(page_size).all()
 
     # Conditional lookups
     cols = ColumnRequest.parse(columns)
