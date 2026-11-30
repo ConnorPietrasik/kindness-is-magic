@@ -165,6 +165,21 @@ describe("AdminWishCards page", () => {
     expect(grid).not.toHaveClass("wish-cards-grid--dense");
   });
 
+  it("hides the purchase labels by default and shows them on every card when the option is checked", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const checkbox = screen.getByRole("checkbox", { name: "Include purchase info" });
+    expect(checkbox).not.toBeChecked();
+    expect(screen.queryAllByText("Purchased where:")).toHaveLength(0);
+    expect(screen.queryAllByText("Purchaser note:")).toHaveLength(0);
+
+    await user.click(checkbox);
+    // 3 person cards + 1 family card — one label set per card
+    expect(screen.getAllByText("Purchased where:")).toHaveLength(4);
+    expect(screen.getAllByText("Purchaser note:")).toHaveLength(4);
+  });
+
   it("links back to the dashboard", () => {
     renderPage();
 

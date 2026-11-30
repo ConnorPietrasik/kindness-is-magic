@@ -129,6 +129,7 @@ export type {
   WishBatchMarkPurchased,
   WishCardFamily,
   WishCardPerson,
+  WishCardWish,
   WishCreate,
   WishDetail,
   WishListSummary,

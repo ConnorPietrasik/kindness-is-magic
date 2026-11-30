@@ -3,9 +3,15 @@
  *
  * Used by the purchaser's sheet (every wish assigned to them), the admin's
  * own sheet ("My Assigned Gifts"), and the admin's Manage-Wishes selection
- * sheet: same header, toolbar (including the standard/compact/dense
- * print-layout option), states, and the `WishCardSheet` grid with its print
- * styles. The page is read-only — print and attach each card to its gift.
+ * sheet: same header, toolbar (the standard/compact/dense print-layout
+ * option plus the include-purchase-info option), states, and the
+ * `WishCardSheet` grid with its print styles. The page is read-only — print
+ * and attach each card to its gift.
+ *
+ * The include-purchase-info option (off by default) adds a purchased-where
+ * + purchaser-note line to every card — pre-filled where the wish already
+ * has them, bare otherwise so the shopper can write them in while shopping
+ * and enter them on the site later.
  *
  * An optional `?wish_ids=1,2,3` URL param restricts the sheet to those
  * wishes (single/batch print from the list pages); without it the sheet
@@ -43,6 +49,10 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
   // Print layout — local UI state (the sheet is print-only; the choice is not
   // server data and is not persisted).
   const [layout, setLayout] = useState<WishCardLayout>("standard");
+  // Include purchase info — local UI state, like the layout: off by default,
+  // not persisted. Adds a purchased-where + purchaser-note line to every card
+  // (pre-filled where set, bare for handwriting otherwise).
+  const [showPurchase, setShowPurchase] = useState(false);
   // Optional selection from the list pages' print actions (comma-separated;
   // non-numeric junk is dropped, mirroring AdminPackingSlips). A param that
   // parses to nothing (absent or whitespace-only) means "no selection" —
@@ -100,7 +110,17 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
               The numbers are each person's individual ID, and the final letter is the wish type.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="show-purchase" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+              <input
+                id="show-purchase"
+                type="checkbox"
+                checked={showPurchase}
+                onChange={(e) => setShowPurchase(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300"
+              />
+              Include purchase info
+            </label>
             <WishCardLayoutSelect value={layout} onChange={setLayout} />
             <Button variant="secondary" onClick={() => window.print()}>
               🖨️ Print
@@ -118,7 +138,7 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
         ) : (
           <WishCardSheet layout={layout}>
             {cards.map((card) => (
-              <WishCardView key={card.key} card={card} />
+              <WishCardView key={card.key} card={card} showPurchase={showPurchase} />
             ))}
           </WishCardSheet>
         )}

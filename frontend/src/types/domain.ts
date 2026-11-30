@@ -294,6 +294,16 @@ export interface DonorWishSummary {
   color: string | null;
 }
 
+/** Mirrors WishCardWish — wish on the purchaser/admin wish-card sheets.
+ *
+ * Adds the purchase-tracking fields the cards can optionally print (purchased
+ * location + purchaser note) — the sheets are org-role only.
+ */
+export interface WishCardWish extends DonorWishSummary {
+  purchased_where: string | null;
+  purchaser_note: string | null;
+}
+
 /** Mirrors WishListSummary — wish with person/family/assignee context for admin list.
  *
  * Person-wish rows resolve their family/referrer through the person; family-wish
@@ -903,7 +913,7 @@ export interface WishCardPerson {
   given_name: string;
   role: PersonRole;
   age: number;
-  wishes: DonorWishSummary[];
+  wishes: WishCardWish[];
 }
 
 /**
@@ -913,7 +923,7 @@ export interface WishCardPerson {
  */
 export interface WishCardFamily {
   display_id: string;
-  family_wish: DonorWishSummary | null;
+  family_wish: WishCardWish | null;
   people: WishCardPerson[];
 }
 

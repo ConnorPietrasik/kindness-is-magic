@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
 import { auth } from "../lib/queryKeys";
-import type { DonorWishSummary, WishCardFamily, WishCardPerson } from "../types";
+import type { WishCardFamily, WishCardPerson, WishCardWish } from "../types";
 import { buildWishCardsFromGroups } from "./WishCards";
 import { WishCardsPage } from "./WishCardsPage";
 
@@ -14,13 +14,15 @@ import { WishCardsPage } from "./WishCardsPage";
 /* Fixtures                                                            */
 /* ------------------------------------------------------------------ */
 
-const wish = (over: Partial<DonorWishSummary> = {}): DonorWishSummary => ({
+const wish = (over: Partial<WishCardWish> = {}): WishCardWish => ({
   id: 1,
   display_id: null,
   type: "practical",
   description: "A warm sweater",
   size: "M",
   color: "Blue",
+  purchased_where: null,
+  purchaser_note: null,
   ...over,
 });
 
@@ -70,6 +72,38 @@ const mockGroups: WishCardFamily[] = [
         role: "daughter",
         age: 20,
         wishes: [wish({ id: 3, type: "adult", display_id: "0-2-1X", description: "A gift card", size: null, color: null })],
+      }),
+    ],
+  },
+];
+
+/** Sheet fixture with purchase info set on some wishes (purchase-info option tests) —
+    the family wish and the sweater carry both fields, the bicycle only a location. */
+const purchaseGroups: WishCardFamily[] = [
+  {
+    display_id: "0-1",
+    family_wish: wish({
+      id: 99,
+      type: "family",
+      display_id: "0-1-F",
+      description: "Warmth",
+      purchased_where: "Target",
+      purchaser_note: "Two boxes",
+    }),
+    people: [
+      person({
+        display_id: "0-1-1",
+        given_name: "Alice",
+        wishes: [
+          wish({
+            id: 1,
+            display_id: "0-1-1A",
+            description: "A warm sweater",
+            purchased_where: "Walmart",
+            purchaser_note: "Got the small one",
+          }),
+          wish({ id: 2, display_id: "0-1-1B", description: "A bicycle", purchased_where: "Bike Shop" }),
+        ],
       }),
     ],
   },
@@ -134,6 +168,16 @@ describe("buildWishCardsFromGroups", () => {
 
   it("handles an empty response", () => {
     expect(buildWishCardsFromGroups([])).toEqual([]);
+  });
+
+  it("passes the purchase-tracking fields through to the cards", () => {
+    const cards = buildWishCardsFromGroups(purchaseGroups);
+    expect(cards.find((c) => c.kind === "family")).toMatchObject({ purchased_where: "Target", purchaser_note: "Two boxes" });
+    expect(cards.find((c) => c.description === "A warm sweater")).toMatchObject({
+      purchased_where: "Walmart",
+      purchaser_note: "Got the small one",
+    });
+    expect(cards.find((c) => c.description === "A bicycle")).toMatchObject({ purchased_where: "Bike Shop", purchaser_note: null });
   });
 });
 
@@ -274,5 +318,42 @@ describe("WishCardsPage", () => {
 
     await screen.findByText("No cards to print.");
     expect(screen.getByText("The wish selection is empty.")).toBeInTheDocument();
+  });
+
+  it("hides the purchase info lines by default (option off)", async () => {
+    renderPage(() => Promise.resolve(purchaseGroups));
+
+    await screen.findAllByRole("article");
+    expect(screen.getByRole("checkbox", { name: "Include purchase info" })).not.toBeChecked();
+    expect(screen.queryByText("Purchased where: Walmart")).not.toBeInTheDocument();
+    expect(screen.queryByText("Purchaser note: Got the small one")).not.toBeInTheDocument();
+  });
+
+  it("shows both purchase lines on every card when the option is checked, pre-filled where set", async () => {
+    const user = userEvent.setup();
+    renderPage(() => Promise.resolve(purchaseGroups));
+
+    await user.click(await screen.findByRole("checkbox", { name: "Include purchase info" }));
+    // Person card with both fields set shows the values
+    const sweaterCard = screen.getByText("A warm sweater").closest("article");
+    expect(sweaterCard).toHaveTextContent("Purchased where: Walmart");
+    expect(sweaterCard).toHaveTextContent("Purchaser note: Got the small one");
+    // A missing value leaves the label bare for handwriting
+    const bicycleCard = screen.getByText("A bicycle").closest("article");
+    expect(bicycleCard).toHaveTextContent("Purchased where: Bike Shop");
+    expect(bicycleCard).toHaveTextContent("Purchaser note:");
+    // The family card carries its own lines
+    expect(screen.getByText("Purchased where: Target")).toBeInTheDocument();
+    expect(screen.getByText("Purchaser note: Two boxes")).toBeInTheDocument();
+  });
+
+  it("shows bare purchase labels on cards with no purchase info when the option is checked", async () => {
+    const user = userEvent.setup();
+    renderPage(() => Promise.resolve(mockGroups));
+
+    await user.click(await screen.findByRole("checkbox", { name: "Include purchase info" }));
+    // Every card (1 family + 3 person) gets both handwriting lines
+    expect(screen.getAllByText("Purchased where:")).toHaveLength(4);
+    expect(screen.getAllByText("Purchaser note:")).toHaveLength(4);
   });
 });

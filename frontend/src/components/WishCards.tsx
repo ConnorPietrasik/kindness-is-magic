@@ -18,7 +18,9 @@
  * Each card leads with the wish ID + logo oversized for distance
  * readability — the ID block takes ~2/3 of the card width, the logo the
  * remaining 1/3. The family-wish card keeps a heavier green border so the
- * two card styles stay distinguishable in B&W.
+ * two card styles stay distinguishable in B&W. The purchaser/admin sheets
+ * can optionally print the purchased location + purchaser note under the
+ * size/color lines (the `showPurchase` flag on `WishCardView`).
  */
 
 import type { ReactNode } from "react";
@@ -47,6 +49,10 @@ export interface WishCard {
   description: string;
   size: string | null;
   color: string | null;
+  /** Purchaser/admin sheets only (null on the public sheet) — rendered
+      only when the print page's "include purchase info" option is on. */
+  purchased_where: string | null;
+  purchaser_note: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -62,6 +68,14 @@ export interface WishCardPersonOwner {
   age: number;
   wishes: DonorWishSummary[];
 }
+
+/** A wish feeding a card — the public sheet's plain content summary or the
+    purchaser/admin sheets' `WishCardWish` (which adds the optional
+    purchase-tracking fields). */
+export type CardWishSource = DonorWishSummary & {
+  purchased_where?: string | null;
+  purchaser_note?: string | null;
+};
 
 /** Wish types that appear on person cards, in card order (adults have only "adult"). */
 const PERSON_WISH_ORDER: WishType[] = ["practical", "fun", "adult"];
@@ -79,7 +93,7 @@ export function orderWishesForCards(wishes: DonorWishSummary[]): DonorWishSummar
 }
 
 /** One card for one of a person's wishes. */
-export function personCard(owner: WishCardPersonOwner, wish: DonorWishSummary): WishCard {
+export function personCard(owner: WishCardPersonOwner, wish: CardWishSource): WishCard {
   return {
     key: String(wish.id),
     kind: "person",
@@ -90,6 +104,8 @@ export function personCard(owner: WishCardPersonOwner, wish: DonorWishSummary): 
     description: wish.description,
     size: wish.size,
     color: wish.color,
+    purchased_where: wish.purchased_where ?? null,
+    purchaser_note: wish.purchaser_note ?? null,
   };
 }
 
@@ -115,6 +131,8 @@ export function buildWishCardsFromGroups(groups: WishCardFamily[]): WishCard[] {
         description: familyWish.description,
         size: familyWish.size,
         color: familyWish.color,
+        purchased_where: familyWish.purchased_where,
+        purchaser_note: familyWish.purchaser_note,
       });
     }
     for (const person of fam.people) {
@@ -268,7 +286,7 @@ export function WishCardSheet({ children, layout = "standard" }: WishCardSheetPr
 /* Cards                                                               */
 /* ------------------------------------------------------------------ */
 
-export function WishCardView({ card }: { card: WishCard }) {
+export function WishCardView({ card, showPurchase = false }: { card: WishCard; showPurchase?: boolean }) {
   if (card.kind === "family") {
     return (
       <article className="wish-card wish-card--family flex flex-col rounded-xl border-2 border-green-700 bg-green-50 p-5">
@@ -285,6 +303,7 @@ export function WishCardView({ card }: { card: WishCard }) {
           <p className="mt-3 flex-1 text-xl font-semibold leading-snug text-gray-900">{card.description}</p>
           <div className="text-lg font-semibold text-green-900">
             <SizeColorLines card={card} />
+            {showPurchase ? <PurchaseLines card={card} /> : null}
           </div>
         </div>
       </article>
@@ -310,6 +329,7 @@ export function WishCardView({ card }: { card: WishCard }) {
         <p className="mt-3 flex-1 text-xl font-semibold leading-snug text-gray-900">{card.description}</p>
         <div className="text-lg font-semibold text-gray-900">
           <SizeColorLines card={card} />
+          {showPurchase ? <PurchaseLines card={card} /> : null}
         </div>
       </div>
     </article>
@@ -323,6 +343,19 @@ function SizeColorLines({ card }: { card: WishCard }) {
     <>
       {card.size ? <p>Size: {card.size}</p> : null}
       {card.color ? <p>Color: {card.color}</p> : null}
+    </>
+  );
+}
+
+/** Purchased location + purchaser note lines — both always shown (the
+    purchaser/admin sheets' "include purchase info" print option), each
+    pre-filled where the wish already has it, bare otherwise so the shopper
+    can write it in while shopping and enter it on the site later. */
+function PurchaseLines({ card }: { card: WishCard }) {
+  return (
+    <>
+      <p>{card.purchased_where ? `Purchased where: ${card.purchased_where}` : "Purchased where:"}</p>
+      <p>{card.purchaser_note ? `Purchaser note: ${card.purchaser_note}` : "Purchaser note:"}</p>
     </>
   );
 }

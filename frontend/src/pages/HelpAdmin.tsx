@@ -256,7 +256,8 @@ export default function HelpAdmin() {
               />
               <p>
                 Choose how many person cards and family cards to print. Each person card has lines for name, age, wish type, wish, size, and
-                color; the family card holds the whole-household wish. Fill the cards in by hand and attach each card to its gift. The
+                color; the family card holds the whole-household wish. Fill the cards in by hand and attach each card to its gift. Check
+                <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line to every card for handwriting. The
                 <strong>Print layout</strong> dropdown next to the Print button works like the one on your assigned wish cards: Standard
                 fits 4 full-size cards per page, Compact shrinks them to 9 per page, and Dense fits 12 smaller ones.
               </p>
@@ -297,7 +298,9 @@ export default function HelpAdmin() {
                 <strong>Print wish cards</strong> button at the top prints just the checked rows. Print the sheet and attach each card to
                 the gift you buy for it. The big number on the card is the wish's ID — the person's ID plus a letter for the wish type
                 (family wishes end in -F). The <strong>Print layout</strong> dropdown next to the Print button chooses the sheet's density:
-                Standard fits 4 full-size cards per page, Compact shrinks the cards to fit 9 per page, and Dense fits 12 smaller ones.
+                Standard fits 4 full-size cards per page, Compact shrinks the cards to fit 9 per page, and Dense fits 12 smaller ones. Check{" "}
+                <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line to every card — filled in where the
+                wish already has them, blank otherwise so you can write them in while shopping and enter them on the site later.
               </p>
               <h3>Packing slips</h3>
               <HelpImage

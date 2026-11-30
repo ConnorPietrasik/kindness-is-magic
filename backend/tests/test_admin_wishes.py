@@ -2461,6 +2461,8 @@ class TestAdminWishCards:
         # Wishes in type display order (practical → fun), with their own display IDs
         assert [w["display_id"] for w in person["wishes"]] == [f"{ref_id}-1-1A", f"{ref_id}-1-1B"]
         assert [w["description"] for w in person["wishes"]] == ["A backpack", "A doll"]
+        # Purchase-tracking fields ride along (null until set) — the print option renders them
+        assert all(w["purchased_where"] is None and w["purchaser_note"] is None for w in person["wishes"])
 
     def test_family_wish_card_when_assigned(self, test_client, wish_tree, db):
         """An assigned family wish leads the family block as a family card."""
@@ -2477,6 +2479,28 @@ class TestAdminWishCards:
         assert fam["family_wish"]["display_id"] == f"{ref_id}-1-F"
         assert fam["family_wish"]["type"] == "family"
         assert fam["family_wish"]["description"] == "Warm clothes"
+
+    def test_purchase_fields_on_cards(self, test_client, wish_tree, db):
+        """purchased_where/purchaser_note appear on person and family card wishes."""
+        fam_wish = family_wish(db, wish_tree)
+        fam_wish.assigned_to_id = wish_tree["admin"].id
+        wish = wish_tree["wishes"][0]
+        wish.assigned_to_id = wish_tree["admin"].id
+        wish.purchased_where = "Walmart"
+        wish.purchaser_note = "Got the small one"
+        fam_wish.purchased_where = "Target"
+        db.commit()
+        self._login_tree_admin(test_client, wish_tree)
+
+        resp = test_client.get("/api/admin/wishes/wish-cards")
+        assert resp.status_code == 200
+        fam = resp.json()[0]
+        assert fam["family_wish"]["purchased_where"] == "Target"
+        assert fam["family_wish"]["purchaser_note"] is None
+        person = fam["people"][0]
+        by_desc = {w["description"]: w for w in person["wishes"]}
+        assert by_desc["A backpack"]["purchased_where"] == "Walmart"
+        assert by_desc["A backpack"]["purchaser_note"] == "Got the small one"
 
     def test_only_own_wishes(self, test_client, wish_tree, db):
         """Wishes assigned to another user don't appear on the admin's sheet."""

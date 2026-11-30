@@ -13,6 +13,9 @@
  *    cards, hidden chrome, @page margin 0 — and the print-layout options
  *    keep the same unsplit/margin guarantees: compact (3×3, 9 per page)
  *    and dense (3×4, 12 per page, tighter 0.1in print margins).
+ *  - The include-purchase-info option adds a purchased-where + purchaser-note
+ *    line to every card (off by default) — pre-filled where set, bare
+ *    otherwise for handwriting while shopping.
  *
  * Self-contained: setup creates a referrer with two families (first: child
  * + adult, second: a single child) plus two fresh purchaser users (admin
@@ -35,6 +38,7 @@ import {
   deleteUserViaApi,
   listWishesViaApi,
   loginViaApi,
+  markWishPurchasedViaApi,
 } from "../helpers/api";
 
 const SUFFIX = Math.random().toString(36).slice(2, 8);
@@ -351,6 +355,43 @@ test.describe.serial("Purchaser Wish Cards", () => {
 
     await expect(page.getByText("No wishes to print yet.")).toBeVisible({ timeout: 10_000 });
     await expect(page.locator("article.wish-card")).toHaveCount(0);
+
+    await context.close();
+  });
+
+  test("the include-purchase-info option adds purchase lines to every card, pre-filled where set", async ({ browser, request }) => {
+    /* Mark one assigned wish purchased with location + note (admin API) */
+    const where = `E2E PWC store ${SUFFIX}`;
+    const note = `E2E PWC note ${SUFFIX}`;
+    const api = await loginViaApi(request);
+    const { wishes } = await listWishesViaApi(api, { assignedToId: testData.purchaserUserId as number });
+    const wish = wishes.find((w) => w.description === PRACTICAL_WISH_1);
+    expect(wish).toBeTruthy();
+    await markWishPurchasedViaApi(api, wish!.id, { purchasedWhere: where, purchaserNote: note });
+    await api.dispose();
+
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await loginAs(page, { email: testData.purchaserEmail, password: PASSWORD });
+    await page.goto("/purchaser/wish-cards");
+    const cards = page.locator("article.wish-card");
+    await expect(cards).toHaveCount(7, { timeout: 10_000 });
+
+    /* Off by default — no purchase lines on any card */
+    const checkbox = page.getByRole("checkbox", { name: "Include purchase info" });
+    await expect(checkbox).not.toBeChecked();
+    await expect(page.getByText("Purchased where:")).toHaveCount(0);
+    await expect(page.getByText("Purchaser note:")).toHaveCount(0);
+
+    /* On — every card carries both lines; only the purchased wish's card has
+       them pre-filled, the other six stay bare for handwriting */
+    await checkbox.check();
+    const boughtCard = cards.filter({ hasText: PRACTICAL_WISH_1 });
+    await expect(boughtCard.getByText(`Purchased where: ${where}`)).toHaveCount(1);
+    await expect(boughtCard.getByText(`Purchaser note: ${note}`)).toHaveCount(1);
+    const otherCards = cards.filter({ hasNotText: PRACTICAL_WISH_1 });
+    await expect(otherCards.getByText("Purchased where:")).toHaveCount(6);
+    await expect(otherCards.getByText("Purchaser note:")).toHaveCount(6);
 
     await context.close();
   });

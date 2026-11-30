@@ -281,6 +281,29 @@ export async function batchAssignWishesViaApi(
 }
 
 /**
+ * Mark a wish purchased with purchase details (admin API).
+ *
+ * Uses the partial update rather than the mark-purchased endpoint — the
+ * endpoint would reassign the wish to the calling admin. The PATCH stamps
+ * nothing by itself, so ``purchased_at`` is sent explicitly (now); without
+ * it the wish would stay unpurchased (tracking fields set, no date).
+ */
+export async function markWishPurchasedViaApi(
+  request: APIRequestContext,
+  wishId: number,
+  opts: { purchasedWhere?: string; purchaserNote?: string },
+): Promise<void> {
+  const data: Record<string, string> = { purchased_at: new Date().toISOString() };
+  if (opts.purchasedWhere !== undefined) data.purchased_where = opts.purchasedWhere;
+  if (opts.purchaserNote !== undefined) data.purchaser_note = opts.purchaserNote;
+  const resp = await request.patch(`/api/admin/wishes/${wishId}`, { data });
+  if (!resp.ok()) {
+    const body = await resp.text();
+    throw new Error(`markWishPurchasedViaApi(${wishId}) failed (${resp.status()}): ${body}`);
+  }
+}
+
+/**
  * Assign families to a delivery person (admin API — PATCH each family).
  */
 export async function assignFamiliesToDeliveryViaApi(

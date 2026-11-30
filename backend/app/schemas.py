@@ -1390,6 +1390,18 @@ class PurchaserWishListResponse(BaseModel):
     total_pages: int = 0
 
 
+class WishCardWish(DonorWishSummary):
+    """Wish shape on the purchaser/admin wish-card sheets.
+
+    Adds the purchase-tracking fields the cards can optionally print
+    (purchased location + purchaser note) — the sheets are org-role only,
+    unlike the donor-facing ``DonorWishSummary``.
+    """
+
+    purchased_where: str | None = None
+    purchaser_note: str | None = None
+
+
 class WishCardPerson(BaseModel):
     """Single person on a wish-card sheet (no family PII)."""
 
@@ -1397,7 +1409,7 @@ class WishCardPerson(BaseModel):
     given_name: str
     role: PersonRole
     age: int
-    wishes: list[DonorWishSummary] = []
+    wishes: list[WishCardWish] = []
 
 
 class WishCardFamily(BaseModel):
@@ -1410,7 +1422,7 @@ class WishCardFamily(BaseModel):
     """
 
     display_id: str
-    family_wish: DonorWishSummary | None = None
+    family_wish: WishCardWish | None = None
     people: list[WishCardPerson] = []
 
 

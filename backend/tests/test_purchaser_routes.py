@@ -1588,6 +1588,8 @@ class TestPurchaserWishCards:
         assert [w["description"] for w in person["wishes"]] == ["A backpack", "A doll"]
         assert person["wishes"][0]["size"] == "Medium"
         assert person["wishes"][1]["color"] is None
+        # Purchase-tracking fields ride along (null until set) — the print option renders them
+        assert all(w["purchased_where"] is None and w["purchaser_note"] is None for w in person["wishes"])
 
     def test_family_wish_card_when_assigned(self, logged_in_purchaser, purchaser_wish_tree, db):
         """An assigned family wish leads the family block as a family card."""
@@ -1601,6 +1603,27 @@ class TestPurchaserWishCards:
         assert fam["family_wish"]["display_id"] == f"{ref_id}-1-F"
         assert fam["family_wish"]["type"] == "family"
         assert fam["family_wish"]["description"] == "Warm clothes"
+
+    def test_purchase_fields_on_cards(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """purchased_where/purchaser_note appear on person and family card wishes."""
+        fam_wish = assign_family_wish(db, purchaser_wish_tree)
+        wish = purchaser_wish_tree["wishes"][0]
+        wish.purchased_where = "Walmart"
+        wish.purchaser_note = "Got the small one"
+        fam_wish.purchased_where = "Target"
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wish-cards")
+        assert resp.status_code == 200
+        fam = resp.json()[0]
+        assert fam["family_wish"]["purchased_where"] == "Target"
+        assert fam["family_wish"]["purchaser_note"] is None
+        person = fam["people"][0]
+        by_desc = {w["description"]: w for w in person["wishes"]}
+        assert by_desc["A backpack"]["purchased_where"] == "Walmart"
+        assert by_desc["A backpack"]["purchaser_note"] == "Got the small one"
+        assert by_desc["A doll"]["purchased_where"] is None
+        assert by_desc["A doll"]["purchaser_note"] is None
 
     def test_family_wish_only_assignment(self, logged_in_purchaser, purchaser_wish_tree, db):
         """Only the family wish assigned: block with a family card and no people."""

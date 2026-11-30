@@ -54,6 +54,9 @@ export function buildWishCards(list: FamilyWishListResponse): WishCard[] {
       description: familyWish.description,
       size: familyWish.size,
       color: familyWish.color,
+      // Public sheet — no purchase-tracking data
+      purchased_where: null,
+      purchaser_note: null,
     });
   }
   return cards;

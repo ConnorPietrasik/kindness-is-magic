@@ -5,6 +5,9 @@
  * data-driven cards on /families/:id/wish-cards, but with field labels
  * (wish ID, name, age, wish type, wish, size, color) — no ruled lines —
  * so an admin can handwrite the details and attach a card to each gift.
+ * The "Include purchase info" option appends purchased-where + purchaser-note
+ * labels for handwriting (the data-driven sheets show the same lines, each
+ * pre-filled where the wish already has it).
  *
  * Fully static — the page is behind the admin-only route but makes no API
  * calls; the card counts and the print-layout choice are local UI state.
@@ -60,6 +63,9 @@ export default function AdminWishCards() {
   const [familyCount, setFamilyCount] = useState("1");
   // Print layout — local UI state, like the counts.
   const [layout, setLayout] = useState<WishCardLayout>("standard");
+  // Include purchase info — local UI state, like the layout: appends the
+  // purchased-where + purchaser-note labels (off by default, not persisted).
+  const [showPurchase, setShowPurchase] = useState(false);
 
   const cards = buildBlankCards(Number(personCount), Number(familyCount));
 
@@ -102,7 +108,17 @@ export default function AdminWishCards() {
               </label>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="show-purchase" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+              <input
+                id="show-purchase"
+                type="checkbox"
+                checked={showPurchase}
+                onChange={(e) => setShowPurchase(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300"
+              />
+              Include purchase info
+            </label>
             <WishCardLayoutSelect value={layout} onChange={setLayout} />
             <Button variant="secondary" onClick={() => window.print()}>
               🖨️ Print
@@ -117,7 +133,7 @@ export default function AdminWishCards() {
         ) : (
           <WishCardSheet layout={layout}>
             {cards.map((card) => (
-              <BlankCardView key={card.key} card={card} />
+              <BlankCardView key={card.key} card={card} showPurchase={showPurchase} />
             ))}
           </WishCardSheet>
         )}
@@ -130,7 +146,7 @@ export default function AdminWishCards() {
 /* Cards                                                               */
 /* ------------------------------------------------------------------ */
 
-function BlankCardView({ card }: { card: BlankCard }) {
+function BlankCardView({ card, showPurchase }: { card: BlankCard; showPurchase: boolean }) {
   if (card.kind === "family") {
     return (
       <article className="wish-card wish-card--family flex flex-col rounded-xl border-2 border-green-700 bg-green-50 p-5">
@@ -144,6 +160,7 @@ function BlankCardView({ card }: { card: BlankCard }) {
           </div>
           <div className="text-lg font-semibold text-green-900">
             <SizeColorLines />
+            {showPurchase ? <PurchaseLabels /> : null}
           </div>
         </div>
       </article>
@@ -169,6 +186,7 @@ function BlankCardView({ card }: { card: BlankCard }) {
         </div>
         <div className="text-lg font-semibold text-gray-900">
           <SizeColorLines />
+          {showPurchase ? <PurchaseLabels /> : null}
         </div>
       </div>
     </article>
@@ -196,6 +214,17 @@ function SizeColorLines() {
     <>
       <p>Size:</p>
       <p className="mt-2">Color:</p>
+    </>
+  );
+}
+
+/** Purchased-where + purchaser-note labels (both variants) — space for
+    handwriting, like the size/color labels. */
+function PurchaseLabels() {
+  return (
+    <>
+      <p className="mt-2">Purchased where:</p>
+      <p className="mt-2">Purchaser note:</p>
     </>
   );
 }

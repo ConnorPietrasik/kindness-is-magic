@@ -45,7 +45,6 @@ from app.schemas import (
     DeadlineItem,
     DeadlineListResponse,
     DeliverySlipItem,
-    DonorWishSummary,
     EmailCampaignDetail,
     EmailCampaignRecipientSummary,
     EmailCampaignSummary,
@@ -56,6 +55,7 @@ from app.schemas import (
     ThankYouDonor,
     WishCardFamily,
     WishCardPerson,
+    WishCardWish,
     WishCreate,
     WishSummary,
 )
@@ -1353,10 +1353,11 @@ def build_wish_card_sheet(db: Session, wishes: list[Wish]) -> list[WishCardFamil
     page_persons = [ws[0].person for by_person in person_wishes.values() for ws in by_person.values()]
     person_display_map = compute_display_ids(db, "person", page_persons, scope=None) if page_persons else {}
 
-    def _card_wish(w: Wish, owner_display_id: str) -> DonorWishSummary:
-        # Content-only wish carrying its own display ID (owner's flat ID +
-        # type suffix, e.g. 3-2-1A / 3-2-F) — the card prints it.
-        summary = DonorWishSummary.model_validate(w)
+    def _card_wish(w: Wish, owner_display_id: str) -> WishCardWish:
+        # Wish-card wish (content + optional purchase-tracking fields) carrying
+        # its own display ID (owner's flat ID + type suffix, e.g. 3-2-1A /
+        # 3-2-F) — the card prints it.
+        summary = WishCardWish.model_validate(w)
         summary.display_id = wish_display_id(owner_display_id, w.type)
         return summary
 

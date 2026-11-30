@@ -7,6 +7,8 @@
  *    ID line (no ruled lines); the family card shows the "Family Wish"
  *    heading and no Name/Age labels.
  *  - The count inputs re-render the card set.
+ *  - The include-purchase-info option appends purchased-where +
+ *    purchaser-note handwriting labels to every card (off by default).
  *  - Print media mirrors the public wish-cards sheet: 2-column grid,
  *    unsplit cards, hidden screen chrome, @page margin 0 — and the
  *    print-layout options keep the same unsplit/margin guarantees: compact
@@ -205,6 +207,29 @@ test.describe("Admin Blank Wish Cards", () => {
     await expect(page.locator("article.wish-card")).toHaveCount(13);
     await page.emulateMedia({ media: "print" });
     expect(countPdfPages(await page.pdf({ format: "Letter", printBackground: true }))).toBe(2);
+
+    await context.close();
+  });
+
+  test("the include-purchase-info option appends handwriting labels to every card", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/wish-cards");
+    const cards = page.locator("article.wish-card");
+    await expect(cards).toHaveCount(4, { timeout: 10_000 });
+
+    /* Off by default — no purchase labels */
+    const checkbox = page.getByRole("checkbox", { name: "Include purchase info" });
+    await expect(checkbox).not.toBeChecked();
+    await expect(page.getByText("Purchased where:")).toHaveCount(0);
+    await expect(page.getByText("Purchaser note:")).toHaveCount(0);
+
+    /* On — every card (person + family) carries both labels */
+    await checkbox.check();
+    for (const label of ["Purchased where:", "Purchaser note:"]) {
+      await expect(cards.filter({ hasText: label })).toHaveCount(4);
+    }
 
     await context.close();
   });
