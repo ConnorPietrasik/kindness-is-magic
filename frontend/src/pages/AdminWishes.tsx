@@ -708,7 +708,7 @@ export default function AdminWishes() {
                           </Button>
                           {w.purchased_at != null ? (
                             <Button
-                              variant="secondary"
+                              variant="warning-soft"
                               size="sm"
                               className="px-3 py-1.5 text-xs"
                               onClick={() => setUnmarkId(w.id)}
@@ -718,7 +718,7 @@ export default function AdminWishes() {
                             </Button>
                           ) : (
                             <Button
-                              variant="secondary"
+                              variant="success-soft"
                               size="sm"
                               className="px-3 py-1.5 text-xs"
                               onClick={() => setMarkPurchasedId(w.id)}
