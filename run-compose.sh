@@ -90,11 +90,14 @@ prod_setup() {
   # Dev/e2e-only Zeffy values: a production backend pointed at the mock would
   # 502 every checkout, ZEFFY_MIN_INTERVAL_SECONDS=0 disables the throttle
   # protecting the rate-limited real API, a stale ZEFFY_FORM_URL passes checkout
-  # silently and ships donors to the mock's dead localhost page, and a stale
-  # campaign ID 503s the first checkout (plus breaks admin reconciliation) —
-  # refuse the committed dev values.
+  # silently and ships donors to the mock's dead localhost page, a stale
+  # campaign ID 503s the first checkout (plus breaks admin reconciliation),
+  # and a leftover mock ZEFFY_GENERAL_CAMPAIGN_ID makes the sync's campaign
+  # validation 404 — disabling the whole payment mirror (incl. the dedicated
+  # campaign) until it is set or cleared — refuse the committed dev values.
   local zeffy_dev_vars=()
-  for var in ZEFFY_API_KEY ZEFFY_API_BASE ZEFFY_MIN_INTERVAL_SECONDS ZEFFY_FORM_URL ZEFFY_CAMPAIGN_ID; do
+  for var in ZEFFY_API_KEY ZEFFY_API_BASE ZEFFY_MIN_INTERVAL_SECONDS ZEFFY_FORM_URL \
+             ZEFFY_CAMPAIGN_ID ZEFFY_GENERAL_CAMPAIGN_ID; do
     value="$(env_get "$var")"
     example_value="$(example_get "$var")"
     if [ -n "$value" ] && [ "$value" = "$example_value" ]; then
@@ -105,6 +108,7 @@ prod_setup() {
     echo "Error: .env still has dev/e2e Zeffy values from .env.example:"
     printf '  - %s\n' "${zeffy_dev_vars[@]}"
     echo "Set the real Zeffy values for production (form URL + campaign ID from the Zeffy dashboard; leave ZEFFY_API_BASE / ZEFFY_MIN_INTERVAL_SECONDS unset)."
+    echo "ZEFFY_GENERAL_CAMPAIGN_ID (optional, general-donation form) must hold that form's campaign UUID — or be left empty for the classic single-campaign setup."
     exit 1
   fi
 
