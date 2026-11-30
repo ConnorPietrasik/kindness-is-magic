@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import app.zeffy as zeffy
-from app.config import CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD, CASH_CLAIM_PAYMENT_HOURS
+from app.config import CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD, CASH_CLAIM_PAYMENT_HOURS, LARGE_CASH_CLAIM_NOTIFY_EMAIL
 from app.models import (
     ClaimPaymentStatus,
     CommitmentType,
@@ -781,6 +781,126 @@ class TestCheckout:
         _configure_zeffy(monkeypatch)
         resp = test_client.post("/api/donor/cart/checkout", json={"items": [{"family_id": 999999}]})
         assert resp.status_code == 404
+
+    def test_checkout_over_threshold_sends_large_order_notice(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
+        """A checkout leaving the donor with more than
+        LARGE_CASH_CLAIM_NOTIFY_THRESHOLD (5) pending cash claims alerts the
+        configured recipient."""
+        _create_donor(test_client)
+        fams = [_eligible_family(db, f"Big Order Family {i}") for i in range(6)]
+        _configure_zeffy(monkeypatch)
+
+        resp = test_client.post("/api/donor/cart/checkout", json={"items": [{"family_id": f.id} for f in fams]})
+        assert resp.status_code == 200
+        assert len(resp.json()["claim_ids"]) == 6
+
+        from app.models import User
+
+        user = db.query(User).filter(User.email == DONOR_EMAIL).first()
+        rows = _sent_rows(db, EmailKind.large_cash_claim_notice, LARGE_CASH_CLAIM_NOTIFY_EMAIL)
+        assert len(rows) == 1
+        assert rows[0].status == EmailStatus.sent
+        assert rows[0].user_id == user.id
+
+    def test_checkout_at_threshold_sends_no_notice(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
+        """Exactly 5 new claims is the threshold, not over it — no notice."""
+        _create_donor(test_client)
+        fams = [_eligible_family(db, f"Threshold Family {i}") for i in range(5)]
+        _configure_zeffy(monkeypatch)
+
+        resp = test_client.post("/api/donor/cart/checkout", json={"items": [{"family_id": f.id} for f in fams]})
+        assert resp.status_code == 200
+        assert _sent_rows(db, EmailKind.large_cash_claim_notice, LARGE_CASH_CLAIM_NOTIFY_EMAIL) == []
+
+    def test_drip_fill_past_threshold_sends_notice(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
+        """Small-batch checkouts that together exceed the threshold are caught
+        on the checkout that crosses it (the notice keys to the donor's whole
+        pending cart, not just this checkout's new claims) — and the later
+        top-up, still over the threshold in the same window, doesn't re-alert."""
+        _create_donor(test_client)
+        fams = [_eligible_family(db, f"Drip Family {i}") for i in range(7)]
+        _configure_zeffy(monkeypatch)
+
+        for i, batch in enumerate((fams[:2], fams[2:4], fams[4:6], fams[6:7]), start=1):
+            resp = test_client.post("/api/donor/cart/checkout", json={"items": [{"family_id": f.id} for f in batch]})
+            assert resp.status_code == 200
+            # 2, 4, 6, then 7 pending — the notice fires once, on the
+            # crossing; the same-window top-up is deduped
+            assert len(_sent_rows(db, EmailKind.large_cash_claim_notice, LARGE_CASH_CLAIM_NOTIFY_EMAIL)) == (1 if i >= 3 else 0)
+
+    def test_notice_refires_in_new_window(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
+        """The once-per-window dedup keys to the window anchor, not the
+        donor: a donor whose previous notice was sent in an earlier window
+        alerts again when their cart grows past the threshold in a new one."""
+        _create_donor(test_client)
+
+        from app.models import User
+
+        user = db.query(User).filter(User.email == DONOR_EMAIL).first()
+        lapsed = datetime.now(timezone.utc) - timedelta(hours=CASH_CLAIM_PAYMENT_HOURS + 1)
+        # An old window: six back-dated pending claims, flagged at checkout
+        for i in range(6):
+            fam = _eligible_family(db, f"Old Window Family {i}")
+            _pending_cash_claim(db, user.id, fam.id, created_at=lapsed)
+        _configure_zeffy(monkeypatch)
+        checkout_fam = _eligible_family(db, "Old Window Checkout Family")
+        resp = test_client.post("/api/donor/cart/checkout", json={"items": [{"family_id": checkout_fam.id}]})
+        assert resp.status_code == 200
+        assert len(_sent_rows(db, EmailKind.large_cash_claim_notice, LARGE_CASH_CLAIM_NOTIFY_EMAIL)) == 1
+        # Backdate the notice to the old window (what time did)
+        db.query(SentEmail).filter(
+            SentEmail.kind == EmailKind.large_cash_claim_notice, SentEmail.recipient_email == LARGE_CASH_CLAIM_NOTIFY_EMAIL
+        ).update({"sent_at": lapsed})
+        # The hourly sweep's role: the lapsed claims are soft-deleted, so the
+        # donor's next cart anchors a fresh window
+        db.query(FamilyClaim).filter(FamilyClaim.donor_user_id == user.id, FamilyClaim.deleted_at.is_(None)).update(
+            {"deleted_at": datetime.now(timezone.utc)}
+        )
+        db.commit()
+
+        fams = [_eligible_family(db, f"New Window Family {i}") for i in range(6)]
+        resp = test_client.post("/api/donor/cart/checkout", json={"items": [{"family_id": f.id} for f in fams]})
+        assert resp.status_code == 200
+        # 6 pending in the new window; the old window's notice predates this
+        # window's anchor, so a fresh alert goes out
+        assert len(_sent_rows(db, EmailKind.large_cash_claim_notice, LARGE_CASH_CLAIM_NOTIFY_EMAIL)) == 2
+
+    def test_large_order_notice_smtp_failure_still_200(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
+        """A notice send failure never fails the checkout (best-effort)."""
+        _create_donor(test_client)
+        fams = [_eligible_family(db, f"Notice Fail Family {i}") for i in range(6)]
+        _configure_zeffy(monkeypatch)
+
+        async def _fail_send(to, subject, html_body, db=None, **kwargs):
+            # Mirror the real send_email: record the failed attempt
+            db.add(
+                SentEmail(
+                    recipient_email=to.lower(),
+                    kind=EmailKind.large_cash_claim_notice,
+                    status=EmailStatus.failed,
+                    failure_reason="smtp_error",
+                )
+            )
+            db.commit()
+            return {"sent": False, "reason": "smtp_error"}
+
+        import app.mail as mail
+
+        monkeypatch.setattr(mail, "send_email", _fail_send)
+        resp = test_client.post("/api/donor/cart/checkout", json={"items": [{"family_id": f.id} for f in fams]})
+        assert resp.status_code == 200
+        assert len(resp.json()["claim_ids"]) == 6
+
+        failed = (
+            db.query(SentEmail)
+            .filter(
+                SentEmail.kind == EmailKind.large_cash_claim_notice,
+                SentEmail.recipient_email == LARGE_CASH_CLAIM_NOTIFY_EMAIL,
+            )
+            .first()
+        )
+        assert failed is not None
+        assert failed.status == EmailStatus.failed
 
     def test_nudge_sent_at_most_once_per_window(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
         """A second checkout in the same window does not re-nudge."""

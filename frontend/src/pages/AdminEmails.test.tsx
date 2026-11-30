@@ -70,6 +70,7 @@ describe("KIND_LABELS", () => {
     "payment_request",
     "payment_confirmed",
     "payment_expired",
+    "large_cash_claim_notice",
     "custom_message",
     "campaign",
   ];

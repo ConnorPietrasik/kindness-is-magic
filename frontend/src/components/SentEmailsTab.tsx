@@ -44,6 +44,7 @@ export const KIND_LABELS: Record<EmailKind, string> = {
   payment_request: "Payment Request",
   payment_confirmed: "Payment Confirmation",
   payment_expired: "Payment Expired",
+  large_cash_claim_notice: "Large Cash Order Notice",
   custom_message: "Custom Message",
   campaign: "Email Campaign",
 };

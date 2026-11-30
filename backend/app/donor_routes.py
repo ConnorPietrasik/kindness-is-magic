@@ -15,12 +15,20 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.config import CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD, CASH_CLAIM_PAYMENT_HOURS, GIFT_CLAIM_CAP, ZEFFY_FORM_URL
+from app.config import (
+    CASH_CLAIM_AMOUNT_USD,
+    CASH_CLAIM_GROCERIES_AMOUNT_USD,
+    CASH_CLAIM_PAYMENT_HOURS,
+    GIFT_CLAIM_CAP,
+    LARGE_CASH_CLAIM_NOTIFY_THRESHOLD,
+    ZEFFY_FORM_URL,
+)
 from app.column_filter import column_filtered_page
 from app.search_sort import CLAIM_SORT_FIELDS, build_sort_clause, escape_like
 from app.database import get_db, is_active_claim_race
 from app.deadlines import CASH_ONLY_GIFT_BLOCKED_DETAIL, GIFT_CLAIM_BLOCKED_DETAIL, is_type_armed
 from app.display_ids import compute_display_ids
+from app.mail import large_order_notice_already_sent, send_large_cash_claim_notice
 from app.models import (
     ClaimPaymentStatus,
     CommitmentType,
@@ -357,6 +365,23 @@ async def cart_checkout(
     zeffy_url = f"{ZEFFY_FORM_URL}?{urlencode({'email': user.email})}"
 
     logger.info("User %s checked out cart (new claims: %s, total: $%s)", user.id, [c.id for c in new_claims], total_usd)
+
+    # 5b. Large-order notice — best-effort (an SMTP failure never fails the
+    #     checkout): the donor's pending cash cart exceeding
+    #     LARGE_CASH_CLAIM_NOTIFY_THRESHOLD families alerts the org. Cash
+    #     claims are intentionally uncapped — this is the tripwire to catch
+    #     an unusually large cart quickly (or to thank a generous donor).
+    #     Keyed to the whole cart (not just this checkout's new claims) so
+    #     drip-filling in small batches is caught too; at most once per
+    #     payment window (same anchor as the nudge), so topping up a cart
+    #     that already alerted doesn't re-alert.
+    anchor = cart_window_anchor(all_pending)
+    if (
+        anchor is not None
+        and len(all_pending) > LARGE_CASH_CLAIM_NOTIFY_THRESHOLD
+        and not large_order_notice_already_sent(user.id, anchor, db)
+    ):
+        await send_large_cash_claim_notice(db, user, all_pending)
 
     # 6. "Please pay" nudge — at most once per payment window (best-effort;
     #    SMTP failure never fails the checkout)

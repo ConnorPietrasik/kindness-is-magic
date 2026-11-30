@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.auth import SECRET_KEY, ALGORITHM
-from app.config import APP_BASE_URL, CASH_CLAIM_GROCERIES_AMOUNT_USD
+from app.config import APP_BASE_URL, CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD, LARGE_CASH_CLAIM_NOTIFY_EMAIL
 from app.display_ids import compute_display_ids
 from app.models import (
     EmailKind,
@@ -552,6 +552,37 @@ def build_admin_email_failure_notice(
 <p style="text-align:center;"><a href="{base}/admin" style="display:inline-block;padding:12px 24px;background-color:{_BRAND_COLOR};color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">Go to Admin Dashboard</a></p>"""
 
 
+# How many family display IDs the large-order notice lists before trailing
+# off (a 200-family checkout shouldn't produce a 200-line email).
+_LARGE_ORDER_EMAIL_ID_LIMIT = 15
+
+
+def build_large_cash_claim_notice(
+    donor_name: str,
+    donor_email: str,
+    family_count: int,
+    total_usd: int,
+    display_ids: list[str],
+) -> str:
+    """Build the HTML body for the large-cash-order notice (staff tripwire).
+
+    ``display_ids`` are server-computed (not user-provided); donor name and
+    email are, so they are escaped.
+    """
+    base = APP_BASE_URL
+    shown = display_ids[:_LARGE_ORDER_EMAIL_ID_LIMIT]
+    extra = family_count - len(shown)
+    families_cell = ", ".join(shown) + (f" …and {extra} more" if extra > 0 else "")
+    return f"""<p>A donor's sponsorship cart now covers <strong>{family_count} families</strong> — more than the usual. Cash sponsorships have no cap, so this may be a generous donor worth a quick thank-you, or a cart to review and cancel.</p>
+<table style="width:100%;border-collapse:collapse;margin:16px 0;">
+<tr><td style="padding:6px 12px;font-weight:bold;width:140px;color:#4c1d95;">Donor</td><td style="padding:6px 12px;border-bottom:1px solid #eeeeee;">{escape(donor_name)} ({escape(donor_email)})</td></tr>
+<tr><td style="padding:6px 12px;font-weight:bold;color:#4c1d95;">Families</td><td style="padding:6px 12px;border-bottom:1px solid #eeeeee;">{family_count}</td></tr>
+<tr><td style="padding:6px 12px;font-weight:bold;color:#4c1d95;">Family display IDs</td><td style="padding:6px 12px;border-bottom:1px solid #eeeeee;">{families_cell}</td></tr>
+<tr><td style="padding:6px 12px;font-weight:bold;color:#4c1d95;">Total requested</td><td style="padding:6px 12px;border-bottom:1px solid #eeeeee;">{_format_usd(total_usd)}</td></tr>
+</table>
+<p style="text-align:center;"><a href="{base}/admin" style="display:inline-block;padding:12px 24px;background-color:{_BRAND_COLOR};color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">Go to Admin Dashboard</a></p>"""
+
+
 async def send_admin_notification(
     subject: str,
     body_html: str,
@@ -577,6 +608,76 @@ async def send_admin_notification(
         user_id=user_id,
         exempt_unsubscribe=True,
         include_unsubscribe_link=False,
+    )
+
+
+async def send_large_cash_claim_notice(db: Session, user: User, claims: list[FamilyClaim]) -> None:
+    """Notify the configured recipient that a donor's pending cash cart
+    exceeds ``LARGE_CASH_CLAIM_NOTIFY_THRESHOLD`` families at checkout.
+
+    Best-effort: an unconfigured recipient skips silently, and a send
+    failure is already logged (and recorded as a failed ``SentEmail`` row)
+    by ``send_email`` without raising — the checkout never fails because of
+    this. ``user`` is the checkout actor (the donor's own cart, for any
+    claim-capable role). The caller (``cart_checkout``) dedupes to at most
+    one notice per payment window via ``large_order_notice_already_sent``.
+    """
+    if not LARGE_CASH_CLAIM_NOTIFY_EMAIL:
+        logger.warning("Large cash claim notice skipped: LARGE_CASH_CLAIM_NOTIFY_EMAIL not configured")
+        return
+
+    family_ids = [c.family_id for c in claims]
+    fams = db.query(Family).filter(Family.id.in_(family_ids)).all()
+    display_id_map = compute_display_ids(db, "family", list(fams), scope=None)
+    # "0" is the codebase placeholder for a family outside the active
+    # enumeration (e.g. soft-deleted out from under a pending claim);
+    # compute_display_ids holds an entry for every looked-up family, so the
+    # fallback is purely defensive.
+    display_ids = [display_id_map.get(cid, "0") for cid in family_ids]
+    # Sort like the admin listings (numeric segments, so "3-10" follows
+    # "3-9") before the builder truncates, so the IDs shown are the first
+    # in list order.
+    display_ids.sort(key=lambda d: tuple(int(part) for part in d.split("-")))
+    total_usd = sum(CASH_CLAIM_AMOUNT_USD + (CASH_CLAIM_GROCERIES_AMOUNT_USD if c.includes_groceries else 0) for c in claims)
+
+    await send_email(
+        to=LARGE_CASH_CLAIM_NOTIFY_EMAIL,
+        subject=f"[Kindness Is Magic] Large cash sponsorship — {len(claims)} families",
+        html_body=build_large_cash_claim_notice(user.display_name, user.email, len(claims), total_usd, display_ids),
+        db=db,
+        kind=EmailKind.large_cash_claim_notice,
+        user_id=user.id,
+        exempt_unsubscribe=True,
+        include_unsubscribe_link=False,
+    )
+
+
+def large_order_notice_already_sent(donor_user_id: int, window_anchor: datetime, db: Session) -> bool:
+    """True if a large-order notice for this donor was already sent after
+    *window_anchor*.
+
+    Same at-most-once-per-window rule as the payment-request nudge: the
+    anchor is the ``min(created_at)`` of the donor's pending cash claims, so
+    topping up an already-flagged cart doesn't re-alert, while a fresh large
+    cart in a new window does. Keyed on ``user_id`` (the checkout actor)
+    rather than the recipient — the staff address is shared by every donor.
+    Only ``sent`` rows count (a failed send doesn't block a retry in the
+    same window). Served by the existing user+sent_at index.
+
+    ``>=`` (not ``>``): the notice is always recorded after its claims are
+    created, and ``>=`` stays correct when both timestamps collapse to the
+    same instant (e.g. one long database transaction).
+    """
+    return (
+        db.query(SentEmail.id)
+        .filter(
+            SentEmail.user_id == donor_user_id,
+            SentEmail.kind == EmailKind.large_cash_claim_notice,
+            SentEmail.status == EmailStatus.sent,
+            SentEmail.sent_at >= window_anchor,
+        )
+        .first()
+        is not None
     )
 
 

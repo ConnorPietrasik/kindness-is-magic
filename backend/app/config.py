@@ -40,6 +40,13 @@ CASH_CLAIM_GROCERIES_AMOUNT_USD = int(os.environ.get("CASH_CLAIM_GROCERIES_AMOUN
 # A pending cash claim expires (soft-deleted by the hourly sweep) this many
 # hours after created_at. Expiry is derived, not stored.
 CASH_CLAIM_PAYMENT_HOURS = 48
+# Large-order notice: when a donor's pending cash cart exceeds this many
+# families at checkout, a notice email goes to LARGE_CASH_CLAIM_NOTIFY_EMAIL.
+# Cash claims are intentionally uncapped (a big sponsorship is a good thing)
+# — the notice is the tripwire so an unusually large cart is seen quickly:
+# cancel it if it's abuse, thank the donor if it's generosity.
+LARGE_CASH_CLAIM_NOTIFY_THRESHOLD = 5
+LARGE_CASH_CLAIM_NOTIFY_EMAIL = os.environ.get("LARGE_CASH_CLAIM_NOTIFY_EMAIL", "jenn@kindnessismagic.love")
 # The app's own donor-facing "payment confirmed" email, OFF by default:
 # Zeffy already emails the donor a receipt/confirmation for the same payment,
 # and a second "we received your payment" email tends to confuse (which one

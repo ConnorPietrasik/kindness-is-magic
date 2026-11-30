@@ -486,6 +486,11 @@ class EmailKind(str, enum.Enum):
     payment_request = "payment_request"
     payment_confirmed = "payment_confirmed"
     payment_expired = "payment_expired"
+    # Staff notice: a donor's pending cash cart exceeded
+    # LARGE_CASH_CLAIM_NOTIFY_THRESHOLD families at checkout (cash is
+    # intentionally uncapped — this is the large-cart tripwire, see
+    # donor_routes checkout).
+    large_cash_claim_notice = "large_cash_claim_notice"
     # Freeform email an admin hand-wrote and sent to any recipient.
     custom_message = "custom_message"
     # Admin email campaign: one slow-drip batch send to selected roles /
