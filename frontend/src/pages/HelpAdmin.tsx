@@ -213,7 +213,8 @@ export default function HelpAdmin() {
             <>
               <p>
                 Wishes is the full list of every request in the program, one row per wish, across all families. It is the best place to see
-                the shopping workload at a glance.
+                the shopping workload at a glance. Wishes from sponsored families (an active sponsorship on the family) are hidden from this
+                list by default — check <strong>Show sponsored</strong> above the table to include them.
               </p>
               <HelpImage
                 src={adminWishes}
@@ -231,9 +232,10 @@ export default function HelpAdmin() {
               <p>
                 Also hidden by default: <strong>Color</strong> (usually already in the description text), <strong>Printed</strong> (when the
                 wish's card was last marked printed — sortable, with a date-range filter in the header), <strong>Cash Only</strong>{" "}
-                (shopping has started, so the family accepts cash sponsorships only), and <strong>Family Approval</strong> (where the family
-                is in the approval flow: entering wishes, waiting on the referrer, waiting on the admin, or fully approved). Toggle them on
-                from the column menu, and use the matching filters above the table to narrow the list.
+                (shopping has started, so the family accepts cash sponsorships only), <strong>Sponsored</strong> (the family has an active
+                sponsorship), and <strong>Family Approval</strong> (where the family is in the approval flow: entering wishes, waiting on
+                the referrer, waiting on the admin, or fully approved). Toggle them on from the column menu, and use the matching filters
+                above the table to narrow the list.
               </p>
               <h3>Batch assign</h3>
               <p>

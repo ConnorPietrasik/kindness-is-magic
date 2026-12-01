@@ -1314,6 +1314,9 @@ class WishListSummary(BaseModel):
     family_bio: str | None = None
     family_referrer_notes: str | None = None
     family_cash_only: bool | None = None
+    # True while the owner family has an active (non-deleted) claim — i.e.
+    # is sponsored.
+    family_sponsored: bool | None = None
     family_wish_approval_status: WishApprovalStatus | None = None
     referrer_name: str | None = None
     referrer_phone_number: str | None = None

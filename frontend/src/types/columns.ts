@@ -73,6 +73,9 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "family_bio", label: "Bio", visible: false },
     { key: "family_referrer_notes", label: "Referrer Notes", visible: false },
     { key: "family_cash_only", label: "Cash Only", visible: false },
+    // New column — hidden by default (the default-visible set is today's
+    // table). True while the family has an active sponsorship (claim).
+    { key: "family_sponsored", label: "Sponsored", visible: false },
     // The family's wish_approval_status, shown under the approval workflow names
     { key: "family_wish_approval_status", label: "Family Approval", visible: false },
     // Referrer fields
@@ -99,9 +102,10 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
   // Assigned-gifts pages — the family column key differs per page (admin:
   // family_name, purchaser: family_display_id), so each page gets its own
   // entry rather than sharing adminWishes. Same column set and grouping as
-  // adminWishes except family_verification_status (not useful in the
-  // assigned context); the purchaser registry additionally drops family
-  // PII, referrer identity/notes, and assigned_to (always the purchaser).
+  // adminWishes except family_verification_status and family_sponsored
+  // (not useful in the assigned context); the purchaser registry
+  // additionally drops family PII, referrer identity/notes, and assigned_to
+  // (always the purchaser).
   // New columns default hidden — the default-visible set is today's table.
   adminAssignedGifts: [
     { key: "display_id", label: "ID", visible: true },

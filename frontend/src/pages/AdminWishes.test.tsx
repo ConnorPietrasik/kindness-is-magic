@@ -39,6 +39,7 @@ const mockWish1: WishListSummary = {
   referrer_name: "Sam Referrer",
   referrer_phone_number: "555-0202",
   family_cash_only: false,
+  family_sponsored: false,
   family_wish_approval_status: "fully_approved",
   assigned_to_id: null,
   assigned_to_name: null,
@@ -74,6 +75,7 @@ const mockWish2: WishListSummary = {
   referrer_name: "Sam Referrer",
   referrer_phone_number: "555-0202",
   family_cash_only: false,
+  family_sponsored: true,
   family_wish_approval_status: "fully_approved",
   assigned_to_id: 3,
   assigned_to_name: "Jane Admin",
@@ -107,6 +109,7 @@ const mockFamilyWish: WishListSummary = {
   family_bio: null,
   family_referrer_notes: null,
   family_cash_only: null,
+  family_sponsored: null,
   family_wish_approval_status: null,
   referrer_name: null,
   referrer_phone_number: null,
@@ -1357,6 +1360,60 @@ describe("AdminWishes", () => {
     });
   });
 
+  it("hides sponsored families' wishes by default; the Sponsored column is hidden by default too", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    // The checkbox is unchecked by default and the list requests only
+    // unsponsored wishes
+    const showSponsored = screen.getByRole("checkbox", { name: "Show sponsored" });
+    expect(showSponsored).not.toBeChecked();
+    expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored: false }));
+
+    // The Sponsored column itself is hidden by default (new column)…
+    expect(screen.queryByRole("button", { name: "Sort by Sponsored" })).not.toBeInTheDocument();
+
+    // …but available in the ColumnToggle popover; enabling it renders the
+    // marker on the sponsored row (Bob's) and a dash on the other
+    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    await user.click(screen.getByLabelText("Sponsored"));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Sort by Sponsored" })).toBeInTheDocument();
+    });
+    expect(screen.getByRole("img", { name: "Sponsored" })).toBeInTheDocument();
+  });
+
+  it("toggling Show sponsored lifts and restores the sponsored filter", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("checkbox", { name: "Show sponsored" }));
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored: undefined }));
+    });
+
+    await user.click(screen.getByRole("checkbox", { name: "Show sponsored" }));
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored: false }));
+    });
+  });
+
   it("renders the family cell from the server-provided name (fallback to Family #id)", async () => {
     vi.spyOn(api, "adminListWishes").mockResolvedValue({
       wishes: [mockWish1, mockFamilyWish],
@@ -1444,6 +1501,22 @@ describe("AdminWishes", () => {
       // The saved filter survives the failed dropdown load
       await waitFor(() => {
         expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ assigned_to_id: mockUser.id }));
+      });
+    });
+
+    it("keeps a saved Show-sponsored view (sponsored wishes stay visible)", async () => {
+      vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+      vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+      localStorage.setItem("kim:listView:adminWishes:filters", JSON.stringify({ showSponsored: true }));
+
+      wrap(<AdminWishes />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Alice")).toBeInTheDocument();
+      });
+      expect(screen.getByRole("checkbox", { name: "Show sponsored" })).toBeChecked();
+      await waitFor(() => {
+        expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored: undefined }));
       });
     });
   });

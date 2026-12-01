@@ -5,6 +5,10 @@
  * dialog (with confirmation-gated unmark), and batch-assign with checkbox
  * selection.
  *
+ * Wishes of sponsored families (an active sponsorship/claim on the family)
+ * are hidden by default; the "Show sponsored" checkbox (persisted with the
+ * view) reveals them and the Sponsored column flags them.
+ *
  * Wishes are created/deleted via person CRUD — this page only handles
  * list, detail, update, mark/unmark-purchased, and batch-assign.
  */
@@ -96,6 +100,7 @@ interface AdminWishesView {
   wishType: string;
   cashOnly: string;
   approvalStatus: string;
+  showSponsored: boolean;
   sortField: string;
   search: string;
   columnSearch: Record<string, string>;
@@ -107,6 +112,7 @@ const DEFAULT_VIEW: AdminWishesView = {
   wishType: "",
   cashOnly: "all",
   approvalStatus: "",
+  showSponsored: false,
   sortField: "",
   search: "",
   columnSearch: {},
@@ -142,6 +148,7 @@ const WISH_SORT_FIELDS = [
   "family_bio",
   "family_referrer_notes",
   "family_cash_only",
+  "family_sponsored",
   "family_wish_approval_status",
   "referrer_name",
   "referrer_phone_number",
@@ -185,6 +192,7 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
     wishType: (WISH_TYPES as readonly string[]).includes(r.wishType as string) ? (r.wishType as string) : undefined,
     cashOnly: (CASH_ONLY_VALUES as readonly string[]).includes(r.cashOnly as string) ? (r.cashOnly as string) : undefined,
     approvalStatus: (APPROVAL_VALUES as readonly string[]).includes(r.approvalStatus as string) ? (r.approvalStatus as string) : undefined,
+    showSponsored: typeof r.showSponsored === "boolean" ? r.showSponsored : undefined,
     sortField,
     search: typeof r.search === "string" ? r.search : undefined,
     columnSearch: Object.keys(columnSearch).length > 0 ? columnSearch : undefined,
@@ -240,6 +248,7 @@ export default function AdminWishes() {
     view.wishType !== "" ||
     view.cashOnly !== "all" ||
     view.approvalStatus !== "" ||
+    view.showSponsored ||
     view.sortField !== "" ||
     view.search !== "" ||
     Object.values(view.columnSearch).some((v) => v !== "") ||
@@ -299,6 +308,9 @@ export default function AdminWishes() {
       assigned_to_id: view.assignedTo ?? undefined,
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       family_cash_only: view.cashOnly === "true" ? true : view.cashOnly === "false" ? false : undefined,
+      // Sponsored families' wishes are hidden by default; the checkbox lifts
+      // the filter (omitted = all).
+      family_sponsored: view.showSponsored ? undefined : false,
       family_wish_approval_status: view.approvalStatus || undefined,
       search: debouncedSearch || undefined,
       wish_type: view.wishType || undefined,
@@ -311,6 +323,7 @@ export default function AdminWishes() {
       view.assignedTo,
       view.purchased,
       view.cashOnly,
+      view.showSponsored,
       view.approvalStatus,
       debouncedSearch,
       view.wishType,
@@ -569,6 +582,20 @@ export default function AdminWishes() {
             options={CASH_ONLY_FILTERS}
           />
 
+          {/* Sponsored families' wishes are hidden by default */}
+          <label className="flex cursor-pointer select-none items-center gap-2 whitespace-nowrap text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={view.showSponsored}
+              onChange={(e) => {
+                setView((v) => ({ ...v, showSponsored: e.target.checked }));
+                resetPage();
+              }}
+              className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500"
+            />
+            Show sponsored
+          </label>
+
           <FilterInput
             className="flex-1"
             placeholder="Search everything…"
@@ -656,6 +683,17 @@ export default function AdminWishes() {
                       {w.family_cash_only ? (
                         <span title="Cash only" role="img" aria-label="Cash only">
                           ✅
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
+                    </Td>
+                  ),
+                  family_sponsored: (
+                    <Td>
+                      {w.family_sponsored ? (
+                        <span title="Sponsored" role="img" aria-label="Sponsored">
+                          💝
                         </span>
                       ) : (
                         <span className="text-xs text-gray-400">—</span>

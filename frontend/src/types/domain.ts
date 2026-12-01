@@ -345,6 +345,8 @@ export interface WishListSummary {
   family_referrer_notes: string | null;
   /** Null when the owner family doesn't exist (or the column is filtered out). */
   family_cash_only: boolean | null;
+  /** True while the owner family has an active sponsorship (claim). Null when the column is filtered out (or the owner family can't be resolved). */
+  family_sponsored: boolean | null;
   /** Null when the owner family doesn't exist (or the column is filtered out). */
   family_wish_approval_status: WishApprovalStatus | null;
   /** Null when the owner family has no referrer (or it is soft-deleted). */

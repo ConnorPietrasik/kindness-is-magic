@@ -239,6 +239,23 @@ FAMILY_WISH_INCL_DELETED = (
     select(Wish.description).where(Wish.family_id == Family.id, Wish.type == WishType.family).correlate(Family).scalar_subquery()
 )
 
+# Family ids with an active (non-deleted) claim — i.e. sponsored families.
+# At most one active claim exists per family (partial unique index), so
+# membership is unambiguous. Used by the wish list's family_sponsored
+# filter and sort field.
+ACTIVE_CLAIM_FAMILY_IDS = select(FamilyClaim.family_id).where(FamilyClaim.deleted_at.is_(None))
+
+
+def owner_family_sponsored() -> ColumnElement:
+    """Boolean expression: the wish's owner family has an active claim.
+
+    The owner family id is the person's family for person wishes, the
+    wish's own family for family wishes (exactly one is set per wish, so
+    the coalesce is never NULL on active wishes). Requires the shared
+    Person/Wish joins of the wish list query.
+    """
+    return func.coalesce(Person.family_id, Wish.family_id).in_(ACTIVE_CLAIM_FAMILY_IDS)
+
 
 # ---------------------------------------------------------------------------
 # List filter helpers (shared by the live and /deleted admin list endpoints
@@ -443,6 +460,10 @@ WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "family_bio": _owner_family_column("bio"),
     "family_referrer_notes": _owner_family_column("referrer_notes"),
     "family_cash_only": _owner_family_column("cash_only"),
+    # Case rank: sponsored last in ascending order (matches the boolean's
+    # natural False < True direction; the coalesce is never NULL on active
+    # wishes).
+    "family_sponsored": case((owner_family_sponsored(), 1), else_=0),
     "family_wish_approval_status": _owner_approval_status_rank(),
     "referrer_name": WISH_REFERRER.name,
     "referrer_phone_number": WISH_REFERRER.phone_number,

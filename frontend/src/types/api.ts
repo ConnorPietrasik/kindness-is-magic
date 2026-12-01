@@ -92,6 +92,7 @@ export interface AdminWishesListParams extends AdminListParams {
   wish_type?: string;
   /** Owner-family state filters (omitted = all). */
   family_cash_only?: boolean;
+  family_sponsored?: boolean;
   family_wish_approval_status?: string;
   // Per-column text search
   description?: string;

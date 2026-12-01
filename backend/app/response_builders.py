@@ -806,6 +806,7 @@ def build_wish_list_item(
     display_id: str | None = None,
     assigned_users: dict[int, User] | None = None,
     referrer_map: dict[int, Referrer] | None = None,
+    sponsored_family_ids: set[int] | None = None,
 ) -> dict:
     """Build a dict suitable for WishListSummary (flat admin list view).
 
@@ -828,6 +829,13 @@ def build_wish_list_item(
     the page's owner families (soft-deleted referrers excluded, so they
     display as None); omit or pass {} when the referrer columns are not
     requested.
+
+    Pass *sponsored_family_ids* as the set of owner family ids on the page
+    that have an active (non-deleted) claim — the ``family_sponsored``
+    column is True for those families' wishes, and None only when the set
+    was not loaded (the column was not requested): the owner family id
+    (the person's family, or the wish's own family) is never missing on an
+    active wish.
     """
     assigned_to_name: str | None = None
     if wish.assigned_to_id is not None:
@@ -839,6 +847,11 @@ def build_wish_list_item(
     referrer = None
     if owner_family is not None and owner_family.referrer_id is not None and referrer_map is not None:
         referrer = referrer_map.get(owner_family.referrer_id)
+
+    owner_family_id = person.family_id if person is not None else wish.family_id
+    family_sponsored: bool | None = (
+        owner_family_id in sponsored_family_ids if owner_family_id is not None and sponsored_family_ids is not None else None
+    )
 
     return {
         "id": wish.id,
@@ -861,6 +874,7 @@ def build_wish_list_item(
         "family_bio": owner_family.bio if owner_family is not None else None,
         "family_referrer_notes": owner_family.referrer_notes if owner_family is not None else None,
         "family_cash_only": owner_family.cash_only if owner_family is not None else None,
+        "family_sponsored": family_sponsored,
         "family_wish_approval_status": owner_family.wish_approval_status if owner_family is not None else None,
         "referrer_name": referrer.name if referrer is not None else None,
         "referrer_phone_number": referrer.phone_number if referrer is not None else None,

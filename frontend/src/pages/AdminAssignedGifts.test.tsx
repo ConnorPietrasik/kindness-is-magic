@@ -37,6 +37,7 @@ const wishBase = {
   family_bio: null,
   family_referrer_notes: null,
   family_cash_only: null,
+  family_sponsored: null,
   family_wish_approval_status: null,
   referrer_name: null,
   referrer_phone_number: null,
