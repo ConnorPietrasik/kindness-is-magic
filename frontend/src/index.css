@@ -65,6 +65,19 @@ input[type="date"].date-empty::-webkit-datetime-edit {
   display: none;
 }
 
+/* ── Number filter inputs (FilterInput) ────────────────────────
+   Filter boxes are narrow and the placeholder must stay readable, so the
+   spin buttons are hidden (FilterInput adds the "no-spin" class to its
+   type="number" inputs). */
+input[type="number"].no-spin::-webkit-outer-spin-button,
+input[type="number"].no-spin::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"].no-spin {
+  -moz-appearance: textfield;
+}
+
 /* ── Table responsive wrapper ────────────────────────────────── */
 .overflow-x-auto {
   -webkit-overflow-scrolling: touch;

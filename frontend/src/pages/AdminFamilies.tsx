@@ -19,6 +19,8 @@ import { DraggableTh } from "../components/DraggableTh";
 import { defaultFamilyForm } from "../components/defaults";
 import { FamilyForm } from "../components/FamilyForm";
 import { FamilyTableRow } from "../components/FamilyTableRow";
+import { FilterInput } from "../components/FilterInput";
+import { FilterSelect } from "../components/FilterSelect";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
@@ -56,7 +58,7 @@ import {
 } from "../lib/queryKeys";
 import { route } from "../lib/routes";
 import { getApprovalStatusRowClass, normalizeUpdatePayload, parseNonNegativeInt, sanitizeNonNegativeInt } from "../lib/utils";
-import type { AdminFamiliesListParams, FamilyDetail, FamilyPayload } from "../types";
+import type { AdminFamiliesListParams, FamilyDetail, FamilyPayload, FilterSelectOption } from "../types";
 
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
@@ -92,6 +94,19 @@ const DEFAULT_VIEW: AdminFamiliesView = {
 
 const VERIFICATION_STATUSES = ["pending", "verified", "rejected"] as const;
 const APPROVAL_STATUSES = ["entering_wishes", "waiting_referrer", "waiting_admin", "fully_approved"] as const;
+const VERIFICATION_STATUS_FILTERS: FilterSelectOption[] = [
+  { value: "", label: "All statuses" },
+  { value: "pending", label: "Pending" },
+  { value: "verified", label: "Verified" },
+  { value: "rejected", label: "Rejected" },
+];
+const APPROVAL_STATUS_FILTERS: FilterSelectOption[] = [
+  { value: "", label: "All approval statuses" },
+  { value: "entering_wishes", label: "Entering wishes" },
+  { value: "waiting_referrer", label: "Waiting referrer" },
+  { value: "waiting_admin", label: "Waiting admin" },
+  { value: "fully_approved", label: "Fully approved" },
+];
 const SORT_FIELDS = ["person_count", "-person_count"] as const;
 
 function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
@@ -425,67 +440,54 @@ export default function AdminFamilies() {
             >
               Newest first
             </Button>
-            <select
-              aria-label="Verification status filter"
+            <FilterSelect
+              ariaLabel="Verification status filter"
               value={view.verificationStatus}
-              onChange={(e) => {
-                setView((v) => ({ ...v, verificationStatus: e.target.value }));
+              options={VERIFICATION_STATUS_FILTERS}
+              onChange={(verificationStatus) => {
+                setView((v) => ({ ...v, verificationStatus }));
                 pagination.goToPage(1);
               }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              <option value="">All statuses</option>
-              <option value="pending">Pending</option>
-              <option value="verified">Verified</option>
-              <option value="rejected">Rejected</option>
-            </select>
-            <select
-              aria-label="Wish approval status filter"
+            />
+            <FilterSelect
+              ariaLabel="Wish approval status filter"
               value={view.approvalStatus}
-              onChange={(e) => {
-                setView((v) => ({ ...v, approvalStatus: e.target.value }));
+              onChange={(approvalStatus) => {
+                setView((v) => ({ ...v, approvalStatus }));
                 pagination.goToPage(1);
               }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              <option value="">All approval statuses</option>
-              <option value="entering_wishes">Entering wishes</option>
-              <option value="waiting_referrer">Waiting referrer</option>
-              <option value="waiting_admin">Waiting admin</option>
-              <option value="fully_approved">Fully approved</option>
-            </select>
+              options={APPROVAL_STATUS_FILTERS}
+            />
             <div className="flex items-center gap-1.5">
-              <input
+              <FilterInput
+                className="w-16"
                 type="number"
-                min="0"
+                min={0}
+                compact
                 placeholder="Min"
-                aria-label="Minimum people"
+                ariaLabel="Minimum people"
                 value={view.minPersonCount}
-                onChange={(e) => setView((v) => ({ ...v, minPersonCount: e.target.value }))}
-                className="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-                autoComplete="off"
+                onChange={(minPersonCount) => setView((v) => ({ ...v, minPersonCount }))}
               />
               <span className="text-xs text-gray-400">—</span>
-              <input
+              <FilterInput
+                className="w-16"
                 type="number"
-                min="0"
+                min={0}
+                compact
                 placeholder="Max"
-                aria-label="Maximum people"
+                ariaLabel="Maximum people"
                 value={view.maxPersonCount}
-                onChange={(e) => setView((v) => ({ ...v, maxPersonCount: e.target.value }))}
-                className="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-                autoComplete="off"
+                onChange={(maxPersonCount) => setView((v) => ({ ...v, maxPersonCount }))}
               />
               <span className="text-xs text-gray-500">people</span>
             </div>
-            <input
-              type="text"
+            <FilterInput
+              className="flex-1"
               placeholder="Search all fields…"
-              aria-label="Search all fields"
+              ariaLabel="Search all fields"
               value={view.search}
-              onChange={(e) => setView((v) => ({ ...v, search: e.target.value }))}
-              className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              autoComplete="off"
+              onChange={(search) => setView((v) => ({ ...v, search }))}
             />
           </div>
         )}

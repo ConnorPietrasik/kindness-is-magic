@@ -17,6 +17,7 @@ import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DraggableTh } from "../components/DraggableTh";
 import { ExpiredBadge } from "../components/ExpiredBadge";
+import { FilterInput } from "../components/FilterInput";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
@@ -212,14 +213,12 @@ export default function AdminInviteCodes() {
 
         {/* Filters */}
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <input
-            type="text"
+          <FilterInput
+            className="flex-1"
             placeholder="Search by code or email…"
-            aria-label="Search by code or email"
+            ariaLabel="Search by code or email"
             value={view.search}
-            onChange={(e) => setView((v) => ({ ...v, search: e.target.value }))}
-            className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            autoComplete="off"
+            onChange={(search) => setView((v) => ({ ...v, search }))}
           />
           <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600">
             <label className="flex items-center gap-1.5">

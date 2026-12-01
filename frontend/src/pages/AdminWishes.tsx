@@ -22,6 +22,8 @@ import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DatePicker } from "../components/DatePicker";
 import { DraggableTh } from "../components/DraggableTh";
+import { FilterInput } from "../components/FilterInput";
+import { FilterSelect } from "../components/FilterSelect";
 import { FormField } from "../components/FormField";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { MarkPurchasedDialog } from "../components/MarkPurchasedDialog";
@@ -57,8 +59,11 @@ import { formatDateTime, normalizeUpdatePayload } from "../lib/utils";
 import {
   type AdminWishesListParams,
   type AdminWishUpdate,
+  type FilterSelectOption,
+  PURCHASED_FILTERS,
   personRoleLabel,
   type UserDropdownItem,
+  WISH_TYPE_FILTERS,
   type WishApprovalStatus,
   type WishBatchAssign,
   type WishDetail,
@@ -71,6 +76,19 @@ import type { ColumnDef } from "../types/columns";
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
 /* ------------------------------------------------------------------ */
+
+const CASH_ONLY_FILTERS: FilterSelectOption[] = [
+  { value: "all", label: "All families" },
+  { value: "true", label: "Cash only" },
+  { value: "false", label: "Not cash only" },
+];
+const WISH_APPROVAL_STATUS_FILTERS: FilterSelectOption[] = [
+  { value: "", label: "All approval statuses" },
+  ...(Object.keys(WISH_APPROVAL_STATUS_LABELS) as WishApprovalStatus[]).map((level) => ({
+    value: level,
+    label: WISH_APPROVAL_STATUS_LABELS[level],
+  })),
+];
 
 interface AdminWishesView {
   assignedTo: number | null;
@@ -497,95 +515,68 @@ export default function AdminWishes() {
 
         {/* Filters */}
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <select
-            aria-label="Assigned to filter"
-            value={view.assignedTo ?? ""}
-            onChange={(e) => {
-              setView((v) => ({ ...v, assignedTo: e.target.value ? parseInt(e.target.value, 10) : null }));
+          <FilterSelect
+            ariaLabel="Assigned to filter"
+            value={view.assignedTo != null ? String(view.assignedTo) : ""}
+            onChange={(value) => {
+              setView((v) => ({ ...v, assignedTo: value ? parseInt(value, 10) : null }));
               resetPage();
             }}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-          >
-            <option value="">All assignees</option>
-            <option value="0">Unassigned</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.display_name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "All assignees" },
+              { value: "0", label: "Unassigned" },
+              ...users.map((u) => ({ value: String(u.id), label: u.display_name })),
+            ]}
+          />
 
-          <select
-            aria-label="Purchased filter"
+          <FilterSelect
+            ariaLabel="Purchased filter"
             value={view.purchased}
-            onChange={(e) => {
-              setView((v) => ({ ...v, purchased: e.target.value }));
+            onChange={(purchased) => {
+              setView((v) => ({ ...v, purchased }));
               resetPage();
             }}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-          >
-            <option value="all">All statuses</option>
-            <option value="true">Purchased</option>
-            <option value="false">Unpurchased</option>
-          </select>
+            options={PURCHASED_FILTERS}
+          />
 
-          <select
-            aria-label="Wish type filter"
+          <FilterSelect
+            ariaLabel="Wish type filter"
             value={view.wishType}
-            onChange={(e) => {
-              setView((v) => ({ ...v, wishType: e.target.value }));
+            onChange={(wishType) => {
+              setView((v) => ({ ...v, wishType }));
               resetPage();
             }}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-          >
-            <option value="">All types</option>
-            <option value="adult">Adult</option>
-            <option value="practical">Practical</option>
-            <option value="fun">Fun</option>
-            <option value="family">Family</option>
-          </select>
+            options={WISH_TYPE_FILTERS}
+          />
 
-          <select
-            aria-label="Family approval filter"
+          <FilterSelect
+            ariaLabel="Family approval filter"
             value={view.approvalStatus}
-            onChange={(e) => {
-              setView((v) => ({ ...v, approvalStatus: e.target.value }));
+            onChange={(approvalStatus) => {
+              setView((v) => ({ ...v, approvalStatus }));
               resetPage();
             }}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-          >
-            <option value="">All approval statuses</option>
-            {(Object.keys(WISH_APPROVAL_STATUS_LABELS) as WishApprovalStatus[]).map((level) => (
-              <option key={level} value={level}>
-                {WISH_APPROVAL_STATUS_LABELS[level]}
-              </option>
-            ))}
-          </select>
+            options={WISH_APPROVAL_STATUS_FILTERS}
+          />
 
-          <select
-            aria-label="Cash only filter"
+          <FilterSelect
+            ariaLabel="Cash only filter"
             value={view.cashOnly}
-            onChange={(e) => {
-              setView((v) => ({ ...v, cashOnly: e.target.value }));
+            onChange={(cashOnly) => {
+              setView((v) => ({ ...v, cashOnly }));
               resetPage();
             }}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-          >
-            <option value="all">All families</option>
-            <option value="true">Cash only</option>
-            <option value="false">Not cash only</option>
-          </select>
+            options={CASH_ONLY_FILTERS}
+          />
 
-          <input
-            type="text"
+          <FilterInput
+            className="flex-1"
             placeholder="Search everything…"
-            aria-label="Search everything"
+            ariaLabel="Search everything"
             value={view.search}
-            onChange={(e) => {
-              setView((v) => ({ ...v, search: e.target.value }));
+            onChange={(search) => {
+              setView((v) => ({ ...v, search }));
             }}
-            className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            autoComplete="off"
           />
         </div>
 

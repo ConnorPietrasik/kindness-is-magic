@@ -20,6 +20,8 @@ import { ClearViewButton } from "../components/ClearViewButton";
 import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DraggableTh } from "../components/DraggableTh";
+import { FilterInput } from "../components/FilterInput";
+import { FilterSelect } from "../components/FilterSelect";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
@@ -169,30 +171,22 @@ export default function AdminSponsorships() {
           <h2 className="text-xl font-bold text-violet-950">Sponsorships</h2>
           <div className="flex flex-wrap items-center gap-3">
             <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-            <input
-              type="text"
+            <FilterInput
+              className="w-72"
               placeholder="Search by donor email or family name…"
-              aria-label="Search by donor email or family name"
+              ariaLabel="Search by donor email or family name"
               value={view.search}
-              onChange={(e) => setView((v) => ({ ...v, search: e.target.value }))}
-              className="w-72 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              autoComplete="off"
+              onChange={(search) => setView((v) => ({ ...v, search }))}
             />
-            <select
-              aria-label="Sponsorship status filter"
+            <FilterSelect
+              ariaLabel="Sponsorship status filter"
               value={view.status}
-              onChange={(e) => {
-                setView((v) => ({ ...v, status: e.target.value as "" | "active" | "cancelled" }));
+              onChange={(status) => {
+                setView((v) => ({ ...v, status }));
                 pagination.goToPage(1);
               }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              {STATUS_FILTERS.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+              options={STATUS_FILTERS}
+            />
             {!isDefaultOrder && (
               <Button variant="secondary" onClick={resetOrder}>
                 Reset order

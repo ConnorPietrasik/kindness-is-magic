@@ -198,6 +198,18 @@ export function getApprovalStatusRowClass(family: { deleted_at: string | null; w
 }
 
 /**
+ * filterControlClasses — border/fill/focus classes for list-view filter controls
+ * (FilterInput, FilterSelect). `isActive` — the control is set to something other
+ * than its default — gets the violet tint so active filters stand out at a glance;
+ * neutral otherwise.
+ */
+export function filterControlClasses(isActive: boolean): string {
+  return isActive
+    ? "border-violet-400 bg-violet-50 text-violet-900 focus:border-violet-500 focus:ring-violet-500/25"
+    : "border-gray-300 focus:border-btn-start focus:ring-btn-start/20";
+}
+
+/**
  * formatDateTime — format an ISO datetime string for display.
  *
  * Used in list/detail views to show timestamps in a readable format.

@@ -6,6 +6,7 @@ import { Card } from "../components/Card";
 import { ClearViewButton } from "../components/ClearViewButton";
 import { DeadlineBanner } from "../components/DeadlineBanner";
 import { DraggableTh } from "../components/DraggableTh";
+import { FilterSelect } from "../components/FilterSelect";
 import { HeaderBar } from "../components/HeaderBar";
 import { PageError } from "../components/PageError";
 import { PageSpinner } from "../components/Spinner";
@@ -86,18 +87,12 @@ export default function DonorClaims() {
                 Reset order
               </Button>
             )}
-            <select
-              aria-label="Sponsorship status filter"
+            <FilterSelect
+              ariaLabel="Sponsorship status filter"
               value={view.status}
-              onChange={(e) => setView((v) => ({ ...v, status: e.target.value }))}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              {STATUS_FILTERS.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+              onChange={(status) => setView((v) => ({ ...v, status }))}
+              options={STATUS_FILTERS}
+            />
             <Link
               to={ROUTES.PUBLIC_FAMILIES}
               className="inline-flex items-center rounded-lg bg-gradient-to-r from-btn-start to-btn-end px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"

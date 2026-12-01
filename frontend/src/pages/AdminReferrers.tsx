@@ -20,6 +20,8 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
 import { DraggableTh } from "../components/DraggableTh";
 import { defaultReferrerForm } from "../components/defaults";
+import { FilterInput } from "../components/FilterInput";
+import { FilterSelect } from "../components/FilterSelect";
 import { HeaderBar } from "../components/HeaderBar";
 import { InviteGenerator } from "../components/InviteGenerator";
 import { MutationErrors } from "../components/MutationErrors";
@@ -62,11 +64,18 @@ import {
 } from "../lib/queryKeys";
 import { route } from "../lib/routes";
 import { formatDateTime, normalizeUpdatePayload } from "../lib/utils";
-import type { AdminReferrersListParams, ReferrerDetail, ReferrerPayload } from "../types";
+import type { AdminReferrersListParams, FilterSelectOption, ReferrerDetail, ReferrerPayload } from "../types";
 
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
 /* ------------------------------------------------------------------ */
+
+const APPROVAL_STATUS_FILTERS: FilterSelectOption[] = [
+  { value: "", label: "All statuses" },
+  { value: "pending", label: "Pending" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+];
 
 interface AdminReferrersView {
   approvalStatus: string;
@@ -272,28 +281,21 @@ export default function AdminReferrers() {
         {/* Filters */}
         {!isDeletedView && (
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <select
-              aria-label="Approval status filter"
+            <FilterSelect
+              ariaLabel="Approval status filter"
               value={view.approvalStatus}
-              onChange={(e) => {
-                setView((v) => ({ ...v, approvalStatus: e.target.value }));
+              onChange={(approvalStatus) => {
+                setView((v) => ({ ...v, approvalStatus }));
                 pagination.goToPage(1);
               }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              <option value="">All statuses</option>
-              <option value="pending">Pending</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-            </select>
-            <input
-              type="text"
+              options={APPROVAL_STATUS_FILTERS}
+            />
+            <FilterInput
+              className="flex-1"
               placeholder="Search by name…"
-              aria-label="Search by name"
+              ariaLabel="Search by name"
               value={view.search}
-              onChange={(e) => setView((v) => ({ ...v, search: e.target.value }))}
-              className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              autoComplete="off"
+              onChange={(search) => setView((v) => ({ ...v, search }))}
             />
           </div>
         )}

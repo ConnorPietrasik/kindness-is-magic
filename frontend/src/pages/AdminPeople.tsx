@@ -19,6 +19,8 @@ import { CrudTabs } from "../components/CrudTabs";
 import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
 import { defaultPersonForm } from "../components/defaults";
+import { FilterInput } from "../components/FilterInput";
+import { FilterSelect } from "../components/FilterSelect";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
@@ -414,50 +416,39 @@ export default function AdminPeople() {
             >
               Newest first
             </Button>
-            <select
-              aria-label="Family filter"
-              value={view.familyId ?? ""}
-              onChange={(e) => {
-                setView((v) => ({ ...v, familyId: e.target.value ? parseInt(e.target.value, 10) : null }));
+            <FilterSelect
+              ariaLabel="Family filter"
+              value={view.familyId != null ? String(view.familyId) : ""}
+              onChange={(value) => {
+                setView((v) => ({ ...v, familyId: value ? parseInt(value, 10) : null }));
                 pagination.goToPage(1);
               }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              <option value="">All families</option>
-              {families.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.family_name}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
+              options={[{ value: "", label: "All families" }, ...families.map((f) => ({ value: String(f.id), label: f.family_name }))]}
+            />
+            <FilterInput
+              className="flex-1"
               placeholder="Search all fields…"
-              aria-label="Search all fields"
+              ariaLabel="Search all fields"
               value={view.search}
-              onChange={(e) => setView((v) => ({ ...v, search: e.target.value }))}
-              className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              autoComplete="off"
+              onChange={(search) => setView((v) => ({ ...v, search }))}
             />
-            <input
+            <FilterInput
+              className="w-24"
               type="number"
+              min={0}
               placeholder="Min age"
-              aria-label="Minimum age"
+              ariaLabel="Minimum age"
               value={view.minAge}
-              onChange={(e) => setView((v) => ({ ...v, minAge: e.target.value }))}
-              className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              autoComplete="off"
-              min="0"
+              onChange={(minAge) => setView((v) => ({ ...v, minAge }))}
             />
-            <input
+            <FilterInput
+              className="w-24"
               type="number"
+              min={0}
               placeholder="Max age"
-              aria-label="Maximum age"
+              ariaLabel="Maximum age"
               value={view.maxAge}
-              onChange={(e) => setView((v) => ({ ...v, maxAge: e.target.value }))}
-              className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              autoComplete="off"
-              min="0"
+              onChange={(maxAge) => setView((v) => ({ ...v, maxAge }))}
             />
           </div>
         )}

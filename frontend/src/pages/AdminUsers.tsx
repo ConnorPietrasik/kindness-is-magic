@@ -19,6 +19,8 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
 import { DraggableTh } from "../components/DraggableTh";
 import { ErrorBox } from "../components/ErrorBox";
+import { FilterInput } from "../components/FilterInput";
+import { FilterSelect } from "../components/FilterSelect";
 import { FormField } from "../components/FormField";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
@@ -53,6 +55,7 @@ import type {
   AdminUsersListParams,
   AdminUserUpdate,
   FamilyDropdownItem,
+  FilterSelectOption,
   ReferrerDropdownItem,
   UserDetail,
   UserListResponse,
@@ -63,6 +66,28 @@ import type {
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
 /* ------------------------------------------------------------------ */
+
+const ROLE_FILTERS: FilterSelectOption[] = [
+  { value: "", label: "All roles" },
+  { value: "admin", label: "Admin" },
+  { value: "referrer", label: "Referrer" },
+  { value: "family", label: "Family" },
+  { value: "purchaser", label: "Purchaser" },
+  { value: "delivery", label: "Delivery" },
+];
+const SORT_FILTERS: FilterSelectOption[] = [
+  { value: "", label: "Default sort" },
+  { value: "id", label: "ID ↑" },
+  { value: "-id", label: "ID ↓" },
+  { value: "display_name", label: "Name ↑" },
+  { value: "-display_name", label: "Name ↓" },
+  { value: "email", label: "Email ↑" },
+  { value: "-email", label: "Email ↓" },
+  { value: "role", label: "Role ↑" },
+  { value: "-role", label: "Role ↓" },
+  { value: "created_at", label: "Created ↑" },
+  { value: "-created_at", label: "Created ↓" },
+];
 
 interface AdminUsersView {
   role: string;
@@ -295,51 +320,31 @@ export default function AdminUsers() {
         <div role="tabpanel">
           {/* Filters */}
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <select
-              aria-label="Role filter"
+            <FilterSelect
+              ariaLabel="Role filter"
               value={view.role}
-              onChange={(e) => {
-                setView((v) => ({ ...v, role: e.target.value }));
+              onChange={(role) => {
+                setView((v) => ({ ...v, role }));
                 pagination.goToPage(1);
               }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              <option value="">All roles</option>
-              <option value="admin">Admin</option>
-              <option value="referrer">Referrer</option>
-              <option value="family">Family</option>
-              <option value="purchaser">Purchaser</option>
-              <option value="delivery">Delivery</option>
-            </select>
-            <select
-              aria-label="Sort"
+              options={ROLE_FILTERS}
+            />
+            <FilterSelect
+              ariaLabel="Sort"
               value={view.sortField}
-              onChange={(e) => {
-                setView((v) => ({ ...v, sortField: e.target.value }));
+              tint={false}
+              onChange={(sortField) => {
+                setView((v) => ({ ...v, sortField }));
                 pagination.goToPage(1);
               }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              <option value="">Default sort</option>
-              <option value="id">ID ↑</option>
-              <option value="-id">ID ↓</option>
-              <option value="display_name">Name ↑</option>
-              <option value="-display_name">Name ↓</option>
-              <option value="email">Email ↑</option>
-              <option value="-email">Email ↓</option>
-              <option value="role">Role ↑</option>
-              <option value="-role">Role ↓</option>
-              <option value="created_at">Created ↑</option>
-              <option value="-created_at">Created ↓</option>
-            </select>
-            <input
-              type="text"
+              options={SORT_FILTERS}
+            />
+            <FilterInput
+              className="flex-1"
               placeholder="Search email or name…"
-              aria-label="Search email or name"
-              autoComplete="off"
+              ariaLabel="Search email or name"
               value={view.search}
-              onChange={(e) => setView((v) => ({ ...v, search: e.target.value }))}
-              className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
+              onChange={(search) => setView((v) => ({ ...v, search }))}
             />
           </div>
 

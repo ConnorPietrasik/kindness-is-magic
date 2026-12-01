@@ -31,7 +31,9 @@ import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { formatDateTime, normalizeUpdatePayload } from "../lib/utils";
 import {
   type PersonRole,
+  PURCHASED_FILTERS,
   personRoleLabel,
+  WISH_TYPE_FILTERS,
   type WishApprovalStatus,
   type WishBatchMarkPurchased,
   type WishBatchPrintMark,
@@ -50,6 +52,8 @@ import { ColumnToggle } from "./ColumnToggle";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DatePicker } from "./DatePicker";
 import { DraggableTh } from "./DraggableTh";
+import { FilterInput } from "./FilterInput";
+import { FilterSelect } from "./FilterSelect";
 import { MarkPurchasedDialog, type MarkPurchasedDialogWish } from "./MarkPurchasedDialog";
 import { MutationErrors } from "./MutationErrors";
 import { OptionalLabel } from "./OptionalLabel";
@@ -742,46 +746,34 @@ export function AssignedGiftsView<
 
       {/* Filters */}
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <select
-          aria-label="Purchased filter"
+        <FilterSelect
+          ariaLabel="Purchased filter"
           value={view.purchased}
-          onChange={(e) => {
-            setView((v) => ({ ...v, purchased: e.target.value }));
+          onChange={(purchased) => {
+            setView((v) => ({ ...v, purchased }));
             resetPage();
           }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-        >
-          <option value="all">All statuses</option>
-          <option value="false">Unpurchased</option>
-          <option value="true">Purchased</option>
-        </select>
+          options={PURCHASED_FILTERS}
+        />
 
-        <select
-          aria-label="Wish type filter"
+        <FilterSelect
+          ariaLabel="Wish type filter"
           value={view.wishType}
-          onChange={(e) => {
-            setView((v) => ({ ...v, wishType: e.target.value }));
+          onChange={(wishType) => {
+            setView((v) => ({ ...v, wishType }));
             resetPage();
           }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-        >
-          <option value="">All types</option>
-          <option value="adult">Adult</option>
-          <option value="practical">Practical</option>
-          <option value="fun">Fun</option>
-          <option value="family">Family</option>
-        </select>
+          options={WISH_TYPE_FILTERS}
+        />
 
-        <input
-          type="text"
+        <FilterInput
+          className="flex-1"
           placeholder="Search wishes…"
-          aria-label="Search wishes"
+          ariaLabel="Search wishes"
           value={view.search}
-          onChange={(e) => {
-            setView((v) => ({ ...v, search: e.target.value }));
+          onChange={(search) => {
+            setView((v) => ({ ...v, search }));
           }}
-          className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-          autoComplete="off"
         />
       </div>
 

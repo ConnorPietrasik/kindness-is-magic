@@ -20,6 +20,8 @@ import { ClearViewButton } from "../components/ClearViewButton";
 import { ColumnHeader } from "../components/ColumnHeader";
 import { ColumnToggle } from "../components/ColumnToggle";
 import { DraggableTh } from "../components/DraggableTh";
+import { FilterInput } from "../components/FilterInput";
+import { FilterSelect } from "../components/FilterSelect";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
@@ -257,45 +259,31 @@ export default function AdminThankYou() {
           <h2 className="text-xl font-bold text-violet-950">Thank-You Emails</h2>
           <div className="flex flex-wrap items-center gap-3">
             <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-            <input
-              type="text"
+            <FilterInput
+              className="w-72"
               placeholder="Search by email, name, or family…"
-              aria-label="Search by email, name, or family"
+              ariaLabel="Search by email, name, or family"
               value={view.search}
-              onChange={(e) => setView((v) => ({ ...v, search: e.target.value }))}
-              className="w-72 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              autoComplete="off"
+              onChange={(search) => setView((v) => ({ ...v, search }))}
             />
-            <select
-              aria-label="Thanked filter"
+            <FilterSelect
+              ariaLabel="Thanked filter"
               value={view.thanked}
-              onChange={(e) => {
-                setView((v) => ({ ...v, thanked: e.target.value as "" | "unthanked" | "thanked" }));
+              onChange={(thanked) => {
+                setView((v) => ({ ...v, thanked }));
                 pagination.goToPage(1);
               }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              {THANKED_FILTERS.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Source filter"
+              options={THANKED_FILTERS}
+            />
+            <FilterSelect
+              ariaLabel="Source filter"
               value={view.source}
-              onChange={(e) => {
-                setView((v) => ({ ...v, source: e.target.value as "" | "claims" | "general" | "both" }));
+              onChange={(source) => {
+                setView((v) => ({ ...v, source }));
                 pagination.goToPage(1);
               }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              {SOURCE_FILTERS.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+              options={SOURCE_FILTERS}
+            />
             {!isDefaultOrder && (
               <Button variant="secondary" onClick={resetOrder}>
                 Reset order
