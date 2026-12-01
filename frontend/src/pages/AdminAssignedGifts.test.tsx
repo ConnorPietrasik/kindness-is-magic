@@ -47,6 +47,7 @@ const wishBase = {
   purchased_where: null,
   received_at: null,
   purchaser_note: null,
+  printed_at: null,
 };
 
 const personWish: WishListSummary = {
@@ -102,6 +103,7 @@ const mockWishDetail: WishDetail = {
   purchased_where: null,
   received_at: null,
   purchaser_note: null,
+  printed_at: null,
   deleted_at: null,
   person_id: 1,
   person_given_name: "Alice",
@@ -263,6 +265,69 @@ describe("AdminAssignedGifts", () => {
       expect(screen.getByText("2 wishes marked as purchased")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Mark purchased (0)" })).toBeDisabled();
     });
+  });
+
+  it("batch marks selected wishes printed (no dialog) and clears the selection", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
+    const batchSpy = vi.spyOn(api, "adminBatchMarkPrinted").mockResolvedValue({ printed_count: 2 });
+
+    renderPage();
+
+    await user.click(await screen.findByLabelText("Select all wishes on this page"));
+    await user.click(await screen.findByRole("button", { name: "Mark printed (2)" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith({ wish_ids: [1, 2] });
+    });
+    // Success toast + selection cleared
+    await waitFor(() => {
+      expect(screen.getByText("2 wishes marked as printed")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Mark printed (0)" })).toBeDisabled();
+    });
+  });
+
+  it("batch unmark-printed reports the count actually cleared", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
+    const batchSpy = vi.spyOn(api, "adminBatchUnmarkPrinted").mockResolvedValue({ unprinted_count: 1 });
+
+    renderPage();
+
+    await user.click(await screen.findByLabelText("Select all wishes on this page"));
+    await user.click(await screen.findByRole("button", { name: "Mark unprinted (2)" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith({ wish_ids: [1, 2] });
+    });
+    // Only the marked wish comes back cleared — the count is the server's
+    await waitFor(() => {
+      expect(screen.getByText("1 wish marked unprinted")).toBeInTheDocument();
+    });
+  });
+
+  it("kebab offers Mark printed on unmarked rows and Mark unprinted on marked rows", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, { ...familyWish, printed_at: "2026-06-01T09:00:00Z" }]));
+    const markSpy = vi.spyOn(api, "adminMarkPrinted").mockResolvedValue(mockWishDetail);
+
+    renderPage();
+
+    const coatRow = (await screen.findByText("Coat")).closest("tr");
+    const legoRow = screen.getByText("LEGO").closest("tr");
+    if (!coatRow || !legoRow) throw new Error("rows not found");
+
+    // Unmarked row: Mark printed only
+    await user.click(within(coatRow).getByRole("button", { name: "More actions" }));
+    expect(within(coatRow).getByRole("menuitem", { name: "Mark printed" })).toBeInTheDocument();
+    expect(within(coatRow).queryByRole("menuitem", { name: "Mark unprinted" })).not.toBeInTheDocument();
+    await user.click(within(coatRow).getByRole("menuitem", { name: "Mark printed" }));
+    await waitFor(() => expect(markSpy).toHaveBeenCalledWith(1));
+
+    // Marked row: Mark unprinted only
+    await user.click(within(legoRow).getByRole("button", { name: "More actions" }));
+    expect(within(legoRow).getByRole("menuitem", { name: "Mark unprinted" })).toBeInTheDocument();
+    expect(within(legoRow).queryByRole("menuitem", { name: "Mark printed" })).not.toBeInTheDocument();
   });
 
   it("refetches with the wish type filter when changed", async () => {
@@ -595,6 +660,7 @@ describe("AdminAssignedGifts", () => {
       "size",
       "assigned_to",
       "purchased_at",
+      "printed_at",
       "created_at",
       "purchased_where",
       "received_at",
@@ -650,6 +716,7 @@ describe("AdminAssignedGifts", () => {
       "purchased_at",
       "color",
       "assigned_to",
+      "printed_at",
       "created_at",
       "purchased_where",
       "received_at",

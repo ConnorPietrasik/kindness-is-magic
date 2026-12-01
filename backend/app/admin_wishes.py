@@ -30,6 +30,7 @@ from app.schemas import (
     AdminWishUpdate,
     WishBatchAssign,
     WishBatchMarkPurchased,
+    WishBatchPrintMark,
     WishCardFamily,
     WishDetail,
     WishListResponse,
@@ -126,6 +127,8 @@ def list_wishes(
     purchased_at_to: date | None = Query(None),
     received_at_from: date | None = Query(None),
     received_at_to: date | None = Query(None),
+    printed_at_from: date | None = Query(None),
+    printed_at_to: date | None = Query(None),
     created_at_from: date | None = Query(None),
     created_at_to: date | None = Query(None),
     referrer_pickup_window_from: date | None = Query(None),
@@ -145,7 +148,7 @@ def list_wishes(
     field), each text-searchable field has its own optional param (named
     after the item field; substring for free text, whole case-insensitive
     value for the closed-vocabulary role/age/status fields) and each of the
-    four date fields has ``<field>_from`` / ``<field>_to`` day-boundary
+    five date fields has ``<field>_from`` / ``<field>_to`` day-boundary
     params; all of them AND with the other filters.
 
     Default order groups each family's wishes together — owner family's
@@ -230,6 +233,7 @@ def list_wishes(
     for field, (from_day, to_day) in {
         "purchased_at": (purchased_at_from, purchased_at_to),
         "received_at": (received_at_from, received_at_to),
+        "printed_at": (printed_at_from, printed_at_to),
         "created_at": (created_at_from, created_at_to),
         "referrer_pickup_window": (referrer_pickup_window_from, referrer_pickup_window_to),
     }.items():
@@ -441,6 +445,73 @@ def batch_mark_purchased(
     return {"marked_count": len(wish_ids)}
 
 
+@admin_wishes_router.post("/batch-mark-printed")
+def batch_mark_printed(
+    body: WishBatchPrintMark,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Batch-mark multiple wishes as printed (``printed_at`` = now). Fail-fast on any invalid ID."""
+    # Deduplicate so repeated IDs don't inflate the count
+    seen: set[int] = set()
+    wish_ids = [wid for wid in body.wish_ids if not (wid in seen or seen.add(wid))]
+
+    wishes = db.query(Wish).filter(Wish.id.in_(wish_ids)).all()
+    wish_map = {w.id: w for w in wishes}
+
+    for wid in wish_ids:
+        if wid not in wish_map:
+            raise HTTPException(status_code=400, detail=f"Wish {wid} not found")
+        if wish_map[wid].deleted_at is not None:
+            raise HTTPException(status_code=400, detail=f"Wish {wid} is deleted")
+
+    printed_at = datetime.now(timezone.utc)
+    for wid in wish_ids:
+        wish_map[wid].printed_at = printed_at
+
+    db.commit()
+
+    logger.info("Admin batch-marked %d wishes as printed", len(wish_ids))
+    return {"printed_count": len(wish_ids)}
+
+
+@admin_wishes_router.post("/batch-unmark-printed")
+def batch_unmark_printed(
+    body: WishBatchPrintMark,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Batch-clear the printed mark on multiple wishes. Fail-fast on any invalid ID.
+
+    Clears ``printed_at`` where set (never-marked wishes are left alone);
+    the count reports wishes actually cleared.
+    """
+    # Deduplicate so repeated IDs don't inflate the count
+    seen: set[int] = set()
+    wish_ids = [wid for wid in body.wish_ids if not (wid in seen or seen.add(wid))]
+
+    wishes = db.query(Wish).filter(Wish.id.in_(wish_ids)).all()
+    wish_map = {w.id: w for w in wishes}
+
+    for wid in wish_ids:
+        if wid not in wish_map:
+            raise HTTPException(status_code=400, detail=f"Wish {wid} not found")
+        if wish_map[wid].deleted_at is not None:
+            raise HTTPException(status_code=400, detail=f"Wish {wid} is deleted")
+
+    cleared = 0
+    for wid in wish_ids:
+        wish = wish_map[wid]
+        if wish.printed_at is not None:
+            wish.printed_at = None
+            cleared += 1
+
+    db.commit()
+
+    logger.info("Admin batch-unmarked %d wishes as printed", cleared)
+    return {"unprinted_count": cleared}
+
+
 @admin_wishes_router.get("/wish-cards")
 def get_wish_cards(
     wish_ids: str | None = Query(None),
@@ -586,4 +657,53 @@ def unmark_purchased(
     db.refresh(wish)
 
     logger.info("Admin unmarked wish (id=%d) as purchased", wish_id)
+    return WishDetail(**build_wish_detail(wish, person, db))
+
+
+@admin_wishes_router.post("/{wish_id}/mark-printed")
+def mark_printed(
+    wish_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> WishDetail:
+    """Mark a wish as printed (``printed_at`` = now, UTC).
+
+    Stamps when the wish's card was printed; re-marking overwrites the
+    timestamp.  Does **not** change any other field.
+    """
+    wish = get_active_or_404(db, Wish, wish_id, "Wish not found")
+    person = get_or_404(db, Person, wish.person_id, "Person not found") if wish.person_id is not None else None
+
+    wish.printed_at = datetime.now(timezone.utc)
+
+    db.commit()
+    db.refresh(wish)
+
+    logger.info("Admin marked wish (id=%d) as printed", wish_id)
+    return WishDetail(**build_wish_detail(wish, person, db))
+
+
+@admin_wishes_router.post("/{wish_id}/unmark-printed")
+def unmark_printed(
+    wish_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> WishDetail:
+    """Undo mark-printed on any active wish.
+
+    Clears ``printed_at``.  400 if the wish is not marked printed.
+    """
+    wish = get_active_or_404(db, Wish, wish_id, "Wish not found")
+
+    if wish.printed_at is None:
+        raise HTTPException(status_code=400, detail="Wish is not marked as printed")
+
+    person = get_or_404(db, Person, wish.person_id, "Person not found") if wish.person_id is not None else None
+
+    wish.printed_at = None
+
+    db.commit()
+    db.refresh(wish)
+
+    logger.info("Admin unmarked wish (id=%d) as printed", wish_id)
     return WishDetail(**build_wish_detail(wish, person, db))

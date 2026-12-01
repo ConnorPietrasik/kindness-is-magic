@@ -429,6 +429,7 @@ WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "purchased_where": Wish.purchased_where,
     "received_at": Wish.received_at,
     "purchaser_note": Wish.purchaser_note,
+    "printed_at": Wish.printed_at,
     "created_at": Wish.created_at,
     "person_given_name": Person.given_name,
     "person_role": Person.role,
@@ -472,6 +473,7 @@ PURCHASER_WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "purchased_where": Wish.purchased_where,
     "received_at": Wish.received_at,
     "purchaser_note": Wish.purchaser_note,
+    "printed_at": Wish.printed_at,
     "created_at": Wish.created_at,
 }
 
@@ -517,6 +519,7 @@ WISH_SEARCH_EXACT_FIELDS: frozenset[str] = frozenset({"person_role", "person_age
 WISH_DATE_RANGE_FIELDS: dict[str, ColumnElement] = {
     "purchased_at": Wish.purchased_at,
     "received_at": Wish.received_at,
+    "printed_at": Wish.printed_at,
     "created_at": Wish.created_at,
     "referrer_pickup_window": WISH_REFERRER.pickup_window,
 }

@@ -28,6 +28,7 @@ const mockChildPerson: PersonDetail = {
       purchased_where: null,
       received_at: null,
       purchaser_note: null,
+      printed_at: null,
       deleted_at: null,
     },
     {
@@ -42,6 +43,7 @@ const mockChildPerson: PersonDetail = {
       purchased_where: null,
       received_at: null,
       purchaser_note: null,
+      printed_at: null,
       deleted_at: null,
     },
   ],
@@ -70,6 +72,7 @@ const mockAdultPerson: PersonDetail = {
       purchased_where: null,
       received_at: null,
       purchaser_note: null,
+      printed_at: null,
       deleted_at: null,
     },
   ],

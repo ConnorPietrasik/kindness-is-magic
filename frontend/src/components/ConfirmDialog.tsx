@@ -75,8 +75,9 @@ export const ConfirmDialog = memo(function ConfirmDialog({
 
   if (!open) return null;
 
+  // no-print: an open confirm must never print onto (e.g.) a card sheet.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
+    <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
       <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-2xl" role="alertdialog" aria-modal="true">
         <p className="mb-4 text-sm text-gray-700">
           {title}

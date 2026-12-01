@@ -53,6 +53,9 @@ export interface WishCard {
       only when the print page's "include purchase info" option is on. */
   purchased_where: string | null;
   purchaser_note: string | null;
+  /** Purchaser/admin sheets only (null on the public sheet) — when the wish was
+      last marked printed. Feeds the sheet's print actions; never printed on the card. */
+  printed_at: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -71,10 +74,11 @@ export interface WishCardPersonOwner {
 
 /** A wish feeding a card — the public sheet's plain content summary or the
     purchaser/admin sheets' `WishCardWish` (which adds the optional
-    purchase-tracking fields). */
+    purchase-tracking and printed-at fields). */
 export type CardWishSource = DonorWishSummary & {
   purchased_where?: string | null;
   purchaser_note?: string | null;
+  printed_at?: string | null;
 };
 
 /** Wish types that appear on person cards, in card order (adults have only "adult"). */
@@ -106,6 +110,7 @@ export function personCard(owner: WishCardPersonOwner, wish: CardWishSource): Wi
     color: wish.color,
     purchased_where: wish.purchased_where ?? null,
     purchaser_note: wish.purchaser_note ?? null,
+    printed_at: wish.printed_at ?? null,
   };
 }
 
@@ -133,6 +138,7 @@ export function buildWishCardsFromGroups(groups: WishCardFamily[]): WishCard[] {
         color: familyWish.color,
         purchased_where: familyWish.purchased_where,
         purchaser_note: familyWish.purchaser_note,
+        printed_at: familyWish.printed_at,
       });
     }
     for (const person of fam.people) {

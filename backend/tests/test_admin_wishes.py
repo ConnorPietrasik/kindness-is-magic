@@ -562,8 +562,19 @@ class TestListWishesNewFields:
             "referrer_name",
             "referrer_phone_number",
             "referrer_pickup_window",
+            "printed_at",
         ):
             assert field in item
+
+    def test_columns_selection_printed_at(self, logged_in_admin, wish_tree, db):
+        """printed_at is selectable via columns and carries the record value."""
+        wish_tree["wishes"][0].printed_at = datetime(2026, 6, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+        resp = logged_in_admin.get(f"/api/admin/wishes?columns=printed_at&person_id={wish_tree['person'].id}")
+        assert resp.status_code == 200
+        by_desc = {w["description"]: w for w in resp.json()["wishes"]}
+        assert by_desc["A backpack"]["printed_at"] == "2026-06-01T09:00:00Z"
+        assert by_desc["A doll"]["printed_at"] is None
 
     def test_columns_selection_sends_only_requested_new_fields(self, logged_in_admin, wish_tree):
         """columns=... sends exactly the requested fields (+ required fields)."""
@@ -913,6 +924,19 @@ class TestDateRangeSearch:
         assert resp.status_code == 200
         assert [w["id"] for w in resp.json()["wishes"]] == [wish_tree["wishes"][0].id]
 
+    def test_printed_at_range(self, logged_in_admin, wish_tree, db):
+        """printed_at from/to day boundaries (same-day selects that day only)."""
+        w1, w2 = wish_tree["wishes"]
+        w1.printed_at = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
+        w2.printed_at = datetime(2026, 6, 2, 23, 59, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = logged_in_admin.get("/api/admin/wishes?printed_at_from=2026-06-01&printed_at_to=2026-06-01")
+        assert resp.status_code == 200
+        assert [w["id"] for w in resp.json()["wishes"]] == [w1.id]
+        resp = logged_in_admin.get("/api/admin/wishes?printed_at_from=2026-06-02")
+        assert [w["id"] for w in resp.json()["wishes"]] == [w2.id]
+
     def test_referrer_pickup_window_both_owner_paths(self, logged_in_admin, wish_tree, db):
         """The pickup-window range resolves on both the person and direct family paths."""
         wish_tree["referrer"].pickup_window = datetime(2026, 4, 5, 12, 0, 0, tzinfo=timezone.utc)
@@ -1006,6 +1030,18 @@ class TestWishSorting:
         items = resp.json()["wishes"]
         assert items[0]["id"] == wish_tree["wishes"][0].id
         assert all(w["purchased_at"] is None for w in items[1:])
+
+    def test_sort_printed_at_desc_nulls_last(self, logged_in_admin, wish_tree, db):
+        """printed_at desc: the printed wish leads, unmarked (NULL) last in both directions."""
+        wishes = wish_tree["wishes"]
+        wishes[0].printed_at = datetime(2026, 3, 10, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+        for sort_param in ("-printed_at", "printed_at"):
+            resp = logged_in_admin.get(f"/api/admin/wishes?sort={sort_param}")
+            assert resp.status_code == 200
+            items = resp.json()["wishes"]
+            assert items[0]["id"] == wishes[0].id
+            assert all(w["printed_at"] is None for w in items[1:])
 
     def test_sort_family_name(self, logged_in_admin, wish_tree, second_family_with_wishes):
         resp = logged_in_admin.get("/api/admin/wishes?sort=family_name")
@@ -2421,6 +2457,266 @@ class TestBatchMarkPurchased:
 
 
 # ---------------------------------------------------------------------------
+# Mark-printed endpoint tests
+# ---------------------------------------------------------------------------
+
+
+class TestMarkPrinted:
+    def test_mark_printed_sets_timestamp(self, test_client, admin_user, wish_tree, db):
+        """mark-printed sets printed_at (now, UTC) and nothing else."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish = wish_tree["wishes"][0]
+        resp = test_client.post(f"/api/admin/wishes/{wish.id}/mark-printed")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["printed_at"] is not None
+        assert data["purchased_at"] is None
+        assert data["assigned_to_id"] is None
+
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.printed_at is not None
+
+    def test_remark_printed_overwrites(self, test_client, admin_user, wish_tree, db):
+        """Re-marking overwrites the timestamp (reads as last marked printed)."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish = wish_tree["wishes"][0]
+        wish.printed_at = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = test_client.post(f"/api/admin/wishes/{wish.id}/mark-printed")
+        assert resp.status_code == 200
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.printed_at > datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+
+    def test_mark_printed_family_wish(self, test_client, admin_user, wish_tree, db):
+        """Family wishes can be marked printed (person fields stay null)."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        w = family_wish(db, wish_tree)
+        resp = test_client.post(f"/api/admin/wishes/{w.id}/mark-printed")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["printed_at"] is not None
+        assert data["person_id"] is None
+
+    def test_mark_printed_nonexistent_404(self, test_client, admin_user):
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        resp = test_client.post("/api/admin/wishes/99999/mark-printed")
+        assert resp.status_code == 404
+
+    def test_mark_printed_soft_deleted_404(self, test_client, admin_user, wish_tree, db):
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish = wish_tree["wishes"][0]
+        wish.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        resp = test_client.post(f"/api/admin/wishes/{wish.id}/mark-printed")
+        assert resp.status_code == 404
+
+    def test_unmark_printed_clears(self, test_client, admin_user, wish_tree, db):
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish = wish_tree["wishes"][0]
+        wish.printed_at = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = test_client.post(f"/api/admin/wishes/{wish.id}/unmark-printed")
+        assert resp.status_code == 200
+        assert resp.json()["printed_at"] is None
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.printed_at is None
+
+    def test_unmark_printed_not_marked_400(self, test_client, admin_user, wish_tree):
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        resp = test_client.post(f"/api/admin/wishes/{wish_tree['wishes'][0].id}/unmark-printed")
+        assert resp.status_code == 400
+
+    def test_non_admin_mark_printed_403(self, test_client, referrer_user, wish_tree):
+        test_client.post(
+            "/api/auth/login",
+            json={"email": referrer_user.email, "password": "RefPass1234!"},
+        )
+        resp = test_client.post(f"/api/admin/wishes/{wish_tree['wishes'][0].id}/mark-printed")
+        assert resp.status_code == 403
+        resp = test_client.post(f"/api/admin/wishes/{wish_tree['wishes'][0].id}/unmark-printed")
+        assert resp.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Batch mark/unmark printed tests
+# ---------------------------------------------------------------------------
+
+
+class TestBatchPrintMark:
+    def test_batch_mark_success_multiple(self, test_client, admin_user, wish_tree, second_family_with_wishes, db):
+        """Batch mark sets printed_at (now) on all selected wishes."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wishes = wish_tree["wishes"] + second_family_with_wishes["wishes"]
+        resp = test_client.post("/api/admin/wishes/batch-mark-printed", json={"wish_ids": [w.id for w in wishes]})
+        assert resp.status_code == 200
+        assert resp.json() == {"printed_count": 4}
+
+        fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
+        for w in wishes:
+            assert fresh[w.id].printed_at is not None
+
+    def test_batch_mark_duplicate_ids_counted_once(self, test_client, admin_user, wish_tree, db):
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wishes = wish_tree["wishes"]
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-printed",
+            json={"wish_ids": [wishes[0].id, wishes[0].id, wishes[1].id]},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"printed_count": 2}
+
+    def test_batch_mark_fail_fast_missing(self, test_client, admin_user, wish_tree, db):
+        """A missing wish ID → 400 and nothing is stamped."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish = wish_tree["wishes"][0]
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-printed",
+            json={"wish_ids": [wish.id, 99999]},
+        )
+        assert resp.status_code == 400
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.printed_at is None
+
+    def test_batch_mark_fail_fast_soft_deleted(self, test_client, admin_user, wish_tree, db):
+        """A soft-deleted wish ID → 400 and nothing is stamped."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wishes = wish_tree["wishes"]
+        wishes[1].deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-printed",
+            json={"wish_ids": [w.id for w in wishes]},
+        )
+        assert resp.status_code == 400
+        fresh = db.query(Wish).filter(Wish.id == wishes[0].id).first()
+        assert fresh.printed_at is None
+
+    def test_batch_mark_empty_wish_ids_422(self, test_client, admin_user):
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        resp = test_client.post("/api/admin/wishes/batch-mark-printed", json={"wish_ids": []})
+        assert resp.status_code == 422
+
+    def test_batch_unmark_clears_only_marked(self, test_client, admin_user, wish_tree, db):
+        """Unmark clears printed_at where set; never-marked wishes are untouched
+        and the count reports wishes actually cleared."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        w1, w2 = wish_tree["wishes"]
+        w1.printed_at = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = test_client.post(
+            "/api/admin/wishes/batch-unmark-printed",
+            json={"wish_ids": [w1.id, w2.id]},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"unprinted_count": 1}
+
+        fresh1 = db.query(Wish).filter(Wish.id == w1.id).first()
+        fresh2 = db.query(Wish).filter(Wish.id == w2.id).first()
+        assert fresh1.printed_at is None
+        assert fresh2.printed_at is None
+
+    def test_batch_unmark_all_unmarked_is_noop(self, test_client, admin_user, wish_tree):
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wishes = wish_tree["wishes"]
+        resp = test_client.post(
+            "/api/admin/wishes/batch-unmark-printed",
+            json={"wish_ids": [w.id for w in wishes]},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"unprinted_count": 0}
+
+    def test_batch_unmark_fail_fast_missing(self, test_client, admin_user, wish_tree, db):
+        """A missing wish ID → 400 and nothing is cleared."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        w1, w2 = wish_tree["wishes"]
+        w1.printed_at = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = test_client.post(
+            "/api/admin/wishes/batch-unmark-printed",
+            json={"wish_ids": [w1.id, 99999]},
+        )
+        assert resp.status_code == 400
+        fresh1 = db.query(Wish).filter(Wish.id == w1.id).first()
+        fresh2 = db.query(Wish).filter(Wish.id == w2.id).first()
+        assert fresh1.printed_at is not None
+        assert fresh2.printed_at is None
+
+    def test_batch_unmark_empty_wish_ids_422(self, test_client, admin_user):
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        resp = test_client.post("/api/admin/wishes/batch-unmark-printed", json={"wish_ids": []})
+        assert resp.status_code == 422
+
+    def test_non_admin_batch_print_mark_403(self, test_client, referrer_user, wish_tree):
+        test_client.post(
+            "/api/auth/login",
+            json={"email": referrer_user.email, "password": "RefPass1234!"},
+        )
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-printed",
+            json={"wish_ids": [wish_tree["wishes"][0].id]},
+        )
+        assert resp.status_code == 403
+        resp = test_client.post(
+            "/api/admin/wishes/batch-unmark-printed",
+            json={"wish_ids": [wish_tree["wishes"][0].id]},
+        )
+        assert resp.status_code == 403
+
+
+# ---------------------------------------------------------------------------
 # Wish cards endpoint tests
 # ---------------------------------------------------------------------------
 
@@ -2463,6 +2759,25 @@ class TestAdminWishCards:
         assert [w["description"] for w in person["wishes"]] == ["A backpack", "A doll"]
         # Purchase-tracking fields ride along (null until set) — the print option renders them
         assert all(w["purchased_where"] is None and w["purchaser_note"] is None for w in person["wishes"])
+
+    def test_printed_at_on_cards_and_sheet_is_read_only(self, test_client, wish_tree, db):
+        """printed_at rides along on card wishes, and fetching the sheet never
+        stamps it (explicit mark-printed is the only writer)."""
+        for w in wish_tree["wishes"]:
+            w.assigned_to_id = wish_tree["admin"].id
+        wish_tree["wishes"][0].printed_at = datetime(2026, 6, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+        self._login_tree_admin(test_client, wish_tree)
+
+        resp = test_client.get("/api/admin/wishes/wish-cards")
+        assert resp.status_code == 200
+        person = resp.json()[0]["people"][0]
+        by_id = {w["id"]: w for w in person["wishes"]}
+        assert by_id[wish_tree["wishes"][0].id]["printed_at"] is not None
+        assert by_id[wish_tree["wishes"][1].id]["printed_at"] is None
+
+        fresh = db.query(Wish).filter(Wish.id == wish_tree["wishes"][1].id).first()
+        assert fresh.printed_at is None
 
     def test_family_wish_card_when_assigned(self, test_client, wish_tree, db):
         """An assigned family wish leads the family block as a family card."""

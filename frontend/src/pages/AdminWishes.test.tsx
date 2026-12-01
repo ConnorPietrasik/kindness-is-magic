@@ -46,6 +46,7 @@ const mockWish1: WishListSummary = {
   purchased_where: null,
   received_at: null,
   purchaser_note: null,
+  printed_at: null,
   created_at: "2025-11-01T09:30:00Z",
 };
 
@@ -80,6 +81,7 @@ const mockWish2: WishListSummary = {
   purchased_where: "Target",
   received_at: "2025-12-20T00:00:00Z",
   purchaser_note: "Got a great deal",
+  printed_at: null,
   created_at: "2025-11-02T10:00:00Z",
 };
 
@@ -114,6 +116,7 @@ const mockFamilyWish: WishListSummary = {
   purchased_where: null,
   received_at: null,
   purchaser_note: null,
+  printed_at: null,
   created_at: "2025-11-03T08:00:00Z",
 };
 
@@ -137,6 +140,7 @@ const mockWishDetail: WishDetail = {
   purchased_where: null,
   received_at: null,
   purchaser_note: null,
+  printed_at: null,
   deleted_at: null,
   person_id: 10,
   person_given_name: "Alice",
@@ -659,6 +663,38 @@ describe("AdminWishes", () => {
     await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Print wish card" }));
     expect(screen.getByTestId("location")).toHaveTextContent("/admin/wishes/wish-cards?wish_ids=1");
+  });
+
+  it("offers Mark printed / Mark unprinted in the row menu per printed_at", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [mockWish1, { ...mockWish2, printed_at: "2026-06-01T09:00:00Z" }],
+      total: 2,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    const markSpy = vi.spyOn(api, "adminMarkPrinted").mockResolvedValue(mockWishDetail);
+    const unmarkSpy = vi.spyOn(api, "adminUnmarkPrinted").mockResolvedValue({ ...mockWishDetail, printed_at: null });
+
+    wrap(<AdminWishes />);
+
+    const jacketRow = (await screen.findByText("Winter jacket")).closest("tr");
+    const legoRow = screen.getByText("LEGO set").closest("tr");
+    if (!jacketRow || !legoRow) throw new Error("rows not found");
+
+    await user.click(within(jacketRow).getByRole("button", { name: "More actions" }));
+    expect(within(jacketRow).getByRole("menuitem", { name: "Mark printed" })).toBeInTheDocument();
+    expect(within(jacketRow).queryByRole("menuitem", { name: "Mark unprinted" })).not.toBeInTheDocument();
+    await user.click(within(jacketRow).getByRole("menuitem", { name: "Mark printed" }));
+    await waitFor(() => expect(markSpy).toHaveBeenCalledWith(1));
+
+    await user.click(within(legoRow).getByRole("button", { name: "More actions" }));
+    expect(within(legoRow).getByRole("menuitem", { name: "Mark unprinted" })).toBeInTheDocument();
+    expect(within(legoRow).queryByRole("menuitem", { name: "Mark printed" })).not.toBeInTheDocument();
+    await user.click(within(legoRow).getByRole("menuitem", { name: "Mark unprinted" }));
+    await waitFor(() => expect(unmarkSpy).toHaveBeenCalledWith(2));
   });
 
   it("prints wish cards for the checkbox selection", async () => {

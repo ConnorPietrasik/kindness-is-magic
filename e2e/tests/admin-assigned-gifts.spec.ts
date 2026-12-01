@@ -25,6 +25,7 @@ import {
   listWishesViaApi,
   loginViaApi,
 } from "../helpers/api";
+import { giftHeaders, resetColumnsViaGear } from "../helpers/assertions";
 import { getAdminEmail } from "../helpers/env";
 
 const SUFFIX = Math.random().toString(36).slice(2, 8);
@@ -60,23 +61,8 @@ function plusDays(day: string, days: number): string {
 
 const STORAGE_ADMIN = "storage/admin.json";
 
-/** Draggable column headers of the assigned-gifts table (checkbox/Actions excluded). */
-const giftHeaders = (page: import("@playwright/test").Page) => page.locator("thead th[draggable]");
-
 // Sortable headers carry the idle ⇅ arrow glyph in their text.
 const DEFAULT_GIFT_HEADERS = ["ID", "Person⇅", "Family⇅", "Type⇅", "Description⇅", "Size⇅", "Color⇅", "Purchased⇅"];
-
-/**
- * Column order/visibility preferences persist in the page's localStorage,
- * which a storageState file may carry over (e.g. if storage/admin.json is
- * ever re-captured from a browser with a customized layout). Header-touching
- * tests restore defaults via the gear reset before asserting, instead of
- * trusting a clean slate (same normalization as column-order.spec.ts).
- */
-const resetColumnsViaGear = async (page: import("@playwright/test").Page) => {
-  await page.getByRole("button", { name: "Toggle columns" }).click();
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
-};
 
 /**
  * Header cell by its visible text prefix — the th's accessible name is composed

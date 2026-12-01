@@ -22,6 +22,7 @@
  *   afterAll.
  */
 import { expect, test } from "@playwright/test";
+import { resetColumnsViaGear } from "../helpers/assertions";
 import {
   approveWishChain,
   createDonorWithUser,
@@ -59,20 +60,6 @@ const REORDERED_FAMILY_HEADERS = [
 ];
 
 const familyHeaders = (page: import("@playwright/test").Page) => page.locator("thead").getByRole("columnheader");
-
-/**
- * Column order/visibility preferences persist in the page's localStorage,
- * which a storageState file may carry over (e.g. if storage/admin.json is
- * ever re-captured from a browser with a customized layout). Admin tests
- * restore defaults via the gear reset before asserting the default header
- * order, instead of trusting a clean slate. (Contexts created without
- * storageState — e.g. the donor test — start with empty localStorage and
- * need no normalization.)
- */
-const resetColumnsViaGear = async (page: import("@playwright/test").Page) => {
-  await page.getByRole("button", { name: "Toggle columns" }).click();
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
-};
 
 test.describe("Admin families — column order", () => {
   test("drag reorders columns, order persists across reload, reset restores default", async ({ browser }) => {

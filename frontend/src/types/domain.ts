@@ -277,6 +277,7 @@ export interface WishSummary {
   purchased_where: string | null;
   received_at: string | null;
   purchaser_note: string | null;
+  printed_at: string | null;
   deleted_at: string | null;
 }
 
@@ -302,6 +303,8 @@ export interface DonorWishSummary {
 export interface WishCardWish extends DonorWishSummary {
   purchased_where: string | null;
   purchaser_note: string | null;
+  /** When the card was last marked printed (sheet-page print tracking; not printed on the card). */
+  printed_at: string | null;
 }
 
 /** Mirrors WishListSummary — wish with person/family/assignee context for admin list.
@@ -354,6 +357,7 @@ export interface WishListSummary {
   purchased_where: string | null;
   received_at: string | null;
   purchaser_note: string | null;
+  printed_at: string | null;
   created_at: string | null;
 }
 
@@ -380,6 +384,11 @@ export interface WishBatchMarkPurchased {
   purchased_at?: string | null;
   purchased_where?: string | null;
   received_at?: string | null;
+}
+
+/** Payload for the batch-mark-printed / batch-unmark-printed endpoints (both take the same shape). */
+export interface WishBatchPrintMark {
+  wish_ids: number[];
 }
 
 /** Admin-only wish update schema (includes purchase-tracking fields). */
@@ -898,6 +907,7 @@ export interface PurchaserWishSummary {
   purchased_where: string | null;
   received_at: string | null;
   purchaser_note: string | null;
+  printed_at: string | null;
   created_at: string | null;
 }
 

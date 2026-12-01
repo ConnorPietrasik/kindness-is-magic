@@ -74,14 +74,20 @@ export function useColumnVisibility(resourceKey: string) {
     if (resourceKey === "adminPeople") resolved.add("wishes");
     // "family_count" always sent for referrers — needed for "X / Y" display in family_limit column
     if (resourceKey === "adminReferrers") resolved.add("family_count");
-    // "purchased_at" always sent for the wish list — the row's Mark/Unmark
+    // adminWishes always sends "purchased_at" (the row's Mark/Unmark
     // purchased button depends on it, so hiding the column must not change
-    // which button a purchased row offers
-    if (resourceKey === "adminWishes") resolved.add("purchased_at");
+    // which button a purchased row offers) and "printed_at" (the row
+    // kebab's Mark printed / Mark unprinted item depends on it)
+    if (resourceKey === "adminWishes") {
+      resolved.add("purchased_at");
+      resolved.add("printed_at");
+    }
     // The admin assigned-gifts mark-purchased dialog prefills from the row
-    // (no detail refetch) — its fields must survive column hiding
+    // (no detail refetch) — its fields must survive column hiding; the row
+    // kebab's Mark printed / Mark unprinted item also needs printed_at
     if (resourceKey === "adminAssignedGifts")
-      for (const f of ["person_given_name", "purchased_at", "purchased_where", "purchaser_note", "received_at"]) resolved.add(f);
+      for (const f of ["person_given_name", "purchased_at", "purchased_where", "purchaser_note", "received_at", "printed_at"])
+        resolved.add(f);
     return Array.from(resolved);
   }, [resourceKey, visibleColumns]);
 

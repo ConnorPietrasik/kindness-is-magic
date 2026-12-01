@@ -247,6 +247,7 @@ class TestPurchaserListWishes:
             assert w["family_cash_only"] is False
             assert w["referrer_pickup_window"] is None
             assert w["created_at"] is not None
+            assert w["printed_at"] is None
             # Has family_id for wishlist linking
             assert "family_id" in w
             assert w["family_id"] == purchaser_wish_tree["family"].id
@@ -558,6 +559,18 @@ class TestPurchaserSort:
         items = resp.json()["wishes"]
         assert items[0]["id"] == wishes[0].id
         assert all(w["purchased_at"] is None for w in items[1:])
+
+    def test_sort_printed_at_nulls_last(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """printed_at: the printed wish leads, unmarked (NULL) last in both directions."""
+        wishes = purchaser_wish_tree["wishes"]
+        wishes[0].printed_at = datetime(2026, 3, 10, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+        for sort_param in ("printed_at", "-printed_at"):
+            resp = logged_in_purchaser.get(f"/api/purchaser/wishes?sort={sort_param}")
+            assert resp.status_code == 200
+            items = resp.json()["wishes"]
+            assert items[0]["id"] == wishes[0].id
+            assert all(w["printed_at"] is None for w in items[1:])
 
     def test_sort_person_age_nulls_last(self, logged_in_purchaser, purchaser_wish_tree, db):
         """person_age: the younger person's wish sorts first; the family wish
@@ -899,6 +912,19 @@ class TestPurchaserDateRangeSearch:
         resp = logged_in_purchaser.get("/api/purchaser/wishes?received_at_from=2026-04-05&received_at_to=2026-04-05")
         assert resp.status_code == 200
         assert [w["id"] for w in resp.json()["wishes"]] == [w1.id]
+
+    def test_printed_at_range(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """printed_at from/to day boundaries (same-day selects that day only)."""
+        w1, w2 = purchaser_wish_tree["wishes"]
+        w1.printed_at = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
+        w2.printed_at = datetime(2026, 6, 2, 23, 59, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?printed_at_from=2026-06-01&printed_at_to=2026-06-01")
+        assert resp.status_code == 200
+        assert [w["id"] for w in resp.json()["wishes"]] == [w1.id]
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?printed_at_from=2026-06-02")
+        assert [w["id"] for w in resp.json()["wishes"]] == [w2.id]
 
     def test_created_at_range(self, logged_in_purchaser, purchaser_wish_tree, db):
         """created_at from/to day boundaries (same-day selects that day only)."""
@@ -1435,6 +1461,176 @@ class TestPurchaserBatchMarkPurchased:
 
 
 # ---------------------------------------------------------------------------
+# Mark-printed endpoint tests
+# ---------------------------------------------------------------------------
+
+
+class TestPurchaserMarkPrinted:
+    def test_mark_printed_sets_timestamp(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """mark-printed sets printed_at (now, UTC) and nothing else."""
+        wish = purchaser_wish_tree["wishes"][0]
+        resp = logged_in_purchaser.post(f"/api/purchaser/wishes/{wish.id}/mark-printed")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["printed_at"] is not None
+        assert data["purchased_at"] is None
+        assert data["assigned_to_id"] == purchaser_wish_tree["purchaser"].id
+
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.printed_at is not None
+
+    def test_remark_printed_overwrites(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """Re-marking overwrites the timestamp (reads as last marked printed)."""
+        wish = purchaser_wish_tree["wishes"][0]
+        wish.printed_at = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.post(f"/api/purchaser/wishes/{wish.id}/mark-printed")
+        assert resp.status_code == 200
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.printed_at > datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+
+    def test_mark_printed_unassigned_wish_403(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """A wish not assigned to the caller → 403 (family wish, unassigned)."""
+        w = db.query(Wish).filter(Wish.family_id == purchaser_wish_tree["family"].id, Wish.type == WishType.family).first()
+        resp = logged_in_purchaser.post(f"/api/purchaser/wishes/{w.id}/mark-printed")
+        assert resp.status_code == 403
+
+    def test_mark_printed_other_purchasers_wish_403(self, logged_in_purchaser, purchaser_wish_tree, second_purchaser, db):
+        wishes = purchaser_wish_tree["wishes"]
+        wishes[1].assigned_to_id = second_purchaser.id
+        db.commit()
+        resp = logged_in_purchaser.post(f"/api/purchaser/wishes/{wishes[1].id}/mark-printed")
+        assert resp.status_code == 403
+
+    def test_mark_printed_nonexistent_404(self, logged_in_purchaser):
+        resp = logged_in_purchaser.post("/api/purchaser/wishes/99999/mark-printed")
+        assert resp.status_code == 404
+
+    def test_mark_printed_soft_deleted_404(self, logged_in_purchaser, purchaser_wish_tree, db):
+        wish = purchaser_wish_tree["wishes"][0]
+        wish.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        resp = logged_in_purchaser.post(f"/api/purchaser/wishes/{wish.id}/mark-printed")
+        assert resp.status_code == 404
+
+    def test_unmark_printed_clears(self, logged_in_purchaser, purchaser_wish_tree, db):
+        wish = purchaser_wish_tree["wishes"][0]
+        wish.printed_at = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.post(f"/api/purchaser/wishes/{wish.id}/unmark-printed")
+        assert resp.status_code == 200
+        assert resp.json()["printed_at"] is None
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.printed_at is None
+
+    def test_unmark_printed_not_marked_400(self, logged_in_purchaser, purchaser_wish_tree):
+        resp = logged_in_purchaser.post(f"/api/purchaser/wishes/{purchaser_wish_tree['wishes'][0].id}/unmark-printed")
+        assert resp.status_code == 400
+
+    def test_unmark_printed_unassigned_wish_403(self, logged_in_purchaser, purchaser_wish_tree, db):
+        w = db.query(Wish).filter(Wish.family_id == purchaser_wish_tree["family"].id, Wish.type == WishType.family).first()
+        w.printed_at = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+        resp = logged_in_purchaser.post(f"/api/purchaser/wishes/{w.id}/unmark-printed")
+        assert resp.status_code == 403
+
+
+class TestPurchaserBatchPrintMark:
+    def test_batch_mark_success(self, logged_in_purchaser, purchaser_wish_tree, db):
+        wishes = purchaser_wish_tree["wishes"]
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-printed",
+            json={"wish_ids": [w.id for w in wishes]},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"printed_count": 2}
+
+        fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
+        for w in wishes:
+            assert fresh[w.id].printed_at is not None
+
+    def test_batch_mark_duplicate_ids_counted_once(self, logged_in_purchaser, purchaser_wish_tree):
+        wishes = purchaser_wish_tree["wishes"]
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-printed",
+            json={"wish_ids": [wishes[0].id, wishes[0].id, wishes[1].id]},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"printed_count": 2}
+
+    def test_batch_mark_missing_wish_404_fail_fast(self, logged_in_purchaser, purchaser_wish_tree, db):
+        wish = purchaser_wish_tree["wishes"][0]
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-printed",
+            json={"wish_ids": [wish.id, 99999]},
+        )
+        assert resp.status_code == 404
+
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.printed_at is None
+
+    def test_batch_mark_soft_deleted_wish_404_fail_fast(self, logged_in_purchaser, purchaser_wish_tree, db):
+        wishes = purchaser_wish_tree["wishes"]
+        wishes[1].deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-printed",
+            json={"wish_ids": [w.id for w in wishes]},
+        )
+        assert resp.status_code == 404
+
+        fresh = db.query(Wish).filter(Wish.id == wishes[0].id).first()
+        assert fresh.printed_at is None
+
+    def test_batch_mark_unassigned_wish_403_fail_fast(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """A wish not assigned to the caller (the family wish) → 403, nothing stamped."""
+        wishes = purchaser_wish_tree["wishes"]
+        fam_wish = db.query(Wish).filter(Wish.family_id == purchaser_wish_tree["family"].id, Wish.type == WishType.family).first()
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-printed",
+            json={"wish_ids": [wishes[0].id, fam_wish.id]},
+        )
+        assert resp.status_code == 403
+
+        fresh = db.query(Wish).filter(Wish.id == wishes[0].id).first()
+        assert fresh.printed_at is None
+
+    def test_batch_mark_empty_wish_ids_422(self, logged_in_purchaser):
+        resp = logged_in_purchaser.post("/api/purchaser/wishes/batch-mark-printed", json={"wish_ids": []})
+        assert resp.status_code == 422
+
+    def test_batch_unmark_clears_only_marked(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """Unmark clears printed_at where set; the count reports wishes cleared."""
+        w1, w2 = purchaser_wish_tree["wishes"]
+        w1.printed_at = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-unmark-printed",
+            json={"wish_ids": [w1.id, w2.id]},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"unprinted_count": 1}
+
+        fresh1 = db.query(Wish).filter(Wish.id == w1.id).first()
+        fresh2 = db.query(Wish).filter(Wish.id == w2.id).first()
+        assert fresh1.printed_at is None
+        assert fresh2.printed_at is None
+
+    def test_batch_unmark_unassigned_wish_403_fail_fast(self, logged_in_purchaser, purchaser_wish_tree, db):
+        wishes = purchaser_wish_tree["wishes"]
+        fam_wish = db.query(Wish).filter(Wish.family_id == purchaser_wish_tree["family"].id, Wish.type == WishType.family).first()
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-unmark-printed",
+            json={"wish_ids": [wishes[0].id, fam_wish.id]},
+        )
+        assert resp.status_code == 403
+
+
+# ---------------------------------------------------------------------------
 # Patch endpoint tests
 # ---------------------------------------------------------------------------
 
@@ -1590,6 +1786,24 @@ class TestPurchaserWishCards:
         assert person["wishes"][1]["color"] is None
         # Purchase-tracking fields ride along (null until set) — the print option renders them
         assert all(w["purchased_where"] is None and w["purchaser_note"] is None for w in person["wishes"])
+        assert all(w["printed_at"] is None for w in person["wishes"])
+
+    def test_printed_at_on_cards_and_sheet_is_read_only(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """printed_at rides along on card wishes, and fetching the sheet never
+        stamps it (explicit mark-printed is the only writer)."""
+        wishes = purchaser_wish_tree["wishes"]
+        wishes[0].printed_at = datetime(2026, 6, 1, 9, 0, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wish-cards")
+        assert resp.status_code == 200
+        person = resp.json()[0]["people"][0]
+        by_id = {w["id"]: w for w in person["wishes"]}
+        assert by_id[wishes[0].id]["printed_at"] is not None
+        assert by_id[wishes[1].id]["printed_at"] is None
+
+        fresh = db.query(Wish).filter(Wish.id == wishes[1].id).first()
+        assert fresh.printed_at is None
 
     def test_family_wish_card_when_assigned(self, logged_in_purchaser, purchaser_wish_tree, db):
         """An assigned family wish leads the family block as a family card."""
@@ -1812,6 +2026,10 @@ class TestPurchaserAuthorization:
         assert test_client.get("/api/purchaser/wishes").status_code == 403
         assert test_client.get("/api/purchaser/wishes/1").status_code == 403
         assert test_client.get("/api/purchaser/wish-cards").status_code == 403
+        assert test_client.post("/api/purchaser/wishes/1/mark-printed").status_code == 403
+        assert test_client.post("/api/purchaser/wishes/1/unmark-printed").status_code == 403
+        assert test_client.post("/api/purchaser/wishes/batch-mark-printed", json={"wish_ids": [1]}).status_code == 403
+        assert test_client.post("/api/purchaser/wishes/batch-unmark-printed", json={"wish_ids": [1]}).status_code == 403
 
     def test_referrer_cannot_access_purchaser_routes(self, test_client, referrer_user):
         """Referrer user gets 403 on purchaser routes."""

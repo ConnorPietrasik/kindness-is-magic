@@ -118,6 +118,8 @@ export interface AdminWishesListParams extends AdminListParams {
   purchased_at_to?: string;
   received_at_from?: string;
   received_at_to?: string;
+  printed_at_from?: string;
+  printed_at_to?: string;
   created_at_from?: string;
   created_at_to?: string;
   referrer_pickup_window_from?: string;

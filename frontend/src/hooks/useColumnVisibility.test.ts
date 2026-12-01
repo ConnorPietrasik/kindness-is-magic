@@ -97,6 +97,20 @@ describe("useColumnVisibility", () => {
     expect(result.current.apiColumns).toContain("purchased_at");
   });
 
+  it("keeps printed_at in adminWishes and adminAssignedGifts apiColumns when the column is hidden", () => {
+    // The row kebab's Mark printed / Mark unprinted item depends on the field
+    localStorage.setItem("kim:columns:adminWishes", JSON.stringify(["display_id", "description"]));
+    localStorage.setItem("kim:columns:adminAssignedGifts", JSON.stringify(["display_id", "description"]));
+
+    const { result: wishesResult } = renderHook(() => useColumnVisibility("adminWishes"));
+    expect(wishesResult.current.visibleColumns).not.toContain("printed_at");
+    expect(wishesResult.current.apiColumns).toContain("printed_at");
+
+    const { result: giftsResult } = renderHook(() => useColumnVisibility("adminAssignedGifts"));
+    expect(giftsResult.current.visibleColumns).not.toContain("printed_at");
+    expect(giftsResult.current.apiColumns).toContain("printed_at");
+  });
+
   it("resetToDefaults restores the default set", () => {
     localStorage.setItem("kim:columns:adminReferrers", JSON.stringify(["phone_number", "created_at"]));
 

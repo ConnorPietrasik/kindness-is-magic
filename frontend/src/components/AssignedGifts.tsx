@@ -34,6 +34,7 @@ import {
   personRoleLabel,
   type WishApprovalStatus,
   type WishBatchMarkPurchased,
+  type WishBatchPrintMark,
   type WishDetail,
   type WishPurchaseMark,
   type WishType,
@@ -100,6 +101,8 @@ export interface AssignedGiftRow extends MarkPurchasedDialogWish {
   // Assignee (admin rows only — purchaser responses carry no name)
   assigned_to_name?: string | null;
   created_at?: string | null;
+  /** When the wish card was last marked printed (row Mark/Unmark printed actions). */
+  printed_at: string | null;
 }
 
 /** List params built by this component (filters only — scoping is up to the page's listFn). */
@@ -134,6 +137,8 @@ export interface AssignedGiftsListParams {
   purchased_at_to?: string;
   received_at_from?: string;
   received_at_to?: string;
+  printed_at_from?: string;
+  printed_at_to?: string;
   created_at_from?: string;
   created_at_to?: string;
   referrer_pickup_window_from?: string;
@@ -203,6 +208,14 @@ export interface AssignedGiftsViewProps<
   unmarkPurchasedFn: (id: number) => Promise<WishDetail>;
   /** Batch-mark selected wishes as purchased. */
   batchMarkPurchasedFn: (payload: WishBatchMarkPurchased) => Promise<{ marked_count: number }>;
+  /** Mark a single wish as printed (printed_at defaults to now). */
+  markPrintedFn: (id: number) => Promise<WishDetail>;
+  /** Undo mark-printed on a single wish (clears printed_at). */
+  unmarkPrintedFn: (id: number) => Promise<WishDetail>;
+  /** Batch-mark selected wishes as printed. */
+  batchMarkPrintedFn: (payload: WishBatchPrintMark) => Promise<{ printed_count: number }>;
+  /** Batch-clear the printed mark on selected wishes (count = wishes actually cleared). */
+  batchUnmarkPrintedFn: (payload: WishBatchPrintMark) => Promise<{ unprinted_count: number }>;
   /**
    * Print wish cards for the given wishes (row kebab + batch button) —
    * navigates to this page's wish-card sheet with `?wish_ids=`.
@@ -262,6 +275,7 @@ export const ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH: Record<string, "text" | "date"> 
   purchased_where: "text",
   received_at: "date",
   purchaser_note: "text",
+  printed_at: "date",
 };
 // Only the fields the purchaser endpoint supports — no family PII, no
 // referrer identity.
@@ -280,6 +294,7 @@ export const PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH: Record<string, "text" | "dat
   purchased_where: "text",
   received_at: "date",
   purchaser_note: "text",
+  printed_at: "date",
 };
 
 /** List-param field for a column key (assigned_to → assigned_to_name — the
@@ -324,6 +339,7 @@ export const ADMIN_ASSIGNED_GIFT_SORT_FIELDS = [
   "received_at",
   "purchaser_note",
   "created_at",
+  "printed_at",
   "person_given_name",
   "person_role",
   "person_age",
@@ -360,6 +376,7 @@ export const PURCHASER_ASSIGNED_GIFT_SORT_FIELDS = [
   "received_at",
   "purchaser_note",
   "created_at",
+  "printed_at",
 ] as const;
 
 function knownColumnSearchKeys(columnSearch: Record<string, "text" | "date">): Set<string> {
@@ -420,6 +437,10 @@ export function AssignedGiftsView<
   markPurchasedFn,
   unmarkPurchasedFn,
   batchMarkPurchasedFn,
+  markPrintedFn,
+  unmarkPrintedFn,
+  batchMarkPrintedFn,
+  batchUnmarkPrintedFn,
   onPrintWishCards,
   onPrintAllWishCards,
   renderFamilyCell,
@@ -588,6 +609,47 @@ export function AssignedGiftsView<
     },
   });
 
+  // Mark-printed mutation (row kebab — no dialog; the field is low-risk and
+  // reversible via Mark unprinted)
+  const markPrintedMut = useMutation({
+    mutationFn: (id: number) => markPrintedFn(id),
+    onSuccess: (_data, id) => {
+      invalidationKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] }));
+      queryClient.invalidateQueries({ queryKey: detailKey(id) });
+      toast.success("Wish marked as printed");
+    },
+  });
+
+  // Unmark-printed mutation (row kebab)
+  const unmarkPrintedMut = useMutation({
+    mutationFn: (id: number) => unmarkPrintedFn(id),
+    onSuccess: (_data, id) => {
+      invalidationKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] }));
+      queryClient.invalidateQueries({ queryKey: detailKey(id) });
+      toast.success("Wish marked unprinted");
+    },
+  });
+
+  // Batch mark-printed mutation (header button, empty-selection disabled)
+  const batchMarkPrintedMut = useMutation({
+    mutationFn: (wishIds: number[]) => batchMarkPrintedFn({ wish_ids: wishIds }),
+    onSuccess: (data) => {
+      invalidationKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] }));
+      setSelectedIds(new Set());
+      toast.success(`${data.printed_count} wish${data.printed_count > 1 ? "es" : ""} marked as printed`);
+    },
+  });
+
+  // Batch unmark-printed mutation (header button; clears only marked wishes)
+  const batchUnmarkPrintedMut = useMutation({
+    mutationFn: (wishIds: number[]) => batchUnmarkPrintedFn({ wish_ids: wishIds }),
+    onSuccess: (data) => {
+      invalidationKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] }));
+      setSelectedIds(new Set());
+      toast.success(`${data.unprinted_count} wish${data.unprinted_count > 1 ? "es" : ""} marked unprinted`);
+    },
+  });
+
   // Update handler — build typed payload from form state
   function handleUpdateWish(formData: AssignedGiftsEditFormState) {
     if (editingId == null || detail == null) return;
@@ -648,7 +710,7 @@ export function AssignedGiftsView<
       {/* Header */}
       <div className="mb-6 flex items-center justify-between">
         <h2 className="text-xl font-bold text-violet-950">{title}</h2>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
           {!isDefaultOrder && (
             <Button variant="secondary" onClick={resetOrder}>
@@ -658,6 +720,18 @@ export function AssignedGiftsView<
           <ColumnToggle resourceKey={columnResourceKey} />
           <Button onClick={() => setBatchMarkOpen(true)} disabled={selectedIds.size === 0 || batchMarkMut.isPending}>
             Mark purchased ({selectedIds.size})
+          </Button>
+          <Button
+            onClick={() => batchMarkPrintedMut.mutate(Array.from(selectedIds))}
+            disabled={selectedIds.size === 0 || batchMarkPrintedMut.isPending}
+          >
+            Mark printed ({selectedIds.size})
+          </Button>
+          <Button
+            onClick={() => batchUnmarkPrintedMut.mutate(Array.from(selectedIds))}
+            disabled={selectedIds.size === 0 || batchUnmarkPrintedMut.isPending}
+          >
+            Mark unprinted ({selectedIds.size})
           </Button>
           <Button onClick={() => onPrintWishCards(Array.from(selectedIds))} disabled={selectedIds.size === 0}>
             Print wish cards ({selectedIds.size})
@@ -807,6 +881,17 @@ export function AssignedGiftsView<
                     )}
                   </Td>
                 ),
+                printed_at: (
+                  <Td>
+                    {w.printed_at ? (
+                      <span className="text-xs text-green-700" title={formatDateTime(w.printed_at)}>
+                        ✓ {formatDateTime(w.printed_at)}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-gray-400">—</span>
+                    )}
+                  </Td>
+                ),
                 created_at: (
                   <Td className="whitespace-nowrap text-xs text-gray-500">{w.created_at ? formatDateTime(w.created_at) : "—"}</Td>
                 ),
@@ -862,7 +947,18 @@ export function AssignedGiftsView<
                             Mark purchased
                           </Button>
                         )}
-                        <ActionsDropdown items={[{ label: "Print wish card", onClick: () => onPrintWishCards([w.id]) }]} />
+                        <ActionsDropdown
+                          items={[
+                            { label: "Print wish card", onClick: () => onPrintWishCards([w.id]) },
+                            w.printed_at == null
+                              ? { label: "Mark printed", onClick: () => markPrintedMut.mutate(w.id), disabled: markPrintedMut.isPending }
+                              : {
+                                  label: "Mark unprinted",
+                                  onClick: () => unmarkPrintedMut.mutate(w.id),
+                                  disabled: unmarkPrintedMut.isPending,
+                                },
+                          ]}
+                        />
                       </div>
                     </Td>
                   </Tr>
@@ -941,7 +1037,18 @@ export function AssignedGiftsView<
       />
 
       {/* Errors */}
-      <MutationErrors mutations={[updateMut, markPurchasedMut, unmarkMut, batchMarkMut]} />
+      <MutationErrors
+        mutations={[
+          updateMut,
+          markPurchasedMut,
+          unmarkMut,
+          batchMarkMut,
+          markPrintedMut,
+          unmarkPrintedMut,
+          batchMarkPrintedMut,
+          batchUnmarkPrintedMut,
+        ]}
+      />
     </>
   );
 }

@@ -45,7 +45,9 @@ import {
   adminBatchAssignWishes,
   adminGetWish,
   adminListWishes,
+  adminMarkPrinted,
   adminMarkPurchased,
+  adminUnmarkPrinted,
   adminUnmarkPurchased,
   adminUpdateWish,
 } from "../lib/api";
@@ -108,6 +110,7 @@ const WISH_SORT_FIELDS = [
   "purchased_where",
   "received_at",
   "purchaser_note",
+  "printed_at",
   "created_at",
   "person_given_name",
   "person_role",
@@ -366,6 +369,30 @@ export default function AdminWishes() {
       }
       setUnmarkId(null);
       toast.success("Wish unmarked as purchased");
+    },
+  });
+
+  // Mark-printed mutation (row kebab — no dialog; reversible via Mark unprinted)
+  const markPrintedMut = useMutation({
+    mutationFn: (id: number) => adminMarkPrinted(id),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: adminWishes });
+      queryClient.invalidateQueries({ queryKey: adminPackingSlips });
+      queryClient.invalidateQueries({ queryKey: adminWishCards });
+      queryClient.invalidateQueries({ queryKey: adminWishDetail(id) });
+      toast.success("Wish marked as printed");
+    },
+  });
+
+  // Unmark-printed mutation (row kebab)
+  const unmarkPrintedMut = useMutation({
+    mutationFn: (id: number) => adminUnmarkPrinted(id),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: adminWishes });
+      queryClient.invalidateQueries({ queryKey: adminPackingSlips });
+      queryClient.invalidateQueries({ queryKey: adminWishCards });
+      queryClient.invalidateQueries({ queryKey: adminWishDetail(id) });
+      toast.success("Wish marked unprinted");
     },
   });
 
@@ -675,6 +702,17 @@ export default function AdminWishes() {
                     </Td>
                   ),
                   created_at: <Td className="whitespace-nowrap text-xs text-gray-500">{formatDateTime(w.created_at)}</Td>,
+                  printed_at: (
+                    <Td>
+                      {w.printed_at ? (
+                        <span className="text-xs text-green-700" title={formatDateTime(w.printed_at)}>
+                          ✓ {formatDateTime(w.printed_at)}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
+                    </Td>
+                  ),
                   purchased_where: <Td className="max-w-xs text-xs truncate">{w.purchased_where || "—"}</Td>,
                   received_at: (
                     <Td className="text-xs text-gray-500">{w.received_at ? new Date(w.received_at).toLocaleDateString() : "—"}</Td>
@@ -734,6 +772,19 @@ export default function AdminWishes() {
                                 variant: "secondary" as const,
                                 onClick: () => navigate(route.adminWishesWishCards([w.id])),
                               },
+                              w.printed_at == null
+                                ? {
+                                    label: "Mark printed",
+                                    variant: "secondary" as const,
+                                    onClick: () => markPrintedMut.mutate(w.id),
+                                    disabled: markPrintedMut.isPending,
+                                  }
+                                : {
+                                    label: "Mark unprinted",
+                                    variant: "secondary" as const,
+                                    onClick: () => unmarkPrintedMut.mutate(w.id),
+                                    disabled: unmarkPrintedMut.isPending,
+                                  },
                               {
                                 label: "Assign…",
                                 variant: "secondary" as const,
@@ -852,7 +903,7 @@ export default function AdminWishes() {
         />
 
         {/* Errors */}
-        <MutationErrors mutations={[updateMut, markPurchasedMut, unmarkMut, batchAssignMut]} />
+        <MutationErrors mutations={[updateMut, markPurchasedMut, unmarkMut, batchAssignMut, markPrintedMut, unmarkPrintedMut]} />
       </main>
     </div>
   );
@@ -1127,6 +1178,7 @@ const WISH_COLUMN_SEARCH: Record<string, "text" | "date"> = {
   created_at: "date",
   purchased_where: "text",
   received_at: "date",
+  printed_at: "date",
   purchaser_note: "text",
 };
 

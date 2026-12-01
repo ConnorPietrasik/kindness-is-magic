@@ -235,3 +235,52 @@ export async function fillAndSubmit(
 export async function expectSuccessMessage(page: Page, text: string): Promise<void> {
   await expect(page.getByText(text)).toBeVisible();
 }
+
+/* ------------------------------------------------------------------ */
+/* Assigned-gifts table + wish-card sheet helpers                     */
+/* ------------------------------------------------------------------ */
+
+/** Draggable column headers of the assigned-gifts table (checkbox/Actions excluded). */
+export const giftHeaders = (page: Page) => page.locator("thead th[draggable]");
+
+/**
+ * Column order/visibility preferences persist in the page's localStorage,
+ * which a storageState file may carry over (e.g. if storage/admin.json is
+ * ever re-captured from a browser with a customized layout). Header-touching
+ * tests restore defaults via the gear reset before asserting, instead of
+ * trusting a clean slate.
+ */
+export async function resetColumnsViaGear(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Toggle columns" }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+}
+
+/** The row's cell under the given (draggable) header — the leading checkbox
+    column offsets the body cells by one. */
+export async function cellUnder(page: Page, row: Locator, headerPrefix: string): Promise<Locator> {
+  const headers = await giftHeaders(page).allTextContents();
+  const idx = headers.findIndex((t) => t.startsWith(headerPrefix));
+  expect(idx).toBeGreaterThanOrEqual(0);
+  return row.locator("td").nth(idx + 1);
+}
+
+/**
+ * Clicks the wish-card sheet's Print button and waits for the afterprint
+ * confirm popup — headless Chromium may not run the native print dialog, so
+ * when the browser's own afterprint event doesn't arrive, the helper
+ * dispatches the same window event (the listener→popup path under test
+ * either way).
+ */
+export async function triggerAfterPrintPopup(page: Page): Promise<Locator> {
+  const dialog = page.getByRole("alertdialog");
+  // The full "🖨️ Print" label — the substring "Print" would also match a
+  // "Mark unprinted (n)" toolbar button.
+  await page.getByRole("button", { name: "🖨️ Print" }).click();
+  try {
+    await dialog.waitFor({ state: "visible", timeout: 2_000 });
+  } catch {
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  }
+  await expect(dialog).toBeVisible();
+  return dialog;
+}

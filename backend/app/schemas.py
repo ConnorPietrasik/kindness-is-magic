@@ -1178,6 +1178,7 @@ class WishSummary(BaseModel):
     purchased_where: str | None = None
     received_at: datetime | None = None
     purchaser_note: str | None = None
+    printed_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
@@ -1274,6 +1275,16 @@ class WishBatchMarkPurchased(BaseModel):
     received_at: clearable_datetime()
 
 
+class WishBatchPrintMark(BaseModel):
+    """Body for the batch-mark-printed / batch-unmark-printed endpoints.
+
+    Both actions take the same shape: the selected wish IDs (min one). Mark
+    sets ``printed_at`` to now on every wish; unmark clears it where set.
+    """
+
+    wish_ids: list[int] = Field(..., min_length=1)
+
+
 class WishListSummary(BaseModel):
     """Flat wish summary for the admin list view.
 
@@ -1313,6 +1324,7 @@ class WishListSummary(BaseModel):
     purchased_where: str | None = None
     received_at: datetime | None = None
     purchaser_note: str | None = None
+    printed_at: datetime | None = None
     created_at: datetime | None = None
 
 
@@ -1337,9 +1349,9 @@ class PurchaserWishSummary(BaseModel):
 
     Carries the non-PII admin-list context: person role/age/note (all public
     on the family wish list), family bio/cash-only flag, the owner family's
-    referrer pickup window, and ``created_at``. No PII (family_name,
-    contact_name, phone_number, address, referrer identity and referrer
-    notes excluded). Person fields are None for family wishes; family/
+    referrer pickup window, ``created_at`` and ``printed_at``. No PII
+    (family_name, contact_name, phone_number, address, referrer identity and
+    referrer notes excluded). Person fields are None for family wishes; family/
     referrer fields are None when the owner family (or its referrer)
     doesn't exist (or the referrer is soft-deleted).
     """
@@ -1366,6 +1378,7 @@ class PurchaserWishSummary(BaseModel):
     purchased_where: str | None = None
     received_at: datetime | None = None
     purchaser_note: str | None = None
+    printed_at: datetime | None = None
     created_at: datetime | None = None
 
 
@@ -1395,11 +1408,13 @@ class WishCardWish(DonorWishSummary):
 
     Adds the purchase-tracking fields the cards can optionally print
     (purchased location + purchaser note) — the sheets are org-role only,
-    unlike the donor-facing ``DonorWishSummary``.
+    unlike the donor-facing ``DonorWishSummary`` — plus ``printed_at``
+    (sheet-page print-tracking UI; not printed on the card itself).
     """
 
     purchased_where: str | None = None
     purchaser_note: str | None = None
+    printed_at: datetime | None = None
 
 
 class WishCardPerson(BaseModel):

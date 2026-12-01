@@ -15,10 +15,14 @@ import { AssignedGiftsView, PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH, PURCHASER_ASS
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { useTableWidth } from "../hooks/useTableWidth";
 import {
+  purchaserBatchMarkPrinted,
   purchaserBatchMarkPurchased,
+  purchaserBatchUnmarkPrinted,
   purchaserGetWish,
   purchaserListWishes,
+  purchaserMarkPrinted,
   purchaserMarkPurchased,
+  purchaserUnmarkPrinted,
   purchaserUnmarkPurchased,
   purchaserUpdateWish,
 } from "../lib/api";
@@ -55,6 +59,10 @@ export default function PurchaserAssignedGifts() {
           markPurchasedFn={purchaserMarkPurchased}
           unmarkPurchasedFn={purchaserUnmarkPurchased}
           batchMarkPurchasedFn={purchaserBatchMarkPurchased}
+          markPrintedFn={purchaserMarkPrinted}
+          unmarkPrintedFn={purchaserUnmarkPrinted}
+          batchMarkPrintedFn={purchaserBatchMarkPrinted}
+          batchUnmarkPrintedFn={purchaserBatchUnmarkPrinted}
           onPrintWishCards={(wishIds) => navigate(route.purchaserWishCards(wishIds))}
           onPrintAllWishCards={() => navigate(route.purchaserWishCards())}
           renderFamilyCell={(w) =>

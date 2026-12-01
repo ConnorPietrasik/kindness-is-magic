@@ -85,6 +85,7 @@ function makeWish(overrides: Partial<WishSummary> & { type: WishSummary["type"] 
     purchased_where: null,
     received_at: null,
     purchaser_note: null,
+    printed_at: null,
     deleted_at: null,
     ...overrides,
   };

@@ -46,6 +46,7 @@ const mockFamily: PackingSlipItem = {
           purchased_where: null,
           received_at: null,
           purchaser_note: null,
+          printed_at: null,
           deleted_at: null,
         },
       ],

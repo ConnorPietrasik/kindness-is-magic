@@ -5,8 +5,8 @@
  * own sheet ("My Assigned Gifts"), and the admin's Manage-Wishes selection
  * sheet: same header, toolbar (the standard/compact/dense print-layout
  * option plus the include-purchase-info option), states, and the
- * `WishCardSheet` grid with its print styles. The page is read-only — print
- * and attach each card to its gift.
+ * `WishCardSheet` grid with its print styles. Wish content is not edited
+ * here — print and attach each card to its gift.
  *
  * The include-purchase-info option (off by default) adds a purchased-where
  * + purchaser-note line to every card — pre-filled where the wish already
@@ -22,14 +22,30 @@
  * leading with its family-wish card (when assigned), then people in id
  * order with each person's wishes in practical → fun → adult order.
  * No family PII — the cards are keyed by display IDs.
+ *
+ * Print tracking: nothing is stamped when the sheet loads — the GETs are
+ * pure reads. Any print of the sheet (the Print button or Ctrl+P / the
+ * browser print menu) closes the print dialog with an `afterprint` window
+ * event, and that single listener opens a confirm popup ("Printed these
+ * cards?") — browsers can't report whether the user actually printed or
+ * cancelled, so the popup resolves it. Confirming marks every wish on the
+ * sheet printed (`printed_at = now`) via the batch mark endpoint.
+ * "Mark unprinted (n)" in the toolbar (shown when any sheet wish is
+ * already marked) clears the stamp via the batch unmark endpoint. Both
+ * invalidate the sheet + list queries; failures surface as error toasts
+ * (the confirm dialog stays open so the user can retry). The cards
+ * themselves never display a print timestamp.
  */
 
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useToast } from "../context/ToastContext";
 import type { WishCardFamily } from "../types";
 import { Button } from "./Button";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { BackLink, HeaderBar } from "./HeaderBar";
+import { MutationErrors } from "./MutationErrors";
 import { PageError } from "./PageError";
 import { PageSpinner } from "./Spinner";
 import { buildWishCardsFromGroups, type WishCardLayout, WishCardLayoutSelect, WishCardSheet, WishCardView } from "./WishCards";
@@ -43,9 +59,23 @@ export interface WishCardsPageProps {
   backTo: string;
   /** Back-link label (e.g. "Assigned Gifts", "My Assigned Gifts", "Manage Wishes"). */
   backLabel: string;
+  /** Batch-mark every wish on the sheet as printed (the role's batch-mark-printed endpoint). */
+  markPrintedFn: (wishIds: number[]) => Promise<unknown>;
+  /** Batch-clear the printed mark for every wish on the sheet (the role's batch-unmark-printed endpoint). */
+  unmarkPrintedFn: (wishIds: number[]) => Promise<{ unprinted_count: number }>;
+  /** List query keys to invalidate after a print-mark change (the sheet's own key is invalidated too). */
+  invalidationKeys: (string | readonly string[])[];
 }
 
-export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCardsPageProps) {
+export function WishCardsPage({
+  listFn,
+  queryKey,
+  backTo,
+  backLabel,
+  markPrintedFn,
+  unmarkPrintedFn,
+  invalidationKeys,
+}: WishCardsPageProps) {
   // Print layout — local UI state (the sheet is print-only; the choice is not
   // server data and is not persisted).
   const [layout, setLayout] = useState<WishCardLayout>("standard");
@@ -53,6 +83,11 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
   // not persisted. Adds a purchased-where + purchaser-note line to every card
   // (pre-filled where set, bare for handwriting otherwise).
   const [showPurchase, setShowPurchase] = useState(false);
+  // Post-print confirmation + mark-unprinted confirmation (local UI state).
+  const [printConfirmOpen, setPrintConfirmOpen] = useState(false);
+  const [unmarkConfirmOpen, setUnmarkConfirmOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const toast = useToast();
   // Optional selection from the list pages' print actions (comma-separated;
   // non-numeric junk is dropped, mirroring AdminPackingSlips). A param that
   // parses to nothing (absent or whitespace-only) means "no selection" —
@@ -73,6 +108,65 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
     queryFn: () => listFn(wishIds),
   });
 
+  // The sheet's cards and, from them, the print-action inputs: every wish on
+  // the sheet (card key = wish id) and how many are already marked printed.
+  const cards = data ? buildWishCardsFromGroups(data) : [];
+  const sheetWishIds = cards.map((card) => Number(card.key));
+  const markedCount = cards.filter((card) => card.printed_at !== null).length;
+
+  // afterprint listener — the single path to the post-print popup, covering
+  // the Print button, Ctrl+P, and the browser print menu alike (the event
+  // fires when the print dialog closes, for any print of this document).
+  // Idempotent: it opens the popup only when the sheet has cards and the
+  // popup isn't already open (some browsers fire the print events more than
+  // once per cycle). Refs keep the once-registered listener current.
+  const cardsRef = useRef(cards);
+  useEffect(() => {
+    cardsRef.current = cards;
+  }, [cards]);
+  const printConfirmOpenRef = useRef(printConfirmOpen);
+  useEffect(() => {
+    printConfirmOpenRef.current = printConfirmOpen;
+  }, [printConfirmOpen]);
+  useEffect(() => {
+    const onAfterPrint = () => {
+      if (cardsRef.current.length === 0 || printConfirmOpenRef.current) return;
+      setPrintConfirmOpen(true);
+    };
+    window.addEventListener("afterprint", onAfterPrint);
+    return () => window.removeEventListener("afterprint", onAfterPrint);
+  }, []);
+
+  // Sheet + list queries refresh after either mutation (the sheet's root key
+  // prefix-matches the actual sheet query key, which appends the wish IDs).
+  const invalidateAfterPrintMark = () => {
+    [...invalidationKeys, queryKey].forEach((key) => {
+      queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] });
+    });
+  };
+
+  // Mark-printed mutation (post-print popup confirmation)
+  const markPrintedMut = useMutation({
+    mutationFn: () => markPrintedFn(sheetWishIds),
+    onSuccess: () => {
+      invalidateAfterPrintMark();
+      setPrintConfirmOpen(false);
+      toast.success(`${sheetWishIds.length} card${sheetWishIds.length > 1 ? "s" : ""} marked as printed`);
+    },
+  });
+
+  // Mark-unprinted mutation (toolbar action, opens after confirmation) —
+  // the toast reports the server's count (wishes actually cleared), not the
+  // sheet's marked count at render time
+  const unmarkPrintedMut = useMutation({
+    mutationFn: () => unmarkPrintedFn(sheetWishIds),
+    onSuccess: (data) => {
+      invalidateAfterPrintMark();
+      setUnmarkConfirmOpen(false);
+      toast.success(`${data.unprinted_count} card${data.unprinted_count > 1 ? "s" : ""} marked unprinted`);
+    },
+  });
+
   if (isLoading) return <PageSpinner />;
 
   if (isError || !data) {
@@ -89,8 +183,6 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
       </div>
     );
   }
-
-  const cards = buildWishCardsFromGroups(data);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -111,6 +203,11 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            {markedCount > 0 && (
+              <Button variant="secondary" onClick={() => setUnmarkConfirmOpen(true)}>
+                Mark unprinted ({markedCount})
+              </Button>
+            )}
             <label htmlFor="show-purchase" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
               <input
                 id="show-purchase"
@@ -143,6 +240,40 @@ export function WishCardsPage({ listFn, queryKey, backTo, backLabel }: WishCards
           </WishCardSheet>
         )}
       </main>
+
+      {/* Post-print confirmation — opened by the afterprint listener, which
+          fires when the print dialog closes for any print of the sheet (the
+          Print button, Ctrl+P, or the browser print menu). */}
+      <ConfirmDialog
+        open={printConfirmOpen}
+        title="Printed these cards?"
+        description={`Mark the ${cards.length} card${cards.length > 1 ? "s" : ""} on this sheet as printed?`}
+        confirmLabel="Mark printed"
+        loadingLabel="Marking…"
+        confirmVariant="primary"
+        loading={markPrintedMut.isPending}
+        onConfirm={() => markPrintedMut.mutate()}
+        onCancel={() => setPrintConfirmOpen(false)}
+      />
+
+      {/* Clear the stamp for the whole sheet — shown only when at least one
+          sheet wish is already marked printed. */}
+      <ConfirmDialog
+        open={unmarkConfirmOpen}
+        title={`Mark ${markedCount} card${markedCount > 1 ? "s" : ""} unprinted?`}
+        description="Those cards will no longer be marked as printed."
+        confirmLabel="Mark unprinted"
+        loadingLabel="Unmarking…"
+        confirmVariant="danger"
+        loading={unmarkPrintedMut.isPending}
+        onConfirm={() => unmarkPrintedMut.mutate()}
+        onCancel={() => setUnmarkConfirmOpen(false)}
+      />
+
+      {/* Batch print-mark failures (e.g. a wish deleted or unassigned after
+          the sheet loaded) — without this the dialog would just sit open,
+          silently */}
+      <MutationErrors mutations={[markPrintedMut, unmarkPrintedMut]} />
     </div>
   );
 }

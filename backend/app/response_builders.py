@@ -768,6 +768,7 @@ def build_wish_detail(wish: Wish, person: Person | None, db: Session, *, display
         "purchased_where": wish.purchased_where,
         "received_at": wish.received_at,
         "purchaser_note": wish.purchaser_note,
+        "printed_at": wish.printed_at,
         "person_id": wish.person_id,
         "person_given_name": person.given_name if person is not None else None,
         "person_family_name": person.family.family_name if person is not None and person.family else None,
@@ -847,6 +848,7 @@ def build_wish_list_item(
         "purchased_where": wish.purchased_where,
         "received_at": wish.received_at,
         "purchaser_note": wish.purchaser_note,
+        "printed_at": wish.printed_at,
         "created_at": wish.created_at,
     }
 

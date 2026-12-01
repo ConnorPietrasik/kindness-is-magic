@@ -21,10 +21,14 @@ import { useAuth } from "../context/AuthContext";
 import { useFamiliesDropdown } from "../hooks/useDropdowns";
 import { useTableWidth } from "../hooks/useTableWidth";
 import {
+  adminBatchMarkPrinted,
   adminBatchMarkPurchased,
+  adminBatchUnmarkPrinted,
   adminGetWish,
   adminListWishes,
+  adminMarkPrinted,
   adminMarkPurchased,
+  adminUnmarkPrinted,
   adminUnmarkPurchased,
   adminUpdateWish,
 } from "../lib/api";
@@ -71,6 +75,10 @@ function AdminAssignedGiftsList({ userId }: { userId: number }) {
           markPurchasedFn={adminMarkPurchased}
           unmarkPurchasedFn={adminUnmarkPurchased}
           batchMarkPurchasedFn={adminBatchMarkPurchased}
+          markPrintedFn={adminMarkPrinted}
+          unmarkPrintedFn={adminUnmarkPrinted}
+          batchMarkPrintedFn={adminBatchMarkPrinted}
+          batchUnmarkPrintedFn={adminBatchUnmarkPrinted}
           onPrintWishCards={(wishIds) => navigate(route.adminAssignedWishCards(wishIds))}
           onPrintAllWishCards={() => navigate(route.adminAssignedWishCards())}
           renderFamilyCell={(w) => (

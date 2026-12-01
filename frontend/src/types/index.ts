@@ -127,6 +127,7 @@ export type {
   WishApprovalStatus,
   WishBatchAssign,
   WishBatchMarkPurchased,
+  WishBatchPrintMark,
   WishCardFamily,
   WishCardPerson,
   WishCardWish,

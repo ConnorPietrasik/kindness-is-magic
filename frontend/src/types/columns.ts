@@ -89,6 +89,8 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "color", label: "Color", visible: false },
     { key: "assigned_to", label: "Assigned To", visible: true },
     { key: "purchased_at", label: "Purchased", visible: true },
+    // New column — hidden by default (the default-visible set is today's table).
+    { key: "printed_at", label: "Printed", visible: false },
     { key: "created_at", label: "Created", visible: false },
     { key: "purchased_where", label: "Purchased Where", visible: false },
     { key: "received_at", label: "Received At", visible: false },
@@ -129,6 +131,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     // Always the current admin on this page — available, not shown
     { key: "assigned_to", label: "Assigned To", visible: false },
     { key: "purchased_at", label: "Purchased", visible: true },
+    { key: "printed_at", label: "Printed", visible: false },
     { key: "created_at", label: "Created", visible: false },
     { key: "purchased_where", label: "Purchased Where", visible: false },
     { key: "received_at", label: "Received At", visible: false },
@@ -154,6 +157,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "size", label: "Size", visible: true },
     { key: "color", label: "Color", visible: true },
     { key: "purchased_at", label: "Purchased", visible: true },
+    { key: "printed_at", label: "Printed", visible: false },
     { key: "created_at", label: "Created", visible: false },
     { key: "purchased_where", label: "Purchased Where", visible: false },
     { key: "received_at", label: "Received At", visible: false },

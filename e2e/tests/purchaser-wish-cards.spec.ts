@@ -26,7 +26,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { loginAs } from "../helpers/auth";
-import { countPdfPages } from "../helpers/assertions";
+import { cellUnder, countPdfPages, giftHeaders, resetColumnsViaGear, triggerAfterPrintPopup } from "../helpers/assertions";
 import {
   batchAssignWishesViaApi,
   createFamilyViaApi,
@@ -392,6 +392,55 @@ test.describe.serial("Purchaser Wish Cards", () => {
     const otherCards = cards.filter({ hasNotText: PRACTICAL_WISH_1 });
     await expect(otherCards.getByText("Purchased where:")).toHaveCount(6);
     await expect(otherCards.getByText("Purchaser note:")).toHaveCount(6);
+
+    await context.close();
+  });
+
+  test("afterprint popup marks the sheet's wishes printed; the list shows and clears it", async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await loginAs(page, { email: testData.purchaserEmail, password: PASSWORD });
+
+    /* The sheet is a pure read — loading it stamps nothing */
+    await page.goto("/purchaser/wish-cards");
+    await expect(page.locator("article.wish-card")).toHaveCount(7, { timeout: 10_000 });
+    await expect(page.getByRole("button", { name: /Mark unprinted/ })).toHaveCount(0);
+
+    /* Print (button or Ctrl+P) → dialog closes → the afterprint popup */
+    const dialog = await triggerAfterPrintPopup(page);
+    await expect(dialog).toContainText("Printed these cards?");
+    await expect(dialog).toContainText("Mark the 7 cards on this sheet as printed?");
+    await dialog.getByRole("button", { name: "Mark printed" }).click();
+    await expect(page.getByText("7 cards marked as printed")).toBeVisible({ timeout: 10_000 });
+
+    /* The whole sheet is stamped — the toolbar offers to clear it */
+    await expect(page.getByRole("button", { name: "Mark unprinted (7)" })).toBeVisible();
+
+    /* The list shows the stamp in the (hidden-by-default) Printed column */
+    await page.goto("/purchaser/assigned-gifts");
+    await page.waitForLoadState("networkidle");
+    await resetColumnsViaGear(page);
+    await page.getByRole("button", { name: "Toggle columns" }).click();
+    await page.getByLabel("Printed", { exact: true }).check();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(giftHeaders(page).filter({ hasText: /^Printed/ })).toBeVisible({ timeout: 10_000 });
+
+    const row = page.getByRole("row").filter({ hasText: PRACTICAL_WISH_1 });
+    const printedCell = await cellUnder(page, row, "Printed");
+    await expect(printedCell).toContainText("✓", { timeout: 10_000 });
+
+    /* Kebab → Mark unprinted clears the stamp */
+    await row.getByRole("button", { name: "More actions" }).click();
+    await row.getByRole("menuitem", { name: "Mark unprinted" }).click();
+    await expect(page.getByText("Wish marked unprinted")).toBeVisible({ timeout: 10_000 });
+    await expect(printedCell).not.toContainText("✓");
+
+    /* Back on the sheet, only that one wish is unmarked — the toolbar
+       counts the six still-marked cards */
+    await page.goto("/purchaser/wish-cards");
+    await expect(page.locator("article.wish-card")).toHaveCount(7, { timeout: 10_000 });
+    await expect(page.getByRole("button", { name: "Mark unprinted (6)" })).toBeVisible();
 
     await context.close();
   });

@@ -101,6 +101,15 @@ export default function HelpPurchaser() {
                 <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line to every card — filled in for wishes
                 you've already recorded, blank for the rest so you can write them in while you shop and enter them on the site later.
               </p>
+              <p>
+                The sheet tracks when its cards were printed. After the print dialog closes — the Print button, or Ctrl+P — a popup asks
+                <strong>Printed these cards?</strong>; confirming stamps a print date on every wish on the sheet (printing again updates it
+                to the newer date). Cancel the popup if you didn't print, and clear a stamp any time with <strong>Mark unprinted</strong> on
+                the sheet (shown when a card is marked), <strong>Mark printed</strong> / <strong>Mark unprinted</strong> in a row's ⋮ menu,
+                or the <strong>Mark printed</strong> / <strong>Mark unprinted</strong> buttons over a checked selection on the assigned
+                gifts list. The list's <strong>Printed</strong> column (hidden by default — the gear menu shows it) carries the date, and
+                you can sort by it and filter a date range in its header.
+              </p>
             </>
           ),
         },

@@ -30,6 +30,7 @@ const wishBase = {
   purchased_where: null,
   received_at: null,
   purchaser_note: null,
+  printed_at: null,
 };
 
 const adminLockedWish: PurchaserWishSummary = {
@@ -78,6 +79,7 @@ const mockWishDetail: WishDetail = {
   purchased_where: null,
   received_at: null,
   purchaser_note: null,
+  printed_at: null,
   deleted_at: null,
   person_id: 1,
   person_given_name: "Alice",
@@ -348,6 +350,37 @@ describe("PurchaserAssignedGifts", () => {
     });
   });
 
+  it("batch marks selected wishes printed (no dialog) and the kebab swaps with printed_at", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "purchaserListWishes").mockResolvedValue({
+      wishes: [adminLockedWish, { ...unapprovedWish, printed_at: "2026-06-01T09:00:00Z" }],
+      total: 2,
+      page: 1,
+      page_size: 50,
+      total_pages: 1,
+    });
+    const batchSpy = vi.spyOn(api, "purchaserBatchMarkPrinted").mockResolvedValue({ printed_count: 2 });
+
+    renderPage();
+
+    // Kebab: Mark printed on the unmarked row, Mark unprinted on the marked one
+    const coatRow = (await screen.findByText("Coat")).closest("tr");
+    const legoRow = screen.getByText("LEGO").closest("tr");
+    if (!coatRow || !legoRow) throw new Error("rows not found");
+    await user.click(within(coatRow).getByRole("button", { name: "More actions" }));
+    expect(within(coatRow).getByRole("menuitem", { name: "Mark printed" })).toBeInTheDocument();
+    expect(within(coatRow).queryByRole("menuitem", { name: "Mark unprinted" })).not.toBeInTheDocument();
+
+    // Batch button over the selection
+    await user.click(await screen.findByLabelText("Select all wishes on this page"));
+    await user.click(screen.getByRole("button", { name: "Mark printed (2)" }));
+    await waitFor(() => expect(batchSpy).toHaveBeenCalledWith({ wish_ids: [1, 2] }));
+    await waitFor(() => {
+      expect(screen.getByText("2 wishes marked as printed")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Mark printed (0)" })).toBeDisabled();
+    });
+  });
+
   it("clears checkbox selection when the purchased filter changes", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "purchaserListWishes")
@@ -544,6 +577,7 @@ describe("PurchaserAssignedGifts", () => {
       "color",
       "size",
       "purchased_at",
+      "printed_at",
       "created_at",
       "purchased_where",
       "received_at",

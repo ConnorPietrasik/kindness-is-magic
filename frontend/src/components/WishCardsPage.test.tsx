@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +23,7 @@ const wish = (over: Partial<WishCardWish> = {}): WishCardWish => ({
   color: "Blue",
   purchased_where: null,
   purchaser_note: null,
+  printed_at: null,
   ...over,
 });
 
@@ -109,6 +110,40 @@ const purchaseGroups: WishCardFamily[] = [
   },
 ];
 
+/** Sheet fixture with two wishes already marked printed (mark-unprinted action tests). */
+const printedGroups: WishCardFamily[] = [
+  {
+    display_id: "0-1",
+    family_wish: wish({
+      id: 99,
+      type: "family",
+      display_id: "0-1-F",
+      description: "A warm winter for everyone.",
+      size: null,
+      color: null,
+      printed_at: "2026-06-01T09:00:00Z",
+    }),
+    people: [
+      person({
+        display_id: "0-1-1",
+        given_name: "Alice",
+        wishes: [
+          wish({ id: 1, type: "fun", display_id: "0-1-1B", description: "A bicycle", size: null, color: "Red" }),
+          wish({
+            id: 2,
+            type: "practical",
+            display_id: "0-1-1A",
+            description: "A warm sweater",
+            size: "M",
+            color: "Blue",
+            printed_at: "2026-06-01T09:00:00Z",
+          }),
+        ],
+      }),
+    ],
+  },
+];
+
 /* ------------------------------------------------------------------ */
 /* buildWishCardsFromGroups — pure flattening helper                   */
 /* ------------------------------------------------------------------ */
@@ -179,6 +214,13 @@ describe("buildWishCardsFromGroups", () => {
     });
     expect(cards.find((c) => c.description === "A bicycle")).toMatchObject({ purchased_where: "Bike Shop", purchaser_note: null });
   });
+
+  it("carries printed_at through to the cards (person and family)", () => {
+    const cards = buildWishCardsFromGroups(printedGroups);
+    expect(cards.find((c) => c.kind === "family")).toMatchObject({ printed_at: "2026-06-01T09:00:00Z" });
+    expect(cards.find((c) => c.description === "A warm sweater")).toMatchObject({ printed_at: "2026-06-01T09:00:00Z" });
+    expect(cards.find((c) => c.description === "A bicycle")).toMatchObject({ printed_at: null });
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -187,22 +229,46 @@ describe("buildWishCardsFromGroups", () => {
 
 const createQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
+/** Default batch print functions — spies, so tests can assert on calls. */
+const defaultPrintFns = () => ({
+  markPrintedFn: vi.fn(() => Promise.resolve({ printed_count: 0 })),
+  unmarkPrintedFn: vi.fn(() => Promise.resolve({ unprinted_count: 0 })),
+});
+
 /** Renders the shared page (wired like the purchaser page) inside router +
-    query + auth providers (logged out). */
-const renderPage = (listFn: (wishIds?: number[]) => Promise<WishCardFamily[]>, url = "/purchaser/wish-cards") => {
+    query + auth providers (logged out). Returns the render result plus the
+    print-function spies for assertion. */
+const renderPage = (
+  listFn: (wishIds?: number[]) => Promise<WishCardFamily[]>,
+  url = "/purchaser/wish-cards",
+  printFns: {
+    markPrintedFn?: (wishIds: number[]) => Promise<unknown>;
+    unmarkPrintedFn?: (wishIds: number[]) => Promise<{ unprinted_count: number }>;
+  } = {}
+) => {
   const queryClient = createQueryClient();
   queryClient.setQueryData(auth, null);
-  return render(
+  const spies = defaultPrintFns();
+  const view = render(
     <MemoryRouter initialEntries={[url]}>
       <QueryClientProvider client={queryClient}>
         <ToastContainer>
           <AuthProvider>
-            <WishCardsPage listFn={listFn} queryKey={["testWishCards"]} backTo="/purchaser/assigned-gifts" backLabel="Assigned Gifts" />
+            <WishCardsPage
+              listFn={listFn}
+              queryKey={["testWishCards"]}
+              backTo="/purchaser/assigned-gifts"
+              backLabel="Assigned Gifts"
+              markPrintedFn={printFns.markPrintedFn ?? spies.markPrintedFn}
+              unmarkPrintedFn={printFns.unmarkPrintedFn ?? spies.unmarkPrintedFn}
+              invalidationKeys={["testWishes"]}
+            />
           </AuthProvider>
         </ToastContainer>
       </QueryClientProvider>
     </MemoryRouter>
   );
+  return { ...view, markPrintedFn: spies.markPrintedFn, unmarkPrintedFn: spies.unmarkPrintedFn, queryClient };
 };
 
 describe("WishCardsPage", () => {
@@ -355,5 +421,127 @@ describe("WishCardsPage", () => {
     // Every card (1 family + 3 person) gets both handwriting lines
     expect(screen.getAllByText("Purchased where:")).toHaveLength(4);
     expect(screen.getAllByText("Purchaser note:")).toHaveLength(4);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Print tracking (afterprint popup + mark unprinted)                  */
+/* ------------------------------------------------------------------ */
+
+describe("WishCardsPage print tracking", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    cleanup();
+  });
+
+  it("Print click calls window.print and does not open the popup yet", async () => {
+    const user = userEvent.setup();
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
+    const { markPrintedFn } = renderPage(() => Promise.resolve(mockGroups));
+
+    await user.click(await screen.findByRole("button", { name: "🖨️ Print" }));
+    expect(printSpy).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(markPrintedFn).not.toHaveBeenCalled();
+  });
+
+  it("afterprint opens the confirm popup; confirming marks every wish on the sheet", async () => {
+    const user = userEvent.setup();
+    const { markPrintedFn } = renderPage(() => Promise.resolve(mockGroups));
+    await screen.findAllByRole("article");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    window.dispatchEvent(new Event("afterprint"));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Printed these cards?");
+    expect(dialog).toHaveTextContent("Mark the 4 cards on this sheet as printed?");
+
+    await user.click(screen.getByRole("button", { name: "Mark printed" }));
+    await waitFor(() => expect(markPrintedFn).toHaveBeenCalledWith([99, 1, 2, 3]));
+    // The popup closes once the mutation resolves
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+
+  it("cancelling the popup marks nothing", async () => {
+    const user = userEvent.setup();
+    const { markPrintedFn } = renderPage(() => Promise.resolve(mockGroups));
+    await screen.findAllByRole("article");
+
+    window.dispatchEvent(new Event("afterprint"));
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(markPrintedFn).not.toHaveBeenCalled();
+  });
+
+  it("a second afterprint while the popup is open does not re-trigger it", async () => {
+    const { markPrintedFn } = renderPage(() => Promise.resolve(mockGroups));
+    await screen.findAllByRole("article");
+
+    window.dispatchEvent(new Event("afterprint"));
+    await screen.findByRole("alertdialog");
+    window.dispatchEvent(new Event("afterprint"));
+
+    // Still exactly one dialog, and nothing has been marked
+    expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
+    expect(markPrintedFn).not.toHaveBeenCalled();
+  });
+
+  it("does not open the popup on afterprint when the sheet is empty", async () => {
+    renderPage(() => Promise.resolve([]));
+    await screen.findByText("No wishes to print yet.");
+
+    window.dispatchEvent(new Event("afterprint"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("hides Mark unprinted when no sheet wish is marked", async () => {
+    renderPage(() => Promise.resolve(mockGroups));
+    await screen.findAllByRole("article");
+    expect(screen.queryByText("Mark unprinted (0)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Mark unprinted/ })).not.toBeInTheDocument();
+  });
+
+  it("shows Mark unprinted (n) with the marked count, and clears the stamp on confirm", async () => {
+    const user = userEvent.setup();
+    const { unmarkPrintedFn } = renderPage(() => Promise.resolve(printedGroups));
+
+    const button = await screen.findByRole("button", { name: "Mark unprinted (2)" });
+    await user.click(button);
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Mark 2 cards unprinted?");
+    expect(dialog).toHaveTextContent("Those cards will no longer be marked as printed.");
+
+    await user.click(screen.getByRole("button", { name: "Mark unprinted" }));
+    // The whole sheet's wish ids go to the batch unmark (it clears where set)
+    await waitFor(() => expect(unmarkPrintedFn).toHaveBeenCalledWith([99, 1, 2]));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+
+  it("unmark toast reports the server's cleared count, not the sheet's marked count", async () => {
+    const user = userEvent.setup();
+    // The sheet shows two marked cards, but the server clears only one (the
+    // other was unmarked elsewhere in the meantime)
+    renderPage(() => Promise.resolve(printedGroups), "/purchaser/wish-cards", {
+      unmarkPrintedFn: vi.fn(() => Promise.resolve({ unprinted_count: 1 })),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Mark unprinted (2)" }));
+    await user.click(await screen.findByRole("button", { name: "Mark unprinted" }));
+
+    await waitFor(() => expect(screen.getByText("1 card marked unprinted")).toBeInTheDocument());
+  });
+
+  it("a failed batch unmark shows an error toast and keeps the dialog open to retry", async () => {
+    const user = userEvent.setup();
+    renderPage(() => Promise.resolve(printedGroups), "/purchaser/wish-cards", {
+      unmarkPrintedFn: vi.fn(() => Promise.reject(new Error("Network down"))),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Mark unprinted (2)" }));
+    await user.click(await screen.findByRole("button", { name: "Mark unprinted" }));
+
+    await waitFor(() => expect(screen.getByText("Network down")).toBeInTheDocument());
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
 });

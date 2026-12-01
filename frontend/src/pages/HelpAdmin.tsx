@@ -225,10 +225,12 @@ export default function HelpAdmin() {
                 The type badge tells you who the wish is for: a whole-family wish, an adult's wish, or a child's practical or fun wish. The
                 Size column carries the details a shopper needs. The Purchased column fills in as purchasers buy gifts, and Assigned to
                 shows which purchaser owns the wish. From a row you can mark a gift purchased yourself, or unmark a gift that was marked by
-                mistake — yours or a purchaser's — after a confirm prompt.
+                mistake — yours or a purchaser's — after a confirm prompt. The row's ⋮ menu also marks the wish's card printed or unprinted
+                (the sheet page does the same for a whole print).
               </p>
               <p>
-                Also hidden by default: <strong>Color</strong> (usually already in the description text), <strong>Cash Only</strong>{" "}
+                Also hidden by default: <strong>Color</strong> (usually already in the description text), <strong>Printed</strong> (when the
+                wish's card was last marked printed — sortable, with a date-range filter in the header), <strong>Cash Only</strong>{" "}
                 (shopping has started, so the family accepts cash sponsorships only), and <strong>Family Approval</strong> (where the family
                 is in the approval flow: entering wishes, waiting on the referrer, waiting on the admin, or fully approved). Toggle them on
                 from the column menu, and use the matching filters above the table to narrow the list.
@@ -301,6 +303,15 @@ export default function HelpAdmin() {
                 Standard fits 4 full-size cards per page, Compact shrinks the cards to fit 9 per page, and Dense fits 12 smaller ones. Check{" "}
                 <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line to every card — filled in where the
                 wish already has them, blank otherwise so you can write them in while shopping and enter them on the site later.
+              </p>
+              <p>
+                The sheet tracks when its cards were printed. After the print dialog closes — the Print button, or Ctrl+P — a popup asks
+                <strong>Printed these cards?</strong>; confirming stamps a print date on every wish on the sheet (printing again updates it
+                to the newer date). Cancel the popup if you didn't print, and clear a stamp any time with <strong>Mark unprinted</strong> on
+                the sheet (shown when a card is marked), <strong>Mark printed</strong> / <strong>Mark unprinted</strong> in a row's ⋮ menu,
+                or the <strong>Mark printed</strong> / <strong>Mark unprinted</strong> buttons over a checked selection. The list's
+                <strong>Printed</strong> column (hidden by default — the gear menu shows it) carries the date, and you can sort by it and
+                filter a date range in its header.
               </p>
               <h3>Packing slips</h3>
               <HelpImage

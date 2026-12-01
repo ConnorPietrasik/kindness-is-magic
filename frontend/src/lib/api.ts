@@ -94,6 +94,7 @@ import type {
   UserPasswordReset,
   WishBatchAssign,
   WishBatchMarkPurchased,
+  WishBatchPrintMark,
   WishCardFamily,
   WishDetail,
   WishListResponse,
@@ -715,6 +716,26 @@ export function adminBatchMarkPurchased(payload: WishBatchMarkPurchased): Promis
   return apiPost("/api/admin/wishes/batch-mark-purchased", payload);
 }
 
+/** Mark a wish as printed (printed_at defaults to now). */
+export function adminMarkPrinted(wishId: number): Promise<WishDetail> {
+  return apiPost(`/api/admin/wishes/${wishId}/mark-printed`);
+}
+
+/** Undo mark-printed (clears printed_at). */
+export function adminUnmarkPrinted(wishId: number): Promise<WishDetail> {
+  return apiPost(`/api/admin/wishes/${wishId}/unmark-printed`);
+}
+
+/** Batch-mark wishes as printed (stamps now on every wish). */
+export function adminBatchMarkPrinted(payload: WishBatchPrintMark): Promise<{ printed_count: number }> {
+  return apiPost("/api/admin/wishes/batch-mark-printed", payload);
+}
+
+/** Batch-clear the printed mark (clears where set; count = wishes actually cleared). */
+export function adminBatchUnmarkPrinted(payload: WishBatchPrintMark): Promise<{ unprinted_count: number }> {
+  return apiPost("/api/admin/wishes/batch-unmark-printed", payload);
+}
+
 /** Wish-card data for the calling admin's print sheet (no pagination).
  *
  * Without *wishIds*: every active wish assigned to the admin. With: exactly
@@ -1107,6 +1128,8 @@ export interface PurchaserWishesListParams extends PaginationParams {
   purchased_at_to?: string;
   received_at_from?: string;
   received_at_to?: string;
+  printed_at_from?: string;
+  printed_at_to?: string;
   created_at_from?: string;
   created_at_to?: string;
   referrer_pickup_window_from?: string;
@@ -1136,6 +1159,26 @@ export function purchaserUnmarkPurchased(wishId: number): Promise<WishDetail> {
 /** Batch-mark assigned wishes as purchased (purchased_at defaults to now; "" clears; no note). */
 export function purchaserBatchMarkPurchased(payload: WishBatchMarkPurchased): Promise<{ marked_count: number }> {
   return apiPost("/api/purchaser/wishes/batch-mark-purchased", payload);
+}
+
+/** Mark an assigned wish as printed (printed_at defaults to now). */
+export function purchaserMarkPrinted(wishId: number): Promise<WishDetail> {
+  return apiPost(`/api/purchaser/wishes/${wishId}/mark-printed`);
+}
+
+/** Undo mark-printed on an assigned wish (clears printed_at). */
+export function purchaserUnmarkPrinted(wishId: number): Promise<WishDetail> {
+  return apiPost(`/api/purchaser/wishes/${wishId}/unmark-printed`);
+}
+
+/** Batch-mark assigned wishes as printed (stamps now on every wish). */
+export function purchaserBatchMarkPrinted(payload: WishBatchPrintMark): Promise<{ printed_count: number }> {
+  return apiPost("/api/purchaser/wishes/batch-mark-printed", payload);
+}
+
+/** Batch-clear the printed mark on assigned wishes (clears where set; count = wishes actually cleared). */
+export function purchaserBatchUnmarkPrinted(payload: WishBatchPrintMark): Promise<{ unprinted_count: number }> {
+  return apiPost("/api/purchaser/wishes/batch-unmark-printed", payload);
 }
 
 /** Partial update of purchaser_note and/or received_at on an assigned wish. */

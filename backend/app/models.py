@@ -428,6 +428,9 @@ class Wish(Base):
     purchased_where: Mapped[str | None] = mapped_column(String(200), nullable=True)
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     purchaser_note: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    # When the wish card was last marked printed (explicit action — the sheet
+    # pages and list pages never stamp it on read).
+    printed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
