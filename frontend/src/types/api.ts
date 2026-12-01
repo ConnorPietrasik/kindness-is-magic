@@ -94,6 +94,8 @@ export interface AdminWishesListParams extends AdminListParams {
   family_cash_only?: boolean;
   family_sponsored?: boolean;
   family_wish_approval_status?: string;
+  /** Admin-only "cleared to shop" filter (omitted = all). */
+  shoppable?: boolean;
   // Per-column text search
   description?: string;
   size?: string;

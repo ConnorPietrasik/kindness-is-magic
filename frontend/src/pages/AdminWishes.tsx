@@ -86,6 +86,11 @@ const CASH_ONLY_FILTERS: FilterSelectOption[] = [
   { value: "true", label: "Cash only" },
   { value: "false", label: "Not cash only" },
 ];
+const SHOPPABLE_FILTERS: FilterSelectOption[] = [
+  { value: "all", label: "All shoppable states" },
+  { value: "true", label: "Shoppable" },
+  { value: "false", label: "Not shoppable" },
+];
 const WISH_APPROVAL_STATUS_FILTERS: FilterSelectOption[] = [
   { value: "", label: "All approval statuses" },
   ...(Object.keys(WISH_APPROVAL_STATUS_LABELS) as WishApprovalStatus[]).map((level) => ({
@@ -99,6 +104,7 @@ interface AdminWishesView {
   purchased: string;
   wishType: string;
   cashOnly: string;
+  shoppable: string;
   approvalStatus: string;
   showSponsored: boolean;
   sortField: string;
@@ -111,6 +117,7 @@ const DEFAULT_VIEW: AdminWishesView = {
   purchased: "all",
   wishType: "",
   cashOnly: "all",
+  shoppable: "all",
   approvalStatus: "",
   showSponsored: false,
   sortField: "",
@@ -120,6 +127,7 @@ const DEFAULT_VIEW: AdminWishesView = {
 
 const PURCHASED_VALUES = ["all", "true", "false"] as const;
 const CASH_ONLY_VALUES = ["all", "true", "false"] as const;
+const SHOPPABLE_VALUES = ["all", "true", "false"] as const;
 const APPROVAL_VALUES = ["", "entering_wishes", "waiting_referrer", "waiting_admin", "fully_approved"] as const;
 const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
 // Mirrors the backend's wish sort whitelist — an unknown field would only
@@ -130,6 +138,7 @@ const WISH_SORT_FIELDS = [
   "id",
   "size",
   "color",
+  "shoppable",
   "purchased_at",
   "purchased_where",
   "received_at",
@@ -191,6 +200,7 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
     purchased: (PURCHASED_VALUES as readonly string[]).includes(r.purchased as string) ? (r.purchased as string) : undefined,
     wishType: (WISH_TYPES as readonly string[]).includes(r.wishType as string) ? (r.wishType as string) : undefined,
     cashOnly: (CASH_ONLY_VALUES as readonly string[]).includes(r.cashOnly as string) ? (r.cashOnly as string) : undefined,
+    shoppable: (SHOPPABLE_VALUES as readonly string[]).includes(r.shoppable as string) ? (r.shoppable as string) : undefined,
     approvalStatus: (APPROVAL_VALUES as readonly string[]).includes(r.approvalStatus as string) ? (r.approvalStatus as string) : undefined,
     showSponsored: typeof r.showSponsored === "boolean" ? r.showSponsored : undefined,
     sortField,
@@ -247,6 +257,7 @@ export default function AdminWishes() {
     view.purchased !== "all" ||
     view.wishType !== "" ||
     view.cashOnly !== "all" ||
+    view.shoppable !== "all" ||
     view.approvalStatus !== "" ||
     view.showSponsored ||
     view.sortField !== "" ||
@@ -308,6 +319,8 @@ export default function AdminWishes() {
       assigned_to_id: view.assignedTo ?? undefined,
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       family_cash_only: view.cashOnly === "true" ? true : view.cashOnly === "false" ? false : undefined,
+      // Admin-only "cleared to shop" filter (omitted = all)
+      shoppable: view.shoppable === "true" ? true : view.shoppable === "false" ? false : undefined,
       // Sponsored families' wishes are hidden by default; the checkbox lifts
       // the filter (omitted = all).
       family_sponsored: view.showSponsored ? undefined : false,
@@ -323,6 +336,7 @@ export default function AdminWishes() {
       view.assignedTo,
       view.purchased,
       view.cashOnly,
+      view.shoppable,
       view.showSponsored,
       view.approvalStatus,
       debouncedSearch,
@@ -582,6 +596,16 @@ export default function AdminWishes() {
             options={CASH_ONLY_FILTERS}
           />
 
+          <FilterSelect
+            ariaLabel="Shoppable filter"
+            value={view.shoppable}
+            onChange={(shoppable) => {
+              setView((v) => ({ ...v, shoppable }));
+              resetPage();
+            }}
+            options={SHOPPABLE_FILTERS}
+          />
+
           {/* Sponsored families' wishes are hidden by default */}
           <label className="flex cursor-pointer select-none items-center gap-2 whitespace-nowrap text-sm text-gray-700">
             <input
@@ -719,6 +743,17 @@ export default function AdminWishes() {
                   size: <Td>{w.size ?? "—"}</Td>,
                   color: <Td>{w.color ?? "—"}</Td>,
                   assigned_to: <Td>{w.assigned_to_name ?? "—"}</Td>,
+                  shoppable: (
+                    <Td>
+                      {w.shoppable ? (
+                        <span title="Shoppable" role="img" aria-label="Shoppable">
+                          🛒
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
+                    </Td>
+                  ),
                   purchased_at: (
                     <Td>
                       {w.purchased_at ? (
@@ -960,6 +995,7 @@ interface WishFormState {
   purchased_where: string;
   received_at: string;
   purchaser_note: string;
+  shoppable: boolean;
 }
 
 function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormProps) {
@@ -972,6 +1008,7 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
     purchased_where: wish.purchased_where ?? "",
     received_at: wish.received_at ?? "",
     purchaser_note: wish.purchaser_note ?? "",
+    shoppable: wish.shoppable ?? false,
   }));
 
   useEffect(() => {
@@ -984,6 +1021,7 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
       purchased_where: wish.purchased_where ?? "",
       received_at: wish.received_at ?? "",
       purchaser_note: wish.purchaser_note ?? "",
+      shoppable: wish.shoppable ?? false,
     });
   }, [wish]);
 
@@ -1083,6 +1121,23 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
             autoComplete="off"
             className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
           />
+        </div>
+
+        <div className="mt-4">
+          <label
+            htmlFor={`wish-edit-shoppable-${wish.id}`}
+            className="flex cursor-pointer select-none items-center gap-2 text-sm font-medium text-gray-700"
+          >
+            <input
+              type="checkbox"
+              id={`wish-edit-shoppable-${wish.id}`}
+              checked={form.shoppable}
+              onChange={(e) => update("shoppable", e.target.checked)}
+              className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500"
+            />
+            Shoppable
+            <span className="font-normal text-gray-500">(internal — cleared to shop even though the family isn't cash-only)</span>
+          </label>
         </div>
 
         <div className="mt-4 flex gap-2">

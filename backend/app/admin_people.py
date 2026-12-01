@@ -368,13 +368,15 @@ def create_person_wish(
         description=body.description,
         size=body.size,
         color=body.color,
+        # Creation rule: a wish born on a cash-only family is born shoppable.
+        shoppable=per.family.cash_only,
     )
     db.add(wish)
     db.commit()
     db.refresh(wish)
     logger.info("Admin created wish (id=%s) for person (id=%s)", wish.id, per_id)
 
-    return WishDetail(**build_wish_detail(wish, per, db))
+    return WishDetail(**build_wish_detail(wish, per, db, include_shoppable=True))
 
 
 @people_admin_router.patch("/{per_id}/wishes/{wish_id}")
@@ -431,7 +433,7 @@ def update_person_wish(
     db.refresh(wish)
     logger.info("Admin updated wish (id=%s) for person (id=%s)", wish_id, per_id)
 
-    return WishDetail(**build_wish_detail(wish, per, db))
+    return WishDetail(**build_wish_detail(wish, per, db, include_shoppable=True))
 
 
 @people_admin_router.delete("/{per_id}/wishes/{wish_id}", status_code=204)
@@ -492,4 +494,4 @@ def restore_person_wish(
     db.refresh(wish)
     logger.info("Admin restored wish (id=%s) for person (id=%s)", wish_id, per_id)
 
-    return WishDetail(**build_wish_detail(wish, per, db))
+    return WishDetail(**build_wish_detail(wish, per, db, include_shoppable=True))

@@ -491,10 +491,19 @@ def sync_person_wishes(
     * Wishes whose ``type`` is new are created (soft-deleted remnants of that type are hard-deleted first).
     * Active wishes whose ``type`` is no longer present are soft-deleted.
 
+    Newly created wishes follow the cash-only creation rule (born shoppable when
+    the owner family is cash-only), like the person-create paths.
+
     Does **not** commit — caller owns the transaction.
     """
     if now is None:
         now = datetime.now(timezone.utc)
+
+    # Creation rule: a wish born on a cash-only family is born shoppable
+    # (the person row is already loaded by the caller).
+    person = db.get(Person, person_id)
+    family = db.get(Family, person.family_id) if person is not None else None
+    shoppable = family.cash_only if family is not None else False
 
     active_wishes = db.query(Wish).filter(Wish.person_id == person_id, Wish.deleted_at.is_(None)).all()
     active_by_type: dict[WishType, Wish] = {w.type: w for w in active_wishes}
@@ -527,6 +536,7 @@ def sync_person_wishes(
                     description=wish_data.description,
                     size=wish_data.size,
                     color=wish_data.color,
+                    shoppable=shoppable,
                 )
             )
 
@@ -660,7 +670,7 @@ def attach_family_wish(db: Session, fam: Family, description: str) -> Wish:
         old_deleted = db.query(Wish).filter(Wish.family_id == fam.id, Wish.type == WishType.family, Wish.deleted_at.isnot(None)).first()
         if old_deleted:
             db.delete(old_deleted)
-        wish = Wish(family_id=fam.id, type=WishType.family, description=description)
+        wish = Wish(family_id=fam.id, type=WishType.family, description=description, shoppable=fam.cash_only)
         db.add(wish)
     else:
         wish.description = description
@@ -716,6 +726,11 @@ def create_person_with_wishes(
     db.add(per)
     db.flush()
 
+    # Creation rule: a wish born on a cash-only family is born shoppable
+    # (the family row is usually already in the session's identity map).
+    family = db.get(Family, family_id)
+    shoppable = family.cash_only if family is not None else False
+
     for wish_data in wishes:
         db.add(
             Wish(
@@ -724,6 +739,7 @@ def create_person_with_wishes(
                 description=wish_data.description,
                 size=wish_data.size,
                 color=wish_data.color,
+                shoppable=shoppable,
             )
         )
 
@@ -760,7 +776,9 @@ def build_wish_summary(wish: Wish, owner_display_id: str, *, include_tracking: b
     return data
 
 
-def build_wish_detail(wish: Wish, person: Person | None, db: Session, *, display_id: str | None = None) -> dict:
+def build_wish_detail(
+    wish: Wish, person: Person | None, db: Session, *, display_id: str | None = None, include_shoppable: bool = False
+) -> dict:
     """Build a dict suitable for WishDetail, including person context.
 
     *person* is ``None`` for family wishes (the wish is bound to a family,
@@ -771,6 +789,10 @@ def build_wish_detail(wish: Wish, person: Person | None, db: Session, *, display
     the family's) plus the wish's type suffix (see
     :func:`wish_display_id`).  Pass a pre-computed ``display_id`` (from a
     batched position map) to skip the per-wish lookups.
+
+    ``include_shoppable`` opts in the admin-only ``shoppable`` marker
+    (admin endpoints pass True; purchaser responses leave it out, so the
+    ``WishDetail`` field serializes as None there).
     """
     if display_id is None:
         if person is not None:
@@ -780,7 +802,7 @@ def build_wish_detail(wish: Wish, person: Person | None, db: Session, *, display
             owner_map = compute_display_ids(db, "family", [wish.family], scope=None)
             owner_display_id = owner_map.get(wish.family_id, "0")
         display_id = wish_display_id(owner_display_id, wish.type)
-    return {
+    data = {
         "id": wish.id,
         "type": wish.type,
         "description": wish.description,
@@ -797,6 +819,9 @@ def build_wish_detail(wish: Wish, person: Person | None, db: Session, *, display
         "person_family_name": person.family.family_name if person is not None and person.family else None,
         "display_id": display_id,
     }
+    if include_shoppable:
+        data["shoppable"] = wish.shoppable
+    return data
 
 
 def build_wish_list_item(
@@ -886,6 +911,7 @@ def build_wish_list_item(
         "received_at": wish.received_at,
         "purchaser_note": wish.purchaser_note,
         "printed_at": wish.printed_at,
+        "shoppable": wish.shoppable,
         "created_at": wish.created_at,
     }
 
