@@ -1123,7 +1123,7 @@ export interface PurchaserWishesListParams extends PaginationParams {
   family_bio?: string;
   purchased_where?: string;
   purchaser_note?: string;
-  // Per-column date ranges (YYYY-MM-DD, inclusive UTC day boundaries)
+  // Per-column date ranges (YYYY-MM-DD; inclusive boundaries on Pacific days at fixed UTC-8)
   purchased_at_from?: string;
   purchased_at_to?: string;
   received_at_from?: string;

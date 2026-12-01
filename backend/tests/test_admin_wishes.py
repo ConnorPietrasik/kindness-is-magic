@@ -981,10 +981,14 @@ class TestPerColumnSearch:
 
 class TestDateRangeSearch:
     def test_to_boundary(self, logged_in_admin, wish_tree, db):
-        """to = end of that UTC day: 23:59 on the to-day included, next day excluded."""
+        """to = end of that Pacific day: last second of the to-day included, next day excluded.
+
+        Days are Pacific at fixed UTC-8 (config.PACIFIC_UTC_OFFSET_HOURS):
+        Mar 10 spans 2026-03-10T08:00Z .. 2026-03-11T08:00Z.
+        """
         w1, w2 = wish_tree["wishes"]
-        w1.purchased_at = datetime(2026, 3, 10, 23, 59, 0, tzinfo=timezone.utc)
-        w2.purchased_at = datetime(2026, 3, 11, 0, 0, 1, tzinfo=timezone.utc)
+        w1.purchased_at = datetime(2026, 3, 11, 7, 59, 59, tzinfo=timezone.utc)
+        w2.purchased_at = datetime(2026, 3, 11, 8, 0, 0, tzinfo=timezone.utc)
         db.commit()
 
         resp = logged_in_admin.get("/api/admin/wishes?purchased_at_to=2026-03-10")
@@ -992,10 +996,10 @@ class TestDateRangeSearch:
         assert [w["id"] for w in resp.json()["wishes"]] == [w1.id]
 
     def test_from_boundary(self, logged_in_admin, wish_tree, db):
-        """from = start of that UTC day: midnight on the from-day included."""
+        """from = start of that Pacific day: first second of the from-day included, prior day's last second excluded."""
         w1, w2 = wish_tree["wishes"]
-        w1.purchased_at = datetime(2026, 3, 10, 12, 0, 0, tzinfo=timezone.utc)
-        w2.purchased_at = datetime(2026, 3, 11, 0, 0, 0, tzinfo=timezone.utc)
+        w1.purchased_at = datetime(2026, 3, 11, 7, 59, 59, tzinfo=timezone.utc)
+        w2.purchased_at = datetime(2026, 3, 11, 8, 0, 0, tzinfo=timezone.utc)
         db.commit()
 
         resp = logged_in_admin.get("/api/admin/wishes?purchased_at_from=2026-03-11")
@@ -1005,8 +1009,8 @@ class TestDateRangeSearch:
     def test_from_and_to_same_day(self, logged_in_admin, wish_tree, db):
         """from and to on one day select that day only."""
         w1, w2 = wish_tree["wishes"]
-        w1.purchased_at = datetime(2026, 3, 10, 23, 59, 0, tzinfo=timezone.utc)
-        w2.purchased_at = datetime(2026, 3, 11, 0, 0, 1, tzinfo=timezone.utc)
+        w1.purchased_at = datetime(2026, 3, 11, 7, 59, 59, tzinfo=timezone.utc)
+        w2.purchased_at = datetime(2026, 3, 11, 8, 0, 0, tzinfo=timezone.utc)
         db.commit()
 
         resp = logged_in_admin.get("/api/admin/wishes?purchased_at_from=2026-03-10&purchased_at_to=2026-03-10")

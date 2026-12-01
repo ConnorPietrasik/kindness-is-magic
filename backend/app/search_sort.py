@@ -5,12 +5,13 @@ registries — including the shared table aliases, the owner-family coalesce
 helper, and the correlated aggregate subqueries behind them.
 """
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import ColumnElement, String, and_, case, func, or_, select
 from sqlalchemy.orm import Query, aliased
 from sqlalchemy.orm.util import AliasedClass
 
+from app.config import PACIFIC_UTC_OFFSET_HOURS
 from app.models import (
     EmailCampaignRecipient,
     EmailPreference,
@@ -132,9 +133,16 @@ def escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _utc_day_start(day: date) -> datetime:
-    """Start of a UTC calendar day as a timezone-aware datetime."""
-    return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+# The org's day is a Pacific calendar day at *fixed* UTC-8 (no DST — the
+# PACIFIC_UTC_OFFSET_HOURS convention in config.py, shared with the deadline
+# cutoffs). List views render timestamps in the viewer's local zone, so
+# date-range filters bucket by this same day to match the rows shown.
+PACIFIC_DAY_TZ = timezone(timedelta(hours=PACIFIC_UTC_OFFSET_HOURS))
+
+
+def _pacific_day_start(day: date) -> datetime:
+    """Start of a Pacific calendar day as a timezone-aware datetime."""
+    return datetime(day.year, day.month, day.day, tzinfo=PACIFIC_DAY_TZ)
 
 
 # ---------------------------------------------------------------------------
@@ -537,7 +545,8 @@ WISH_SEARCH_FIELDS: dict[str, ColumnElement] = {
 WISH_SEARCH_EXACT_FIELDS: frozenset[str] = frozenset({"person_role", "person_age", "family_verification_status"})
 
 
-# Per-column date-range search: item field name → column expression.
+# Per-column date-range search: item field name → column expression. Day
+# boundaries follow the Pacific-day convention (_pacific_day_start).
 WISH_DATE_RANGE_FIELDS: dict[str, ColumnElement] = {
     "purchased_at": Wish.purchased_at,
     "received_at": Wish.received_at,

@@ -433,6 +433,9 @@ test.describe.serial("Admin Wish Management — spreadsheet view", () => {
 
     // Mark the practical wish purchased at midday UTC yesterday — a known
     // day the date-range test can set exclusive day boundaries around.
+    // Midday UTC is ≥ 08:00Z (Pacific midnight at fixed UTC-8), so the UTC
+    // date slice the test filters on equals the Pacific day the backend
+    // buckets by.
     const wishes = await listWishesViaApi(api, { familyId: scenario.familyId });
     const practical = wishes.wishes.find((w) => w.description === SHEET_WISH_DESC);
     if (practical) {
@@ -519,6 +522,8 @@ test.describe.serial("Admin Wish Management — spreadsheet view", () => {
     const context = await browser.newContext({ storageState: "storage/admin.json" });
     const page = await context.newPage();
 
+    // UTC date of the midday-UTC instant — same calendar day in Pacific
+    // (fixed UTC-8), the day the filter buckets by.
     const purchasedDay = purchasedAtIso.slice(0, 10);
 
     await page.goto("/admin/wishes");

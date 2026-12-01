@@ -90,16 +90,25 @@ ZEFFY_GENERAL_CAMPAIGN_ID = os.environ.get("ZEFFY_GENERAL_CAMPAIGN_ID", "")
 ZEFFY_WEBHOOK_SECRET = os.environ.get("ZEFFY_WEBHOOK_SECRET", "")
 
 # ---------------------------------------------------------------------------
+# Pacific-day convention
+#
+# The app's notion of a "day" is a Pacific calendar day at *fixed* UTC-8
+# (no DST handling) — up to an hour of drift during PDT is explicitly
+# accepted. Every consumer that buckets moments into days must use it: the
+# deadline cutoffs (deadlines.py) and the wish-list date-range filters
+# (search_sort.py — the lists render timestamps in the viewer's local zone,
+# so the filters bucket by the same day the rows display in).
+# ---------------------------------------------------------------------------
+PACIFIC_UTC_OFFSET_HOURS = -8
+
+# ---------------------------------------------------------------------------
 # Event deadline enforcement timing
 #
-# Pacific is treated as a *fixed* UTC-8 (no DST handling) — up to an hour of
-# drift during PDT is explicitly accepted. An enforced deadline takes effect
-# at 01:00 Pacific on the day AFTER the announced due date — an hour of
-# deliberate slack past midnight for last-minute people (the announced
-# deadline remains midnight). In code the cutoff is due_date + 1 day at
-# 09:00 UTC, i.e. 01:00 at fixed UTC-8.
+# An enforced deadline takes effect at 01:00 Pacific on the day AFTER the
+# announced due date — an hour of deliberate slack past midnight for
+# last-minute people (the announced deadline remains midnight). In code the
+# cutoff is due_date + 1 day at 09:00 UTC, i.e. 01:00 at fixed UTC-8.
 # ---------------------------------------------------------------------------
-DEADLINE_PACIFIC_UTC_OFFSET_HOURS = -8
 DEADLINE_ENFORCEMENT_HOUR_PACIFIC = 1
 
 # ---------------------------------------------------------------------------

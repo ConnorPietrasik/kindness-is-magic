@@ -8,7 +8,8 @@
  * test uses the practical wish; the batch test uses the fun wish + the
  * second person's wish, so the two never touch the same row. A third
  * "dated" person's practical wish is marked purchased via the API at a fixed
- * explicit UTC day — the date-range test's known day, independent of the
+ * explicit UTC instant (≥ 08:00Z) — its Pacific day (fixed UTC-8, the
+ * date-range filter's day) is the test's known day, independent of the
  * mark tests' local-time picker values. The UI is the path under test:
  * dashboard tile → scoped list → mark purchased (with a custom purchase
  * date) → purchased filter.
@@ -36,9 +37,12 @@ const BATCH_FUN_WISH_DESC = `Admin batch e2e fun wish ${SUFFIX}`;
 const DATE_WISH_DESC = `Admin date e2e wish ${SUFFIX}`;
 const DATE_FUN_WISH_DESC = `Admin date e2e fun wish ${SUFFIX}`;
 
-// Explicit UTC purchase date for the dated person's wish (setup only).
+// Explicit UTC purchase instant for the dated person's wish (setup only).
 // Fixed — it can't collide with the mark tests' 2026-02/2026-03 local-time
 // dates regardless of the host timezone, and never needs local-date math.
+// The instant is ≥ 08:00Z (Pacific midnight at fixed UTC-8), so the UTC
+// date slice the test filters on equals the Pacific day the backend
+// buckets by.
 const DATE_PURCHASED_AT = "2026-01-15T12:00:00Z";
 
 // Custom purchase dates for the datetime-local picker (local-time input
@@ -112,9 +116,10 @@ test.describe.serial("Admin Assigned Gifts", () => {
       funWish: BATCH_FUN_WISH_DESC,
     });
 
-    // Third person — the date-range test's purchased row. Its purchase date
-    // is set via the API below (explicit UTC day), so the test doesn't depend
-    // on the mark tests' local-time picker values.
+    // Third person — the date-range test's purchased row. Its purchase
+    // instant is set via the API below (fixed UTC instant ≥ 08:00Z, so the
+    // filter's Pacific day is known), so the test doesn't depend on the
+    // mark tests' local-time picker values.
     await createPersonViaApi(api, scenario.familyId, {
       givenName: `Dated ${SUFFIX}`,
       role: "daughter",
@@ -132,8 +137,8 @@ test.describe.serial("Admin Assigned Gifts", () => {
     if (personWishes.length < 6) throw new Error("expected six person wishes for the spreadsheet tests");
     await batchAssignWishesViaApi(api, personWishes.map((w) => w.id), admin.id);
 
-    // Mark the dated person's practical wish purchased at the fixed UTC day
-    // the date-range test filters on.
+    // Mark the dated person's practical wish purchased at the fixed instant
+    // whose Pacific day the date-range test filters on.
     const dateWish = personWishes.find((w) => w.description === DATE_WISH_DESC);
     if (!dateWish) throw new Error("dated person's practical wish not found");
     state.dateWishId = dateWish.id;
@@ -380,7 +385,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await expect(batchRow).toBeHidden();
 
     // A one-day window starting the day after the purchase: the dated row
-    // drops out (the "to" boundary is the start of the following UTC day)
+    // drops out (the "to" boundary is the start of the following Pacific day)
     const nextDay = plusDays(purchasedDay, 1);
     await page.getByLabel("Purchased from").fill(nextDay);
     await page.getByLabel("Purchased to").fill(nextDay);

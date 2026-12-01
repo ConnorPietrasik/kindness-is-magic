@@ -45,7 +45,7 @@ from app.search_sort import (
     WISH_SEARCH_EXACT_FIELDS,
     WISH_SEARCH_FIELDS,
     WISH_SORT_FIELDS,
-    _utc_day_start,
+    _pacific_day_start,
     escape_like,
     family_approval_status_condition,
     owner_family_sponsored,
@@ -125,7 +125,8 @@ def list_wishes(
     assigned_to_name: str | None = Query(None),
     purchased_where: str | None = Query(None),
     purchaser_note: str | None = Query(None),
-    # Per-column date ranges: inclusive day boundaries in UTC.
+    # Per-column date ranges: inclusive Pacific-day boundaries (fixed UTC-8;
+    # see _pacific_day_start in search_sort).
     purchased_at_from: date | None = Query(None),
     purchased_at_to: date | None = Query(None),
     received_at_from: date | None = Query(None),
@@ -231,8 +232,8 @@ def list_wishes(
             query = query.filter(WISH_SEARCH_FIELDS[field].ilike(pattern, escape="\\"))
         else:
             query = query.filter(WISH_SEARCH_FIELDS[field].ilike(f"%{pattern}%", escape="\\"))
-    # Per-column date ranges: from = start of that UTC day (inclusive),
-    # to = end of that UTC day (exclusive next-midnight bound).
+    # Per-column date ranges: from = start of that Pacific day (inclusive),
+    # to = end of that Pacific day (exclusive next-day bound).
     for field, (from_day, to_day) in {
         "purchased_at": (purchased_at_from, purchased_at_to),
         "received_at": (received_at_from, received_at_to),
@@ -241,9 +242,9 @@ def list_wishes(
         "referrer_pickup_window": (referrer_pickup_window_from, referrer_pickup_window_to),
     }.items():
         if from_day is not None:
-            query = query.filter(WISH_DATE_RANGE_FIELDS[field] >= _utc_day_start(from_day))
+            query = query.filter(WISH_DATE_RANGE_FIELDS[field] >= _pacific_day_start(from_day))
         if to_day is not None:
-            query = query.filter(WISH_DATE_RANGE_FIELDS[field] < _utc_day_start(to_day + timedelta(days=1)))
+            query = query.filter(WISH_DATE_RANGE_FIELDS[field] < _pacific_day_start(to_day + timedelta(days=1)))
     if wish_type is not None:
         query = query.filter(Wish.type == wish_type)
     if shoppable is not None:

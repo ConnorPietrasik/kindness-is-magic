@@ -21,14 +21,14 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.config import DEADLINE_ENFORCEMENT_HOUR_PACIFIC, DEADLINE_PACIFIC_UTC_OFFSET_HOURS
+from app.config import DEADLINE_ENFORCEMENT_HOUR_PACIFIC, PACIFIC_UTC_OFFSET_HOURS
 from app.database import get_db
 from app.models import Deadline, DeadlineMode, DeadlineType, Family, WishLockLevel
 
 logger = logging.getLogger(__name__)
 
 # Cutoff hour in UTC: 01:00 at fixed UTC-8 == 09:00 UTC.
-ENFORCEMENT_UTC_HOUR = (DEADLINE_ENFORCEMENT_HOUR_PACIFIC - DEADLINE_PACIFIC_UTC_OFFSET_HOURS) % 24
+ENFORCEMENT_UTC_HOUR = (DEADLINE_ENFORCEMENT_HOUR_PACIFIC - PACIFIC_UTC_OFFSET_HOURS) % 24
 
 # Message shown to claim-capable users (including admins) when an armed
 # gift_dropoff deadline blocks a new gift claim. The gate is a business rule

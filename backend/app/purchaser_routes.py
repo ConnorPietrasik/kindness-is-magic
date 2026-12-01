@@ -42,7 +42,7 @@ from app.search_sort import (
     WISH_REFERRER,
     WISH_SEARCH_EXACT_FIELDS,
     WISH_SEARCH_FIELDS,
-    _utc_day_start,
+    _pacific_day_start,
     escape_like,
     wish_grouped_order,
 )
@@ -162,8 +162,8 @@ def list_wishes(
     escaped — the closed-vocabulary role/age fields match as whole values)
     and ``purchased_at`` / ``received_at`` / ``printed_at`` /
     ``created_at`` / ``referrer_pickup_window`` each have ``<field>_from`` /
-    ``<field>_to`` inclusive UTC day-boundary params; all of them AND with the
-    other filters. An explicit ``sort`` naming a ``PURCHASER_WISH_SORT_FIELDS``
+    ``<field>_to`` inclusive Pacific-day-boundary params (fixed UTC-8); all
+    of them AND with the other filters. An explicit ``sort`` naming a ``PURCHASER_WISH_SORT_FIELDS``
     column (``-`` prefix for descending) orders by that single column
     instead, with NULLs last in both directions and an id tie-breaker;
     unknown or empty values fall back to the grouped default.
@@ -228,8 +228,8 @@ def list_wishes(
             query = query.filter(WISH_SEARCH_FIELDS[field].ilike(pattern, escape="\\"))
         else:
             query = query.filter(WISH_SEARCH_FIELDS[field].ilike(f"%{pattern}%", escape="\\"))
-    # Per-column date ranges: from = start of that UTC day (inclusive),
-    # to = end of that UTC day (exclusive next-midnight bound).
+    # Per-column date ranges: from = start of that Pacific day (inclusive),
+    # to = end of that Pacific day (exclusive next-day bound).
     for field, (from_day, to_day) in {
         "purchased_at": (purchased_at_from, purchased_at_to),
         "received_at": (received_at_from, received_at_to),
@@ -238,9 +238,9 @@ def list_wishes(
         "referrer_pickup_window": (referrer_pickup_window_from, referrer_pickup_window_to),
     }.items():
         if from_day is not None:
-            query = query.filter(WISH_DATE_RANGE_FIELDS[field] >= _utc_day_start(from_day))
+            query = query.filter(WISH_DATE_RANGE_FIELDS[field] >= _pacific_day_start(from_day))
         if to_day is not None:
-            query = query.filter(WISH_DATE_RANGE_FIELDS[field] < _utc_day_start(to_day + timedelta(days=1)))
+            query = query.filter(WISH_DATE_RANGE_FIELDS[field] < _pacific_day_start(to_day + timedelta(days=1)))
     if wish_type is not None:
         query = query.filter(Wish.type == wish_type)
 
