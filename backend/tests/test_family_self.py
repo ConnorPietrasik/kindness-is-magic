@@ -3,7 +3,7 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from tests.conftest import login_as, make_family
+from tests.conftest import login_as, make_family, mark_wish_purchased
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -240,6 +240,22 @@ class TestFamilyListPeople:
         resp = test_client.get("/api/family/people")
         assert resp.status_code == 200
         assert len(resp.json()["people"]) == 0
+
+    def test_200_tracking_fields_hidden(self, test_client: TestClient, family_user, family_with_people, admin_user, db: Session):
+        """Families never see purchase- or print-tracking fields on their wishes."""
+        person = family_with_people["people"][0]
+        mark_wish_purchased(db, person.id, assigned_to_id=admin_user.id, printed=True)
+        _family_login(test_client)
+        resp = test_client.get("/api/family/people")
+        assert resp.status_code == 200
+        for p in resp.json()["people"]:
+            for w in p["wishes"]:
+                assert w["assigned_to_id"] is None
+                assert w["purchased_at"] is None
+                assert w["purchased_where"] is None
+                assert w["received_at"] is None
+                assert w["purchaser_note"] is None
+                assert w["printed_at"] is None
 
     def test_401_unauthenticated(self, test_client: TestClient, family_user):
         resp = test_client.get("/api/family/people")

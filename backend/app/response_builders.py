@@ -423,11 +423,14 @@ def build_referrer_detail(
     }
 
 
-def build_person_detail(per: Person, db: Session) -> dict:
+def build_person_detail(per: Person, db: Session, *, include_tracking: bool = True) -> dict:
     """Build a dict suitable for PersonDetail, including eager-loaded wishes and display_id.
 
     Only non-deleted wishes are included. Each nested wish's ``display_id``
     is derived from this person's (family-scoped) display_id.
+
+    ``include_tracking`` is passed through to :func:`build_wish_summary`
+    (referrer/family person views pass ``False`` for content-only wishes).
     """
     wishes = db.query(Wish).filter(Wish.person_id == per.id, Wish.deleted_at.is_(None)).all()
 
@@ -445,17 +448,20 @@ def build_person_detail(per: Person, db: Session) -> dict:
         "note": per.note,
         "created_at": per.created_at,
         "deleted_at": per.deleted_at,
-        "wishes": [build_wish_summary(w, display_id) for w in wishes],
+        "wishes": [build_wish_summary(w, display_id, include_tracking=include_tracking) for w in wishes],
     }
 
 
-def build_person_list_item(p: Person, *, display_id: str | None, wishes: list[Wish]) -> dict:
+def build_person_list_item(p: Person, *, display_id: str | None, wishes: list[Wish], include_tracking: bool = True) -> dict:
     """Build a dict suitable for ``PersonDetail`` (list views).
 
     Pass the pre-computed ``display_id`` and the person's wishes
     (typically from :func:`batch_load_person_wishes`); use ``[]`` for the
     soft-deleted list where wishes are not loaded. Each nested wish's
     ``display_id`` is derived from the person's display_id.
+
+    ``include_tracking`` is passed through to :func:`build_wish_summary`
+    (referrer/family person views pass ``False`` for content-only wishes).
     """
     owner_display_id = display_id if display_id is not None else "0"
     return {
@@ -468,7 +474,7 @@ def build_person_list_item(p: Person, *, display_id: str | None, wishes: list[Wi
         "note": p.note,
         "created_at": p.created_at,
         "deleted_at": p.deleted_at,
-        "wishes": [build_wish_summary(w, owner_display_id) for w in wishes],
+        "wishes": [build_wish_summary(w, owner_display_id, include_tracking=include_tracking) for w in wishes],
     }
 
 
@@ -724,16 +730,33 @@ def create_person_with_wishes(
     return per
 
 
-def build_wish_summary(wish: Wish, owner_display_id: str) -> dict:
+# Purchase- and print-tracking fields on a wish — who is shopping,
+# when/where it was bought, receipt status, org notes, and wish-card print
+# state. Admin-only on person responses: referrer and family views get
+# content-only wishes (donors get the content-only ``DonorWishSummary``
+# instead; the purchaser view and internal print sheets use other builders
+# and keep them).
+WISH_TRACKING_FIELDS = ("assigned_to_id", "purchased_at", "purchased_where", "received_at", "purchaser_note", "printed_at")
+
+
+def build_wish_summary(wish: Wish, owner_display_id: str, *, include_tracking: bool = True) -> dict:
     """Build a dict suitable for ``WishSummary`` with an explicit ``display_id``.
 
     ``WishSummary.model_validate(wish)`` on a Wish ORM object silently
     defaults ``display_id`` to None (missing attribute → field default);
     that is correct for the public/donor routes, so internal builders that
     know the owner's display id must set the field explicitly.
+
+    Pass ``include_tracking=False`` for referrer/family person views — the
+    tracking fields (:data:`WISH_TRACKING_FIELDS`) are stripped from the
+    dict and serialize as ``null`` (``WishSummary`` declares them optional,
+    so re-validation re-populates the defaults).
     """
     data = WishSummary.model_validate(wish).model_dump()
     data["display_id"] = wish_display_id(owner_display_id, wish.type)
+    if not include_tracking:
+        for field in WISH_TRACKING_FIELDS:
+            data.pop(field, None)
     return data
 
 

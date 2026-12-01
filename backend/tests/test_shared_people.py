@@ -6,7 +6,7 @@ These endpoints are used by both referrers and family users with ownership check
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from tests.conftest import login_as, make_family
+from tests.conftest import login_as, make_family, mark_wish_purchased
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -125,6 +125,87 @@ class TestPersonGetShared:
         person = referrer_with_full_tree["person"]
         resp = test_client.get(f"/api/people/{person.id}")
         assert resp.status_code == 401
+
+
+# =========================================================================
+# Shared Person — tracking-field visibility
+# =========================================================================
+
+
+class TestPersonTrackingVisibility:
+    """Purchase- and print-tracking fields on wishes are admin-only.
+
+    Referrer and family responses must never carry assigned_to / purchased_*
+    / received_at / purchaser_note / printed_at; admin keeps everything on
+    the same endpoints.
+    """
+
+    @staticmethod
+    def _wish_in(body: dict, wish_id: int) -> dict:
+        return next(w for w in body["wishes"] if w["id"] == wish_id)
+
+    @staticmethod
+    def _assert_hidden(wish: dict) -> None:
+        assert wish["assigned_to_id"] is None
+        assert wish["purchased_at"] is None
+        assert wish["purchased_where"] is None
+        assert wish["received_at"] is None
+        assert wish["purchaser_note"] is None
+        assert wish["printed_at"] is None
+
+    def test_200_referrer_get_hides_tracking_fields(self, test_client: TestClient, referrer_with_full_tree, admin_user, db: Session):
+        person = referrer_with_full_tree["person"]
+        wish = mark_wish_purchased(db, person.id, assigned_to_id=admin_user.id, printed=True)
+        _tree_referrer_login(test_client)
+        resp = test_client.get(f"/api/people/{person.id}")
+        assert resp.status_code == 200
+        body_wish = self._wish_in(resp.json(), wish.id)
+        self._assert_hidden(body_wish)
+        # Wish content is still present
+        assert body_wish["description"] == wish.description
+        assert body_wish["type"] == wish.type
+
+    def test_200_family_get_hides_tracking_fields(self, test_client: TestClient, family_user, family_with_people, admin_user, db: Session):
+        person = family_with_people["people"][0]
+        wish = mark_wish_purchased(db, person.id, assigned_to_id=admin_user.id, printed=True)
+        _family_login(test_client)
+        resp = test_client.get(f"/api/people/{person.id}")
+        assert resp.status_code == 200
+        self._assert_hidden(self._wish_in(resp.json(), wish.id))
+
+    def test_200_admin_get_keeps_tracking_fields(self, test_client: TestClient, referrer_with_full_tree, admin_user, db: Session):
+        person = referrer_with_full_tree["person"]
+        wish = mark_wish_purchased(db, person.id, assigned_to_id=admin_user.id, printed=True)
+        _admin_login(test_client)
+        resp = test_client.get(f"/api/people/{person.id}")
+        assert resp.status_code == 200
+        body_wish = self._wish_in(resp.json(), wish.id)
+        assert body_wish["assigned_to_id"] == admin_user.id
+        assert body_wish["purchased_at"] is not None
+        assert body_wish["purchased_where"] == "Community Center"
+        assert body_wish["received_at"] is not None
+        assert body_wish["purchaser_note"] == "Great deal"
+        assert body_wish["printed_at"] is not None
+
+    def test_200_referrer_patch_response_hides_tracking_fields(
+        self, test_client: TestClient, referrer_with_full_tree, admin_user, db: Session
+    ):
+        person = referrer_with_full_tree["person"]
+        wish = mark_wish_purchased(db, person.id, assigned_to_id=admin_user.id, printed=True)
+        _tree_referrer_login(test_client)
+        resp = test_client.patch(f"/api/people/{person.id}", json={"given_name": "Updated"})
+        assert resp.status_code == 200
+        self._assert_hidden(self._wish_in(resp.json(), wish.id))
+
+    def test_200_family_patch_response_hides_tracking_fields(
+        self, test_client: TestClient, family_user, family_with_people, admin_user, db: Session
+    ):
+        person = family_with_people["people"][0]
+        wish = mark_wish_purchased(db, person.id, assigned_to_id=admin_user.id, printed=True)
+        _family_login(test_client)
+        resp = test_client.patch(f"/api/people/{person.id}", json={"age": 9})
+        assert resp.status_code == 200
+        self._assert_hidden(self._wish_in(resp.json(), wish.id))
 
 
 # =========================================================================

@@ -147,7 +147,10 @@ def list_people(
     pos_map = compute_display_ids(db, "person", people, scope=user.family_id)
     wish_map = batch_load_person_wishes(db, [p.id for p in people])
     return PersonListResponse(
-        people=[PersonDetail(**build_person_list_item(p, display_id=pos_map[p.id], wishes=wish_map.get(p.id, []))) for p in people]
+        people=[
+            PersonDetail(**build_person_list_item(p, display_id=pos_map[p.id], wishes=wish_map.get(p.id, []), include_tracking=False))
+            for p in people
+        ]
     )
 
 
@@ -180,4 +183,5 @@ def create_person(
         per.id,
         family_id,
     )
-    return PersonDetail(**build_person_detail(per, db))
+    # Families never see purchase- or print-tracking fields on their wishes
+    return PersonDetail(**build_person_detail(per, db, include_tracking=False))

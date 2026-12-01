@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from tests.conftest import login_as, make_family
+from tests.conftest import login_as, make_family, mark_wish_purchased
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -493,6 +493,23 @@ class TestReferrerListFamilyPeople:
         body = resp.json()
         assert len(body["people"]) == 1
         assert body["people"][0]["given_name"] == "Tree Person"
+
+    def test_200_tracking_fields_hidden(self, test_client: TestClient, referrer_with_full_tree, admin_user, db: Session):
+        """Referrers never see purchase- or print-tracking fields on a family's wishes."""
+        fam = referrer_with_full_tree["family"]
+        person = referrer_with_full_tree["person"]
+        mark_wish_purchased(db, person.id, assigned_to_id=admin_user.id, printed=True)
+        _tree_referrer_login(test_client)
+        resp = test_client.get(f"/api/referrer/families/{fam.id}/people")
+        assert resp.status_code == 200
+        for p in resp.json()["people"]:
+            for w in p["wishes"]:
+                assert w["assigned_to_id"] is None
+                assert w["purchased_at"] is None
+                assert w["purchased_where"] is None
+                assert w["received_at"] is None
+                assert w["purchaser_note"] is None
+                assert w["printed_at"] is None
 
     def test_200_empty(self, test_client: TestClient, referrer_with_full_tree, db: Session):
 

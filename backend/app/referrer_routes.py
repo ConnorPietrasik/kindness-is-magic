@@ -543,7 +543,10 @@ def list_family_people(
     pos_map = compute_display_ids(db, "person", people, scope=fid)
     wish_map = batch_load_person_wishes(db, [p.id for p in people])
     return PersonListResponse(
-        people=[PersonDetail(**build_person_list_item(p, display_id=pos_map[p.id], wishes=wish_map.get(p.id, []))) for p in people]
+        people=[
+            PersonDetail(**build_person_list_item(p, display_id=pos_map[p.id], wishes=wish_map.get(p.id, []), include_tracking=False))
+            for p in people
+        ]
     )
 
 
@@ -568,7 +571,8 @@ def create_family_person(
     db.commit()
     db.refresh(per)
     logger.info("Referrer created person '%s' (id=%s) in family %s", per.given_name, per.id, fid)
-    return PersonDetail(**build_person_detail(per, db))
+    # Referrers never see purchase- or print-tracking fields on a family's wishes
+    return PersonDetail(**build_person_detail(per, db, include_tracking=False))
 
 
 # ---------------------------------------------------------------------------

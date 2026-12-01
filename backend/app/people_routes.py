@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Family, Person
+from app.models import Family, Person, UserRole
 from app.permissions import PersonOwner, check_wish_edit_lock, require_person_owner
 from app.response_builders import (
     build_person_detail,
@@ -47,7 +47,10 @@ def get_person(
     per = owner.person
     if per is None:
         per = get_active_or_404(db, Person, per_id, "Person not found")
-    return PersonDetail(**build_person_detail(per, db))
+    # Admins see everything; referrer and family responses carry
+    # content-only wishes (purchase- and print-tracking is admin-only).
+    include_tracking = owner.user.role == UserRole.admin
+    return PersonDetail(**build_person_detail(per, db, include_tracking=include_tracking))
 
 
 @router.patch("/{per_id}")
@@ -83,7 +86,10 @@ def update_person(
     db.commit()
     db.refresh(per)
     logger.info("Person updated (id=%s)", per_id)
-    return PersonDetail(**build_person_detail(per, db))
+    # Admins see everything; referrer and family responses carry
+    # content-only wishes (purchase- and print-tracking is admin-only).
+    include_tracking = owner.user.role == UserRole.admin
+    return PersonDetail(**build_person_detail(per, db, include_tracking=include_tracking))
 
 
 @router.delete("/{per_id}", status_code=204)
