@@ -40,7 +40,6 @@ function wishesToFormFields(
 ): Pick<FormState, "wish_description" | "wish_size" | "wish_color" | "fun_wish_description"> {
   const result: Partial<FormState> = {};
   for (const wish of wishes) {
-    if (wish.deleted_at) continue;
     if (wish.type === "adult" || wish.type === "practical") {
       result.wish_description = wish.description;
       result.wish_size = wish.size ?? "";

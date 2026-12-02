@@ -17,7 +17,6 @@ function makeWish(overrides: Partial<WishSummary> = {}): WishSummary {
     received_at: null,
     purchaser_note: null,
     printed_at: null,
-    deleted_at: null,
     ...overrides,
   };
 }
@@ -65,11 +64,6 @@ describe("WishCellAdult", () => {
     expect(screen.getByText("—")).toBeInTheDocument();
   });
 
-  it("ignores deleted wishes", () => {
-    render(<WishCellAdult wishes={[makeWish({ type: "adult", description: "Old", deleted_at: "2025-01-01T00:00:00Z" })]} />);
-    expect(screen.getByText("—")).toBeInTheDocument();
-  });
-
   it("ignores non-adult wishes", () => {
     render(
       <WishCellAdult wishes={[makeWish({ type: "fun", description: "Toy" }), makeWish({ type: "practical", description: "Socks" })]} />
@@ -111,24 +105,6 @@ describe("WishCellType", () => {
   it("renders '—' when no matching wish type is found", () => {
     render(<WishCellType wishes={[makeWish({ type: "fun" })]} type="practical" />);
     expect(screen.getByText("—")).toBeInTheDocument();
-  });
-
-  it("ignores deleted wishes of the matching type", () => {
-    render(<WishCellType wishes={[makeWish({ type: "fun", description: "Old Toy", deleted_at: "2025-01-01T00:00:00Z" })]} type="fun" />);
-    expect(screen.getByText("—")).toBeInTheDocument();
-  });
-
-  it("picks the active wish when deleted and active of same type exist", () => {
-    render(
-      <WishCellType
-        wishes={[
-          makeWish({ type: "fun", id: 1, description: "Old Toy", deleted_at: "2025-01-01T00:00:00Z" }),
-          makeWish({ type: "fun", id: 2, description: "New Toy", size: null }),
-        ]}
-        type="fun"
-      />
-    );
-    expect(screen.getByText("New Toy")).toBeInTheDocument();
   });
 
   it("renders a td without colSpan for type cell", () => {

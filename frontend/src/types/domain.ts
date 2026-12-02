@@ -278,7 +278,6 @@ export interface WishSummary {
   received_at: string | null;
   purchaser_note: string | null;
   printed_at: string | null;
-  deleted_at: string | null;
 }
 
 /** Mirrors DonorWishSummary — donor-facing wish shape, content only (claim detail + public wish list).

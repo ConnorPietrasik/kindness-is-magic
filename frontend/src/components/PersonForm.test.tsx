@@ -29,7 +29,6 @@ const mockChildPerson: PersonDetail = {
       received_at: null,
       purchaser_note: null,
       printed_at: null,
-      deleted_at: null,
     },
     {
       id: 2,
@@ -44,7 +43,6 @@ const mockChildPerson: PersonDetail = {
       received_at: null,
       purchaser_note: null,
       printed_at: null,
-      deleted_at: null,
     },
   ],
 };
@@ -73,7 +71,6 @@ const mockAdultPerson: PersonDetail = {
       received_at: null,
       purchaser_note: null,
       printed_at: null,
-      deleted_at: null,
     },
   ],
 };

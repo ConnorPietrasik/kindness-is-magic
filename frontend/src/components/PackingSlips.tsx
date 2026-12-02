@@ -150,7 +150,7 @@ interface PackingSlipCardProps {
 }
 
 function PackingSlipCard({ family }: PackingSlipCardProps) {
-  const hasFunWishes = family.people.some((p) => p.wishes.some((w) => !w.deleted_at && w.type === "fun"));
+  const hasFunWishes = family.people.some((p) => p.wishes.some((w) => w.type === "fun"));
 
   return (
     <div className="packing-slip-card">
@@ -199,9 +199,8 @@ interface PersonRowProps {
 }
 
 function PersonRow({ person, hasFunCol }: PersonRowProps) {
-  const activeWishes = person.wishes.filter((w) => !w.deleted_at);
-  const practicalOrAdult = activeWishes.find((w) => w.type === "practical" || w.type === "adult");
-  const fun = activeWishes.find((w) => w.type === "fun");
+  const practicalOrAdult = person.wishes.find((w) => w.type === "practical" || w.type === "adult");
+  const fun = person.wishes.find((w) => w.type === "fun");
 
   return (
     <tr>

@@ -147,7 +147,6 @@ const mockWishDetail: WishDetail = {
   received_at: null,
   purchaser_note: null,
   printed_at: null,
-  deleted_at: null,
   person_id: 10,
   person_given_name: "Alice",
   person_family_name: "The Johnsons",

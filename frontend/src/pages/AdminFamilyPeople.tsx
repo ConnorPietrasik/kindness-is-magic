@@ -354,12 +354,11 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
 /**
  * One compact line per person for the composer's context block:
  * "Practical: Sweater (M, Blue) · Fun: Trampoline" (adults' single wish is
- * bare; "—" when the person has no active wishes).
+ * bare; "—" when the person has no wishes).
  */
 function personWishText(wishes: WishSummary[]): string {
-  const active = wishes.filter((w) => !w.deleted_at);
-  if (active.length === 0) return "—";
-  return active
+  if (wishes.length === 0) return "—";
+  return wishes
     .map((w) => (w.type === "fun" ? `Fun: ${wishText(w)}` : w.type === "practical" ? `Practical: ${wishText(w)}` : wishText(w)))
     .join(" · ");
 }

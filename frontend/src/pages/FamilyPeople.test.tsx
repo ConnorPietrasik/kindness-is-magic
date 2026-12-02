@@ -45,7 +45,6 @@ function makeWish(overrides: Partial<WishSummary> & Pick<WishSummary, "id" | "ty
     received_at: null,
     purchaser_note: null,
     printed_at: null,
-    deleted_at: null,
     ...overrides,
   };
 }

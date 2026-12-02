@@ -28,7 +28,7 @@ export function wishText(wish: { description: string; size: string | null; color
 
 /** Renders an adult's single wish across Fun + Practical columns (colSpan=2). */
 export function WishCellAdult({ wishes }: { wishes: WishSummary[] }) {
-  const wish = wishes.find((w) => !w.deleted_at && w.type === "adult");
+  const wish = wishes.find((w) => w.type === "adult");
   return <Td colSpan={2}>{wish ? wishText(wish) : "—"}</Td>;
 }
 
@@ -38,6 +38,6 @@ export function WishCellAdult({ wishes }: { wishes: WishSummary[] }) {
 
 /** Renders a single wish-type column (fun or practical) for a child. */
 export function WishCellType({ wishes, type }: { wishes: WishSummary[]; type: "fun" | "practical" }) {
-  const wish = wishes.find((w) => !w.deleted_at && w.type === type);
+  const wish = wishes.find((w) => w.type === type);
   return <Td>{wish ? wishText(wish) : "—"}</Td>;
 }

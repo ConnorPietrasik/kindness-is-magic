@@ -32,7 +32,6 @@ const mockFamily: PackingSlipItem = {
           received_at: null,
           purchaser_note: null,
           printed_at: null,
-          deleted_at: null,
         },
         {
           id: 2,
@@ -47,22 +46,6 @@ const mockFamily: PackingSlipItem = {
           received_at: null,
           purchaser_note: null,
           printed_at: null,
-          deleted_at: null,
-        },
-        {
-          id: 3,
-          display_id: "1B",
-          type: "fun",
-          description: "Deleted toy",
-          size: null,
-          color: null,
-          assigned_to_id: null,
-          purchased_at: null,
-          purchased_where: null,
-          received_at: null,
-          purchaser_note: null,
-          printed_at: null,
-          deleted_at: "2025-11-01T00:00:00Z",
         },
       ],
     },
@@ -86,7 +69,6 @@ const mockFamily: PackingSlipItem = {
           received_at: null,
           purchaser_note: null,
           printed_at: null,
-          deleted_at: null,
         },
       ],
     },
@@ -118,7 +100,6 @@ const mockFamilyNoFun: PackingSlipItem = {
           received_at: null,
           purchaser_note: null,
           printed_at: null,
-          deleted_at: null,
         },
       ],
     },
@@ -183,9 +164,7 @@ describe("PackingSlipsView", () => {
   it("only shows the Fun column when at least one active fun wish exists", () => {
     const withFun = renderView({ data: [mockFamily] });
     expect(withFun.getByText("Fun")).toBeInTheDocument();
-    // Deleted fun wishes are ignored — the active one still shows
     expect(withFun.getByText("LEGO")).toBeInTheDocument();
-    expect(withFun.queryByText("Deleted toy")).not.toBeInTheDocument();
     cleanup();
 
     const withoutFun = renderView({ data: [mockFamilyNoFun] });
