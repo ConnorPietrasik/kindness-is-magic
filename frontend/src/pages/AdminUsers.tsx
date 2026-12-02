@@ -47,7 +47,16 @@ import {
   adminRestoreUser,
   adminUpdateUser,
 } from "../lib/api";
-import { adminDeletedUsers, adminFamilies, adminPackingSlips, adminUsers, adminWishCards, adminWishes } from "../lib/queryKeys";
+import {
+  adminDeletedUsers,
+  adminDeliverySlips,
+  adminFamilies,
+  adminPackingSlips,
+  adminUsers,
+  adminUsersDropdown,
+  adminWishCards,
+  adminWishes,
+} from "../lib/queryKeys";
 import { route } from "../lib/routes";
 import { normalizeUpdatePayload } from "../lib/utils";
 import type {
@@ -199,12 +208,16 @@ export default function AdminUsers() {
     invalidationKeys: [
       adminUsers,
       adminDeletedUsers,
+      // Create/delete changes the role-filtered user dropdowns on the
+      // family and wish pages (delivery, admin+purchaser).
+      adminUsersDropdown,
       // Delete unassigns the user's wishes and delivery families (wish
-      // lists, packing slips) and clears the families' delivery columns;
-      // the user's display name also shows in the wish list's
-      // Assigned-to and the families' delivery-name columns.
+      // lists, packing slips, delivery slips) and clears the families'
+      // delivery columns; the user's display name also shows in the wish
+      // list's Assigned-to and the families' delivery-name columns.
       adminWishes,
       adminPackingSlips,
+      adminDeliverySlips,
       adminFamilies,
       adminWishCards,
     ],

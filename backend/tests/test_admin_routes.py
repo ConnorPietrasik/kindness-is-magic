@@ -676,6 +676,28 @@ class TestAdminUpdateFamily:
         assert resp.json()["deleted_at"] is None
         assert all(db.get(Wish, wid).deleted_at is None for wid in wids)
 
+    def test_200_restore_family_cascades_to_user(self, test_client: TestClient, admin_user, family_user, db: Session):
+        """Restore brings the family's soft-deleted user account back to active."""
+        _admin_login(test_client)
+        # Delete via the API — disables the family user
+        resp = test_client.delete(f"/api/admin/families/{family_user.family_id}")
+        assert resp.status_code == 204
+
+        db.refresh(family_user)
+        assert family_user.deleted_at is not None
+
+        # Restore the family — should cascade to the user
+        resp = test_client.post(f"/api/admin/families/{family_user.family_id}/restore")
+        assert resp.status_code == 200
+        assert resp.json()["deleted_at"] is None
+
+        db.refresh(family_user)
+        assert family_user.deleted_at is None
+
+        # The restored user can log in again
+        resp = test_client.post("/api/auth/login", json={"email": family_user.email, "password": "FamPass1234!"})
+        assert resp.status_code == 200
+
     def test_400_restore_family_not_deleted(self, test_client: TestClient, admin_user, family_record):
         _admin_login(test_client)
         resp = test_client.post(f"/api/admin/families/{family_record.id}/restore")
@@ -819,6 +841,65 @@ class TestAdminDeleteFamily:
         assert resp.status_code == 204
 
         assert all(db.get(Wish, wid).deleted_at is not None for wid in wids)
+
+    def test_delete_disables_family_user(self, test_client: TestClient, admin_user, family_user, db: Session):
+        """Deleting a family must disable the family's user account (mirrors the referrer delete)."""
+        # Family user can log in before the delete
+        pre = test_client.post("/api/auth/login", json={"email": family_user.email, "password": "FamPass1234!"})
+        assert pre.status_code == 200
+
+        _admin_login(test_client)
+        resp = test_client.delete(f"/api/admin/families/{family_user.family_id}")
+        assert resp.status_code == 204
+
+        # Linked user is soft-deleted (family_id still kept — no nulling)
+        db.refresh(family_user)
+        assert family_user.deleted_at is not None
+        assert family_user.family_id is not None
+
+        # Login is now blocked as for any disabled account
+        post = test_client.post("/api/auth/login", json={"email": family_user.email, "password": "FamPass1234!"})
+        assert post.status_code == 403
+
+    def test_delete_revokes_family_user_sessions_restore_does_not_revive(
+        self, test_client: TestClient, admin_user, family_user, db: Session
+    ):
+        """Deleting a family kills the family user's sessions; restoring does not revive them."""
+        from app.models import RefreshToken
+
+        # Family user has an active session
+        pre = test_client.post("/api/auth/login", json={"email": family_user.email, "password": "FamPass1234!"})
+        assert pre.status_code == 200
+        refresh_before = test_client.cookies.get("refresh_token")
+        assert refresh_before is not None
+
+        # Admin deletes the family (cascades to disabling the family user)
+        _admin_login(test_client)
+        resp = test_client.delete(f"/api/admin/families/{family_user.family_id}")
+        assert resp.status_code == 204
+
+        # All of the disabled user's refresh tokens are gone
+        assert db.query(RefreshToken).filter(RefreshToken.user_id == family_user.id).count() == 0
+
+        # While deleted, the pre-delete token 401s
+        test_client.cookies.delete("refresh_token")
+        test_client.cookies.set("refresh_token", refresh_before)
+        resp = test_client.post("/api/auth/refresh")
+        assert resp.status_code == 401
+
+        # Admin restores the family (which restores the family user)
+        test_client.cookies.clear()
+        _admin_login(test_client)
+        resp = test_client.post(f"/api/admin/families/{family_user.family_id}/restore")
+        assert resp.status_code == 200
+
+        # The pre-delete token must still be dead after restore —
+        # the user has to re-authenticate.
+        test_client.cookies.delete("refresh_token")
+        test_client.cookies.set("refresh_token", refresh_before)
+        resp = test_client.post("/api/auth/refresh")
+        assert resp.status_code == 401
+        assert "session has ended" in resp.json()["detail"].lower()
 
 
 # =========================================================================

@@ -478,6 +478,41 @@ class TestReferrerDeleteFamily:
 
         assert all(db.get(Wish, wid).deleted_at is not None for wid in wids)
 
+    def test_delete_cascade_disables_family_user(self, test_client: TestClient, referrer_with_full_tree, db: Session):
+        """Deleting a family must disable its user account (mirrors the admin delete)."""
+        from app.models import RefreshToken, User, UserRole
+
+        from app.auth import get_password_hash
+
+        family = referrer_with_full_tree["family"]
+        fam_user = User(
+            email="tree_family@test.com",
+            hashed_password=get_password_hash("TreeFam1234!"),
+            role=UserRole.family,
+            family_id=family.id,
+            display_name=None,
+        )
+        db.add(fam_user)
+        db.commit()
+        db.refresh(fam_user)
+
+        # Family user can log in before the delete (also creates a refresh token)
+        pre = test_client.post("/api/auth/login", json={"email": fam_user.email, "password": "TreeFam1234!"})
+        assert pre.status_code == 200
+
+        _tree_referrer_login(test_client)
+        resp = test_client.delete(f"/api/referrer/families/{family.id}")
+        assert resp.status_code == 204
+
+        # Linked user is soft-deleted and its sessions are wiped
+        db.refresh(fam_user)
+        assert fam_user.deleted_at is not None
+        assert db.query(RefreshToken).filter(RefreshToken.user_id == fam_user.id).count() == 0
+
+        # Login is now blocked as for any disabled account
+        post = test_client.post("/api/auth/login", json={"email": fam_user.email, "password": "TreeFam1234!"})
+        assert post.status_code == 403
+
 
 # =========================================================================
 # Referrer — People within a family

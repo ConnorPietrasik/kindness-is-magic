@@ -51,10 +51,13 @@ import {
   adminUpdateReferrer,
 } from "../lib/api";
 import {
+  adminDeletedReferrerFamiliesAll,
   adminDeletedReferrers,
   adminDeletedUsers,
+  adminDeliverySlips,
   adminFamilies,
   adminPackingSlips,
+  adminReferrerFamiliesAll,
   adminReferrers,
   adminReferrersDropdown,
   adminReviewQueue,
@@ -201,14 +204,18 @@ export default function AdminReferrers() {
       adminReferrersDropdown,
       // Delete/restore cascades to the referrer's user accounts (users
       // lists) and unassigns their delivery families and wishes (packing
-      // slips, wish lists); the referrer's name is also shown in the
-      // families list, review queue, and wish lists' referrer columns.
+      // slips, delivery slips, wish lists); the referrer's name is also
+      // shown in the families lists (flat + the referrer's own scoped
+      // lists), review queue, and wish lists' referrer columns.
       adminUsers,
       adminDeletedUsers,
       adminFamilies,
+      adminReferrerFamiliesAll,
+      adminDeletedReferrerFamiliesAll,
       adminReviewQueue,
       adminWishes,
       adminPackingSlips,
+      adminDeliverySlips,
       adminWishCards,
     ],
     entityName: "Referrer",

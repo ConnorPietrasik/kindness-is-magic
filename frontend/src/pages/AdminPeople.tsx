@@ -48,7 +48,25 @@ import {
   adminRestorePerson,
   adminUpdatePerson,
 } from "../lib/api";
-import { adminDeletedPeople, adminFamilies, adminPackingSlips, adminPeople, adminWishCards, adminWishes } from "../lib/queryKeys";
+import {
+  adminDeletedFamilies,
+  adminDeletedPeople,
+  adminDeletedReferrerFamilies,
+  adminDeletedUsers,
+  adminDeliverySlips,
+  adminFamilies,
+  adminFamiliesDropdown,
+  adminPackingSlips,
+  adminPeople,
+  adminReferrerDetail,
+  adminReferrerFamilies,
+  adminReferrerFamiliesAll,
+  adminReferrers,
+  adminReviewQueue,
+  adminUsers,
+  adminWishCards,
+  adminWishes,
+} from "../lib/queryKeys";
 import { route } from "../lib/routes";
 import { normalizeUpdatePayload, parseNonNegativeInt, sanitizeNonNegativeInt } from "../lib/utils";
 import type { AdminPeopleListParams, PersonPayload } from "../types";
@@ -233,7 +251,20 @@ export default function AdminPeople() {
     createFn: isDeletedView ? undefined : adminCreatePerson,
     updateFn: isDeletedView ? undefined : adminUpdatePerson,
     deleteFn: isDeletedView ? undefined : adminDeletePerson,
-    invalidationKeys: [isDeletedView ? adminDeletedPeople : adminPeople, adminPackingSlips, adminWishes, adminWishCards],
+    // Person add/delete changes the family's people count in the families
+    // lists (the flat list, whose key prefix also covers family details, and
+    // every referrer's scoped list) and in the review queue, and moves rows
+    // between the active and deleted people lists.
+    invalidationKeys: [
+      adminPeople,
+      adminDeletedPeople,
+      adminFamilies,
+      adminReferrerFamiliesAll,
+      adminReviewQueue,
+      adminPackingSlips,
+      adminWishes,
+      adminWishCards,
+    ],
     entityName: "Person",
   });
 
@@ -245,6 +276,12 @@ export default function AdminPeople() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminPeople });
       queryClient.invalidateQueries({ queryKey: adminDeletedPeople });
+      // Restoring a person changes the family's people count in the
+      // families lists (flat + every referrer's scoped list) and in the
+      // review queue.
+      queryClient.invalidateQueries({ queryKey: adminFamilies });
+      queryClient.invalidateQueries({ queryKey: adminReferrerFamiliesAll });
+      queryClient.invalidateQueries({ queryKey: adminReviewQueue });
       queryClient.invalidateQueries({ queryKey: adminPackingSlips });
       queryClient.invalidateQueries({ queryKey: adminWishCards });
       queryClient.invalidateQueries({ queryKey: adminWishes });
@@ -264,12 +301,30 @@ export default function AdminPeople() {
 
   const familyRestoreMut = useMutation({
     mutationFn: (id: number) => adminRestoreFamily(id),
-    onSuccess: () => {
+    onSuccess: (restored) => {
+      // The restore is the same cascade as the family pages' restore: it
+      // brings back people, wishes, and the family's user account(s), and
+      // changes the review queue, slip content, family dropdowns, and the
+      // referrer's scoped lists and family count.
       queryClient.invalidateQueries({ queryKey: adminPeople });
       queryClient.invalidateQueries({ queryKey: adminDeletedPeople });
       queryClient.invalidateQueries({ queryKey: adminFamilies });
+      queryClient.invalidateQueries({ queryKey: adminDeletedFamilies });
+      queryClient.invalidateQueries({ queryKey: adminUsers });
+      queryClient.invalidateQueries({ queryKey: adminDeletedUsers });
       queryClient.invalidateQueries({ queryKey: adminPackingSlips });
+      queryClient.invalidateQueries({ queryKey: adminDeliverySlips });
+      queryClient.invalidateQueries({ queryKey: adminWishes });
       queryClient.invalidateQueries({ queryKey: adminWishCards });
+      queryClient.invalidateQueries({ queryKey: adminReviewQueue });
+      queryClient.invalidateQueries({ queryKey: adminFamiliesDropdown });
+      if (restored.referrer_id != null && restored.referrer_id > 0) {
+        queryClient.invalidateQueries({ queryKey: adminReferrerFamilies(String(restored.referrer_id)) });
+        queryClient.invalidateQueries({ queryKey: adminDeletedReferrerFamilies(String(restored.referrer_id)) });
+        queryClient.invalidateQueries({ queryKey: adminReferrerDetail(String(restored.referrer_id)) });
+      }
+      // The referrers list shows each referrer's family count.
+      queryClient.invalidateQueries({ queryKey: adminReferrers });
       toast.success("Family restored");
     },
   });

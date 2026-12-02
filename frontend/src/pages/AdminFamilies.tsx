@@ -49,10 +49,17 @@ import {
 import {
   adminDeletedFamilies,
   adminDeletedPeople,
+  adminDeletedReferrerFamiliesAll,
+  adminDeletedUsers,
+  adminDeliverySlips,
   adminFamilies,
   adminFamiliesDropdown,
   adminPackingSlips,
   adminPeople,
+  adminReferrerFamiliesAll,
+  adminReferrers,
+  adminReviewQueue,
+  adminUsers,
   adminWishCards,
   adminWishes,
 } from "../lib/queryKeys";
@@ -264,10 +271,23 @@ export default function AdminFamilies() {
       adminDeletedFamilies,
       adminPeople,
       adminDeletedPeople,
+      // Delete/restore cascades to the family's user account(s) (users
+      // lists), changes slip content, and moves the family in/out of the
+      // review queue.
+      adminUsers,
+      adminDeletedUsers,
       adminPackingSlips,
+      adminDeliverySlips,
       adminWishes,
       adminWishCards,
+      adminReviewQueue,
       adminFamiliesDropdown,
+      // Create/delete/restore (and reassignment on update) also move the
+      // family in or out of its referrer's scoped lists and change the
+      // referrer's family count (referrers list + every referrer detail).
+      adminReferrerFamiliesAll,
+      adminDeletedReferrerFamiliesAll,
+      adminReferrers,
     ],
     entityName: "Family",
   });

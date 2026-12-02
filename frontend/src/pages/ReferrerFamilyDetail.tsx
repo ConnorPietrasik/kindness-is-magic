@@ -44,7 +44,13 @@ import {
   updatePerson,
   updateReferrerFamily,
 } from "../lib/api";
-import { referrerFamilies, referrerFamilyDetail, referrerFamilyPeople, referrerReviewQueue } from "../lib/queryKeys";
+import {
+  pendingFamilies as PENDING_FAMILIES_KEY,
+  referrerFamilies,
+  referrerFamilyDetail,
+  referrerFamilyPeople,
+  referrerReviewQueue,
+} from "../lib/queryKeys";
 import { ROUTES, route } from "../lib/routes";
 import { getWishSubmitAction, normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload, PersonDetail, PersonPayload } from "../types";
@@ -75,7 +81,11 @@ export default function ReferrerFamilyDetail() {
             updateApi: updateReferrerFamily,
             normaliseFn: (formData, original) => normalizeUpdatePayload(formData, original) as FamilyPayload,
             render: (props) => <FamilyCard {...props} famId={famIdNum} />,
-            invalidationKeys: [referrerFamilies],
+            // A family rename shows in the wish review queue; a pending
+            // family (reachable only by direct URL — the list page only
+            // shows verified ones) would also show in the pending list.
+            // The family detail key is invalidated by the hook.
+            invalidationKeys: [referrerFamilies, PENDING_FAMILIES_KEY, referrerReviewQueue],
             entityName: "Family",
           }}
           child={{
@@ -97,7 +107,10 @@ export default function ReferrerFamilyDetail() {
             ),
             title: "People",
             createButtonLabel: "+ Add person",
-            invalidationKeys: [peopleKey, familyKey],
+            // Person add/delete changes the family's people count in the
+            // families list, in the review queue, and (for a pending
+            // family, reachable only by direct URL) the pending list.
+            invalidationKeys: [peopleKey, familyKey, referrerFamilies, PENDING_FAMILIES_KEY, referrerReviewQueue],
             entityName: "Person",
             isReadonly: false,
           }}

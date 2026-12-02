@@ -52,12 +52,22 @@ import {
 } from "../lib/api";
 import {
   adminDeletedFamilyPeople,
+  adminDeletedPeople,
+  adminDeletedReferrerFamiliesAll,
+  adminDeletedUsers,
+  adminDeliverySlips,
   adminFamilies,
+  adminFamiliesDropdown,
   adminFamilyDetail,
   adminFamilyPeople,
   adminPackingSlips,
+  adminPeople,
   adminReferrerDetail,
   adminReferrerFamilies,
+  adminReferrerFamiliesAll,
+  adminReferrers,
+  adminReviewQueue,
+  adminUsers,
   adminWishCards,
   adminWishes,
 } from "../lib/queryKeys";
@@ -244,7 +254,27 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
                 deliveryUsersLoading={deliveryUsersLoading}
               />
             ),
-            invalidationKeys: [familyKey],
+            invalidationKeys: [
+              familyKey,
+              // A full family edit changes list columns (name, contact,
+              // delivery), the family dropdown, the family's wish row, slip
+              // content, and the family name shown on user rows.
+              adminFamilies,
+              adminFamiliesDropdown,
+              adminPackingSlips,
+              adminDeliverySlips,
+              adminWishes,
+              adminWishCards,
+              adminReviewQueue,
+              adminUsers,
+              adminDeletedUsers,
+              // Reassigning the family to another referrer (or unassigning)
+              // moves it between referrer-scoped lists and changes the
+              // referrers' family counts (referrers list + referrer details).
+              adminReferrerFamiliesAll,
+              adminDeletedReferrerFamiliesAll,
+              adminReferrers,
+            ],
             entityName: "Family",
           }}
           child={{
@@ -272,7 +302,22 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
             title: "People",
             createButtonLabel: "+ Add person",
             sortToggle: { label: "Newest first", value: "-created_at" },
-            invalidationKeys: [peopleKey, deletedPeopleKey, familyKey, adminPackingSlips, adminWishes, adminWishCards],
+            // Person add/delete changes the family's people count in the
+            // families lists (flat + every referrer's scoped list), in the
+            // review queue, and row membership in the flat people lists.
+            invalidationKeys: [
+              peopleKey,
+              deletedPeopleKey,
+              familyKey,
+              adminPeople,
+              adminDeletedPeople,
+              adminFamilies,
+              adminReferrerFamiliesAll,
+              adminPackingSlips,
+              adminWishes,
+              adminWishCards,
+              adminReviewQueue,
+            ],
             entityName: "Person",
           }}
           tabs={{

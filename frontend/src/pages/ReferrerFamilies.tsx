@@ -78,7 +78,15 @@ export default function ReferrerFamilies() {
     createFn: createReferrerFamily,
     updateFn: updateReferrerFamily,
     deleteFn: deleteReferrerFamily,
-    invalidationKeys: [referrerFamilies, referrerMe, referrerFamily],
+    invalidationKeys: [
+      referrerFamilies,
+      referrerMe,
+      referrerFamily,
+      // Delete (or rename) also changes the referrer's wish review queue.
+      // (This page only manages verified families, so the pending list is
+      // never affected.)
+      referrerReviewQueue,
+    ],
     entityName: "Family",
   });
 

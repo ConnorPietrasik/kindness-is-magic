@@ -231,7 +231,9 @@ def delete_family(
 ) -> Response:
     check_wish_edit_lock(owner.user, owner.family)
     fam = owner.family
-    # Soft-delete the family's people and all its wishes to avoid orphans.
+    # Soft-delete the family's people and all its wishes to avoid orphans,
+    # and disable the family's user account(s) so they can no longer log in
+    # (mirrors the referrer delete).
     now = datetime.now(timezone.utc)
     soft_delete_family_cascade(db, fam_id, now)
     fam.deleted_at = now

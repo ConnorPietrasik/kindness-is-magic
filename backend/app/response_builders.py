@@ -34,6 +34,7 @@ from app.models import (
     Person,
     PersonRole,
     Referrer,
+    RefreshToken,
     User,
     Wish,
     WishType,
@@ -568,7 +569,11 @@ def _family_person_ids(db: Session, family_id: int) -> list[int]:
 
 
 def soft_delete_family_cascade(db: Session, family_id: int, now: datetime) -> None:
-    """Soft-delete all of a family's people, their wishes, and the family wish.
+    """Soft-delete a family's people, their wishes, the family wish, and its user account(s).
+
+    Disabling the family's user(s) (mirrors ``delete_referrer``) means the
+    family can no longer log in, and invalidating their refresh tokens means
+    a later restore cannot silently re-activate pre-disable sessions.
 
     Does **not** commit — caller owns the transaction. The caller sets
     ``deleted_at`` on the loaded Family object.
@@ -580,14 +585,24 @@ def soft_delete_family_cascade(db: Session, family_id: int, now: datetime) -> No
     db.query(Wish).filter(Wish.family_id == family_id, Wish.type == WishType.family).update(
         {Wish.deleted_at: now}, synchronize_session=False
     )
+    # Disable the family's active user account(s) so the family can no longer
+    # log in (already-deleted users keep their original deleted_at).
+    user_ids = [uid for (uid,) in db.query(User.id).filter(User.family_id == family_id, User.deleted_at.is_(None)).all()]
+    if user_ids:
+        db.query(User).filter(User.id.in_(user_ids)).update({User.deleted_at: now}, synchronize_session=False)
+        # Invalidate all refresh tokens (force re-login on all devices), so a
+        # later restore cannot silently re-activate pre-disable sessions.
+        db.query(RefreshToken).filter(RefreshToken.user_id.in_(user_ids)).delete(synchronize_session="fetch")
 
 
 def restore_family_cascade(db: Session, family_id: int) -> None:
-    """Restore a family's soft-deleted people, their wishes, and the family wish.
+    """Restore a family's soft-deleted people, wishes, family wish, and user account(s).
 
     Coarse by design (same as the people restore): brings back everything
     under the family, including rows deleted independently while the family
-    was active. Does **not** commit — caller owns the transaction. The
+    was active. The user restore mirrors ``restore_referrer``: any soft-deleted
+    user pointing at this family comes back, even one disabled by the family
+    delete itself. Does **not** commit — caller owns the transaction. The
     caller clears ``deleted_at`` on the loaded Family object.
     """
     person_ids = _family_person_ids(db, family_id)
@@ -596,6 +611,9 @@ def restore_family_cascade(db: Session, family_id: int) -> None:
         db.query(Wish).filter(Wish.person_id.in_(person_ids)).update({Wish.deleted_at: None}, synchronize_session=False)
     db.query(Wish).filter(Wish.family_id == family_id, Wish.type == WishType.family).update(
         {Wish.deleted_at: None}, synchronize_session=False
+    )
+    db.query(User).filter(User.family_id == family_id, User.deleted_at.isnot(None)).update(
+        {User.deleted_at: None}, synchronize_session=False
     )
 
 

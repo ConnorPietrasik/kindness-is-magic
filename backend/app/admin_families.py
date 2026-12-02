@@ -468,7 +468,8 @@ def restore_family(
     fam = get_or_404(db, Family, fam_id, "Family not found")
     if fam.deleted_at is None:
         raise HTTPException(status_code=400, detail="Family hasn't been deleted")
-    # Restore the family, all its soft-deleted people, and all its wishes
+    # Restore the family, all its soft-deleted people, wishes, and user
+    # account(s) (restore_family_cascade re-enables the family's login)
     fam.deleted_at = None
     restore_family_cascade(db, fam_id)
     db.commit()
@@ -484,7 +485,9 @@ def delete_family(
     _admin: User = Depends(require_admin),
 ) -> Response:
     fam = get_active_or_404(db, Family, fam_id, "Family not found")
-    # Soft-delete the family's people and all its wishes to avoid orphans.
+    # Soft-delete the family's people and all its wishes to avoid orphans,
+    # and disable the family's user account(s) so they can no longer log in
+    # (mirrors the referrer delete).
     now = datetime.now(timezone.utc)
     soft_delete_family_cascade(db, fam_id, now)
     fam.deleted_at = now

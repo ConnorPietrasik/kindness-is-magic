@@ -46,10 +46,19 @@ import {
 } from "../lib/api";
 import {
   adminDeletedFamilies,
+  adminDeletedPeople,
   adminDeletedReferrerFamilies,
+  adminDeletedUsers,
+  adminDeliverySlips,
   adminFamilies,
+  adminFamiliesDropdown,
+  adminPackingSlips,
+  adminPeople,
   adminReferrerDetail,
   adminReferrerFamilies,
+  adminReferrers,
+  adminReviewQueue,
+  adminUsers,
   adminWishCards,
   adminWishes,
 } from "../lib/queryKeys";
@@ -184,7 +193,30 @@ function ReferrerFamiliesPage({ refIdNum }: { refIdNum: number }) {
             title: "Families",
             createButtonLabel: "+ Add family",
             sortToggle: { label: "Newest first", value: "-created_at" },
-            invalidationKeys: [familiesKey, deletedFamiliesKey, adminFamilies, adminDeletedFamilies, adminWishes, adminWishCards],
+            invalidationKeys: [
+              familiesKey,
+              deletedFamiliesKey,
+              adminFamilies,
+              adminDeletedFamilies,
+              // Delete/restore cascades to the family's user account(s)
+              // (users lists), changes slip content, and moves the family
+              // in/out of the review queue.
+              adminUsers,
+              adminDeletedUsers,
+              adminPackingSlips,
+              adminDeliverySlips,
+              adminWishes,
+              adminWishCards,
+              adminReviewQueue,
+              adminFamiliesDropdown,
+              // Delete/restore also soft-deletes/restores the family's
+              // people (flat people lists), and create/delete/restore
+              // changes this referrer's family count (the referrers list,
+              // whose prefix also covers this referrer's card).
+              adminPeople,
+              adminDeletedPeople,
+              adminReferrers,
+            ],
             entityName: "Family",
           }}
           tabs={{

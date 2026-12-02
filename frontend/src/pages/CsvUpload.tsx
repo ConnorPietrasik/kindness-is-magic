@@ -16,7 +16,20 @@ import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
 import { useToast } from "../context/ToastContext";
 import { adminGetCsvSample, adminImportCsv } from "../lib/api";
 import { isValidCsvFile, parseCsvSections, validateCsvForImport } from "../lib/csv";
-import { adminFamilies, adminPackingSlips, adminPeople, adminReferrers, adminUsers, adminWishCards, adminWishes } from "../lib/queryKeys";
+import {
+  adminDeletedReferrerFamiliesAll,
+  adminFamilies,
+  adminFamiliesDropdown,
+  adminPackingSlips,
+  adminPeople,
+  adminReferrerFamiliesAll,
+  adminReferrers,
+  adminReferrersDropdown,
+  adminUsers,
+  adminUsersDropdown,
+  adminWishCards,
+  adminWishes,
+} from "../lib/queryKeys";
 import type { CsvValidationResult } from "../types";
 
 /* ------------------------------------------------------------------ */
@@ -38,11 +51,16 @@ export default function CsvUpload() {
       setFile(null);
       // Refresh admin list pages so they show newly imported data
       queryClient.invalidateQueries({ queryKey: adminReferrers });
+      queryClient.invalidateQueries({ queryKey: adminReferrersDropdown });
       queryClient.invalidateQueries({ queryKey: adminFamilies });
+      queryClient.invalidateQueries({ queryKey: adminFamiliesDropdown });
+      queryClient.invalidateQueries({ queryKey: adminReferrerFamiliesAll });
+      queryClient.invalidateQueries({ queryKey: adminDeletedReferrerFamiliesAll });
       queryClient.invalidateQueries({ queryKey: adminPeople });
       queryClient.invalidateQueries({ queryKey: adminPackingSlips });
       queryClient.invalidateQueries({ queryKey: adminWishCards });
       queryClient.invalidateQueries({ queryKey: adminUsers });
+      queryClient.invalidateQueries({ queryKey: adminUsersDropdown });
       queryClient.invalidateQueries({ queryKey: adminWishes });
       const unknown = (data as ImportData).unknown_sections ?? [];
       if (unknown.length > 0) {

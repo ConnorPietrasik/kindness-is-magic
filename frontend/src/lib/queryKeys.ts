@@ -40,8 +40,12 @@ export const adminFamilyDetail = (id: string) => ["adminFamilies", id] as const;
 
 /** Families belonging to a specific referrer */
 export const adminReferrerFamilies = (id: string) => ["adminReferrerFamilies", id] as const;
+/** Key prefix for all referrer-scoped family lists (invalidate every referrer's list) */
+export const adminReferrerFamiliesAll = ["adminReferrerFamilies"] as const;
 /** Soft-deleted families belonging to a specific referrer */
 export const adminDeletedReferrerFamilies = (id: string) => ["adminDeletedReferrerFamilies", id] as const;
+/** Key prefix for all referrer-scoped deleted-family lists (invalidate every referrer's list) */
+export const adminDeletedReferrerFamiliesAll = ["adminDeletedReferrerFamilies"] as const;
 
 // ---------------------------------------------------------------------------
 // Admin — People
