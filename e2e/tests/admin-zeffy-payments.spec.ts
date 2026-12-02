@@ -97,7 +97,15 @@ async function checkoutClaimViaApi(email: string, password: string, familyId: nu
 
 test.describe.serial("Admin Zeffy payments — manual reconciliation (Zeffy mock)", () => {
   test.beforeAll(async ({ request: req }) => {
-    data.gate = await zeffyMockGate();
+    try {
+      data.gate = await zeffyMockGate();
+    } catch (err) {
+      // CI gate failure (gateFail throws): record it so afterAll skips
+      // cleanup of resources that were never created, then re-throw to
+      // fail the run.
+      data.gate = String(err);
+      throw err;
+    }
     if (data.gate) return; // every test self-skips with the reason
 
     const admin = await loginViaApi(req);

@@ -27,7 +27,7 @@ import {
   loginViaApi,
 } from "../helpers/api";
 import { getBaseUrl, getEnvValue } from "../helpers/env";
-import { getZeffyGeneralCampaignId, mockReset, mockSeedPayments, zeffyMockGate } from "../helpers/zeffy-mock";
+import { gateFail, getZeffyGeneralCampaignId, mockReset, mockSeedPayments, zeffyMockGate } from "../helpers/zeffy-mock";
 
 /** Tag scoping this spec's mock payments (the suite runs fully parallel). */
 const TAG = "admin-thank-you";
@@ -48,11 +48,19 @@ const data: {
 
 test.describe.serial("Admin thank-you emails (Zeffy mock)", () => {
   test.beforeAll(async ({ request: req }) => {
-    data.gate =
-      (getEnvValue("ZEFFY_GENERAL_CAMPAIGN_ID")
-        ? null
-        : "ZEFFY_GENERAL_CAMPAIGN_ID is not set in .env — the general donor's campaign can't be seeded") ??
-      (await zeffyMockGate());
+    try {
+      data.gate =
+        (getEnvValue("ZEFFY_GENERAL_CAMPAIGN_ID")
+          ? null
+          : gateFail("ZEFFY_GENERAL_CAMPAIGN_ID is not set in .env — the general donor's campaign can't be seeded")) ??
+        (await zeffyMockGate());
+    } catch (err) {
+      // CI gate failure (gateFail throws): record it so afterAll skips
+      // cleanup of resources that were never created, then re-throw to
+      // fail the run.
+      data.gate = String(err);
+      throw err;
+    }
     if (data.gate) return; // every test self-skips with the reason
 
     const admin = await loginViaApi(req);

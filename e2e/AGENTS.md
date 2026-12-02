@@ -76,6 +76,8 @@ Setup and cleanup still run in full (the filtered captures need the scenario dat
 
 `donor-cart.spec.ts`, `admin-zeffy-payments.spec.ts`, and `admin-thank-you.spec.ts` run against the bundled `zeffy-mock` (see `helpers/zeffy-mock.ts`). They self-skip with a printed reason when the stack's `.env` is not wired to the mock — so with real Zeffy credentials configured, these specs skip by design. Don't work around it: the real API is org-rate-limited and tests must never hit it. A standard dev stack (`.env.example` values) runs them.
 
+The skip is local-only. On CI (`process.env.CI` set, which GitHub Actions does), a non-null gate **throws** via `gateFail()` instead of skipping: the e2e job is part of the CD gate `deploy.yml` consumes, so a dead or unwired mock must fail the run rather than pass with the entire payment surface unverified. CI's `.env` is built from `.env.example`, which is wired to the mock, so a gate failure on CI always indicates a real break (mock container down, a `e2e/mock/zeffy_mock.py` change, or an env edit) — fail the run and fix the mock, not the gate.
+
 The mock models the org's two campaigns: the dedicated sponsorship campaign (`ZEFFY_CAMPAIGN_ID`) and the separate general-donation campaign (`ZEFFY_GENERAL_CAMPAIGN_ID`). Seeded payments default to the dedicated campaign; `campaignId` opts into the general one. General-campaign payments never appear on the Zeffy-payments page (they feed the admin thank-you list). `admin-thank-you.spec.ts` self-skips when `ZEFFY_GENERAL_CAMPAIGN_ID` is unset (the classic single-campaign setup has no general donors); `admin-zeffy-payments.spec.ts` still runs in that setup — it just seeds no general-campaign payment and skips its never-shown assertions.
 
 ## Conventions

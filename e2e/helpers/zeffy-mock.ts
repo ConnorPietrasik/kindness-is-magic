@@ -49,30 +49,50 @@ export function getZeffyGeneralCampaignId(): string {
 }
 
 /**
+ * A gate failure: the reason to skip locally, fatal on CI (`process.env.CI`).
+ * The e2e job is part of the CD gate deploy.yml consumes, so a dead or unwired
+ * mock must fail the run — skipping would pass CI with the entire payment
+ * surface unverified, and the likely trigger (a broken e2e/mock/zeffy_mock.py
+ * or an env edit) is exactly what these tests exist to catch.
+ */
+export function gateFail(reason: string): string {
+  if (process.env.CI) {
+    throw new Error(`zeffy-mock gate failed in CI (these specs must not skip there): ${reason}`);
+  }
+  return reason;
+}
+
+/**
  * Gate for the full-flow tests: null when the mock is usable, otherwise the
- * reason to skip. Checks the .env the stack's backend loads (ZEFFY_API_BASE
- * must point at the mock — that is what keeps these tests away from the real
- * Zeffy API) plus a live probe of the mock's control endpoint.
+ * reason to skip (fatal on CI — see gateFail). Checks the .env the stack's
+ * backend loads (ZEFFY_API_BASE must point at the mock — that is what keeps
+ * these tests away from the real Zeffy API) plus a live probe of the mock's
+ * control endpoint.
  */
 export async function zeffyMockGate(): Promise<string | null> {
   const apiBase = getEnvValue("ZEFFY_API_BASE") ?? "";
   if (!apiBase.includes("zeffy-mock")) {
-    return `ZEFFY_API_BASE in .env must point at the mock (http://zeffy-mock:${ZEFFY_MOCK_PORT})`;
+    return gateFail(`ZEFFY_API_BASE in .env must point at the mock (http://zeffy-mock:${ZEFFY_MOCK_PORT})`);
   }
   if (!getEnvValue("ZEFFY_API_KEY") || !getEnvValue("ZEFFY_CAMPAIGN_ID") || !getEnvValue("ZEFFY_FORM_URL")) {
-    return "ZEFFY_API_KEY / ZEFFY_CAMPAIGN_ID / ZEFFY_FORM_URL are not set in .env";
+    return gateFail("ZEFFY_API_KEY / ZEFFY_CAMPAIGN_ID / ZEFFY_FORM_URL are not set in .env");
   }
+  // The non-200 gateFail lives outside the catch: a thrown CI gate failure
+  // must propagate as-is, not be re-wrapped as "mock not reachable".
+  let status: number;
   try {
     const ctx = await playwrightRequest.newContext({ baseURL: getZeffyMockUrl() });
     try {
-      const resp = await ctx.get("/", { maxRetries: 0 });
-      if (resp.status() !== 200) return `mock answered ${resp.status()} at ${getZeffyMockUrl()}`;
+      status = (await ctx.get("/", { maxRetries: 0 })).status();
     } finally {
       await ctx.dispose();
     }
   } catch (err) {
-    return `mock not reachable at ${getZeffyMockUrl()} — is the zeffy-mock compose service running? (${String(err).split("\n")[0]})`;
+    return gateFail(
+      `mock not reachable at ${getZeffyMockUrl()} — is the zeffy-mock compose service running? (${String(err).split("\n")[0]})`,
+    );
   }
+  if (status !== 200) return gateFail(`mock answered ${status} at ${getZeffyMockUrl()}`);
   return null;
 }
 
