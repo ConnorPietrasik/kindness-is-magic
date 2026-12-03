@@ -98,7 +98,12 @@ describe("ColumnToggle", () => {
     await user.click(resetButton);
 
     expect(screen.queryByText("Columns")).not.toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem("kim:columns:adminReferrers") ?? "[]")).toEqual(["name", "family_limit"]);
+    expect(JSON.parse(localStorage.getItem("kim:columns:adminReferrers") ?? "[]")).toEqual([
+      "name",
+      "family_limit",
+      "approval_status",
+      "created_at",
+    ]);
     expect(JSON.parse(localStorage.getItem("kim:columnOrder:adminReferrers") ?? "[]")).toEqual([
       "name",
       "family_limit",

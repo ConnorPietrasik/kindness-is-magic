@@ -11,7 +11,7 @@ describe("useColumnVisibility", () => {
   it("returns default visible columns when localStorage is empty", () => {
     const { result } = renderHook(() => useColumnVisibility("adminReferrers"));
 
-    expect(result.current.visibleColumns).toEqual(["name", "family_limit"]);
+    expect(result.current.visibleColumns).toEqual(["name", "family_limit", "approval_status", "created_at"]);
   });
 
   it("restores columns from localStorage", () => {
@@ -38,7 +38,9 @@ describe("useColumnVisibility", () => {
     });
 
     expect(result.current.visibleColumns).toContain("phone_number");
-    expect(localStorage.getItem("kim:columns:adminReferrers")).toBe(JSON.stringify(["name", "family_limit", "phone_number"]));
+    expect(localStorage.getItem("kim:columns:adminReferrers")).toBe(
+      JSON.stringify(["name", "family_limit", "approval_status", "created_at", "phone_number"])
+    );
   });
 
   it("removes column on toggle when already visible", () => {
@@ -121,7 +123,7 @@ describe("useColumnVisibility", () => {
       result.current.resetToDefaults();
     });
 
-    expect(result.current.visibleColumns).toEqual(["name", "family_limit"]);
+    expect(result.current.visibleColumns).toEqual(["name", "family_limit", "approval_status", "created_at"]);
   });
 
   it("survives when storage access is blocked (defaults, no crash)", () => {
@@ -135,7 +137,7 @@ describe("useColumnVisibility", () => {
     const { result } = renderHook(() => useColumnVisibility("adminReferrers"));
 
     // Read failure → defaults; the mount-time persist failure is swallowed with a warning
-    expect(result.current.visibleColumns).toEqual(["name", "family_limit"]);
+    expect(result.current.visibleColumns).toEqual(["name", "family_limit", "approval_status", "created_at"]);
     expect(setItemSpy).toHaveBeenCalled();
     expect(warn).toHaveBeenCalled();
   });
@@ -145,7 +147,7 @@ describe("useColumnVisibility", () => {
 
     const { result } = renderHook(() => useColumnVisibility("adminReferrers"));
 
-    expect(result.current.visibleColumns).toEqual(["name", "family_limit"]);
+    expect(result.current.visibleColumns).toEqual(["name", "family_limit", "approval_status", "created_at"]);
   });
 
   it("exposes defs matching the column registry", () => {
@@ -178,7 +180,7 @@ describe("useColumnVisibility", () => {
   it("syncs state when another instance dispatches a matching event", () => {
     // First instance (e.g. the page)
     const { result: pageResult } = renderHook(() => useColumnVisibility("adminReferrers"));
-    expect(pageResult.current.visibleColumns).toEqual(["name", "family_limit"]);
+    expect(pageResult.current.visibleColumns).toEqual(["name", "family_limit", "approval_status", "created_at"]);
 
     // Simulate another instance (e.g. ColumnToggle) dispatching an event
     act(() => {
@@ -203,6 +205,6 @@ describe("useColumnVisibility", () => {
       );
     });
 
-    expect(result.current.visibleColumns).toEqual(["name", "family_limit"]);
+    expect(result.current.visibleColumns).toEqual(["name", "family_limit", "approval_status", "created_at"]);
   });
 });

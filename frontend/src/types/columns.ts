@@ -13,10 +13,12 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "phone_number", label: "Phone", visible: false },
     { key: "pickup_window", label: "Pickup Window", visible: false },
     { key: "family_invite_code", label: "Invite Code", visible: false },
-    { key: "approval_status", label: "Approval", visible: false },
+    // Visible by default — the page's core workflow is the approval queue,
+    // and the cell carries the Approve/Reject buttons on pending rows
+    { key: "approval_status", label: "Approval", visible: true },
     { key: "approved_by_admin_name", label: "Approved By", visible: false },
     { key: "approved_at", label: "Approved At", visible: false },
-    { key: "created_at", label: "Created", visible: false },
+    { key: "created_at", label: "Created", visible: true },
   ],
   adminFamilies: [
     { key: "display_id", label: "ID", visible: true },
@@ -86,9 +88,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "type", label: "Type", visible: true },
     { key: "description", label: "Description", visible: true },
     { key: "size", label: "Size", visible: true },
-    // Hidden by default — color is usually already in the description,
-    // and with it visible the default column set overflows even the wide
-    // table width.
+    // Hidden by default — the color is usually already in the description.
     { key: "color", label: "Color", visible: false },
     { key: "assigned_to", label: "Assigned To", visible: true },
     { key: "purchased_at", label: "Purchased", visible: true },
@@ -171,9 +171,8 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "code", label: "Code", visible: true },
     { key: "family_limit", label: "Family Limit", visible: true },
     { key: "locked_email", label: "Locked Email", visible: true },
-    // Hidden by default — the default column set already fills the wide
-    // table, so the least essential column (which admin created it) stays
-    // available in the gear menu.
+    // Hidden by default — the least essential of the eight (which admin
+    // created it), so it stays available in the gear menu.
     { key: "created_by_admin_name", label: "Created By", visible: false },
     { key: "created_at", label: "Created", visible: true },
     { key: "expires_at", label: "Expires", visible: true },
@@ -200,8 +199,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "general_donations", label: "General Donations", visible: true },
     // Hidden by default — this is just the later of the two dates the
     // adjacent summary columns already show ("Fulfilled …" / "Newest …"),
-    // and with a thanked row's long timestamp the default set overflows
-    // even the wide table.
+    // a redundant third copy.
     { key: "latest_activity", label: "Latest Activity", visible: false },
     { key: "thanked", label: "Thanked", visible: true },
   ],

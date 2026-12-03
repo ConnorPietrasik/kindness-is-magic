@@ -450,10 +450,7 @@ test.describe.serial("help page screenshots", () => {
       ["admin-csv-upload", "/admin/csv-upload", { heading: "CSV Import" }],
       ["admin-deadlines", "/admin/deadlines", { heading: "Event Deadlines" }],
       ["admin-wishes", "/admin/wishes", { heading: "Manage Wishes" }],
-      ["admin-assigned-gifts", "/admin/assigned-gifts", { heading: "My Assigned Gifts", prep: async (p) => {
-        await p.evaluate(() => window.localStorage.setItem("kim:tableWidth:adminAssignedGifts", "full"));
-        await p.reload({ waitUntil: "load" });
-      } }],
+      ["admin-assigned-gifts", "/admin/assigned-gifts", { heading: "My Assigned Gifts" }],
       ["admin-assigned-wish-cards", "/admin/assigned-wish-cards", { heading: "Wish Cards" }],
       ["admin-packing-slips", "/admin/packing-slips", { selector: ".packing-slip-card" }],
       ["admin-delivery-slips", "/admin/delivery-slips", { selector: ".delivery-slip-card" }],
@@ -890,8 +887,8 @@ async function capture(
 
   await page.goto(url, { waitUntil: "load" });
 
-  /* Page-specific setup that must land before the page settles (e.g. a
-     localStorage table-width mode, which the page reads on mount) */
+  /* Page-specific setup that must land before the page settles (e.g. the
+     Zeffy sync the thank-you rows depend on) */
   if (wait?.prep) {
     await wait.prep(page);
   }

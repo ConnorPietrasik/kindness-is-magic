@@ -138,12 +138,15 @@ test.describe("Core Flow", () => {
       const referrerIdRaw = await referrerRow.locator("td").first().textContent();
       if (referrerIdRaw) testData.referrerId = parseInt(referrerIdRaw!.trim(), 10);
 
-      /* Click Approve → confirm dialog → confirm */
-      await referrerRow.getByRole("button", { name: "Approve" }).click();
+      /* Click Approve → confirm dialog → confirm. A pending row carries the
+         button in both the Approval column and the actions cell — the
+         actions cell is the last column either way. */
+      const actionsCell = referrerRow.locator("td").last();
+      await actionsCell.getByRole("button", { name: "Approve" }).click();
       await adminPage.getByRole("button", { name: "Yes, approve" }).click();
 
       /* Badge should update — wait for the row to no longer show pending buttons */
-      await expect(referrerRow.getByRole("button", { name: "Approve" })).toBeHidden({ timeout: 10_000 });
+      await expect(actionsCell.getByRole("button", { name: "Approve" })).toBeHidden({ timeout: 10_000 });
 
       /* ═══════════════════════════════════════════════════════════
        * Step 4 — Referrer views dashboard (family invite code visible)

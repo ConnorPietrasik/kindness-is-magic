@@ -270,7 +270,7 @@ describe("AdminWishes", () => {
     expect(screen.queryByText("null")).not.toBeInTheDocument();
   });
 
-  it("hides the Color column by default (the default set already fills the wide table)", async () => {
+  it("hides the Color column by default (the color is usually already in the description)", async () => {
     vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
     vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
 

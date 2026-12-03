@@ -132,17 +132,18 @@ describe("AdminThankYou", () => {
     expect(screen.getByRole("button", { name: "Sort by Latest Activity" })).toBeInTheDocument();
   });
 
-  it("renders the table at wide width by default", async () => {
+  it("renders the table at full width by default", async () => {
     vi.spyOn(api, "adminListThankYouDonors").mockResolvedValue(listWith(makeDonor()));
 
     wrap();
 
     await screen.findByText("alice@example.com");
 
-    // This page defaults to wide (its multi-line summary cells need the
-    // room) — <main> carries the width class
+    // This page defaults to full (its multi-line summary cells plus all
+    // seven columns run past the wide width) — <main> carries no max-width
+    // class
     const main = document.querySelector("main");
-    expect(main).toHaveClass("max-w-7xl");
+    expect(main).not.toHaveClass("max-w-7xl");
     expect(main).not.toHaveClass("max-w-[960px]");
   });
 

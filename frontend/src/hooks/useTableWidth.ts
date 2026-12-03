@@ -23,27 +23,35 @@ const DEFAULT_WIDTH_MODES: Record<string, TableWidthMode> = {
   // The purchaser's family column is hidden by default, so its table has
   // fewer columns than the other list pages — wide gives it more room.
   purchaserAssignedGifts: "wide",
-  // Eight columns are visible by default, and the action column holds
-  // Edit + Mark purchased + the ⋮ menu — compact crowds the rows, so the
-  // default is wide.
-  adminAssignedGifts: "wide",
+  // Twenty-seven toggleable columns plus the select-all and action
+  // columns — with all columns enabled the table runs well past the wide
+  // width, so the default is full.
+  adminAssignedGifts: "full",
   // Multi-line summary cells (counts, family lists, dates) plus a
-  // two-button action column — wide gives the table room.
-  adminThankYou: "wide",
-  // Eight columns are visible by default (Referrer Notes among them) —
-  // compact clips the row actions out of view, so the default is wide.
-  // Shared with the admin referrer-families page (same resource key).
-  adminFamilies: "wide",
-  // Compact clips the Purchased column and the row actions out of view,
-  // so the default is wide.
-  adminWishes: "wide",
+  // two-button action column — with all seven columns enabled the table
+  // runs past the wide width, so the default is full.
+  adminThankYou: "full",
+  // Sixteen toggleable columns plus a multi-button action column — with
+  // all columns enabled the table runs well past the wide width, so the
+  // default is full. Shared with the admin referrer-families page (same
+  // resource key).
+  adminFamilies: "full",
+  // Twenty-nine toggleable columns plus the select-all and action
+  // columns — with all columns enabled the table runs well past the wide
+  // width, so the default is full.
+  adminWishes: "full",
   // Compact clips the Created column out of view, so the default is wide.
   adminEmailCampaigns: "wide",
   // Compact clips the action column out of view, so the default is wide.
   adminZeffyPayments: "wide",
-  // Too wide even for wide, so Created By is hidden by default (see
-  // COLUMNS); without it the table fits the wide width.
-  adminInvites: "wide",
+  // With all eight columns enabled (two nowrap date columns among them)
+  // the table runs past the wide width, so the default is full.
+  adminInvites: "full",
+  // Fixed ID and Actions columns (the action cell: Manage + Edit +
+  // Approve/Reject on pending rows + a ⋮ menu on every active row) around
+  // nine toggleable columns — with all columns enabled the table runs past
+  // the wide width, so the default is full.
+  adminReferrers: "full",
 };
 
 const FALLBACK_WIDTH_MODE: TableWidthMode = "compact";

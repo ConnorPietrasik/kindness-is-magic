@@ -8,7 +8,7 @@ afterEach(() => {
 
 describe("useTableWidth", () => {
   it("defaults to compact width when localStorage is empty", () => {
-    const { result } = renderHook(() => useTableWidth("adminReferrers"));
+    const { result } = renderHook(() => useTableWidth("adminUsers"));
 
     expect(result.current.widthMode).toBe("compact");
     expect(result.current.widthClass).toBe("max-w-[960px]");
@@ -24,29 +24,34 @@ describe("useTableWidth", () => {
   });
 
   it("defaults to compact for invalid stored values", () => {
-    localStorage.setItem("kim:tableWidth:adminReferrers", "invalid");
+    localStorage.setItem("kim:tableWidth:adminUsers", "invalid");
 
-    const { result } = renderHook(() => useTableWidth("adminReferrers"));
+    const { result } = renderHook(() => useTableWidth("adminUsers"));
 
     expect(result.current.widthMode).toBe("compact");
   });
 
-  it.each([
-    "purchaserAssignedGifts",
-    "adminAssignedGifts",
-    "adminThankYou",
-    "adminFamilies",
-    "adminWishes",
-    "adminEmailCampaigns",
-    "adminZeffyPayments",
-    "adminInvites",
-  ])("defaults to wide for %s (wide default)", (resourceKey) => {
-    const { result } = renderHook(() => useTableWidth(resourceKey));
+  it.each(["purchaserAssignedGifts", "adminEmailCampaigns", "adminZeffyPayments"])(
+    "defaults to wide for %s (wide default)",
+    (resourceKey) => {
+      const { result } = renderHook(() => useTableWidth(resourceKey));
 
-    expect(result.current.widthMode).toBe("wide");
-    expect(result.current.widthClass).toBe("max-w-7xl");
-    expect(result.current.defaultMode).toBe("wide");
-  });
+      expect(result.current.widthMode).toBe("wide");
+      expect(result.current.widthClass).toBe("max-w-7xl");
+      expect(result.current.defaultMode).toBe("wide");
+    }
+  );
+
+  it.each(["adminAssignedGifts", "adminThankYou", "adminFamilies", "adminWishes", "adminInvites", "adminReferrers"])(
+    "defaults to full for %s (full default)",
+    (resourceKey) => {
+      const { result } = renderHook(() => useTableWidth(resourceKey));
+
+      expect(result.current.widthMode).toBe("full");
+      expect(result.current.widthClass).toBe("");
+      expect(result.current.defaultMode).toBe("full");
+    }
+  );
 
   it("falls back to the resource's default for invalid stored values", () => {
     localStorage.setItem("kim:tableWidth:purchaserAssignedGifts", "invalid");
@@ -77,13 +82,13 @@ describe("useTableWidth", () => {
   });
 
   it("syncs state when another instance dispatches a matching event", () => {
-    const { result } = renderHook(() => useTableWidth("adminReferrers"));
+    const { result } = renderHook(() => useTableWidth("adminUsers"));
     expect(result.current.widthMode).toBe("compact");
 
     act(() => {
       window.dispatchEvent(
         new CustomEvent("kim:table-width-change", {
-          detail: { resourceKey: "adminReferrers", mode: "full" },
+          detail: { resourceKey: "adminUsers", mode: "full" },
         })
       );
     });
@@ -93,7 +98,7 @@ describe("useTableWidth", () => {
   });
 
   it("ignores events for other resource keys", () => {
-    const { result } = renderHook(() => useTableWidth("adminReferrers"));
+    const { result } = renderHook(() => useTableWidth("adminUsers"));
 
     act(() => {
       window.dispatchEvent(

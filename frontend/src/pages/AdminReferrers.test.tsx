@@ -194,10 +194,10 @@ describe("AdminReferrers", () => {
       expect(screen.getByText("Hope Referrer")).toBeInTheDocument();
     });
 
-    // The Approval column is hidden by default, so each pending referrer has
-    // exactly one Approve and one Reject button (in the actions area).
-    expect(screen.getAllByText("Approve")).toHaveLength(1);
-    expect(screen.getAllByText("Reject")).toHaveLength(1);
+    // Pending referrers carry Approve/Reject in both the Approval column
+    // and the actions cell (same handler); approved rows carry neither.
+    expect(screen.getAllByText("Approve")).toHaveLength(2);
+    expect(screen.getAllByText("Reject")).toHaveLength(2);
   });
 
   it("approve flow confirms and calls API", async () => {
@@ -211,7 +211,9 @@ describe("AdminReferrers", () => {
       expect(screen.getByText("Hope Referrer")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: "Approve" }));
+    // A pending row has two Approve buttons (Approval column + actions
+    // cell) — same handler, so either works
+    await user.click(screen.getAllByRole("button", { name: "Approve" })[0]!);
 
     await waitFor(() => {
       expect(screen.getByText(/Approve this referrer\?/)).toBeInTheDocument();
@@ -236,7 +238,9 @@ describe("AdminReferrers", () => {
       expect(screen.getByText("Hope Referrer")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: "Reject" }));
+    // A pending row has two Reject buttons (Approval column + actions
+    // cell) — same handler, so either works
+    await user.click(screen.getAllByRole("button", { name: "Reject" })[0]!);
 
     await waitFor(() => {
       expect(screen.getByText(/Reject this referrer\?/)).toBeInTheDocument();
