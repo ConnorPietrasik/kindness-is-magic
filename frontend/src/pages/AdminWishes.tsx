@@ -9,6 +9,10 @@
  * are hidden by default; the "Show sponsored" checkbox (persisted with the
  * view) reveals them and the Sponsored column flags them.
  *
+ * In the default grouped sort, each family block begins with its family
+ * wish — that row gets a dark top border so family starts read at a glance.
+ * An explicit column sort removes the grouping (and the separators).
+ *
  * Wishes are created/deleted via person CRUD — this page only handles
  * list, detail, update, mark/unmark-purchased, and batch-assign.
  */
@@ -748,9 +752,13 @@ export default function AdminWishes() {
                   ),
                   purchaser_note: <Td className="max-w-xs text-xs truncate">{w.purchaser_note || "—"}</Td>,
                 };
+                // The grouped default sort (no explicit sort field) places
+                // each family wish first in its family block — mark those
+                // rows with a dark top border as the family separator.
+                const isFamilyStart = view.sortField === "" && w.type === "family";
                 return (
                   <React.Fragment key={w.id}>
-                    <Tr key={w.id}>
+                    <Tr key={w.id} className={isFamilyStart ? "border-t-2 border-t-gray-800" : undefined}>
                       <Td>
                         <input
                           type="checkbox"

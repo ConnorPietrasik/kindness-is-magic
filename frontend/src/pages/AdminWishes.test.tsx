@@ -270,6 +270,60 @@ describe("AdminWishes", () => {
     expect(screen.queryByText("null")).not.toBeInTheDocument();
   });
 
+  it("marks family wish rows with a dark top border in the default grouped sort", async () => {
+    // Grouped default order: the family wish leads its family block
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [mockFamilyWish, mockWish1, mockWish2],
+      total: 3,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("A weekend at the beach")).toBeInTheDocument();
+    });
+
+    // The family wish row (first in its family block) carries the family separator
+    const familyRow = screen.getByText("A weekend at the beach").closest("tr");
+    expect(familyRow).not.toBeNull();
+    expect(familyRow).toHaveClass("border-t-2");
+    expect(familyRow).toHaveClass("border-t-gray-800");
+
+    // Person wish rows in the same block do not
+    const personRow = screen.getByText("Winter jacket").closest("tr");
+    expect(personRow).not.toBeNull();
+    expect(personRow).not.toHaveClass("border-t-2");
+    expect(personRow).not.toHaveClass("border-t-gray-800");
+  });
+
+  it("does not mark family wish rows when an explicit sort is active", async () => {
+    // A persisted column sort overrides the grouped default
+    localStorage.setItem("kim:listView:adminWishes:filters", JSON.stringify({ sortField: "description" }));
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [mockFamilyWish, mockWish1, mockWish2],
+      total: 3,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("A weekend at the beach")).toBeInTheDocument();
+    });
+
+    const familyRow = screen.getByText("A weekend at the beach").closest("tr");
+    expect(familyRow).not.toBeNull();
+    expect(familyRow).not.toHaveClass("border-t-2");
+    expect(familyRow).not.toHaveClass("border-t-gray-800");
+  });
+
   it("hides the Color column by default (the color is usually already in the description)", async () => {
     vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
     vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);

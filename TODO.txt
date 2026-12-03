@@ -1,6 +1,4 @@
-Make 'full' the default width for admin pages
 Sort the public families page + add indicators; available for gift-sponsors first (not cash only) (marked with a present emoji), then cash-only (marked with a dollar sign), then already sponsored (with a green "(Sponsored)" indicator)
-In the admin wishes page, a dark line above family wishes when unsorted / default sort (to make it easy to tell the gap between families at a glance, since family wish is always first per family)
 Make sure every password field has a "view password" toggle (maybe the eye icon)
 Add "invite family" button to the referrer family management page
 Make the wish display-id clickable by section on the manage wishes page
