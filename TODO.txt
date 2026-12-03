@@ -1,6 +1,4 @@
-Sort the public families page + add indicators; available for gift-sponsors first (not cash only) (marked with a present emoji), then cash-only (marked with a dollar sign), then already sponsored (with a green "(Sponsored)" indicator)
 Make sure every password field has a "view password" toggle (maybe the eye icon)
-Add "invite family" button to the referrer family management page
 Make the wish display-id clickable by section on the manage wishes page
 Individually resizable columns for admin pages
 Table UI redesign; have all the filters be inside their own columns instead of up top maybe?

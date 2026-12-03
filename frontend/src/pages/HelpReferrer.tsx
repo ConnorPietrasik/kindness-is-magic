@@ -144,6 +144,10 @@ export default function HelpReferrer() {
                   <strong>Delete</strong> removes the family from your list.
                 </li>
               </ul>
+              <p>
+                While you are under your family limit, the <strong>Invite family</strong> button next to the counter opens the Family
+                Invites page, where you share your invite code or email an invite.
+              </p>
               <p>A banner at the top links to the Family Invites page while any family waits for your verification.</p>
             </>
           ),

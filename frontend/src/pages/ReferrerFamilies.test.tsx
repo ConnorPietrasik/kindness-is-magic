@@ -8,6 +8,7 @@ import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
 import { auth, pendingFamilies as PENDING_FAMILIES_KEY, referrerFamilies, referrerMe } from "../lib/queryKeys";
+import { ROUTES } from "../lib/routes";
 import { headerUser } from "../test/fixtures";
 import type { FamilyDetail, ReferrerDetail } from "../types";
 import ReferrerFamilies from "./ReferrerFamilies";
@@ -81,10 +82,10 @@ function listResponse(families: FamilyDetail[]) {
 // Setup
 // ---------------------------------------------------------------------------
 
-function createQueryClient(families: FamilyDetail[] = allFamilies) {
+function createQueryClient(families: FamilyDetail[] = allFamilies, referrer: ReferrerDetail = mockReferrer) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(auth, headerUser);
-  qc.setQueryData(referrerMe, mockReferrer);
+  qc.setQueryData(referrerMe, referrer);
   qc.setQueryData(PENDING_FAMILIES_KEY, []);
   qc.setQueryData(referrerFamilies, listResponse(families));
   return qc;
@@ -102,10 +103,10 @@ function wrap(qc: QueryClient) {
   );
 }
 
-function renderPage(families: FamilyDetail[] = allFamilies) {
-  const qc = createQueryClient(families);
+function renderPage(families: FamilyDetail[] = allFamilies, referrer: ReferrerDetail = mockReferrer) {
+  const qc = createQueryClient(families, referrer);
 
-  vi.spyOn(api, "getReferrerMe").mockResolvedValue(mockReferrer);
+  vi.spyOn(api, "getReferrerMe").mockResolvedValue(referrer);
   vi.spyOn(api, "listPendingFamilies").mockResolvedValue([]);
   vi.spyOn(api, "listReferrerFamilies").mockResolvedValue(listResponse(families));
   const first = families[0]!;
@@ -123,6 +124,28 @@ function renderPage(families: FamilyDetail[] = allFamilies) {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+describe("ReferrerFamilies — Invite family link", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("links to the family invites page", async () => {
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Invite family" });
+    expect(link).toHaveAttribute("href", ROUTES.REFERRER_FAMILY_INVITES);
+  });
+
+  it("hides the link when the referrer is at the family limit", async () => {
+    renderPage(allFamilies, { ...mockReferrer, family_count: 5, family_limit: 5 });
+
+    await screen.findByRole("heading", { name: "Verified Families" });
+    expect(screen.queryByRole("link", { name: "Invite family" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add family" })).not.toBeInTheDocument();
+  });
+});
 
 describe("ReferrerFamilies — Submit for admin review", () => {
   beforeEach(() => {

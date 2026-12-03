@@ -147,7 +147,17 @@ export default function ReferrerFamilies() {
               {familyCount} / {familyLimit}
             </span>
           </div>
-          {familyCount < familyLimit && <Button onClick={openCreate}>+ Add family</Button>}
+          {familyCount < familyLimit && (
+            <div className="flex items-center gap-2">
+              <Link
+                to={ROUTES.REFERRER_FAMILY_INVITES}
+                className="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-btn-start/50"
+              >
+                Invite family
+              </Link>
+              <Button onClick={openCreate}>+ Add family</Button>
+            </div>
+          )}
         </div>
 
         {showForm && (
