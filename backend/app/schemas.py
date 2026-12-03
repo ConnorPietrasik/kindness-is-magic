@@ -1776,10 +1776,13 @@ class PublicFamilySummary(BaseModel):
     Excludes all PII (family_name, contact_name, phone_number, address).
     Only ``display_id`` is exposed so donors can identify the family anonymously.
 
-    ``claim_status`` ("active" / "pending" / "fulfilled") is set on items
-    revealed via ``include_claimed=true`` — admin sees all claimed families,
-    the claiming owner their own only ("pending" = cash, unpaid, not
-    expired); hidden families have no claim, so it is null otherwise.
+    ``cash_only`` drives the gift-vs-cash indicator on available families
+    (gift-eligible vs cash-only sponsorship).
+
+    ``claim_status`` is set on sponsored families: "active" or "fulfilled"
+    ("pending" is owner-only visibility, and the viewer's own sponsored
+    families are excluded from the list, so it never occurs here).
+    Available families have it null.
     """
 
     id: int
@@ -1788,6 +1791,7 @@ class PublicFamilySummary(BaseModel):
     person_count: int
     min_age: int | None = None
     max_age: int | None = None
+    cash_only: bool = False
     claim_status: str | None = None
 
     model_config = {"from_attributes": True}

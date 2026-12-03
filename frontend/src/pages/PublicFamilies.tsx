@@ -6,7 +6,6 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Card } from "../components/Card";
 import { ClearViewButton } from "../components/ClearViewButton";
@@ -58,14 +57,12 @@ interface FilterState {
   minPersonCount: string;
   maxPersonCount: string;
   sort: SortValue;
-  showSponsored: boolean;
 }
 
 const DEFAULT_FILTERS: FilterState = {
   minPersonCount: "",
   maxPersonCount: "",
   sort: null,
-  showSponsored: false,
 };
 
 function sanitizeFilters(raw: unknown): Partial<FilterState> {
@@ -76,7 +73,6 @@ function sanitizeFilters(raw: unknown): Partial<FilterState> {
     minPersonCount: sanitizeNonNegativeInt(r.minPersonCount, 1),
     maxPersonCount: sanitizeNonNegativeInt(r.maxPersonCount, 1),
     sort: (SORT_CYCLE as readonly (string | null)[]).includes(r.sort as string | null) ? (r.sort as SortValue) : undefined,
-    showSponsored: r.showSponsored === true,
   };
 }
 
@@ -84,24 +80,21 @@ function sanitizeFilters(raw: unknown): Partial<FilterState> {
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
 export default function PublicFamilies() {
-  const { isAdmin, isClaimCapable } = useAuth();
+  const { isClaimCapable } = useAuth();
   const pagination = usePagination({ storageKey: "publicFamilies", defaultPageSize: 12, pageSizeOptions: [12] });
 
-  // View state (sort, filters, show-claimed toggle, page) is persisted in
-  // localStorage so the browse view survives navigating to a wish list and
-  // back. The show-claimed toggle is admin-only — it is rendered and sent to
-  // the API only for admins, so a stored value is inert for non-admins.
+  // View state (sort, filters, page) is persisted in localStorage so the
+  // browse view survives navigating to a wish list and back.
   const [filters, setFilters] = usePersistentState(listViewKey("publicFamilies", "filters"), DEFAULT_FILTERS, sanitizeFilters);
 
-  // "Sponsored by me" section — the claimant's own claims, visible regardless
-  // of the show-claimed toggle. One card per claim; the grid dedupes these
-  // families out when claimed families are revealed.
+  // "Sponsored by me" section — the claimant's own claims. The list
+  // endpoint excludes these families from the grid (server-side), so the
+  // section is the only place the claimant's sponsored families render.
   const { data: myClaims } = useQuery({
     queryKey: donorClaims,
     queryFn: () => donorListClaims(),
     enabled: isClaimCapable,
   });
-  const myClaimFamilyIds = useMemo(() => new Set((myClaims ?? []).map((c) => c.family.id)), [myClaims]);
 
   // Debounced filter values (300ms) gate the API call + page reset; the
   // filters themselves persist to storage on every change.
@@ -118,7 +111,6 @@ export default function PublicFamilies() {
     max_person_count: parseNonNegativeInt(debouncedFilters.maxPersonCount, 1),
   };
   if (debouncedFilters.sort) apiParams.sort = debouncedFilters.sort;
-  if (isAdmin && debouncedFilters.showSponsored) apiParams.include_claimed = true;
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: [...publicFamilies, apiParams],
@@ -156,10 +148,6 @@ export default function PublicFamilies() {
     setFilters((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleShowSponsoredChange = (checked: boolean) => {
-    setFilters((prev) => ({ ...prev, showSponsored: checked }));
-  };
-
   const cycleSort = () => {
     const currentIndex = SORT_CYCLE.indexOf(debouncedFilters.sort);
     const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % SORT_CYCLE.length : 1;
@@ -174,14 +162,10 @@ export default function PublicFamilies() {
     pagination.reset();
   }
 
-  // The show-sponsored term counts only for admins — for everyone else the
-  // stored value is inert (not rendered, not sent), so it must not light up
-  // the clear affordance.
   const isViewNonDefault =
     filters.minPersonCount !== "" ||
     filters.maxPersonCount !== "" ||
     filters.sort !== null ||
-    (isAdmin && filters.showSponsored) ||
     pagination.page !== pagination.defaultPage ||
     pagination.pageSize !== pagination.defaultPageSize;
 
@@ -289,35 +273,34 @@ export default function PublicFamilies() {
             Sort: {sortLabel}
           </button>
 
-          {isAdmin && (
-            <label htmlFor="show-claimed" className="flex cursor-pointer items-center gap-2 pb-1.5 text-sm font-medium text-gray-700">
-              <input
-                id="show-claimed"
-                type="checkbox"
-                checked={filters.showSponsored}
-                onChange={(e) => handleShowSponsoredChange(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300"
-              />
-              Show sponsored families
-            </label>
-          )}
-
           <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
         </div>
 
-        {/* Card grid — the claimant's own claimed families are deduped out
-            (they appear in the "Sponsored by me" section instead) */}
-        {data.families.filter((family) => !myClaimFamilyIds.has(family.id)).length === 0 ? (
+        {/* Card indicator legend */}
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true">🎁</span> Open to gift sponsorships
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true">💰</span> Cash sponsorships only (already shopping)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="font-semibold text-emerald-700">(Sponsored)</span> Already sponsored
+          </span>
+        </div>
+
+        {/* Card grid — the list endpoint already excludes the claimant's
+            own sponsored families (they render in the "Sponsored by me"
+            section above) */}
+        {data.families.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-white py-16 text-center shadow-sm">
             <p className="text-gray-500">No families available yet.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {data.families
-              .filter((family) => !myClaimFamilyIds.has(family.id))
-              .map((family) => (
-                <FamilyCard key={family.id} family={family} />
-              ))}
+            {data.families.map((family) => (
+              <FamilyCard key={family.id} family={family} />
+            ))}
           </div>
         )}
 
@@ -340,7 +323,31 @@ export default function PublicFamilies() {
 /* Family Card                                                         */
 /* ------------------------------------------------------------------ */
 
-/** Claim chip on a revealed (include_claimed) family card. */
+/** Per-card indicator: sponsored families show a green "(Sponsored)"
+ *  marker; available families show 🎁 (open to gift sponsorship) or 💰
+ *  (cash sponsorships only — shopping for the family has started). */
+function CardIndicator({ family }: { family: PublicFamilySummary }) {
+  if (family.claim_status != null) {
+    return <span className="text-sm font-semibold text-emerald-700">(Sponsored)</span>;
+  }
+  // role="img" gives the emoji an accessible name (the glyph itself is
+  // not reliably announced)
+  if (family.cash_only) {
+    return (
+      <span role="img" aria-label="Cash sponsorships only">
+        💰
+      </span>
+    );
+  }
+  return (
+    <span role="img" aria-label="Open to gift sponsorships">
+      🎁
+    </span>
+  );
+}
+
+/** Claim chip on a "Sponsored by me" card (the grid's FamilyCard uses the
+ *  CardIndicator instead). */
 const CLAIM_CHIP: Record<string, { label: string; cls: string }> = {
   pending: { label: "Awaiting payment", cls: "bg-amber-100 text-amber-800" },
   active: { label: "Sponsored", cls: "bg-emerald-100 text-emerald-800" },
@@ -348,19 +355,13 @@ const CLAIM_CHIP: Record<string, { label: string; cls: string }> = {
 };
 
 function FamilyCard({ family }: { family: PublicFamilySummary }) {
-  const chip = family.claim_status != null ? CLAIM_CHIP[family.claim_status] : null;
-
   return (
     <Link to={route.familyWishList(family.id)}>
       <Card className="transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
         <div className="mb-2 flex items-center gap-2">
           <span className="text-sm font-medium text-gray-500">Family ID:</span>
           <span className="text-xl font-bold tracking-tight text-gray-900">{family.display_id}</span>
-          {chip && (
-            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${chip.cls}`}>
-              {chip.label}
-            </span>
-          )}
+          <CardIndicator family={family} />
         </div>
 
         {family.bio && <p className="mb-3 line-clamp-2 text-sm text-gray-600">{family.bio}</p>}

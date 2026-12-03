@@ -568,9 +568,12 @@ class TestAdminRestore:
         assert claim.deleted_at is None
         assert claim.created_at >= datetime.now(timezone.utc) - timedelta(seconds=5)  # fresh window
 
-        # The family is hidden from the public list again (the reservation is back)
+        # The family is back in the public list, sponsored tier (the reservation is
+        # back). The admin is not the claim's owner, so no "pending" leakage.
         data = test_client.get("/api/families").json()
-        assert all(f["id"] != fam.id for f in data["families"])
+        claimed = [f for f in data["families"] if f["id"] == fam.id]
+        assert len(claimed) == 1
+        assert claimed[0]["claim_status"] == "active"
 
     def test_restore_reclaimed_family_conflict(self, test_client: TestClient, db: Session, admin_user):
         _login_donor(test_client)

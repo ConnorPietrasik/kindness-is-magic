@@ -10,7 +10,7 @@ import logging
 import math
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, status
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -72,7 +72,6 @@ def list_public_families(
     min_age: int | None = Query(None, ge=0),
     max_age: int | None = Query(None, ge=0),
     sort: str | None = Query(None),
-    include_claimed: bool = Query(False),
     access_token: str | None = Cookie(None, alias="access_token"),
     db: Session = Depends(get_db),
 ) -> PublicFamilyListResponse:
@@ -80,62 +79,67 @@ def list_public_families(
 
     * No authentication required.
     * Only returns families that are: verified, not soft-deleted, and
-      wish_lock_level == admin (fully reviewed).
-    * Families with any non-deleted claim (gifts or cash, pending, paid, or
-      fulfilled — exactly what the reservation index blocks) are hidden by
-      default. ``include_claimed=true`` reveals claimed families to admins
-      (all of them) and to the claiming owner (their own only); any other
-      visitor — including anonymous — gets the default hidden list. Revealed
-      items carry ``claim_status`` ("active" / "pending" / "fulfilled" —
-      "pending" = cash, unpaid, not expired).
-    * Supports pagination, filtering by person count / age range, and sorting.
+      wish_lock_level == admin (fully reviewed). Sponsored families are
+      included — the list is tiered for every visitor: available families
+      open to gift sponsorship first, then available cash-only families,
+      then sponsored families (any non-deleted claim — exactly what the
+      claim endpoint's 409 blocks). The selected sort (family size, youngest age, or
+      oldest age) applies within a tier.
+    * The viewer's own sponsored families are excluded (authenticated
+      visitors only): they appear in the browse page's "Sponsored by me"
+      section (served by GET /api/donor/claims), and excluding them keeps
+      the list's total/pagination consistent with the cards the page
+      renders (no sparse pages from client-side dedupe).
+    * Items carry ``cash_only`` (drives the gift/cash indicator) and, on
+      sponsored items, ``claim_status`` ("active" / "fulfilled" —
+      "pending" is owner-only visibility and the viewer's own claims are
+      excluded from the list, so it never occurs here; same rule as the
+      public wish list).
+    * Supports pagination and filtering by person count / age range.
     * ``fulfilled_count`` is the global count of families whose sponsorship
       was completed (non-deleted fulfilled claim on a non-deleted family);
       it is not affected by the list filters.
     """
-    # Extract current user id + role from access token (no DB lookup) —
-    # scopes include_claimed to admin (all claimed) / owner (own claimed).
-    # Accepted staleness: the role comes from the JWT, not the DB, so a
-    # demoted admin keeps include_claimed visibility until their access
-    # token expires (ACCESS_TOKEN_EXPIRE_MINUTES). Deliberate — a DB lookup
-    # on this public brochure endpoint is not worth the benefit; the public
+    # Extract current user id from the access token (no DB lookup) — scopes
+    # the owner-only "pending" claim status on the browse page. Accepted
+    # staleness: the identity comes from the JWT, not the DB; the public
     # summary carries no PII (no contact name/address/phone).
     current_user_id: int | None = None
-    is_admin = False
     if access_token:
         try:
-            payload = decode_access_token(access_token)
-            current_user_id = int(payload.get("sub"))
-            is_admin = payload.get("role") == UserRole.admin
+            current_user_id = int(decode_access_token(access_token).get("sub"))
         except Exception:
             pass
 
-    # Base query: active, verified, admin-locked families
+    # Base query: active, verified, admin-locked families — sponsored
+    # families included too; the tier below sorts them to the end of the
+    # list instead of hiding them.
     query = db.query(Family).filter(
         Family.deleted_at.is_(None),
         Family.verification_status == FamilyVerificationStatus.verified,
         Family.wish_lock_level == WishLockLevel.admin,
     )
 
-    # Hide families with any active claim by default. The subquery matches
-    # the reservation index (non-deleted claims only), so a family frees the
-    # moment its claim soft-deletes.
-    if not include_claimed:
-        claimed_family_ids = select(FamilyClaim.family_id).where(FamilyClaim.deleted_at.is_(None))
-        query = query.filter(Family.id.notin_(claimed_family_ids))
-    elif not is_admin:
-        # include_claimed is gated: an owner passes it and sees their own
-        # claimed families (the browse page's "Sponsored by me" section is
-        # served by GET /api/donor/claims instead); anonymous visitors get
-        # the default fully-hidden list.
-        if current_user_id is not None:
-            others_claims = select(FamilyClaim.family_id).where(
-                FamilyClaim.deleted_at.is_(None),
-                FamilyClaim.donor_user_id != current_user_id,
-            )
-        else:
-            others_claims = select(FamilyClaim.family_id).where(FamilyClaim.deleted_at.is_(None))
-        query = query.filter(Family.id.notin_(others_claims))
+    # Tier: 0 = available, open to gift sponsorship; 1 = available,
+    # cash-only; 2 = sponsored (any non-deleted claim — the reservation
+    # index predicate, so a family frees the moment its claim soft-deletes).
+    claimed_family_ids = select(FamilyClaim.family_id).where(FamilyClaim.deleted_at.is_(None))
+    tier = case(
+        (Family.id.in_(claimed_family_ids), 2),
+        (Family.cash_only.is_(True), 1),
+        else_=0,
+    )
+
+    # Exclude the viewer's own sponsored families — the browse page shows
+    # them in the "Sponsored by me" section instead, and counting them
+    # here would describe cards the page doesn't render (sparse pages,
+    # misleading totals).
+    if current_user_id is not None:
+        own_claim_family_ids = select(FamilyClaim.family_id).where(
+            FamilyClaim.donor_user_id == current_user_id,
+            FamilyClaim.deleted_at.is_(None),
+        )
+        query = query.filter(Family.id.notin_(own_claim_family_ids))
 
     # Build filter conditions using correlated subqueries
     filters = []
@@ -158,7 +162,8 @@ def list_public_families(
     # Count total before pagination
     total = query.count()
 
-    # Sorting
+    # Sorting — tier first (available gift-eligible, cash-only, sponsored),
+    # then the selected sort within tier, then id
     sort_clause = build_sort_clause(
         sort,
         PUBLIC_FAMILY_SORT_FIELDS,
@@ -173,7 +178,7 @@ def list_public_families(
             FAMILY_MIN_AGE.label("ma"),
             FAMILY_MAX_AGE.label("xa"),
         )
-        .order_by(sort_clause, Family.id)
+        .order_by(tier, sort_clause, Family.id)
         .offset(offset)
         .limit(page_size)
         .all()
@@ -184,9 +189,12 @@ def list_public_families(
     # Compute flat-format display IDs (unscoped)
     display_id_map = compute_display_ids(db, "family", families, scope=None)
 
-    # Claim status for the revealed (include_claimed) families on this page.
+    # Claim status for the sponsored families on this page. "pending" is
+    # owner-only visibility (unpaid, unexpired cash) and the viewer's own
+    # claims are excluded from the list, so it cannot occur here; the
+    # guard stays as a safety net (same rule the public wish list applies).
     claims_by_family: dict[int, FamilyClaim] = {}
-    if include_claimed and families:
+    if families:
         claims_by_family = {
             c.family_id: c
             for c in db.query(FamilyClaim).filter(
@@ -199,6 +207,11 @@ def list_public_families(
     result_families = []
     for fam, pc, ma, xa in results or []:
         claim = claims_by_family.get(fam.id)
+        claim_status: str | None = None
+        if claim is not None:
+            claim_status = claim_status_for(claim)
+            if claim_status == "pending" and claim.donor_user_id != current_user_id:
+                claim_status = "active"
         result_families.append(
             PublicFamilySummary(
                 id=fam.id,
@@ -207,7 +220,8 @@ def list_public_families(
                 person_count=pc if pc else 0,
                 min_age=ma,
                 max_age=xa,
-                claim_status=claim_status_for(claim) if claim is not None else None,
+                cash_only=fam.cash_only,
+                claim_status=claim_status,
             )
         )
 
@@ -383,9 +397,9 @@ async def claim_family(
     already paid in that flow; the confirmation at match is their email).
     """
     # 0. Cash door: donors and purchasers use the cart checkout, not this
-    #    endpoint (an open donor cash POST would let anyone hide families
-    #    unpaid — claimed families are hidden by default, and cash has no cap
-    #    like gifts' GIFT_CLAIM_CAP).
+    #    endpoint (an open donor cash POST would let anyone mark a family
+    #    "sponsored" while unpaid — the pending claim blocks every other
+    #    claim, and cash has no cap like gifts' GIFT_CLAIM_CAP).
     if data.commitment_type == CommitmentType.cash and user.role not in (UserRole.admin, UserRole.referrer):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

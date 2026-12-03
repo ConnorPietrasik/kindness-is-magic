@@ -3,27 +3,35 @@
  * covers the per-family wish list, not the browse page itself).
  *
  *  - Cards show fully-approved families only; unapproved families are hidden.
- *  - The member-count filters narrow the card list.
+ *  - The list is tiered: available gift-eligible families (🎁) first, then
+ *    available cash-only families (💰), then sponsored families
+ *    (green "(Sponsored)"), with a legend above the grid; the member-count
+ *    filters narrow the card list and the sort applies within tier.
  *  - The sort button cycles family size / youngest age (both directions) and
  *    persists the choice in the saved browse view (localStorage).
  *
  * Cards show display ID + bio (no family names), so each family is identified
- * by a unique bio. Setup creates three families with distinct member counts
- * and ages; all data is API-created and cleaned up in afterAll.
+ * by a unique bio. Setup creates three available families with distinct
+ * member counts and ages plus one cash-only and one sponsored family (all
+ * tiers on one narrowed page); all data is API-created and cleaned up in
+ * afterAll.
  */
-import { test, expect } from "@playwright/test";
+import { test, expect, request as playwrightRequest } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import {
   createReferrerWithUserAndCredentials,
   createFamilyViaApi,
   createPersonViaApi,
+  createDonorWithUser,
   fullyApproveFamilyViaApi,
   deletePersonViaApi,
   deleteFamilyViaApi,
   deleteReferrerViaApi,
   deleteUserViaApi,
+  deleteClaimViaApi,
   loginViaApi,
 } from "../helpers/api";
+import { getBaseUrl } from "../helpers/env";
 
 const SUFFIX = Math.random().toString(36).slice(2, 8);
 const PASSWORD = "Password123!";
@@ -31,6 +39,8 @@ const PASSWORD = "Password123!";
 const BIO_A = `E2E browse family A ${SUFFIX}`;
 const BIO_B = `E2E browse family B ${SUFFIX}`;
 const BIO_C = `E2E browse family C ${SUFFIX}`;
+const BIO_D = `E2E browse family D ${SUFFIX}`;
+const BIO_E = `E2E browse family E ${SUFFIX}`;
 
 /* Created-ID trackers — populated in beforeAll, read in afterAll */
 const testData: {
@@ -39,7 +49,11 @@ const testData: {
   familyAId?: number;
   familyBId?: number;
   familyCId?: number;
+  familyDId?: number;
+  familyEId?: number;
   personIds: number[];
+  donorUserId?: number;
+  claimId?: number;
 } = { personIds: [] };
 
 /** Text of every card in the browse grid, in DOM (list) order. */
@@ -267,15 +281,88 @@ test.describe.serial("Public Families Browse", () => {
     });
     testData.personIds.push(personC.personId);
 
+    /* Family D — 1 member, approved, locked cash-only (the 💰 tier). No demo
+       family is 1-member, so the 1-member filter puts B, D and E (all three
+       tiers) on one page. */
+    const familyD = await createFamilyViaApi(api, referrer.referrerId, {
+      familyName: `E2E Browse D ${SUFFIX}`,
+      familyWish: `E2E browse wish D ${SUFFIX}`,
+      contactName,
+      phoneNumber: phone,
+      address,
+      bio: BIO_D,
+    });
+    testData.familyDId = familyD.familyId;
+    const personD = await createPersonViaApi(api, familyD.familyId, {
+      givenName: `Daughter ${SUFFIX}`,
+      role: "daughter",
+      age: 12,
+      wish: `E2E browse wish D ${SUFFIX}`,
+      funWish: `E2E browse fun D ${SUFFIX}`,
+    });
+    testData.personIds.push(personD.personId);
+    await fullyApproveFamilyViaApi(api, familyD.familyId);
+    const cashOnlyResp = await api.patch(`/api/admin/families/${familyD.familyId}`, { data: { cash_only: true } });
+    if (!cashOnlyResp.ok()) {
+      const body = await cashOnlyResp.text();
+      throw new Error(`Browse D cash-only lock failed (${cashOnlyResp.status()}): ${body}`);
+    }
+
+    /* Family E — 1 member, approved, claimed by a donor (the sponsored tier) */
+    const familyE = await createFamilyViaApi(api, referrer.referrerId, {
+      familyName: `E2E Browse E ${SUFFIX}`,
+      familyWish: `E2E browse wish E ${SUFFIX}`,
+      contactName,
+      phoneNumber: phone,
+      address,
+      bio: BIO_E,
+    });
+    testData.familyEId = familyE.familyId;
+    const personE = await createPersonViaApi(api, familyE.familyId, {
+      givenName: `Son ${SUFFIX}`,
+      role: "son",
+      age: 9,
+      wish: `E2E browse wish E ${SUFFIX}`,
+      funWish: `E2E browse fun E ${SUFFIX}`,
+    });
+    testData.personIds.push(personE.personId);
+    await fullyApproveFamilyViaApi(api, familyE.familyId);
+
+    const donor = await createDonorWithUser(api, {
+      email: `e2e-browse-donor-${SUFFIX}@example.com`,
+      password: PASSWORD,
+    });
+    testData.donorUserId = donor.userId;
+    // Donor claims family E via API (separate context — own cookie jar)
+    const donorApi = await playwrightRequest.newContext({ baseURL: getBaseUrl() });
+    await loginViaApi(donorApi, donor.email, PASSWORD);
+    const claimResp = await donorApi.post(`/api/families/${familyE.familyId}/claim`, {
+      data: { commitment_type: "gifts" },
+    });
+    if (!claimResp.ok()) {
+      const body = await claimResp.text();
+      throw new Error(`Browse E claim failed (${claimResp.status()}): ${body}`);
+    }
+    testData.claimId = ((await claimResp.json()) as { id: number }).id;
+    await donorApi.dispose();
+
     await api.dispose();
   });
 
   test.afterAll(async ({ request: req }) => {
     const authed = await loginViaApi(req);
+    if (testData.claimId) await deleteClaimViaApi(authed, testData.claimId);
     for (const personId of testData.personIds) await deletePersonViaApi(authed, personId);
-    for (const familyId of [testData.familyAId, testData.familyBId, testData.familyCId]) {
+    for (const familyId of [
+      testData.familyAId,
+      testData.familyBId,
+      testData.familyCId,
+      testData.familyDId,
+      testData.familyEId,
+    ]) {
       if (familyId) await deleteFamilyViaApi(authed, familyId);
     }
+    if (testData.donorUserId) await deleteUserViaApi(authed, testData.donorUserId);
     if (testData.referrerUserId) await deleteUserViaApi(authed, testData.referrerUserId);
     if (testData.referrerId) await deleteReferrerViaApi(authed, testData.referrerId);
     await authed.dispose();
@@ -409,5 +496,52 @@ test.describe.serial("Public Families Browse", () => {
     await page.getByRole("button", { name: "Sort: Youngest ↓" }).click();
     await expect(page.getByRole("button", { name: "Sort: Default" })).toBeVisible();
     await expect.poll(storedSort).toBeNull();
+  });
+
+  test("cards are tiered — gift-eligible 🎁, cash-only 💰, sponsored — with a legend", async ({ page }) => {
+    await page.goto("/families");
+
+    /* 1-member families: B (gift-eligible), D (cash-only), E (sponsored) —
+       all three tiers in one narrowed page. */
+    await page.getByLabel("Max Family Members").fill("1");
+    await pastDebounce(page);
+
+    /* The legend explains the markers */
+    await expect(page.getByText("Open to gift sponsorships")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Cash sponsorships only")).toBeVisible();
+    await expect(page.getByText("Already sponsored")).toBeVisible();
+
+    /* Tier order — B (🎁) before D (💰) before E ("(Sponsored)") */
+    const pos = await cardPositions(page, [BIO_B, BIO_D, BIO_E]);
+    expect(pos[BIO_B]).not.toBeNull();
+    expect(pos[BIO_D]).not.toBeNull();
+    expect(pos[BIO_E]).not.toBeNull();
+    expect(pos[BIO_B]!).toBeLessThan(pos[BIO_D]!);
+    expect(pos[BIO_D]!).toBeLessThan(pos[BIO_E]!);
+
+    /* The marker on each card */
+    const cardB = await findCard(page, BIO_B);
+    await expect(cardB.getByRole("img", { name: "Open to gift sponsorships" })).toBeVisible();
+    const cardD = await findCard(page, BIO_D);
+    await expect(cardD.getByRole("img", { name: "Cash sponsorships only" })).toBeVisible();
+    const cardE = await findCard(page, BIO_E);
+    await expect(cardE.getByText("(Sponsored)", { exact: true })).toBeVisible();
+  });
+
+  test("sponsored families stay last under a sort selection", async ({ page }) => {
+    await page.goto("/families");
+    await page.getByLabel("Max Family Members").fill("1");
+    await pastDebounce(page);
+
+    /* Family Size ↑ — all three are 1-member, but the tier order must hold:
+       B (🎁) < D (💰) < E ("(Sponsored)") */
+    await page.getByRole("button", { name: "Sort: Default" }).click();
+    await expect(page.getByRole("button", { name: "Sort: Family Size ↑" })).toBeVisible({ timeout: 10_000 });
+    const pos = await cardPositions(page, [BIO_B, BIO_D, BIO_E]);
+    expect(pos[BIO_B]).not.toBeNull();
+    expect(pos[BIO_D]).not.toBeNull();
+    expect(pos[BIO_E]).not.toBeNull();
+    expect(pos[BIO_B]!).toBeLessThan(pos[BIO_D]!);
+    expect(pos[BIO_D]!).toBeLessThan(pos[BIO_E]!);
   });
 });

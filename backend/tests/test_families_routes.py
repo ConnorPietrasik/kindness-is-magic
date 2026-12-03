@@ -791,7 +791,7 @@ def test_list_families_family_with_no_people(db, test_client: TestClient, family
 
 
 # ---------------------------------------------------------------------------
-# Claimed visibility (hide claimed families by default; include_claimed opts in)
+# Claimed visibility (sponsored families are always listed, sorted last)
 # ---------------------------------------------------------------------------
 
 
@@ -831,7 +831,7 @@ def _make_claim(
     db.commit()
 
 
-def _eligible_family(db, family_name: str):
+def _eligible_family(db, family_name: str, *, cash_only: bool = False):
     """Create a verified, admin-locked family (public-list eligible)."""
     from app.models import FamilyVerificationStatus, WishLockLevel
 
@@ -843,140 +843,139 @@ def _eligible_family(db, family_name: str):
         phone_number="555-000-0001",
         verification_status=FamilyVerificationStatus.verified,
         wish_lock_level=WishLockLevel.admin,
+        cash_only=cash_only,
     )
     db.add(fam)
     db.commit()
     return fam
 
 
-def test_list_families_hides_claimed_by_default(db, test_client: TestClient, family_record, admin_user):
-    """A family with an active claim is hidden from the default list (no
-    owner exception) but revealed — with claim_status — via
-    include_claimed=true, which the owner may pass for their own claims."""
-    from app.models import FamilyVerificationStatus, WishLockLevel
+def test_list_families_excludes_viewers_own_claimed_families(db, test_client: TestClient):
+    """A family with an active claim is in the default list with
+    claim_status for every visitor except the claiming donor — the
+    donor's own sponsored families are excluded (the browse page's
+    "Sponsored by me" section serves their view instead)."""
     from tests.conftest import login_as
 
-    family_record.verification_status = FamilyVerificationStatus.verified
-    family_record.wish_lock_level = WishLockLevel.admin
-    db.commit()
+    fam = _eligible_family(db, "Claimed Family")
     donor_id = _make_donor_user(db, "sponsor@test.com")
-    _make_claim(db, donor_id, family_record.id)
+    _make_claim(db, donor_id, fam.id)
 
-    # Default: hidden for anonymous and for the claiming donor alike
-    assert test_client.get("/api/families").json()["total"] == 0
-    login_as(test_client, "sponsor@test.com", "DonorPass1234!")
-    assert test_client.get("/api/families").json()["total"] == 0
-
-    # include_claimed=true: the owner may opt in and their revealed claim
-    # carries claim_status (active gift claim → "active")
-    data = test_client.get("/api/families?include_claimed=true").json()
+    data = test_client.get("/api/families").json()
     assert data["total"] == 1
-    assert data["families"][0]["id"] == family_record.id
+    assert data["families"][0]["id"] == fam.id
     assert data["families"][0]["claim_status"] == "active"
 
+    # The claiming donor's list excludes their own sponsored family
+    login_as(test_client, "sponsor@test.com", "DonorPass1234!")
+    data = test_client.get("/api/families").json()
+    assert data["total"] == 0
 
-def test_list_families_hides_fulfilled_claims_by_default(db, test_client: TestClient, family_record, admin_user):
-    """A fulfilled (non-deleted) claim also hides the family by default;
-    include_claimed reveals it with claim_status "fulfilled" (owner or admin)."""
-    from app.models import FamilyVerificationStatus, WishLockLevel
+
+def test_list_families_includes_fulfilled_claims(db, test_client: TestClient):
+    """A fulfilled (non-deleted) claim keeps the family in the default
+    list with claim_status "fulfilled" for every visitor except the
+    claiming donor (whose own sponsored families are excluded)."""
     from tests.conftest import login_as
 
-    family_record.verification_status = FamilyVerificationStatus.verified
-    family_record.wish_lock_level = WishLockLevel.admin
-    db.commit()
+    fam = _eligible_family(db, "Fulfilled Family")
     donor_id = _make_donor_user(db, "sponsor@test.com")
-    _make_claim(db, donor_id, family_record.id, fulfilled=True)
+    _make_claim(db, donor_id, fam.id, fulfilled=True)
 
-    assert test_client.get("/api/families").json()["total"] == 0
-
-    # Anonymous: include_claimed reveals nothing claimed
-    assert test_client.get("/api/families?include_claimed=true").json()["total"] == 0
-
-    # Owner: their own fulfilled claim is revealed with "fulfilled"
-    login_as(test_client, "sponsor@test.com", "DonorPass1234!")
-    data = test_client.get("/api/families?include_claimed=true").json()
-    assert data["total"] == 1
+    data = test_client.get("/api/families").json()
     assert data["families"][0]["claim_status"] == "fulfilled"
 
+    login_as(test_client, "sponsor@test.com", "DonorPass1234!")
+    data = test_client.get("/api/families").json()
+    assert data["total"] == 0
 
-def test_list_families_soft_deleted_claim_keeps_family_visible(db, test_client: TestClient, family_record):
-    """A soft-deleted claim frees the family: visible by default, no status."""
-    from app.models import FamilyVerificationStatus, WishLockLevel
 
-    family_record.verification_status = FamilyVerificationStatus.verified
-    family_record.wish_lock_level = WishLockLevel.admin
-    db.commit()
+def test_list_families_soft_deleted_claim_returns_family_to_available(db, test_client: TestClient):
+    """A soft-deleted claim frees the family: back in the available tier,
+    no status, cash_only defaulting to false."""
+    fam = _eligible_family(db, "Freed Family")
     donor_id = _make_donor_user(db, "sponsor@test.com")
-    _make_claim(db, donor_id, family_record.id, deleted=True)
+    _make_claim(db, donor_id, fam.id, deleted=True)
 
     data = test_client.get("/api/families").json()
     assert data["total"] == 1
     assert data["families"][0]["claim_status"] is None
+    assert data["families"][0]["cash_only"] is False
 
 
-def test_list_families_claimed_flags_mixed(db, test_client: TestClient, family_record, admin_user):
-    """include_claimed as admin: claim_status distinguishes claimed vs open
-    families; anonymous gets no claimed families at all."""
-    from app.models import CommitmentType, FamilyVerificationStatus, WishLockLevel
+def test_list_families_tier_order(db, test_client: TestClient):
+    """The list is tiered: available gift-eligible families first, then
+    available cash-only, then sponsored — and the selected sort applies
+    within tier, so sponsored families stay last even when their size
+    would rank them earlier."""
+    open_a = _eligible_family(db, "Open A")  # 1 member
+    open_b = _eligible_family(db, "Open B")  # 3 members
+    cash_c = _eligible_family(db, "Cash Only C", cash_only=True)  # 3 members
+    claimed_d = _eligible_family(db, "Claimed D")  # 2 members
+    _make_person(db, open_a.id, "A", 25)
+    _make_person(db, open_b.id, "B1", 25)
+    _make_person(db, open_b.id, "B2", 30)
+    _make_person(db, open_b.id, "B3", 35)
+    _make_person(db, cash_c.id, "C1", 25)
+    _make_person(db, cash_c.id, "C2", 28)
+    _make_person(db, cash_c.id, "C3", 40)
+    _make_person(db, claimed_d.id, "D1", 25)
+    _make_person(db, claimed_d.id, "D2", 26)
+    donor_id = _make_donor_user(db, "sponsor@test.com")
+    _make_claim(db, donor_id, claimed_d.id)
+
+    # Default: tiers in order, id within tier
+    data = test_client.get("/api/families").json()
+    assert [f["id"] for f in data["families"]] == [open_a.id, open_b.id, cash_c.id, claimed_d.id]
+
+    # Family Size ↑: within-tier ascending (A 1 < B 3, then C, then D 2) —
+    # a pure size sort would list D (2) before B (3)
+    data = test_client.get("/api/families?sort=person_count").json()
+    assert [f["id"] for f in data["families"]] == [open_a.id, open_b.id, cash_c.id, claimed_d.id]
+
+    # Family Size ↓: within-tier descending (B 3 > A 1) — a pure size sort
+    # would list B, C, D, A
+    data = test_client.get("/api/families?sort=-person_count").json()
+    assert [f["id"] for f in data["families"]] == [open_b.id, open_a.id, cash_c.id, claimed_d.id]
+
+    # The indicators' data: cash_only on the item, claim_status on sponsored
+    by_id = {f["id"]: f for f in data["families"]}
+    assert by_id[open_a.id]["cash_only"] is False
+    assert by_id[open_b.id]["cash_only"] is False
+    assert by_id[cash_c.id]["cash_only"] is True
+    assert by_id[open_a.id]["claim_status"] is None
+    assert by_id[cash_c.id]["claim_status"] is None
+    assert by_id[claimed_d.id]["claim_status"] == "active"
+
+
+def test_list_families_pending_cash_active_for_visitors_owner_excluded(db, test_client: TestClient):
+    """An unpaid, not-yet-expired cash claim reads "active" to every
+    visitor ("pending" is owner-only — the owner's view is the
+    "Sponsored by me" section / wish list, and their own sponsored
+    families are excluded from the list)."""
+    from app.models import ClaimPaymentStatus, CommitmentType
     from tests.conftest import login_as
 
-    open_fam = _eligible_family(db, "Open Family")
-    claimed_fam = _eligible_family(db, "Claimed Family")
-    family_record.verification_status = FamilyVerificationStatus.verified
-    family_record.wish_lock_level = WishLockLevel.admin
-    db.commit()
+    fam = _eligible_family(db, "Pending Cash Family")
     donor_id = _make_donor_user(db, "sponsor@test.com")
-    _make_claim(db, donor_id, claimed_fam.id)
-    _make_claim(db, donor_id, family_record.id, commitment_type=CommitmentType.cash)
+    _make_claim(db, donor_id, fam.id, commitment_type=CommitmentType.cash, payment_status=ClaimPaymentStatus.pending)
 
-    # Anonymous: include_claimed reveals nothing claimed (open family only)
-    data = test_client.get("/api/families?include_claimed=true").json()
-    by_id = {fam["id"]: fam for fam in data["families"]}
+    # Anonymous: the family is listed, but no "pending" leakage
+    data = test_client.get("/api/families").json()
     assert data["total"] == 1
-    assert by_id[open_fam.id]["claim_status"] is None
+    assert data["families"][0]["claim_status"] == "active"
 
-    # Admin: include_claimed reveals all claimed families
-    login_as(test_client, "admin@test.com", "AdminPass123!")
-    data = test_client.get("/api/families?include_claimed=true").json()
-    by_id = {fam["id"]: fam for fam in data["families"]}
-    by_id = {fam["id"]: fam for fam in data["families"]}
-    assert data["total"] == 3
-    assert by_id[claimed_fam.id]["claim_status"] == "active"
-    assert by_id[open_fam.id]["claim_status"] is None
-    # A paid cash claim (recovery path, already matched) reads "active"
-    assert by_id[family_record.id]["claim_status"] == "active"
-
-
-def test_list_families_pending_cash_shows_pending_status(db, test_client: TestClient, family_record, admin_user):
-    """An unpaid, not-yet-expired cash claim reads "pending" in the revealed
-    list for its owner (and hides the family by default like any other claim;
-    other visitors get no "pending" from the list at all)."""
-    from app.models import ClaimPaymentStatus, CommitmentType, FamilyVerificationStatus, WishLockLevel
-    from tests.conftest import login_as
-
-    family_record.verification_status = FamilyVerificationStatus.verified
-    family_record.wish_lock_level = WishLockLevel.admin
-    db.commit()
-    donor_id = _make_donor_user(db, "sponsor@test.com")
-    _make_claim(db, donor_id, family_record.id, commitment_type=CommitmentType.cash, payment_status=ClaimPaymentStatus.pending)
-
-    # Hidden by default even though it's "only" pending — and include_claimed
-    # reveals nothing claimed to anonymous visitors
-    assert test_client.get("/api/families").json()["total"] == 0
-    assert test_client.get("/api/families?include_claimed=true").json()["total"] == 0
-
-    # Owner: their own pending claim is revealed with "pending"
+    # Owner: their own sponsored family is not in the list at all
     login_as(test_client, "sponsor@test.com", "DonorPass1234!")
-    data = test_client.get("/api/families?include_claimed=true").json()
-    assert data["total"] == 1
-    assert data["families"][0]["claim_status"] == "pending"
+    data = test_client.get("/api/families").json()
+    assert data["total"] == 0
 
 
-def test_list_families_logged_in_user_claim_visibility(db, test_client: TestClient, family_record, admin_user):
-    """A logged-in donor sees neither their own claimed family nor others'
-    by default; include_claimed=true reveals their OWN claimed families only
-    (others' stay hidden); admin sees all (the browse page's "Sponsored by
-    me" section is served by GET /api/donor/claims instead)."""
+def test_list_families_claimed_visible_to_every_visitor(db, test_client: TestClient):
+    """Claimed families are in every visitor's default list — anonymous
+    and other donors alike — except each claiming donor's OWN sponsored
+    family, which the browse page's "Sponsored by me" section (GET
+    /api/donor/claims) serves instead."""
     from tests.conftest import login_as
 
     own_fam = _eligible_family(db, "My Claimed Family")
@@ -986,34 +985,37 @@ def test_list_families_logged_in_user_claim_visibility(db, test_client: TestClie
     _make_claim(db, donor_id, own_fam.id)
     _make_claim(db, other_donor_id, other_fam.id)
 
-    # Anonymous: both claimed families hidden
-    assert test_client.get("/api/families").json()["total"] == 0
+    ids = {own_fam.id, other_fam.id}
 
-    # Logged-in donor, default list: nothing claimed is visible
+    def listed_ids() -> set[int]:
+        return {f["id"] for f in test_client.get("/api/families").json()["families"]}
+
+    assert listed_ids() == ids  # anonymous sees both sponsored families
     login_as(test_client, "me@test.com", "DonorPass1234!")
-    assert test_client.get("/api/families").json()["total"] == 0
-
-    # include_claimed=true: only the donor's OWN claim is revealed
-    data = test_client.get("/api/families?include_claimed=true").json()
-    assert data["total"] == 1
-    assert data["families"][0]["id"] == own_fam.id
-    assert data["families"][0]["claim_status"] == "active"
-
-    # The other donor sees only their own claim, not the first donor's
+    assert listed_ids() == {other_fam.id}  # own sponsored family excluded
     login_as(test_client, "other@test.com", "DonorPass1234!")
-    data = test_client.get("/api/families?include_claimed=true").json()
-    assert data["total"] == 1
-    assert data["families"][0]["id"] == other_fam.id
+    assert listed_ids() == {own_fam.id}  # …and vice versa
 
-    # A donor without any claims gets no claimed families at all
-    _make_donor_user(db, "viewer@test.com")
-    login_as(test_client, "viewer@test.com", "DonorPass1234!")
-    assert test_client.get("/api/families?include_claimed=true").json()["total"] == 0
 
-    # Admin sees both
-    login_as(test_client, "admin@test.com", "AdminPass123!")
-    assert test_client.get("/api/families").json()["total"] == 0
-    assert test_client.get("/api/families?include_claimed=true").json()["total"] == 2
+def test_list_families_claimed_flags_mixed(db, test_client: TestClient):
+    """The default list mixes available and sponsored families: available
+    items have claim_status null, sponsored items carry their status — a
+    paid cash claim (recovery path, already matched) reads "active"."""
+    from app.models import CommitmentType
+
+    open_fam = _eligible_family(db, "Open Family")
+    claimed_fam = _eligible_family(db, "Claimed Family")
+    cash_fam = _eligible_family(db, "Cash Claimed Family")
+    donor_id = _make_donor_user(db, "sponsor@test.com")
+    _make_claim(db, donor_id, claimed_fam.id)
+    _make_claim(db, donor_id, cash_fam.id, commitment_type=CommitmentType.cash)
+
+    data = test_client.get("/api/families").json()
+    by_id = {f["id"]: f for f in data["families"]}
+    assert data["total"] == 3
+    assert by_id[open_fam.id]["claim_status"] is None
+    assert by_id[claimed_fam.id]["claim_status"] == "active"
+    assert by_id[cash_fam.id]["claim_status"] == "active"
 
 
 def test_list_families_fulfilled_count_zero_without_claims(db, test_client: TestClient, family_record):
@@ -1024,7 +1026,7 @@ def test_list_families_fulfilled_count_zero_without_claims(db, test_client: Test
 def test_list_families_fulfilled_count(db, test_client: TestClient, family_record):
     """fulfilled_count counts non-deleted fulfilled claims on non-deleted
     families only — active claims, soft-deleted claims, and soft-deleted
-    families don't count. It ignores filters and include_claimed."""
+    families don't count. It ignores the list filters."""
     active_fam = _eligible_family(db, "Active Claim Family")
     fulfilled_fam = _eligible_family(db, "Fulfilled Family")
     deleted_claim_fam = _eligible_family(db, "Deleted Claim Family")
@@ -1039,4 +1041,3 @@ def test_list_families_fulfilled_count(db, test_client: TestClient, family_recor
     _make_claim(db, donor_id, deleted_fam.id, fulfilled=True)  # family is soft-deleted — doesn't count
 
     assert test_client.get("/api/families").json()["fulfilled_count"] == 1
-    assert test_client.get("/api/families?include_claimed=true").json()["fulfilled_count"] == 1

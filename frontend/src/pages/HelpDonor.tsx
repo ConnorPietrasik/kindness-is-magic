@@ -70,14 +70,19 @@ export default function HelpDonor() {
               </p>
               <HelpImage
                 src={donorBrowse}
-                alt="The public family list with a Three ways to help banner, filters, and family cards"
-                caption="Each card shows a family's ID, its story, its size, and the ages of its members."
+                alt="The public family list with a Three ways to help banner, filters, an indicator legend, and family cards"
+                caption="Each card shows a family's ID, its availability marker (🎁, 💰, or (Sponsored)), its story, its size, and the ages of its members."
               />
               <h3>Filtering</h3>
               <p>
                 Use the <strong>Min</strong> and <strong>Max Family Members</strong> boxes to narrow by household size, and the{" "}
                 <strong>Sort</strong> button to reorder (it cycles through family size and youngest age). Open a card to read the family's
                 wish list and start the sponsorship.
+              </p>
+              <p>
+                The list is grouped by availability: 🎁 <strong>Open to gift sponsorships</strong> first, then 💰{" "}
+                <strong>Cash sponsorships only</strong> (shopping for that family has started), and already-sponsored families — marked{" "}
+                <span className="font-semibold text-emerald-700">(Sponsored)</span> — last. A legend above the cards explains the markers.
               </p>
               <p>
                 Once you have an account and sponsor a family, the page grows a <strong>Sponsored by me</strong> section at the top, so your

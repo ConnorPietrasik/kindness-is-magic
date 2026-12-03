@@ -787,10 +787,12 @@ export interface PublicFamilySummary {
   person_count: number;
   min_age: number | null;
   max_age: number | null;
+  /** Drives the gift-vs-cash indicator on available families. */
+  cash_only: boolean;
   /**
-   * Set on families revealed via `include_claimed=true`: "active" /
-   * "pending" / "fulfilled" ("pending" = cash, unpaid, not expired).
-   * Hidden families have no claim, so it is null for them.
+   * Set on sponsored families: "active" / "pending" / "fulfilled"
+   * ("pending" = cash, unpaid, not expired, owner-only visibility — other
+   * visitors see "active"). Available families have it null.
    */
   claim_status: string | null;
 }

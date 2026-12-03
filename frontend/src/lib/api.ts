@@ -879,8 +879,6 @@ export interface PublicFamiliesListParams {
   min_age?: number;
   max_age?: number;
   sort?: string;
-  /** Include families that already have a sponsor (default: hide them). */
-  include_claimed?: boolean;
 }
 
 /** Public: list all fully-approved families for donor browsing (no auth required). */

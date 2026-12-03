@@ -23,6 +23,7 @@ const mockFamilies: PublicFamilySummary[] = [
     person_count: 4,
     min_age: 5,
     max_age: 14,
+    cash_only: false,
     claim_status: null,
   },
   {
@@ -32,6 +33,7 @@ const mockFamilies: PublicFamilySummary[] = [
     person_count: 2,
     min_age: 30,
     max_age: 35,
+    cash_only: false,
     claim_status: null,
   },
   {
@@ -41,6 +43,7 @@ const mockFamilies: PublicFamilySummary[] = [
     person_count: 2,
     min_age: 8,
     max_age: 8,
+    cash_only: false,
     claim_status: null,
   },
 ];
@@ -212,6 +215,7 @@ describe("PublicFamilies", () => {
       person_count: 1,
       min_age: 5,
       max_age: 14,
+      cash_only: false,
       claim_status: null,
     };
     const singleMemberResponse = {
@@ -301,115 +305,69 @@ describe("PublicFamilies", () => {
     });
   });
 
-  /* Show-claimed toggle (include_claimed) */
+  /* Card indicators (🎁 gift-eligible / 💰 cash-only / (Sponsored)) + legend */
 
-  it("hides the show-sponsored checkbox from anonymous visitors", async () => {
-    vi.spyOn(api, "listPublicFamilies").mockResolvedValue(mockResponse);
-
-    wrap(<PublicFamilies />);
-
-    await waitFor(() => expect(screen.getByText("0-1")).toBeInTheDocument());
-    expect(screen.queryByLabelText("Show sponsored families")).not.toBeInTheDocument();
-  });
-
-  it("hides the show-sponsored checkbox from non-admin logged-in users", async () => {
-    vi.spyOn(api, "listPublicFamilies").mockResolvedValue(mockResponse);
-
-    wrap(<PublicFamilies />, "/families", mockUser);
-
-    await waitFor(() => expect(screen.getByText("0-1")).toBeInTheDocument());
-    expect(screen.queryByLabelText("Show sponsored families")).not.toBeInTheDocument();
-  });
-
-  it("shows the show-sponsored checkbox to admins, unchecked by default", async () => {
-    vi.spyOn(api, "listPublicFamilies").mockResolvedValue(mockResponse);
-
-    wrap(<PublicFamilies />, "/families", mockAdmin);
-
-    const checkbox = (await screen.findByLabelText("Show sponsored families")) as HTMLInputElement;
-    expect(checkbox).not.toBeChecked();
-  });
-
-  it("toggling show-sponsored as admin refetches with include_claimed=true", async () => {
-    const user = userEvent.setup();
-    const spy = vi.spyOn(api, "listPublicFamilies").mockResolvedValue(mockResponse);
-
-    wrap(<PublicFamilies />, "/families", mockAdmin);
-
-    const checkbox = (await screen.findByLabelText("Show sponsored families")) as HTMLInputElement;
-    await user.click(checkbox);
-
-    // Debounced 300ms — wait for the refetch with the new param
-    await waitFor(
-      () => {
-        expect(spy).toHaveBeenCalledWith(expect.objectContaining({ include_claimed: true }));
-      },
-      { timeout: 2000 }
-    );
-  });
-
-  it("does not apply a stored show-claimed value for non-admins", async () => {
-    const spy = vi.spyOn(api, "listPublicFamilies").mockResolvedValue(mockResponse);
-
-    // An admin's saved view in this browser must not reveal claimed families
-    // to a non-admin session — the stored value stays inert.
-    localStorage.setItem("kim:listView:publicFamilies:filters", JSON.stringify({ showSponsored: true }));
-    wrap(<PublicFamilies />, "/families", mockUser);
-
-    await waitFor(() => expect(spy).toHaveBeenCalled());
-    const params = spy.mock.calls[0]?.[0];
-    expect(params?.include_claimed).toBeUndefined();
-    expect(screen.queryByLabelText("Show sponsored families")).not.toBeInTheDocument();
-    // The inert stored value must not light up the clear affordance either
-    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
-  });
-
-  it("restores the show-sponsored checkbox from storage for admins", async () => {
-    const spy = vi.spyOn(api, "listPublicFamilies").mockResolvedValue(mockResponse);
-
-    localStorage.setItem("kim:listView:publicFamilies:filters", JSON.stringify({ showSponsored: true }));
-    wrap(<PublicFamilies />, "/families", mockAdmin);
-
-    const checkbox = (await screen.findByLabelText("Show sponsored families")) as HTMLInputElement;
-    expect(checkbox).toBeChecked();
-    await waitFor(() => expect(spy).toHaveBeenCalledWith(expect.objectContaining({ include_claimed: true })));
-  });
-
-  /* Claim-status chips on revealed (include_claimed) cards */
-
-  it("renders claim chips from the three-state claim_status on revealed families", async () => {
-    const revealed: PublicFamilySummary[] = [
-      { id: 4, display_id: "0-4", bio: null, person_count: 3, min_age: 5, max_age: 10, claim_status: "active" },
-      { id: 5, display_id: "0-5", bio: null, person_count: 2, min_age: 4, max_age: 9, claim_status: "pending" },
-      { id: 6, display_id: "0-6", bio: null, person_count: 1, min_age: 60, max_age: null, claim_status: "fulfilled" },
+  it("renders 🎁 for available, non-cash-only families and 💰 for cash-only", async () => {
+    const mixed: PublicFamilySummary[] = [
+      { id: 1, display_id: "0-1", bio: null, person_count: 3, min_age: 5, max_age: 10, cash_only: false, claim_status: null },
+      { id: 2, display_id: "0-2", bio: null, person_count: 2, min_age: 4, max_age: 9, cash_only: true, claim_status: null },
     ];
-    vi.spyOn(api, "listPublicFamilies").mockResolvedValue({ ...mockResponse, families: revealed });
+    vi.spyOn(api, "listPublicFamilies").mockResolvedValue({ ...mockResponse, families: mixed });
 
     wrap(<PublicFamilies />);
 
-    await waitFor(() => {
-      expect(screen.getByText("0-4")).toBeInTheDocument();
-    });
-    // Green Sponsored for active
-    const sponsoredChip = screen.getByText("Sponsored");
-    expect(sponsoredChip).toHaveClass("bg-emerald-100", "text-emerald-800");
-    // Amber Awaiting payment for pending
-    const pendingChip = screen.getByText("Awaiting payment");
-    expect(pendingChip).toHaveClass("bg-amber-100", "text-amber-800");
-    // Grey Fulfilled
-    const fulfilledChip = screen.getByText("Fulfilled");
-    expect(fulfilledChip).toHaveClass("bg-slate-200", "text-slate-600");
+    await waitFor(() => expect(screen.getByText("0-1")).toBeInTheDocument());
+    // The cards' emojis carry the labels (role="img"); the legend's are plain text
+    expect(screen.getByLabelText("Open to gift sponsorships")).toBeInTheDocument();
+    expect(screen.getByLabelText("Cash sponsorships only")).toBeInTheDocument();
   });
 
-  it("renders no chip for unclaimed families", async () => {
+  it("renders a green (Sponsored) marker on sponsored families (any claim status)", async () => {
+    const sponsored: PublicFamilySummary[] = [
+      { id: 4, display_id: "0-4", bio: null, person_count: 3, min_age: 5, max_age: 10, cash_only: false, claim_status: "active" },
+      { id: 5, display_id: "0-5", bio: null, person_count: 2, min_age: 4, max_age: 9, cash_only: false, claim_status: "pending" },
+      { id: 6, display_id: "0-6", bio: null, person_count: 1, min_age: 60, max_age: null, cash_only: false, claim_status: "fulfilled" },
+    ];
+    vi.spyOn(api, "listPublicFamilies").mockResolvedValue({ ...mockResponse, families: sponsored });
+
+    wrap(<PublicFamilies />);
+
+    await waitFor(() => expect(screen.getByText("0-4")).toBeInTheDocument());
+    // All three claim states render the uniform green "(Sponsored)" marker —
+    // three card markers plus the legend's entry
+    const markers = screen.getAllByText("(Sponsored)");
+    expect(markers).toHaveLength(4);
+    for (const marker of markers) {
+      expect(marker).toHaveClass("text-emerald-700");
+    }
+  });
+
+  it("renders no sponsored marker for unclaimed families", async () => {
     vi.spyOn(api, "listPublicFamilies").mockResolvedValue(mockResponse);
 
     wrap(<PublicFamilies />);
 
     await waitFor(() => expect(screen.getByText("0-1")).toBeInTheDocument());
-    expect(screen.queryByText("Sponsored")).not.toBeInTheDocument();
+    // Only the legend's "(Sponsored)" entry — no card markers (all 3 available
+    // cards are gift-eligible, so each carries the present emoji)
+    expect(screen.getAllByText("(Sponsored)")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Open to gift sponsorships")).toHaveLength(3);
     expect(screen.queryByText("Awaiting payment")).not.toBeInTheDocument();
     expect(screen.queryByText("Fulfilled")).not.toBeInTheDocument();
+  });
+
+  it("renders the card indicator legend with all three entries", async () => {
+    vi.spyOn(api, "listPublicFamilies").mockResolvedValue(mockResponse);
+
+    wrap(<PublicFamilies />);
+
+    await waitFor(() => expect(screen.getByText("0-1")).toBeInTheDocument());
+    // The legend is the one block that groups all three entries together
+    const legend = screen.getByText("Already sponsored").closest("div")!;
+    expect(within(legend).getByText("Open to gift sponsorships")).toBeInTheDocument();
+    expect(within(legend).getByText("Cash sponsorships only (already shopping)")).toBeInTheDocument();
+    // With no sponsored cards, the only "(Sponsored)" text is the legend's
+    expect(within(legend).getByText("(Sponsored)")).toBeInTheDocument();
   });
 
   /* Gift drop-off deadline banner */
@@ -488,30 +446,24 @@ describe("PublicFamilies", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it("dedupes the user's claimed families out of the revealed grid", async () => {
-    // The revealed grid contains family 20 (also in the user's claims)
-    const revealed: PublicFamilySummary[] = [
-      {
-        id: 20,
-        display_id: "3-1",
-        bio: "The board-game family.",
-        person_count: 4,
-        min_age: 5,
-        max_age: 12,
-        claim_status: "active",
-      },
-      { id: 30, display_id: "4-1", bio: null, person_count: 2, min_age: 1, max_age: 6, claim_status: null },
+  it("renders the Sponsored by me section and the grid as returned (exclusion is server-side)", async () => {
+    // The list endpoint excludes the viewer's own sponsored families
+    // server-side (the section is their view), so the grid renders exactly
+    // what the API returns — no client-side dedupe.
+    const availableFamilies: PublicFamilySummary[] = [
+      { id: 30, display_id: "4-1", bio: null, person_count: 2, min_age: 1, max_age: 6, cash_only: false, claim_status: null },
     ];
-    vi.spyOn(api, "listPublicFamilies").mockResolvedValue({ ...mockResponse, families: revealed });
+    vi.spyOn(api, "listPublicFamilies").mockResolvedValue({ ...mockResponse, families: availableFamilies });
     vi.spyOn(api, "donorListClaims").mockResolvedValue(mockDonorClaims);
 
-    localStorage.setItem("kim:listView:publicFamilies:filters", JSON.stringify({ showSponsored: true }));
     wrap(<PublicFamilies />, "/families", mockAdmin);
 
     await waitFor(() => expect(screen.getByText("Sponsored by me")).toBeInTheDocument());
-    // Family 3-1 appears in the section but not twice (grid copy deduped out)
-    expect(screen.getAllByText("3-1").length).toBe(1);
-    // Other revealed families still render
+    // The section renders the viewer's claims…
+    expect(screen.getByText("3-1")).toBeInTheDocument();
+    expect(screen.getByText("3-2")).toBeInTheDocument();
+    expect(screen.getByText("3-3")).toBeInTheDocument();
+    // …and the grid renders the list's families as-is
     expect(screen.getByText("4-1")).toBeInTheDocument();
   });
 
@@ -711,7 +663,7 @@ describe("PublicFamilies", () => {
 
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     const filters = JSON.parse(localStorage.getItem("kim:listView:publicFamilies:filters")!);
-    expect(filters).toEqual({ minPersonCount: "", maxPersonCount: "", sort: null, showSponsored: false });
+    expect(filters).toEqual({ minPersonCount: "", maxPersonCount: "", sort: null });
     expect(JSON.parse(localStorage.getItem("kim:listView:publicFamilies:page")!)).toEqual({ page: 1, pageSize: 12 });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument());
   });

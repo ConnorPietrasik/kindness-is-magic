@@ -952,11 +952,13 @@ class TestFulfill:
 
 
 class TestPublicFamiliesClaimedFlag:
-    def test_browse_as_donor_claimed_hidden_by_default(self, test_client: TestClient, db: Session):
-        """A donor's claimed family is hidden from the default list like any
-        other claim; include_claimed=true — which the owner may pass —
-        reveals their own claim with claim_status. The browse page's
-        "Sponsored by me" is served by GET /api/donor/claims instead."""
+    def test_browse_excludes_donor_own_claimed_family(self, test_client: TestClient, db: Session):
+        """A donor's OWN claimed family is excluded from their list — the
+        browse page's "Sponsored by me" section (GET /api/donor/claims)
+        is their view of it, and the exclusion keeps the list's
+        total/pagination consistent with the cards rendered. Other
+        visitors still see the family with claim_status (see
+        test_browse_lists_claimed_family_unauthenticated)."""
         _create_donor(test_client)
         data = _create_claimed_family(db)
         fam = data["family"]
@@ -966,21 +968,14 @@ class TestPublicFamiliesClaimedFlag:
             json={"commitment_type": "gifts"},
         )
 
-        # Default list hides even the donor's own claim
-        families = test_client.get("/api/families").json()["families"]
-        assert all(f["id"] != fam.id for f in families)
+        # The donor's own list excludes their sponsored family
+        resp = test_client.get("/api/families")
+        assert all(f["id"] != fam.id for f in resp.json()["families"])
 
-        # include_claimed=true reveals it with a claim_status
-        resp = test_client.get("/api/families?include_claimed=true")
-        assert resp.status_code == 200
-        claimed = [f for f in resp.json()["families"] if f["id"] == fam.id]
-        assert len(claimed) == 1
-        assert claimed[0]["claim_status"] == "active"
-
-    def test_browse_unauthenticated_claimed_hidden(self, test_client: TestClient, db: Session):
-        """Browse families unauthenticated → claimed families are hidden by
-        default, and include_claimed=true reveals nothing claimed (the
-        owner/admin gate)."""
+    def test_browse_lists_claimed_family_unauthenticated(self, test_client: TestClient, db: Session):
+        """Browse families unauthenticated → claimed families are in the
+        default list, with claim_status ("active" — "pending" is
+        owner-only)."""
         from app.auth import get_password_hash
         from app.models import ClaimPaymentStatus, CommitmentType, FamilyClaim, User, UserRole
 
@@ -1007,14 +1002,9 @@ class TestPublicFamiliesClaimedFlag:
 
         resp = test_client.get("/api/families")
         assert resp.status_code == 200
-        families = resp.json()["families"]
-        assert all(f["claim_status"] is None for f in families)
-        assert all(f["id"] != fam.id for f in families)
-
-        # include_claimed without auth: the claimed family stays hidden
-        resp = test_client.get("/api/families?include_claimed=true")
-        assert resp.status_code == 200
-        assert all(f["id"] != fam.id for f in resp.json()["families"])
+        claimed = [f for f in resp.json()["families"] if f["id"] == fam.id]
+        assert len(claimed) == 1
+        assert claimed[0]["claim_status"] == "active"
 
     def test_wish_list_returns_claim_info(self, test_client: TestClient, db: Session):
         """Wish-list endpoint returns claim_id and claim_status for claimed families."""

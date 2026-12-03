@@ -1,15 +1,11 @@
 /**
  * Sponsored visibility — sponsored families and their status.
  *
- *  - /families hides families that anyone sponsor (gift or cash) from every
- *    visitor's default list. The donor's OWN sponsored family moves to the
- *    "Sponsored by me" section above the grid (visible without any toggle).
- *  - The "Show sponsored families" toggle (saved-browse-view state in
- *    localStorage) is admin-only and reveals claimed families with a
- *    three-state chip from claim_status — "Sponsored" (active) /
- *    "Awaiting payment" (pending cash) / "Fulfilled". Non-admins are
- *    unaffected even when a saved view in the same browser has it enabled
- *    (e.g. an admin used this machine).
+ *  - /families lists every fully-approved family for every visitor, tiered:
+ *    available gift-eligible first, cash-only next, sponsored families last
+ *    (marked with a green "(Sponsored)" indicator; a legend above the grid
+ *    explains the markers). The donor's OWN sponsored family moves to the
+ *    "Sponsored by me" section above the grid (deduped out of the grid).
  *  - The public wish list tells EVERY visitor the sponsorship status
  *    (no "Sponsor this family" CTA) so nobody is surprised by the 409.
  *  - The claiming donor sees their own status + claim-detail link on the wish list.
@@ -116,57 +112,36 @@ test.describe.serial("Sponsored visibility", () => {
     await admin.dispose();
   });
 
-  test("browse page hides sponsored families from anonymous visitors (toggle hidden, saved admin view ignored)", async ({
+  test("browse page lists sponsored families for anonymous visitors (no toggle)", async ({
     page,
   }) => {
     await page.goto("/families");
     const card = page.locator("div.grid > a").filter({ hasText: BIO_A });
-    /* While the list is in flight the whole page is a spinner, so a visible
-       heading means the family list has fully loaded — the absence assertion
-       below cannot race the fetch. */
-    await expect(page.getByRole("heading", { name: "Families Needing Gifts" })).toBeVisible({ timeout: 10_000 });
-    await expect(card).toHaveCount(0);
-    /* The toggle is admin-only — anonymous visitors never see it */
-    await expect(page.getByLabel("Show sponsored families")).toHaveCount(0);
-
-    /* An admin's saved browse view in this browser (localStorage) must not
-       reveal claimed families to an anonymous visitor — the stored value
-       stays inert outside an admin session. */
-    await page.evaluate(() => {
-      localStorage.setItem(
-        "kim:listView:publicFamilies:filters",
-        JSON.stringify({ showSponsored: true })
-      );
-    });
-    await page.reload();
-    await expect(page.getByRole("heading", { name: "Families Needing Gifts" })).toBeVisible({ timeout: 10_000 });
-    /* The inert stored value must not surface a "Clear filters" affordance
-       either — no filter is actually applied for a non-admin. */
-    await expect(page.getByRole("button", { name: "Clear filters" })).not.toBeVisible();
-    /* Our family has exactly one member (no demo family does), so narrowing to
-       1-member families keeps it on page 1 even though the demo CSV has more
-       fully-approved families than one browse page holds. */
+    /* Our family has exactly one member (no demo family does), so narrowing
+       to 1-member families keeps it on page 1 even though the demo CSV has
+       more fully-approved families than one browse page holds. */
     await page.getByLabel("Max Family Members").fill("1");
+    /* Heading visible = the narrowed list has settled (the filter triggers
+       a full-page refetch spinner). */
     await expect(page.getByRole("heading", { name: "Families Needing Gifts" })).toBeVisible({ timeout: 10_000 });
-    await expect(card).toHaveCount(0);
+    /* The sponsored family is in the default list, marked "(Sponsored)" */
+    await expect(card).toBeVisible({ timeout: 10_000 });
+    await expect(card).toContainText("(Sponsored)");
+    /* The old admin-only toggle is gone — and the legend explains the markers */
+    await expect(page.getByLabel("Show sponsored families")).toHaveCount(0);
+    await expect(page.getByText("Already sponsored")).toBeVisible();
   });
 
-  test("admin sees the show-sponsored toggle and it reveals sponsored families", async ({ page }) => {
+  test("admin sees sponsored families in the default list (no toggle)", async ({ page }) => {
     await loginAsAdmin(page);
     await page.goto("/families");
     const card = page.locator("div.grid > a").filter({ hasText: BIO_A });
-    await expect(page.getByRole("heading", { name: "Families Needing Gifts" })).toBeVisible({ timeout: 10_000 });
-    await expect(card).toHaveCount(0);
-
-    await page.getByLabel("Show sponsored families").check();
-    // The toggle state persists in the saved browse view (localStorage), not the URL
-    await expect
-      .poll(() => page.evaluate(() => localStorage.getItem("kim:listView:publicFamilies:filters") ?? ""))
-      .toContain('"showSponsored":true');
     /* 1-member narrowing — same rationale as the anonymous test in this file */
     await page.getByLabel("Max Family Members").fill("1");
+    await expect(page.getByRole("heading", { name: "Families Needing Gifts" })).toBeVisible({ timeout: 10_000 });
     await expect(card).toBeVisible({ timeout: 10_000 });
-    await expect(card).toContainText("Sponsored");
+    await expect(card).toContainText("(Sponsored)");
+    await expect(page.getByLabel("Show sponsored families")).toHaveCount(0);
   });
 
   test("wish list shows the sponsored status to anonymous visitors (no CTA)", async ({ page }) => {
@@ -175,7 +150,7 @@ test.describe.serial("Sponsored visibility", () => {
     await expect(page.getByRole("button", { name: "Sponsor this family" })).toHaveCount(0);
   });
 
-  test("claiming donor sees own family in the Sponsored by me section (no grid card, no toggle)", async ({ browser }) => {
+  test("claiming donor sees own family in the Sponsored by me section (no grid card)", async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
     try {
@@ -188,13 +163,12 @@ test.describe.serial("Sponsored visibility", () => {
       const gridCard = page.locator("main > div.grid > a").filter({ hasText: BIO_A });
       await expect(gridCard).toHaveCount(0);
       /* …and shows in the "Sponsored by me" section instead (gift claim →
-         green "Sponsored" chip), visible without the admin-only toggle. */
+         green "Sponsored" chip), with the fine-grained status. */
       const sectionCard = page
         .locator('section[aria-label="Sponsored by me"] a')
         .filter({ hasText: BIO_A });
       await expect(sectionCard).toBeVisible({ timeout: 10_000 });
       await expect(sectionCard).toContainText("Sponsored");
-      await expect(page.getByLabel("Show sponsored families")).toHaveCount(0);
 
       await page.goto(`/families/${testData.familyId}/wish-list`);
       await expect(page.getByText("You are sponsoring this family")).toBeVisible({ timeout: 10_000 });

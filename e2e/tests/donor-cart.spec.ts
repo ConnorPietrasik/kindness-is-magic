@@ -15,10 +15,9 @@
  *    Zeffy can't pre-fill the amount, so the donor enters the total from the
  *    cart page's how-to-pay instructions (incl. setting the 11% Zeffy tip to
  *    $0, with a screenshot); the committed item renders "Awaiting payment"
- *  - a checked-out family is hidden from the default public list, shows
- *    "Awaiting payment" on the claims list, owner-only "payment pending"
- *    wording on the wish list, and the amber chip under the admin's
- *    include-claimed toggle
+ *  - a checked-out family is listed as "(Sponsored)" in the default public
+ *    list, shows "Awaiting payment" on the claims list, and gets
+ *    owner-only "payment pending" wording on the wish list
  *  - 409 race: a family claimed by another donor while it sits in the first
  *    donor's local cart is named in the toast and dropped
  *  - Remove (committed item) releases the family — it reappears in a second
@@ -306,20 +305,23 @@ test.describe.serial("Donor cart — cash sponsorship checkout (Zeffy mock)", ()
     }
   });
 
-  test("a checked-out family is hidden from the default browse and reads pending to its owner", async ({ browser }) => {
+  test("a checked-out family is listed as sponsored and reads pending to its owner", async ({ browser }) => {
     if (data.gate) {
       test.skip(true, data.gate);
       return;
     }
-    // Anonymous: hidden from the default list; the wish list still tells
-    // every visitor the family is taken (no owner wording).
+    // Anonymous: the sponsored family is in the default list (marked
+    // "(Sponsored)"); the wish list still tells every visitor the family is
+    // taken (no owner wording).
     const anonContext = await browser.newContext();
     const anon = await anonContext.newPage();
     try {
       await anon.goto("/families");
       await expect(anon.getByRole("heading", { name: "Families Needing Gifts" })).toBeVisible({ timeout: 10_000 });
       await filterToOneMember(anon);
-      await expect(anon.locator("main > div.grid > a").filter({ hasText: BIO_A })).toHaveCount(0);
+      const card = anon.locator("main > div.grid > a").filter({ hasText: BIO_A });
+      await expect(card).toHaveCount(1);
+      await expect(card).toContainText("(Sponsored)");
       await anon.goto(`/families/${data.familyA}/wish-list`);
       await expect(anon.getByText("This family is already sponsored")).toBeVisible({ timeout: 10_000 });
     } finally {
@@ -343,7 +345,7 @@ test.describe.serial("Donor cart — cash sponsorship checkout (Zeffy mock)", ()
     }
   });
 
-  test("admin's include-claimed toggle reveals the family with the amber Awaiting payment chip", async ({ browser }) => {
+  test("the sponsored family is in the admin's default list with the (Sponsored) marker", async ({ browser }) => {
     if (data.gate) {
       test.skip(true, data.gate);
       return;
@@ -354,16 +356,13 @@ test.describe.serial("Donor cart — cash sponsorship checkout (Zeffy mock)", ()
       await page.goto("/families");
       await expect(page.getByRole("heading", { name: "Families Needing Gifts" })).toBeVisible({ timeout: 10_000 });
       const card = page.locator("main > div.grid > a").filter({ hasText: BIO_A });
-      await expect(card).toHaveCount(0);
-
-      await page.getByLabel("Show sponsored families").check();
-      // The toggle state persists in the saved browse view (localStorage), not the URL
-      await expect
-        .poll(() => page.evaluate(() => localStorage.getItem("kim:listView:publicFamilies:filters") ?? ""))
-        .toContain('"showSponsored":true');
       await filterToOneMember(page);
-      await expect(card).toBeVisible({ timeout: 10_000 });
-      await expect(card).toContainText("Awaiting payment");
+      /* No toggle — the sponsored family is in the default list, marked
+         "(Sponsored)". The fine-grained "Awaiting payment"
+         state is owner-only ("Sponsored by me" / My Sponsorships). */
+      await expect(card).toHaveCount(1);
+      await expect(card).toContainText("(Sponsored)");
+      await expect(page.getByLabel("Show sponsored families")).toHaveCount(0);
     } finally {
       await context.close();
     }
