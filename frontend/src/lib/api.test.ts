@@ -1451,32 +1451,69 @@ describe("admin sent-email API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("adminSendCustomEmail — POST /api/admin/emails/send (blank subject sent as null)", async () => {
-    mockAxiosInstance.post.mockResolvedValueOnce({ data: { sent: true, reason: null } });
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { sent: true, reason: null, unsubscribed_emails: [] } });
     const result = await apiModule.adminSendCustomEmail({
       recipient_email: "rec@example.com",
       subject: "",
       message: "Hello",
+      cc_emails: ["cc@example.com"],
+      bcc_emails: [],
     });
     expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/admin/emails/send", {
       recipient_email: "rec@example.com",
       subject: null,
       message: "Hello",
+      cc_emails: ["cc@example.com"],
+      bcc_emails: [],
     });
-    expect(result).toEqual({ sent: true, reason: null });
+    expect(result).toEqual({ sent: true, reason: null, unsubscribed_emails: [] });
   });
 
   it("adminSendCustomEmail — keeps a provided subject and returns the result dict", async () => {
-    mockAxiosInstance.post.mockResolvedValueOnce({ data: { sent: false, reason: "unsubscribed" } });
+    mockAxiosInstance.post.mockResolvedValueOnce({
+      data: { sent: false, reason: "unsubscribed", unsubscribed_emails: ["gone@example.com"] },
+    });
     const result = await apiModule.adminSendCustomEmail({
       recipient_email: "rec@example.com",
       subject: "Hi",
       message: "Hello",
+      cc_emails: ["cc@example.com"],
+      bcc_emails: ["bcc@example.com"],
     });
     expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/admin/emails/send", {
       recipient_email: "rec@example.com",
       subject: "Hi",
       message: "Hello",
+      cc_emails: ["cc@example.com"],
+      bcc_emails: ["bcc@example.com"],
     });
-    expect(result).toEqual({ sent: false, reason: "unsubscribed" });
+    expect(result).toEqual({ sent: false, reason: "unsubscribed", unsubscribed_emails: ["gone@example.com"] });
+  });
+
+  it("adminGetEmailSender — GET /api/admin/emails/sender", async () => {
+    mockAxiosInstance.get.mockResolvedValueOnce({ data: { from_name: "Kindness Is Magic", from_email: "no-reply@example.com" } });
+    const result = await apiModule.adminGetEmailSender();
+    expect(mockAxiosInstance.get).toHaveBeenCalledWith("/api/admin/emails/sender");
+    expect(result).toEqual({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
+  });
+
+  it("adminGetSentEmail — GET /api/admin/emails/{id}", async () => {
+    const detail = {
+      id: 7,
+      recipient_email: "rec@example.com",
+      subject: "Hi",
+      body_html: "<p>Body</p>",
+      cc_emails: ["cc@example.com"],
+      bcc_emails: [],
+      kind: "custom_message",
+      status: "sent",
+      failure_reason: null,
+      sender_name: null,
+      sent_at: "2025-06-01T12:00:00Z",
+    };
+    mockAxiosInstance.get.mockResolvedValueOnce({ data: detail });
+    const result = await apiModule.adminGetSentEmail(7);
+    expect(mockAxiosInstance.get).toHaveBeenCalledWith("/api/admin/emails/7");
+    expect(result).toEqual(detail);
   });
 });

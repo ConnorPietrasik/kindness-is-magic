@@ -185,6 +185,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
   ],
   adminSentEmails: [
     { key: "recipient_email", label: "Recipient", visible: true },
+    { key: "subject", label: "Subject", visible: false },
     { key: "kind", label: "Kind", visible: true },
     { key: "status", label: "Status", visible: true },
     { key: "sender_name", label: "Sender", visible: true },

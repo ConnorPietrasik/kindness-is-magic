@@ -737,11 +737,15 @@ class TestProcessNextCampaignEmail:
         assert rows[1].status == EmailCampaignRecipientStatus.pending
 
         # One SentEmail log row per attempt: kind campaign, actor = admin.
+        # Subject/body stay NULL — only custom (freeform) messages record the
+        # email itself.
         sent_rows = _campaign_sent_rows(db)
         assert len(sent_rows) == 1
         assert sent_rows[0].recipient_email == "a@example.com"
         assert sent_rows[0].user_id == admin_user.id
         assert sent_rows[0].status.value == "sent"
+        assert sent_rows[0].subject is None
+        assert sent_rows[0].body_html is None
 
     async def test_second_call_sends_next_recipient_and_completes(self, db: Session, admin_user):
         create_campaign(

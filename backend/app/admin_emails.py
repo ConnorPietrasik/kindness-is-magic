@@ -10,10 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.database import get_db
-from app.mail import CUSTOM_EMAIL_DEFAULT_SUBJECT, render_custom_message_html, send_email
+from app.mail import CUSTOM_EMAIL_DEFAULT_SUBJECT, MAIL_FROM, MAIL_FROM_NAME, render_custom_message_html, send_email
 from app.models import EmailKind, EmailPreference, EmailStatus, SentEmail, User
 from app.permissions import require_admin
 from app.rate_limit import limiter
+from app.response_builders import get_or_404
 from app.schemas import (
     AdminResubscribeRequest,
     AdminSendEmailRequest,
@@ -21,6 +22,8 @@ from app.schemas import (
     EmailListResponse,
     EmailPreferenceListResponse,
     EmailPreferenceSummary,
+    EmailSenderInfo,
+    SentEmailDetail,
     SentEmailSummary,
 )
 from app.search_sort import EMAIL_PREFERENCE_SORT_FIELDS, EMAIL_SORT_FIELDS, build_sort_clause, escape_like
@@ -78,6 +81,7 @@ def list_sent_emails(
         SentEmailSummary(
             id=e.id,
             recipient_email=e.recipient_email,
+            subject=e.subject,
             kind=e.kind,
             status=e.status,
             failure_reason=e.failure_reason,
@@ -103,11 +107,12 @@ async def send_custom_email(
     """Send a freeform email to any recipient.
 
     Reuses the shared ``send_email`` path as-is: the unsubscribe gate
-    applies (unsubscribed recipients are blocked and reported, never
-    bypassed), the branded wrap + unsubscribe footer are included, and one
-    ``SentEmail`` row (kind ``custom_message``) records the attempt with
-    the acting admin as the user. The message body itself is never stored
-    — the log row is the only record of the send.
+    covers the whole envelope (To + Cc + Bcc — any unsubscribed address
+    blocks the send and the response names the matching addresses), the
+    branded wrap + unsubscribe footer are included, and one ``SentEmail``
+    row (kind ``custom_message``) records the attempt with the acting
+    admin as the user — including the subject, body, and envelope, so the
+    history page can show what was (attempted to be) sent.
     """
     recipient = body.recipient_email.strip().lower()
     subject = (body.subject or "").strip() or CUSTOM_EMAIL_DEFAULT_SUBJECT
@@ -120,6 +125,8 @@ async def send_custom_email(
         db=db,
         kind=EmailKind.custom_message,
         user_id=admin.id,
+        cc=body.cc_emails,
+        bcc=body.bcc_emails,
     )
     return AdminSendEmailResult(**result)
 
@@ -182,3 +189,59 @@ def resubscribe(
         raise HTTPException(status_code=404, detail="No unsubscribe record for this email")
     db.delete(pref)
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Sender identity + single-row detail
+#
+# Both routes are static/parameter paths that must stay registered AFTER
+# the /unsubscribes routes above — a {email_id} int param registered first
+# would swallow them (the same ordering trap /preview avoids in
+# admin_campaigns).
+# ---------------------------------------------------------------------------
+
+
+@email_admin_router.get("/sender")
+def get_email_sender(_admin: User = Depends(require_admin)) -> EmailSenderInfo:
+    """The configured sending identity — the From line of every app email.
+
+    Environment-driven (``MAIL_FROM`` / ``MAIL_FROM_NAME``), so the
+    previews read it from the server instead of hardcoding it.
+    """
+    return EmailSenderInfo(from_name=MAIL_FROM_NAME, from_email=MAIL_FROM)
+
+
+@email_admin_router.get("/{email_id}")
+def get_sent_email(
+    email_id: int,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+) -> SentEmailDetail:
+    """One log row in full — the saved subject, body, and envelope.
+
+    The history view's drill-in: ``body_html`` is the rendered body pre
+    brand-chrome (the UI renders it inside the shared preview frame).
+    Only custom-message rows carry a saved subject/body/envelope; the other
+    kinds (and rows logged before recording began) report null/empty.
+    """
+    email = get_or_404(db, SentEmail, email_id, "Email not found")
+
+    # Soft-delete-aware sender name, like the list endpoint.
+    sender_name = None
+    if email.user_id is not None:
+        user = db.query(User).filter(User.id == email.user_id, User.deleted_at.is_(None)).first()
+        sender_name = user.display_name if user else None
+
+    return SentEmailDetail(
+        id=email.id,
+        recipient_email=email.recipient_email,
+        subject=email.subject,
+        kind=email.kind,
+        status=email.status,
+        failure_reason=email.failure_reason,
+        sent_at=email.sent_at,
+        sender_name=sender_name,
+        body_html=email.body_html,
+        cc_emails=list(email.cc_emails or []),
+        bcc_emails=list(email.bcc_emails or []),
+    )

@@ -528,12 +528,16 @@ export default function HelpAdmin() {
               <h3>Sent emails</h3>
               <HelpImage
                 src={adminEmails}
-                alt="The Emails page on its Sent tab, with a table of recipient, kind, status, sender, and sent time"
+                alt="The Emails page on its Sent tab, with a table of recipient, kind, status, sender, sent time, and a View action"
                 caption="Every email the app has sent, newest first."
               />
               <p>
                 Search by recipient email, filter by kind or status, and use <strong>+ Compose</strong> to send a one-off email from inside
-                the app. Rows marked Reset were cleared by an admin and no longer count toward invite limits.
+                the app — the compose form offers optional <strong>Cc</strong> and <strong>Bcc</strong> fields, and a send is blocked (with
+                the matching address named) if anyone in To, Cc, or Bcc has unsubscribed. Emails with a Cc or Bcc carry an "enter your
+                email" unsubscribe link, since one shared footer can't carry a per-recipient link. Click <strong>View</strong> on a row to
+                see the recipient and envelope in the app's branded style — custom messages also keep their subject and body. Rows marked
+                Reset were cleared by an admin and no longer count toward invite limits.
               </p>
               <h3>Email campaigns</h3>
               <HelpImage

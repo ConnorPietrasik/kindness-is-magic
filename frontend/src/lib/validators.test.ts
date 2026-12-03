@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validatePhoneNumber } from "./validators";
+import { isValidEmail, parseManualEmails, validatePhoneNumber } from "./validators";
 
 describe("validatePhoneNumber", () => {
   it("returns error for empty string", () => {
@@ -16,5 +16,47 @@ describe("validatePhoneNumber", () => {
 
   it("returns null for more than 10 digits (e.g. with country code)", () => {
     expect(validatePhoneNumber("15551234567")).toBeNull();
+  });
+});
+
+describe("parseManualEmails", () => {
+  it("splits on newlines", () => {
+    expect(parseManualEmails("a@example.com\nb@example.com\nc@example.com")).toEqual(["a@example.com", "b@example.com", "c@example.com"]);
+  });
+
+  it("splits on commas and semicolons", () => {
+    expect(parseManualEmails("a@example.com, b@example.com; c@example.com")).toEqual(["a@example.com", "b@example.com", "c@example.com"]);
+  });
+
+  it("trims, lowercases, and dedupes case-insensitively", () => {
+    expect(parseManualEmails("  A@Example.com \n a@example.com ,B@Example.com")).toEqual(["a@example.com", "b@example.com"]);
+  });
+
+  it("drops empties (extra separators, blank lines, leading/trailing commas)", () => {
+    expect(parseManualEmails("\n,\n a@example.com ,,  \n")).toEqual(["a@example.com"]);
+  });
+
+  it("returns an empty array for blank input", () => {
+    expect(parseManualEmails("")).toEqual([]);
+    expect(parseManualEmails("   \n  , \n")).toEqual([]);
+  });
+});
+
+describe("isValidEmail", () => {
+  it("accepts ordinary addresses", () => {
+    expect(isValidEmail("a@example.com")).toBe(true);
+    expect(isValidEmail("first.last+tag@sub-domain.example.co.uk")).toBe(true);
+  });
+
+  it("rejects typos the free-text Cc/Bcc fields would otherwise swallow", () => {
+    expect(isValidEmail("nope")).toBe(false);
+    expect(isValidEmail("a@")).toBe(false);
+    expect(isValidEmail("@example.com")).toBe(false);
+    expect(isValidEmail("a@examplecom")).toBe(false);
+    expect(isValidEmail("")).toBe(false);
+  });
+
+  it("does not reject special-use domains — the mail layer's stricter call", () => {
+    expect(isValidEmail("a@example.test")).toBe(true);
   });
 });

@@ -37,13 +37,21 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { useDebouncedState } from "../hooks/useDebouncedState";
-import { adminCreateEmailCampaign, adminPreviewEmailCampaign, adminSendEmailCampaign, adminUpdateEmailCampaign } from "../lib/api";
+import { useDialogEscape } from "../hooks/useDialogEscape";
+import {
+  adminCreateEmailCampaign,
+  adminGetEmailSender,
+  adminPreviewEmailCampaign,
+  adminSendEmailCampaign,
+  adminUpdateEmailCampaign,
+} from "../lib/api";
 import { CUSTOM_EMAIL_DEFAULT_SUBJECT, splitMessageParagraphs } from "../lib/emailPreview";
-import { adminEmailCampaignPreview, adminEmailCampaigns } from "../lib/queryKeys";
+import { adminEmailCampaignPreview, adminEmailCampaigns, adminEmailSender } from "../lib/queryKeys";
 import { formatApiError, formatDateTime, normalizeUpdatePayload } from "../lib/utils";
+import { parseManualEmails } from "../lib/validators";
 import type { AdminCampaignUpdatePayload, EmailCampaignDetail, RecipientSegment, UserRole } from "../types";
 import { Button } from "./Button";
 import { DatePicker } from "./DatePicker";
@@ -103,20 +111,6 @@ function previewBreakdown(preview: {
   return parts.join(", ");
 }
 
-/**
- * Parse the free-text manual-address field into a normalized, deduped email
- * list. Accepts comma, semicolon, or whitespace (incl. newlines) as
- * separators; trims, lowercases, and drops empties.
- */
-export function parseManualEmails(text: string): string[] {
-  const seen = new Set<string>();
-  for (const part of text.split(/[\s,;]+/)) {
-    const email = part.trim().toLowerCase();
-    if (email) seen.add(email);
-  }
-  return [...seen];
-}
-
 export interface AdminCampaignDialogProps {
   open: boolean;
   onClose: () => void;
@@ -131,6 +125,12 @@ export function AdminCampaignDialog({ open, onClose, campaign }: AdminCampaignDi
   // click would close the dialog. Track the gesture: close only when both
   // the pointer-down and the pointer-up stayed on the backdrop.
   const backdropPressRef = useRef({ down: false, up: false });
+
+  // Close on Escape through the shared open-dialogs stack — but only while
+  // this dialog is topmost, so a popup stacked on top of it closes first
+  // (src/hooks/useDialogEscape.ts). Window-level, so it works even with
+  // focus outside the dialog.
+  useDialogEscape(open, onClose);
 
   if (!open) return null;
 
@@ -152,9 +152,10 @@ export function AdminCampaignDialog({ open, onClose, campaign }: AdminCampaignDi
       }}
       onClick={handleBackdropClick}
     >
-      {/* All hooks live in the content component (mounted only while open,
-          per the ClaimModal pattern) so a conditional early return never
-          changes the hook count. Closing unmounts it — the draft resets. */}
+      {/* All state hooks live in the content component (mounted only while
+          open, per the ClaimModal pattern) so a conditional early return
+          never changes the hook count. Closing unmounts it — the draft
+          resets. */}
       <CampaignDialogContent onClose={onClose} campaign={campaign} />
     </div>
   );
@@ -174,18 +175,6 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
   // ISO 8601 UTC string, or "" for send-as-soon-as-possible.
   const [scheduledFor, setScheduledFor] = useState(campaign?.scheduled_for ?? "");
 
-  // Close on Escape via a window-level listener — a bubbling onKeyDown on
-  // the backdrop div only fires while focus is inside the dialog. The
-  // content mounts only while the dialog is open, so the listener's
-  // lifetime matches the open state.
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-
   // The debounced selection drives the preview query (a new object per
   // keystroke — React Query hashes the key structurally).
   const selection = useMemo(
@@ -199,6 +188,14 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
     queryKey: adminEmailCampaignPreview(debouncedSelection),
     queryFn: () => adminPreviewEmailCampaign(debouncedSelection),
     enabled: hasSelection,
+  });
+
+  // The configured From line for the preview (env-driven on the server,
+  // changes only with a deploy — cache forever).
+  const { data: sender } = useQuery({
+    queryKey: adminEmailSender,
+    queryFn: adminGetEmailSender,
+    staleTime: Infinity,
   });
 
   // Live email preview (the compose drawer's shared parts): the server's
@@ -476,7 +473,7 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
             )}
           </div>
 
-          <EmailPreviewFrame to={previewTo} subject={subject.trim() || CUSTOM_EMAIL_DEFAULT_SUBJECT}>
+          <EmailPreviewFrame to={previewTo} from={sender ?? null} subject={subject.trim() || CUSTOM_EMAIL_DEFAULT_SUBJECT}>
             {paragraphs.length > 0 ? (
               paragraphs.map((lines, i) => (
                 <p key={i} className="mb-3">

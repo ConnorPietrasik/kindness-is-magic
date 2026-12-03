@@ -13,10 +13,8 @@
  * blocklist is keyed by address, not by user.
  */
 import { test, expect } from "@playwright/test";
-import type { APIRequestContext, Locator } from "@playwright/test";
-import { getBaseUrl, getSecretKey } from "../helpers/env";
-import { signJwtHS256 } from "../helpers/jwt";
-import { loginViaApi } from "../helpers/api";
+import type { Locator } from "@playwright/test";
+import { loginViaApi, unsubscribeViaPublicApi } from "../helpers/api";
 import { findRowInTable } from "../helpers/assertions";
 
 const STORAGE_ADMIN = "storage/admin.json";
@@ -24,25 +22,9 @@ const STORAGE_ADMIN = "storage/admin.json";
 const suffix = Math.random().toString(36).slice(2, 8);
 const EMAIL = `e2e-unsub-${suffix}@example.com`;
 
-/**
- * Unsubscribe the seeded address via the public two-step endpoint (the
- * confirm POST is the half that writes the record).
- */
-async function unsubscribeViaPublicApi(request: APIRequestContext): Promise<void> {
-  const token = await signJwtHS256(getSecretKey(), {
-    email: EMAIL,
-    type: "unsubscribe",
-    exp: Math.floor(Date.now() / 1000) + 86400,
-  });
-  const resp = await request.post(`${getBaseUrl()}/api/auth/unsubscribe/confirm?token=${encodeURIComponent(token)}`);
-  if (!resp.ok()) {
-    throw new Error(`unsubscribe seed failed (${resp.status()})`);
-  }
-}
-
 test.describe.serial("Admin email unsubscribes", () => {
   test.beforeAll(async ({ request }) => {
-    await unsubscribeViaPublicApi(request);
+    await unsubscribeViaPublicApi(request, EMAIL);
 
     // Verify the seed took effect (fail fast with the address if not)
     const api = await loginViaApi(request);
@@ -108,7 +90,7 @@ test.describe.serial("Admin email unsubscribes", () => {
 
   test("unsubscribing again puts the recipient back on the list", async ({ browser, request }) => {
     // Re-seed through the real public path
-    await unsubscribeViaPublicApi(request);
+    await unsubscribeViaPublicApi(request, EMAIL);
 
     const context = await browser.newContext({ storageState: STORAGE_ADMIN });
     const page = await context.newPage();

@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
 import type { EmailCampaignDetail, EmailCampaignSummary } from "../types";
-import { AdminCampaignDialog, parseManualEmails } from "./AdminCampaignDialog";
+import { AdminCampaignDialog } from "./AdminCampaignDialog";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 /** A minimal campaign summary for create/send mock responses. */
 const summary: EmailCampaignSummary = {
@@ -26,6 +27,9 @@ const summary: EmailCampaignSummary = {
 };
 
 function renderDialog(props: { campaign?: EmailCampaignDetail } = {}) {
+  // The preview reads the configured From line — mock the API boundary so
+  // no test fires a real (failing) request
+  vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -43,29 +47,6 @@ async function fillSelection(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Message"), "Body");
 }
 
-describe("parseManualEmails", () => {
-  it("splits on newlines", () => {
-    expect(parseManualEmails("a@example.com\nb@example.com\nc@example.com")).toEqual(["a@example.com", "b@example.com", "c@example.com"]);
-  });
-
-  it("splits on commas and semicolons", () => {
-    expect(parseManualEmails("a@example.com, b@example.com; c@example.com")).toEqual(["a@example.com", "b@example.com", "c@example.com"]);
-  });
-
-  it("trims, lowercases, and dedupes case-insensitively", () => {
-    expect(parseManualEmails("  A@Example.com \n a@example.com ,B@Example.com")).toEqual(["a@example.com", "b@example.com"]);
-  });
-
-  it("drops empties (extra separators, blank lines, leading/trailing commas)", () => {
-    expect(parseManualEmails("\n,\n a@example.com ,,  \n")).toEqual(["a@example.com"]);
-  });
-
-  it("returns an empty array for blank input", () => {
-    expect(parseManualEmails("")).toEqual([]);
-    expect(parseManualEmails("   \n  , \n")).toEqual([]);
-  });
-});
-
 describe("AdminCampaignDialog preview", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -74,6 +55,7 @@ describe("AdminCampaignDialog preview", () => {
 
   it("shows a non-blocking note when the preview fails (e.g. an invalid address)", async () => {
     vi.spyOn(api, "adminPreviewEmailCampaign").mockRejectedValue(new Error("422"));
+    vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
     const user = userEvent.setup();
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -94,6 +76,7 @@ describe("AdminCampaignDialog preview", () => {
 
   it("shows the total plus the per-role/manual breakdown once the preview resolves", async () => {
     vi.spyOn(api, "adminPreviewEmailCampaign").mockResolvedValue({ total: 5, by_role: { donor: 2, admin: 3 }, by_segment: {}, manual: 0 });
+    vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
     const user = userEvent.setup();
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -179,6 +162,7 @@ describe("AdminCampaignDialog Escape", () => {
   it("closes on Escape even when focus is outside the dialog", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
+    vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
@@ -194,6 +178,32 @@ describe("AdminCampaignDialog Escape", () => {
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("with a dialog stacked on top, Escape closes only the topmost", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onCancel = vi.fn();
+    vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ToastContainer>
+          <AdminCampaignDialog open onClose={onClose} />
+        </ToastContainer>
+      </QueryClientProvider>
+    );
+    // The second dialog mounts later, so its token sits on top of the stack
+    const top = render(<ConfirmDialog open title="Confirm?" onConfirm={vi.fn()} onCancel={onCancel} />);
+
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // The top dialog is gone — Escape now reaches the campaign dialog
+    top.unmount();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("AdminCampaignDialog backdrop", () => {
@@ -204,6 +214,7 @@ describe("AdminCampaignDialog backdrop", () => {
 
   function renderWithBackdrop() {
     const onClose = vi.fn();
+    vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const utils = render(
       <QueryClientProvider client={queryClient}>
@@ -290,6 +301,16 @@ describe("AdminCampaignDialog email preview", () => {
     // The meta line lands once the debounced preview resolves (blank
     // subject → the shared default, same as the compose drawer).
     await screen.findByText("To: 3 recipients — Subject: A message from Kindness Is Magic ✨", {}, { timeout: 2000 });
+  });
+
+  it("shows the configured From line in the preview", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.type(screen.getByLabelText("Message"), "Body");
+
+    // Env-driven on the server — the dialog reads it, doesn't hardcode it.
+    await screen.findByText("From: Kindness Is Magic <no-reply@example.com>", {}, { timeout: 2000 });
   });
 
   it("caps the subject and message at the backend limits, with a live counter", async () => {

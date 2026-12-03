@@ -13,6 +13,7 @@ from sqlalchemy import (
     Integer,
     SmallInteger,
     String,
+    Text,
     func,
     text,
     Enum as SAEnum,
@@ -527,6 +528,13 @@ class SentEmail(Base):
     referrer sending a family invite, an admin approving a referrer) —
     NULL for unauthenticated requests (e.g. password reset).
 
+    ``subject`` / ``body_html`` / ``cc_emails`` / ``bcc_emails`` record the
+    sent email itself (body as passed to ``send_email`` — pre brand-chrome,
+    envelope as requested, normalized) so the admin history view can show
+    what went out. Only ``custom_message`` rows carry these — the other
+    kinds hold fixed template bodies and would just waste space — and all
+    four are NULL on rows logged before recording began.
+
     Referrer invite rate limits only count rows with
     ``kind == family_invite AND status == 'sent'``.
     """
@@ -544,6 +552,17 @@ class SentEmail(Base):
     kind: Mapped[EmailKind] = mapped_column(SAEnum(EmailKind, name="email_kind", create_constraint=True), nullable=False)
     status: Mapped[EmailStatus] = mapped_column(SAEnum(EmailStatus, name="email_status", create_constraint=True), nullable=False)
     failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The sent subject (admin history view; only custom-message rows carry
+    # one — NULL elsewhere, incl. pre-recording rows).
+    subject: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # The rendered body as passed to send_email (pre brand-chrome — the
+    # admin history view renders it inside the shared preview frame).
+    body_html: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The requested CC / BCC envelope, normalized (strip + lower, deduped)
+    # — stored even on blocked attempts so the log shows what was addressed;
+    # NULL when nothing was requested.
+    cc_emails: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    bcc_emails: Mapped[list | None] = mapped_column(JSON, nullable=True)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     @validates("recipient_email")

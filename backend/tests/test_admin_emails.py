@@ -39,6 +39,10 @@ def _seed(
     status: str = "sent",
     reason: str | None = None,
     sent_at: datetime | None = None,
+    subject: str | None = None,
+    body_html: str | None = None,
+    cc_emails: list[str] | None = None,
+    bcc_emails: list[str] | None = None,
 ):
     """Insert a SentEmail row (user=None → NULL actor) and return it."""
     from app.models import EmailKind, EmailStatus, SentEmail
@@ -49,6 +53,10 @@ def _seed(
         kind=EmailKind[kind],
         status=EmailStatus[status],
         failure_reason=reason,
+        subject=subject,
+        body_html=body_html,
+        cc_emails=cc_emails,
+        bcc_emails=bcc_emails,
     )
     if sent_at is not None:
         row.sent_at = sent_at
@@ -98,6 +106,7 @@ class TestAdminEmailsList:
         assert set(body["emails"][0].keys()) == {
             "id",
             "recipient_email",
+            "subject",
             "kind",
             "status",
             "failure_reason",
@@ -293,6 +302,94 @@ class TestAdminEmailsList:
         assert item["recipient_email"] == "x@example.com"
 
 
+class TestEmailSender:
+    """GET /api/admin/emails/sender — the configured From line."""
+
+    def test_401_unauthenticated(self, test_client: TestClient, admin_user):
+        resp = test_client.get("/api/admin/emails/sender")
+        assert resp.status_code == 401
+
+    def test_403_non_admin(self, test_client: TestClient, admin_user, referrer_user):
+        login_as(test_client, "referrer@test.com", "RefPass1234!")
+        resp = test_client.get("/api/admin/emails/sender")
+        assert resp.status_code == 403
+
+    def test_returns_configured_sender(self, test_client: TestClient, admin_user):
+        """The previews read the From line from the server (env-driven),
+        not a hardcoded address."""
+        from app.mail import MAIL_FROM, MAIL_FROM_NAME
+
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/emails/sender")
+        assert resp.status_code == 200
+        assert resp.json() == {"from_name": MAIL_FROM_NAME, "from_email": MAIL_FROM}
+
+
+class TestSentEmailDetail:
+    """GET /api/admin/emails/{email_id} — single-row drill-in."""
+
+    def test_401_unauthenticated(self, test_client: TestClient, admin_user, db: Session):
+        actor = _make_user(db, "actor_det@test.com", "referrer", "Actor Det")
+        row = _seed(db, actor, "a@example.com", "family_invite")
+        resp = test_client.get(f"/api/admin/emails/{row.id}")
+        assert resp.status_code == 401
+
+    def test_403_non_admin(self, test_client: TestClient, admin_user, referrer_user, db: Session):
+        actor = _make_user(db, "actor_det2@test.com", "referrer", "Actor Det2")
+        row = _seed(db, actor, "a@example.com", "family_invite")
+        login_as(test_client, "referrer@test.com", "RefPass1234!")
+        resp = test_client.get(f"/api/admin/emails/{row.id}")
+        assert resp.status_code == 403
+
+    def test_404_unknown_id(self, test_client: TestClient, admin_user):
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/emails/999999")
+        assert resp.status_code == 404
+
+    def test_detail_includes_body_and_envelope(self, test_client: TestClient, admin_user, db: Session):
+        actor = _make_user(db, "actor_det3@test.com", "referrer", "Actor Det3")
+        row = _seed(
+            db,
+            actor,
+            "to@example.com",
+            "custom_message",
+            subject="Hey",
+            body_html="<p>Body</p>",
+            cc_emails=["cc@example.com"],
+            bcc_emails=["bcc@example.com"],
+        )
+
+        _admin_login(test_client)
+        resp = test_client.get(f"/api/admin/emails/{row.id}")
+        assert resp.status_code == 200
+        body = resp.json()
+        # Summary fields + the saved envelope and body
+        assert body["id"] == row.id
+        assert body["recipient_email"] == "to@example.com"
+        assert body["subject"] == "Hey"
+        assert body["kind"] == "custom_message"
+        assert body["status"] == "sent"
+        assert body["sender_name"] == "Actor Det3"
+        assert body["body_html"] == "<p>Body</p>"
+        assert body["cc_emails"] == ["cc@example.com"]
+        assert body["bcc_emails"] == ["bcc@example.com"]
+
+    def test_legacy_row_reports_null_body(self, test_client: TestClient, admin_user, db: Session):
+        """Rows logged before recording began: subject/body null, envelope
+        empty — the UI shows a 'no body saved' note."""
+        actor = _make_user(db, "actor_det4@test.com", "referrer", "Actor Det4")
+        row = _seed(db, actor, "old@example.com", "family_invite")
+
+        _admin_login(test_client)
+        resp = test_client.get(f"/api/admin/emails/{row.id}")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["subject"] is None
+        assert body["body_html"] is None
+        assert body["cc_emails"] == []
+        assert body["bcc_emails"] == []
+
+
 def _seed_pref(db: Session, email: str, unsubscribed_at: datetime | None = None):
     """Insert an EmailPreference row and return it."""
     from app.models import EmailPreference
@@ -444,9 +541,9 @@ class TestEmailUnsubscribesResubscribe:
         resp = test_client.post("/api/admin/emails/unsubscribes/resubscribe", json={"email": "gone@example.com"})
         assert resp.status_code == 204
 
-        from app.mail import check_unsubscribed
+        from app.models import EmailPreference
 
-        assert check_unsubscribed("gone@example.com", db) is False
+        assert db.query(EmailPreference).filter(EmailPreference.email == "gone@example.com").first() is None
 
     def test_case_insensitive_and_trims(self, test_client: TestClient, admin_user, db: Session):
         _seed_pref(db, "MIXED@Example.COM")
@@ -462,9 +559,10 @@ class TestEmailUnsubscribesResubscribe:
         resp = test_client.post("/api/admin/emails/unsubscribes/resubscribe", json={"email": "nobody@example.com"})
         assert resp.status_code == 404
         # The other record is untouched
-        from app.mail import check_unsubscribed
+        from app.models import EmailPreference
 
-        assert check_unsubscribed("someone-else@example.com", db) is True
+        pref = db.query(EmailPreference).filter(EmailPreference.email == "someone-else@example.com").first()
+        assert pref is not None and pref.unsubscribed_at is not None
 
     def test_422_invalid_email(self, test_client: TestClient, admin_user):
         _admin_login(test_client)

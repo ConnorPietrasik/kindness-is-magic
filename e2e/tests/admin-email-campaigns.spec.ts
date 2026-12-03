@@ -340,7 +340,7 @@ test.describe.serial("Admin email campaigns", () => {
     await context.close();
   });
 
-  test("admin creates a campaign from a role plus manual addresses", async ({ browser }) => {
+  test("admin creates a campaign from a role plus manual addresses", async ({ browser, request }) => {
     const s = attemptSuffix();
     const subject = `E2E campaign ${s}`;
     const message = `This is an e2e campaign message ${s}.`;
@@ -369,6 +369,15 @@ test.describe.serial("Admin email campaigns", () => {
     /* Subject + message, then create */
     await dialog.getByLabel("Subject (optional)").fill(subject);
     await dialog.getByLabel("Message").fill(message);
+
+    /* The preview's From line shows the configured sender (env-driven) */
+    const senderApi = await loginViaApi(request);
+    const senderResp = await senderApi.get("/api/admin/emails/sender");
+    if (!senderResp.ok()) throw new Error(`sender endpoint failed (${senderResp.status()})`);
+    const sender = (await senderResp.json()) as { from_name: string; from_email: string };
+    await senderApi.dispose();
+    await expect(dialog.getByText(`From: ${sender.from_name} <${sender.from_email}>`)).toBeVisible();
+
     await dialog.getByRole("button", { name: "Create campaign" }).click();
 
     /* Success toast; dialog closes */

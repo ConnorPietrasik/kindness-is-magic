@@ -18,6 +18,9 @@ import AdminThankYou from "./AdminThankYou";
 const makeQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 const wrap = (queryClient: QueryClient = makeQueryClient()) => {
+  // The composer's preview reads the configured From line — mock the API
+  // boundary so no test fires a real (failing) request
+  vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
   queryClient.setQueryData(auth, headerUser);
   return render(
     <MemoryRouter initialEntries={["/admin/thank-you"]}>
@@ -215,7 +218,7 @@ describe("AdminThankYou", () => {
   it("a successful send auto-marks the donor thanked", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListThankYouDonors").mockResolvedValue(listWith(makeDonor()));
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null });
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null, unsubscribed_emails: [], invalid_emails: [] });
     const markSpy = vi
       .spyOn(api, "adminMarkDonorThanked")
       .mockResolvedValue({ email: "alice@example.com", thanked_at: "2025-12-12T00:00:00Z" });
@@ -237,7 +240,12 @@ describe("AdminThankYou", () => {
   it("a skipped send (unsubscribed) does not mark the donor thanked", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListThankYouDonors").mockResolvedValue(listWith(makeDonor()));
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: false, reason: "unsubscribed" });
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({
+      sent: false,
+      reason: "unsubscribed",
+      unsubscribed_emails: [],
+      invalid_emails: [],
+    });
     const markSpy = vi.spyOn(api, "adminMarkDonorThanked").mockResolvedValue({ email: "alice@example.com", thanked_at: null });
 
     wrap();

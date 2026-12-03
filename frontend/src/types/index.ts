@@ -116,6 +116,8 @@ export type {
   ReferrerSelfRegisterPayload,
   ReferrerSelfRegisterResponse,
   ReferrerSummary,
+  SenderInfo,
+  SentEmailDetail,
   SentEmailSummary,
   ThankYouDonor,
   ThankYouDonorsResponse,

@@ -599,6 +599,9 @@ class SentEmailSummary(BaseModel):
 
     id: int
     recipient_email: str
+    # The sent subject — only custom-message rows carry one (the other kinds
+    # hold fixed template bodies; NULL there and on pre-recording rows).
+    subject: str | None = None
     kind: EmailKind
     status: EmailStatus
     failure_reason: str | None = None
@@ -606,6 +609,31 @@ class SentEmailSummary(BaseModel):
     sender_name: str | None = None
 
     model_config = {"from_attributes": True}
+
+
+class SentEmailDetail(SentEmailSummary):
+    """One sent-email log row in full — the admin history view.
+
+    The summary plus the saved envelope and body: ``body_html`` is the
+    rendered body pre brand-chrome (the UI renders it inside the shared
+    preview frame), and ``cc_emails`` / ``bcc_emails`` the requested
+    envelope, normalized — stored even on blocked attempts. Only
+    ``custom_message`` rows carry these; the other kinds (and rows logged
+    before recording began) report null/empty.
+    """
+
+    body_html: str | None = None
+    cc_emails: list[str] = Field(default_factory=list)
+    bcc_emails: list[str] = Field(default_factory=list)
+
+
+class EmailSenderInfo(BaseModel):
+    """The configured sending identity (``MAIL_FROM`` / ``MAIL_FROM_NAME``)
+    — the From line of every app email, shown by the admin previews so the
+    email is visible the way recipients will see it."""
+
+    from_name: str
+    from_email: str
 
 
 class EmailListResponse(BaseModel):
@@ -621,17 +649,28 @@ class AdminSendEmailRequest(BaseModel):
 
     ``message`` is plain text, never HTML — the server renders it to
     escaped HTML paragraphs. A blank subject is replaced by the default
-    subject server-side.
+    subject server-side. ``cc_emails`` / ``bcc_emails`` are optional extra
+    envelope addresses — every entry is validated and normalized
+    (strip + lower) like the recipient.
     """
 
     recipient_email: str = Field(..., min_length=1, max_length=MAX_EMAIL_LENGTH)
     subject: str | None = Field(None, max_length=200)
     message: str = Field(..., min_length=1, max_length=5000)
+    cc_emails: list[Annotated[str, StringConstraints(max_length=MAX_EMAIL_LENGTH)]] = Field(default_factory=list)
+    bcc_emails: list[Annotated[str, StringConstraints(max_length=MAX_EMAIL_LENGTH)]] = Field(default_factory=list)
 
     @field_validator("recipient_email")
     @classmethod
     def check_recipient_email(cls, v: str) -> str:
         return validate_email(v)
+
+    @field_validator("cc_emails", "bcc_emails")
+    @classmethod
+    def check_cc_bcc_emails(cls, v: list[str]) -> list[str]:
+        # Normalized (strip + lower) like the recipient, so the request model
+        # and the send path agree on what will actually go out.
+        return [validate_email(email) for email in v]
 
     @field_validator("message")
     @classmethod
@@ -641,16 +680,35 @@ class AdminSendEmailRequest(BaseModel):
         return v
 
 
+class InvalidEmail(BaseModel):
+    """An envelope address the mail layer's strict validation rejected.
+
+    ``part`` names the field it was on — that is the information the send
+    failure must carry, because the app's looser request validation accepts
+    what the mail layer rejects (e.g. special-use domains like ``.test``),
+    and the recipient column alone doesn't say which field failed.
+    """
+
+    part: Literal["to", "cc", "bcc"]
+    address: str
+
+
 class AdminSendEmailResult(BaseModel):
     """Outcome of an admin custom-email send attempt.
 
     ``reason`` is ``"unsubscribed"``, ``"invalid_address"``, or
     ``"smtp_error"`` when ``sent`` is False — mirrors ``send_email``'s
-    return dict.
+    return dict. ``unsubscribed_emails`` (non-empty only for an
+    ``unsubscribed`` block) names exactly which To/Cc/Bcc addresses
+    matched the blocklist, and ``invalid_emails`` (non-empty only for an
+    ``invalid_address`` failure) names exactly which To/Cc/Bcc address(es)
+    the mail layer rejected — so the admin can fix them and retry.
     """
 
     sent: bool
     reason: str | None = None
+    unsubscribed_emails: list[str] = Field(default_factory=list)
+    invalid_emails: list[InvalidEmail] = Field(default_factory=list)
 
 
 class EmailPreferenceSummary(BaseModel):
@@ -673,9 +731,9 @@ class EmailPreferenceListResponse(BaseModel):
 class AdminResubscribeRequest(BaseModel):
     """Admin re-subscribes a recipient (removes their unsubscribe record).
 
-    The email is validated and normalized (strip + lower) to match
-    ``check_unsubscribed``. It travels in the body — never the URL — so
-    addresses don't leak into request access logs.
+    The email is validated and normalized (strip + lower) to match the
+    stored (lowercase) preference rows. It travels in the body — never
+    the URL — so addresses don't leak into request access logs.
     """
 
     email: str = Field(..., min_length=1, max_length=MAX_EMAIL_LENGTH)

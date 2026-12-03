@@ -3,12 +3,11 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KIND_LABELS } from "../components/SentEmailsTab";
 import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
 import { auth } from "../lib/queryKeys";
-import { formatDateTime } from "../lib/utils";
+import { formatDateTime, KIND_LABELS } from "../lib/utils";
 import { headerUser } from "../test/fixtures";
 import type { EmailKind, SentEmailSummary } from "../types";
 import AdminEmails from "./AdminEmails";
@@ -22,6 +21,9 @@ const emptyCampaignsResponse = { campaigns: [] };
 const emptyUnsubscribesResponse = { preferences: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
 
 const wrap = (entry = "/admin/emails") => {
+  // The composer/view/campaign previews read the configured From line —
+  // mock the API boundary so no test fires a real (failing) request
+  vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(auth, headerUser);
   return render(
@@ -41,6 +43,7 @@ function makeEmail(overrides: Partial<SentEmailSummary>): SentEmailSummary {
   return {
     id: 1,
     recipient_email: "family@example.com",
+    subject: null,
     kind: "family_invite",
     status: "sent",
     failure_reason: null,
@@ -94,16 +97,31 @@ describe("AdminEmails", () => {
   it("renders one row per email with recipient, kind, status, sender, and sent date", async () => {
     vi.spyOn(api, "adminListSentEmails").mockResolvedValue({
       emails: [
-        makeEmail({ id: 1, recipient_email: "alice@example.com", kind: "family_invite", status: "sent", sender_name: "Jane Smith" }),
+        makeEmail({
+          id: 1,
+          recipient_email: "alice@example.com",
+          subject: "Welcome, Alice!",
+          kind: "family_invite",
+          status: "sent",
+          sender_name: "Jane Smith",
+        }),
         makeEmail({
           id: 2,
           recipient_email: "bob@example.com",
+          subject: null, // non-custom kind — no subject is recorded
           kind: "password_reset",
           status: "failed",
           failure_reason: "SMTP error: connection refused",
           sender_name: null,
         }),
-        makeEmail({ id: 3, recipient_email: "carol@example.com", kind: "claim_confirmation", status: "reset", sender_name: "Donor User" }),
+        makeEmail({
+          id: 3,
+          recipient_email: "carol@example.com",
+          subject: "Your sponsorship is confirmed",
+          kind: "claim_confirmation",
+          status: "reset",
+          sender_name: "Donor User",
+        }),
       ],
       total: 3,
       page: 1,
@@ -124,7 +142,8 @@ describe("AdminEmails", () => {
     expect(sentRow).toHaveTextContent("Jane Smith");
     expect(sentRow).toHaveTextContent(formatDateTime("2025-06-01T12:00:00Z"));
 
-    // Failed row — status includes the failure reason; null sender renders a dash
+    // Failed row — status includes the failure reason; null sender renders
+    // a dash
     const failedRow = screen.getByText("bob@example.com").closest("tr")!;
     expect(failedRow).toHaveTextContent("Password Reset");
     expect(failedRow).toHaveTextContent("Failed — SMTP error: connection refused");
@@ -135,6 +154,86 @@ describe("AdminEmails", () => {
     expect(resetRow).toHaveTextContent("Sponsorship Confirmation");
     expect(resetRow).toHaveTextContent("Reset (not counted)");
     expect(resetRow).toHaveTextContent("Donor User");
+
+    // Subject is hidden by default — no header and no subject cells
+    expect(screen.queryByRole("columnheader", { name: "Subject" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Welcome, Alice!")).not.toBeInTheDocument();
+  });
+
+  it("shows the saved subject in its column when the Subject column is enabled", async () => {
+    // Subject is hidden by default — seed the column visibility (an admin
+    // who turned it on via the gear)
+    localStorage.setItem(
+      "kim:columns:adminSentEmails",
+      JSON.stringify(["recipient_email", "subject", "kind", "status", "sender_name", "sent_at"])
+    );
+    vi.spyOn(api, "adminListSentEmails").mockResolvedValue({
+      emails: [
+        makeEmail({ id: 1, recipient_email: "alice@example.com", subject: "Welcome, Alice!", kind: "custom_message", status: "sent" }),
+        makeEmail({ id: 2, recipient_email: "bob@example.com", subject: null, kind: "password_reset", status: "sent" }),
+      ],
+      total: 2,
+      page: 1,
+      page_size: 50,
+      total_pages: 1,
+    });
+
+    wrap();
+
+    await waitFor(() => {
+      expect(screen.getByText("alice@example.com")).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("columnheader", { name: "Subject" })).toBeInTheDocument();
+    // The saved subject is shown; a null subject (non-custom kind) is a dash
+    const sentRow = screen.getByText("alice@example.com").closest("tr")!;
+    expect(sentRow).toHaveTextContent("Welcome, Alice!");
+    const otherRow = screen.getByText("bob@example.com").closest("tr")!;
+    expect(otherRow).toHaveTextContent("—");
+  });
+
+  it("View opens the history dialog with the saved subject, body, and envelope", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListSentEmails").mockResolvedValue({
+      emails: [
+        makeEmail({
+          id: 7,
+          recipient_email: "alice@example.com",
+          subject: "Welcome, Alice!",
+          kind: "custom_message",
+          status: "sent",
+          sender_name: null,
+        }),
+      ],
+      total: 1,
+      page: 1,
+      page_size: 50,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetSentEmail").mockResolvedValue({
+      id: 7,
+      recipient_email: "alice@example.com",
+      subject: "Welcome, Alice!",
+      body_html: "<p>Welcome!</p>\n<p>See you soon</p>",
+      cc_emails: ["cc@example.com"],
+      bcc_emails: [],
+      kind: "custom_message",
+      status: "sent",
+      failure_reason: null,
+      sender_name: null,
+      sent_at: "2025-06-01T12:00:00Z",
+    });
+
+    wrap();
+
+    await user.click(await screen.findByRole("button", { name: "View" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Email to alice@example.com");
+    expect(dialog).toHaveTextContent("To: alice@example.com — Subject: Welcome, Alice!");
+    expect(dialog).toHaveTextContent("From: Kindness Is Magic <no-reply@example.com>");
+    expect(dialog).toHaveTextContent("Cc: cc@example.com");
+    expect(dialog).toHaveTextContent("See you soon");
   });
 
   it("shows the empty state when no emails match", async () => {

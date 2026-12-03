@@ -389,23 +389,24 @@ test.describe("Admin emails — column order", () => {
     await resetColumnsViaGear(page);
 
     const headers = page.locator("thead").getByRole("columnheader");
-    await expect(headers).toHaveText(["Recipient", "Kind", "Status", "Sender", "Sent"]);
+    /* "Actions" is the fixed, non-reorderable last column (View) */
+    await expect(headers).toHaveText(["Recipient", "Kind", "Status", "Sender", "Sent", "Actions"]);
 
     const sent = page.getByRole("columnheader", { name: "Sent", exact: true });
     const kind = page.getByRole("columnheader", { name: "Kind", exact: true });
     await sent.dragTo(kind, { targetPosition: { x: 4, y: 8 } });
 
-    await expect(headers).toHaveText(["Recipient", "Sent", "Kind", "Status", "Sender"]);
+    await expect(headers).toHaveText(["Recipient", "Sent", "Kind", "Status", "Sender", "Actions"]);
 
     // The custom order survives a reload (persisted in localStorage).
     await page.reload({ waitUntil: "networkidle" });
-    await expect(headers).toHaveText(["Recipient", "Sent", "Kind", "Status", "Sender"]);
+    await expect(headers).toHaveText(["Recipient", "Sent", "Kind", "Status", "Sender", "Actions"]);
 
     // "Reset order" appears only when the order is customized, and restores.
     const resetOrder = page.getByRole("button", { name: "Reset order" });
     await expect(resetOrder).toBeVisible();
     await resetOrder.click();
-    await expect(headers).toHaveText(["Recipient", "Kind", "Status", "Sender", "Sent"]);
+    await expect(headers).toHaveText(["Recipient", "Kind", "Status", "Sender", "Sent", "Actions"]);
     await expect(resetOrder).not.toBeVisible();
 
     await context.close();

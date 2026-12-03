@@ -1,4 +1,4 @@
-import type { EmailStatus, WishApprovalStatus } from "../types";
+import type { EmailKind, EmailStatus, WishApprovalStatus } from "../types";
 
 /**
  * Safe localStorage access — wrappers that never throw.
@@ -253,6 +253,28 @@ export function formatUsd(cents: number): string {
     maximumFractionDigits: hasCents ? 2 : 0,
   })}`;
 }
+
+/** kind → display label. Shared by the sent-email table cells, the filter
+ * dropdown, and the history view dialog. */
+export const KIND_LABELS: Record<EmailKind, string> = {
+  family_invite: "Family Invite",
+  referrer_invite: "Referrer Invite",
+  referrer_invite_reminder: "Referrer Invite Reminder",
+  password_reset: "Password Reset",
+  family_pending: "Family Pending Verification",
+  family_verified: "Family Verified",
+  family_rejected: "Family Rejected",
+  referrer_approved: "Referrer Approved",
+  referrer_rejected: "Referrer Rejected",
+  claim_confirmation: "Sponsorship Confirmation",
+  admin_failure_notice: "Admin Failure Notice",
+  payment_request: "Payment Request",
+  payment_confirmed: "Payment Confirmation",
+  payment_expired: "Payment Expired",
+  large_cash_claim_notice: "Large Cash Order Notice",
+  custom_message: "Custom Message",
+  campaign: "Email Campaign",
+};
 
 /**
  * formatEmailStatus — format an email send status for display.

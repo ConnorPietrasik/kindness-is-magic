@@ -5,7 +5,7 @@ import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 from html import escape
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode
 
 import jwt
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
@@ -31,6 +31,7 @@ from app.auth import (
     get_current_user,
 )
 from app.mail import send_email, build_invite_email, build_password_reset_email, build_family_pending_email
+from app.user_validation import validate_email
 from app.database import get_db
 from app.models import (
     EmailKind,
@@ -128,6 +129,10 @@ def _get_inviter_name(user: User, db: Session) -> str | None:
 # /unsubscribe/confirm, which performs the actual unsubscribe. A bare GET —
 # mail-client link prefetchers, corporate URL scanners, forwarded-email
 # preview bots — never writes the preference.
+#
+# CC/BCC emails can't carry a per-recipient token link (one shared message,
+# one footer), so their footer points at /unsubscribe/enter instead:
+# the recipient types their own address, which is the confirmation step.
 # ---------------------------------------------------------------------------
 
 
@@ -198,6 +203,26 @@ def _unsubscribe_done_page(email: str) -> str:
     )
 
 
+def _unsubscribe_enter_email_page() -> str:
+    """Email-entry page for recipients of CC/BCC emails.
+
+    The shared footer of such emails can only link here (a token would bind
+    one address — the To's — to everyone), so the recipient types their own
+    address, and the POST performs the unsubscribe.
+    """
+    form_url = f"{APP_BASE_URL}/api/auth/unsubscribe/enter"
+    return _unsubscribe_page_shell(
+        "Unsubscribe from Kindness Is Magic?",
+        f"""<p>To stop receiving program emails, enter the email address you want to unsubscribe.</p>
+<form method="post" action="{form_url}" style="text-align:center;margin:24px 0;">
+  <input type="email" name="email" required placeholder="you@example.com" style="width:80%;max-width:280px;padding:10px;font-size:14px;border:1px solid #cccccc;border-radius:4px;">
+  <br>
+  <button type="submit" style="margin-top:12px;padding:12px 24px;background-color:#4c1d95;color:#ffffff;border:none;border-radius:4px;font-size:14px;font-weight:bold;cursor:pointer;">Unsubscribe this email</button>
+</form>
+<p style="font-size:13px;color:#666666;margin:16px 0 0;">Security emails (such as password resets) will still be delivered.</p>""",
+    )
+
+
 @router.get("/unsubscribe")
 @limiter.limit("5/minute")
 def unsubscribe(request: Request, token: str):
@@ -239,6 +264,57 @@ def unsubscribe_confirm(
     logger.info("Email unsubscribed: %s", email)
     # no-store: the page shows the recipient's address (see above).
     return HTMLResponse(_unsubscribe_done_page(email), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/unsubscribe/enter")
+@limiter.limit("5/minute")
+def unsubscribe_enter_email(request: Request):
+    """Render the enter-your-email unsubscribe page (public, no auth, rate-limited 5/minute).
+
+    The footer of CC/BCC emails links here: one shared message can't carry a
+    per-recipient token, so the recipient types their own address. This
+    endpoint itself never writes the preference.
+    """
+    return HTMLResponse(_unsubscribe_enter_email_page(), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/unsubscribe/enter")
+@limiter.limit("5/minute")
+async def unsubscribe_enter_email_confirm(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Unsubscribe the address typed on the /unsubscribe/enter form.
+
+    Typing the address is the confirmation step (the token flow's equivalent
+    is its GET confirm page), so the preference is written directly. The
+    single-field urlencoded body is parsed by hand — the app has no
+    python-multipart dependency, which FastAPI's ``Form()`` requires.
+    """
+    try:
+        form = parse_qs((await request.body()).decode())
+    except ValueError:
+        # Malformed (non-UTF-8) body — 400, not 500
+        raise HTTPException(status_code=400, detail="Please enter a valid email address")
+    email = form.get("email", [""])[0]
+    try:
+        normalized = validate_email(email)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address")
+
+    now = datetime.now(timezone.utc)
+
+    # Upsert: insert or update unsubscribed_at (same as the token confirm)
+    existing = db.query(EmailPreference).filter(EmailPreference.email == normalized).first()
+    if existing:
+        existing.unsubscribed_at = now
+    else:
+        db.add(EmailPreference(email=normalized, unsubscribed_at=now))
+    db.commit()
+
+    logger.info("Email unsubscribed: %s", normalized)
+    # no-store: the page shows the recipient's address (see above).
+    return HTMLResponse(_unsubscribe_done_page(normalized), headers={"Cache-Control": "no-store"})
 
 
 # ---------------------------------------------------------------------------

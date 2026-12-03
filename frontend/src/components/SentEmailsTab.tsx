@@ -18,36 +18,16 @@ import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePagination } from "../hooks/usePagination";
 import { adminListSentEmails } from "../lib/api";
 import { adminSentEmails } from "../lib/queryKeys";
-import { formatDateTime, formatEmailStatus } from "../lib/utils";
-import type { AdminEmailsListParams, EmailKind, EmailStatus } from "../types";
+import { formatDateTime, formatEmailStatus, KIND_LABELS } from "../lib/utils";
+import type { AdminEmailsListParams, EmailKind, EmailStatus, SentEmailSummary } from "../types";
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { ColumnToggle } from "./ColumnToggle";
 import { DraggableTh } from "./DraggableTh";
 import { Pagination } from "./Pagination";
+import { SentEmailViewDialog } from "./SentEmailViewDialog";
 import { PageSpinner } from "./Spinner";
-import { Table, TableBody, TableHead, Td, Tr } from "./Table";
-
-/** kind → display label. Shared by the table cells and the filter dropdown. */
-export const KIND_LABELS: Record<EmailKind, string> = {
-  family_invite: "Family Invite",
-  referrer_invite: "Referrer Invite",
-  referrer_invite_reminder: "Referrer Invite Reminder",
-  password_reset: "Password Reset",
-  family_pending: "Family Pending Verification",
-  family_verified: "Family Verified",
-  family_rejected: "Family Rejected",
-  referrer_approved: "Referrer Approved",
-  referrer_rejected: "Referrer Rejected",
-  claim_confirmation: "Sponsorship Confirmation",
-  admin_failure_notice: "Admin Failure Notice",
-  payment_request: "Payment Request",
-  payment_confirmed: "Payment Confirmation",
-  payment_expired: "Payment Expired",
-  large_cash_claim_notice: "Large Cash Order Notice",
-  custom_message: "Custom Message",
-  campaign: "Email Campaign",
-};
+import { Table, TableBody, TableHead, Td, Th, Tr } from "./Table";
 
 const STATUS_OPTIONS: EmailStatus[] = ["sent", "failed", "reset"];
 
@@ -60,6 +40,8 @@ export function SentEmailsTab() {
   const [searchQuery, setSearchQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<EmailKind | "">("");
   const [statusFilter, setStatusFilter] = useState<EmailStatus | "">("");
+  // The row opened in the history view dialog (null = closed)
+  const [viewingEmail, setViewingEmail] = useState<SentEmailSummary | null>(null);
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns } = useColumnVisibility("adminSentEmails");
@@ -99,6 +81,7 @@ export function SentEmailsTab() {
   // Header cells per column key.
   const emailHeaders: Record<string, React.ReactNode> = {
     recipient_email: "Recipient",
+    subject: "Subject",
     kind: "Kind",
     status: "Status",
     sender_name: "Sender",
@@ -180,11 +163,13 @@ export function SentEmailsTab() {
                 {emailHeaders[key]}
               </DraggableTh>
             ))}
+            <Th>Actions</Th>
           </TableHead>
           <TableBody>
             {emails.map((email) => {
               const emailCells: Record<string, React.ReactNode> = {
                 recipient_email: <Td className="font-medium text-gray-900">{email.recipient_email}</Td>,
+                subject: <Td>{email.subject ?? <span className="text-gray-400">—</span>}</Td>,
                 kind: <Td>{KIND_LABELS[email.kind]}</Td>,
                 status: <Td>{formatEmailStatus(email.status, email.failure_reason)}</Td>,
                 sender_name: <Td>{email.sender_name ?? <span className="text-gray-400">—</span>}</Td>,
@@ -195,6 +180,11 @@ export function SentEmailsTab() {
                   {displayColumns.map((key) => (
                     <Fragment key={key}>{emailCells[key]}</Fragment>
                   ))}
+                  <Td>
+                    <Button variant="secondary" onClick={() => setViewingEmail(email)}>
+                      View
+                    </Button>
+                  </Td>
                 </Tr>
               );
             })}
@@ -211,6 +201,9 @@ export function SentEmailsTab() {
         onPageChange={pagination.goToPage}
         onPageSizeChange={pagination.setPageSize}
       />
+
+      {/* History drill-in — the saved subject, body, and envelope */}
+      <SentEmailViewDialog email={viewingEmail} onClose={() => setViewingEmail(null)} />
     </>
   );
 }

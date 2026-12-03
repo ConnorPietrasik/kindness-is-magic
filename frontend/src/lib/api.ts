@@ -85,6 +85,8 @@ import type {
   ReferrerPayload,
   ReferrerSelfRegisterPayload,
   ReferrerSelfRegisterResponse,
+  SenderInfo,
+  SentEmailDetail,
   ThankYouDonorsResponse,
   ThankYouThankedResponse,
   User,
@@ -539,6 +541,16 @@ export function adminListSentEmails(params?: AdminEmailsListParams): Promise<Ema
  */
 export function adminSendCustomEmail(data: AdminSendEmailPayload): Promise<AdminSendEmailResult> {
   return apiPost("/api/admin/emails/send", { ...data, subject: data.subject ? data.subject : null });
+}
+
+/** The configured sending identity — the From line of every app email. */
+export function adminGetEmailSender(): Promise<SenderInfo> {
+  return apiGet("/api/admin/emails/sender");
+}
+
+/** One sent-email log row in full — the saved subject, body, and envelope. */
+export function adminGetSentEmail(id: number): Promise<SentEmailDetail> {
+  return apiGet(`/api/admin/emails/${id}`);
 }
 
 /** List the unsubscribe blocklist (people who clicked an unsubscribe link). */

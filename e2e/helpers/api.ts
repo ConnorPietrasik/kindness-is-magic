@@ -3,7 +3,8 @@ import { request as playwrightRequest } from "@playwright/test";
 import fs from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getAdminEmail, getAdminPassword, getBaseUrl } from "./env";
+import { getAdminEmail, getAdminPassword, getBaseUrl, getSecretKey } from "./env";
+import { signJwtHS256 } from "./jwt";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -752,4 +753,23 @@ export async function createIsolatedFamilyScenario(
     personId: person.personId,
     personName,
   };
+}
+
+/**
+ * Unsubscribe an address through the real public two-step endpoint (the
+ * confirm POST is the half that writes the record) — the same endpoint the
+ * footer link's confirmation page calls. Seeds the unsubscribe blocklist
+ * with a forged-but-validly-signed token (no account needed) for specs
+ * that require a blocked recipient; clean up with the admin resubscribe.
+ */
+export async function unsubscribeViaPublicApi(request: APIRequestContext, email: string): Promise<void> {
+  const token = await signJwtHS256(getSecretKey(), {
+    email,
+    type: "unsubscribe",
+    exp: Math.floor(Date.now() / 1000) + 86400,
+  });
+  const resp = await request.post(`${getBaseUrl()}/api/auth/unsubscribe/confirm?token=${encodeURIComponent(token)}`);
+  if (!resp.ok()) {
+    throw new Error(`unsubscribe seed failed (${resp.status()})`);
+  }
 }

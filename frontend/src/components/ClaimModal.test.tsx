@@ -11,6 +11,7 @@ import * as api from "../lib/api";
 import { getPendingClaimFamilyId } from "../lib/utils";
 import type { Deadline, FamilyClaimSummary } from "../types";
 import { ClaimModal } from "./ClaimModal";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 const createQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -28,6 +29,12 @@ function LocationProbe() {
 function Host() {
   const location = useLocation();
   return <ClaimModal familyId={5} open onClose={() => {}} currentLocation={location} />;
+}
+
+/** Renders the open guest auth-gate modal with a closable onClose. */
+function ClosableHost({ onClose }: { onClose: () => void }) {
+  const location = useLocation();
+  return <ClaimModal familyId={5} open onClose={onClose} currentLocation={location} />;
 }
 
 const wrap = () => {
@@ -319,5 +326,69 @@ describe("ClaimModal cash-only mode", () => {
     expect(screen.getByRole("radio", { name: /purchase the items/ })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /monetary support/ })).toBeInTheDocument();
     expect(screen.queryByText(/already being shopped for — cash sponsorships only/)).not.toBeInTheDocument();
+  });
+});
+
+describe("ClaimModal Escape", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    cleanup();
+  });
+
+  it("closes on Escape even when focus is outside the dialog", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(null);
+    render(
+      <MemoryRouter initialEntries={["/families/5/wish-list"]}>
+        <QueryClientProvider client={createQueryClient()}>
+          <ToastContainer>
+            <AuthProvider>
+              <CartProvider>
+                <ClosableHost onClose={onClose} />
+              </CartProvider>
+            </AuthProvider>
+          </ToastContainer>
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    // userEvent keys from document.activeElement (the body — outside the
+    // dialog). A focus-scoped backdrop handler would miss this; the
+    // window-level stack listener must catch it.
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("with a dialog stacked on top, Escape closes only the topmost", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onCancel = vi.fn();
+    vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(null);
+    render(
+      <MemoryRouter initialEntries={["/families/5/wish-list"]}>
+        <QueryClientProvider client={createQueryClient()}>
+          <ToastContainer>
+            <AuthProvider>
+              <CartProvider>
+                <ClosableHost onClose={onClose} />
+              </CartProvider>
+            </AuthProvider>
+          </ToastContainer>
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+    // The second dialog mounts later, so its token sits on top of the stack
+    const top = render(<ConfirmDialog open title="Confirm?" onConfirm={vi.fn()} onCancel={onCancel} />);
+
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // The top dialog is gone — Escape now reaches the claim modal
+    top.unmount();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -88,6 +88,12 @@ export const adminInvites = ["adminInvites"] as const;
 /** Admin sent-email log list */
 export const adminSentEmails = ["adminSentEmails"] as const;
 
+/** One sent-email log row in full (history drill-in) — nested under the list key. */
+export const adminSentEmail = (id: number) => ["adminSentEmails", id] as const;
+
+/** The configured sending identity (From line) — env-driven, cache forever. */
+export const adminEmailSender = ["adminEmailSender"] as const;
+
 /** Admin unsubscribe blocklist */
 export const adminEmailUnsubscribes = ["adminEmailUnsubscribes"] as const;
 

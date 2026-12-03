@@ -49,36 +49,6 @@ class TestUnsubscribeUrl:
         assert url.startswith("http://custom.example.com/api/auth/unsubscribe?token=")
 
 
-class TestCheckUnsubscribed:
-    def test_not_unsubscribed(self, db: Session):
-        from app.mail import check_unsubscribed
-
-        result = check_unsubscribed("nobody@example.com", db)
-        assert result is False
-
-    def test_is_unsubscribed(self, db: Session):
-        from app.models import EmailPreference
-        from app.mail import check_unsubscribed
-
-        pref = EmailPreference(email="unsub@example.com", unsubscribed_at=datetime.now(timezone.utc))
-        db.add(pref)
-        db.commit()
-
-        result = check_unsubscribed("unsub@example.com", db)
-        assert result is True
-
-    def test_case_insensitive(self, db: Session):
-        from app.models import EmailPreference
-        from app.mail import check_unsubscribed
-
-        pref = EmailPreference(email="lower@example.com", unsubscribed_at=datetime.now(timezone.utc))
-        db.add(pref)
-        db.commit()
-
-        result = check_unsubscribed("LOWER@EXAMPLE.COM", db)
-        assert result is True
-
-
 class TestSendEmail:
     async def test_returns_sent_true_on_success(self, monkeypatch):
         from app.mail import send_email
@@ -87,24 +57,10 @@ class TestSendEmail:
             return None
 
         mock_send = MagicMock(side_effect=_no_op)
+        # MagicMock db — the unsubscribe gate's query returns no rows, so
+        # the send is never blocked in these unit tests.
         mock_db = MagicMock()
         with patch("app.mail.mail_manager.send_message", mock_send):
-            with patch("app.mail.check_unsubscribed", return_value=False):
-                result = await send_email(
-                    "test@example.com",
-                    "Test Subject",
-                    "<p>Body</p>",
-                    mock_db,
-                    kind=EmailKind.password_reset,
-                )
-
-        assert result == {"sent": True, "reason": None}
-
-    async def test_returns_unsubscribed_when_blocked(self, monkeypatch):
-        from app.mail import send_email
-
-        mock_db = MagicMock()
-        with patch("app.mail.check_unsubscribed", return_value=True):
             result = await send_email(
                 "test@example.com",
                 "Test Subject",
@@ -113,7 +69,34 @@ class TestSendEmail:
                 kind=EmailKind.password_reset,
             )
 
-        assert result == {"sent": False, "reason": "unsubscribed"}
+        assert result == {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": []}
+
+    async def test_returns_unsubscribed_when_blocked(self, db: Session):
+        from app.mail import send_email
+        from app.models import EmailPreference
+
+        db.add(EmailPreference(email="test@example.com", unsubscribed_at=datetime.now(timezone.utc)))
+        db.commit()
+
+        async def _no_op(*args, **kwargs):
+            return None
+
+        with patch("app.mail.mail_manager.send_message", MagicMock(side_effect=_no_op)) as mock_send:
+            result = await send_email(
+                "test@example.com",
+                "Test Subject",
+                "<p>Body</p>",
+                db,
+                kind=EmailKind.password_reset,
+            )
+
+        assert result == {
+            "sent": False,
+            "reason": "unsubscribed",
+            "unsubscribed_emails": ["test@example.com"],
+            "invalid_emails": [],
+        }
+        mock_send.assert_not_called()  # nothing is built or sent
 
     async def test_exempt_bypasses_unsubscribe_check(self, monkeypatch):
         from app.mail import send_email
@@ -124,17 +107,16 @@ class TestSendEmail:
         mock_send = MagicMock(side_effect=_no_op)
         mock_db = MagicMock()
         with patch("app.mail.mail_manager.send_message", mock_send):
-            with patch("app.mail.check_unsubscribed", return_value=True):
-                result = await send_email(
-                    "test@example.com",
-                    "Test Subject",
-                    "<p>Body</p>",
-                    mock_db,
-                    kind=EmailKind.password_reset,
-                    exempt_unsubscribe=True,
-                )
+            result = await send_email(
+                "test@example.com",
+                "Test Subject",
+                "<p>Body</p>",
+                mock_db,
+                kind=EmailKind.password_reset,
+                exempt_unsubscribe=True,
+            )
 
-        assert result == {"sent": True, "reason": None}
+        assert result == {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": []}
 
     async def test_smtp_error_returns_failure(self, monkeypatch):
         from app.mail import send_email
@@ -144,16 +126,15 @@ class TestSendEmail:
 
         mock_db = MagicMock()
         with patch("app.mail.mail_manager.send_message", side_effect=_raise):
-            with patch("app.mail.check_unsubscribed", return_value=False):
-                result = await send_email(
-                    "test@example.com",
-                    "Test Subject",
-                    "<p>Body</p>",
-                    mock_db,
-                    kind=EmailKind.password_reset,
-                )
+            result = await send_email(
+                "test@example.com",
+                "Test Subject",
+                "<p>Body</p>",
+                mock_db,
+                kind=EmailKind.password_reset,
+            )
 
-        assert result == {"sent": False, "reason": "smtp_error"}
+        assert result == {"sent": False, "reason": "smtp_error", "unsubscribed_emails": [], "invalid_emails": []}
 
     async def test_wraps_body_with_branding(self, monkeypatch):
         from app.mail import send_email
@@ -164,14 +145,13 @@ class TestSendEmail:
         mock_send = MagicMock(side_effect=_no_op)
         mock_db = MagicMock()
         with patch("app.mail.mail_manager.send_message", mock_send):
-            with patch("app.mail.check_unsubscribed", return_value=False):
-                await send_email(
-                    "test@example.com",
-                    "Test Subject",
-                    "<p>Custom Body</p>",
-                    mock_db,
-                    kind=EmailKind.family_invite,
-                )
+            await send_email(
+                "test@example.com",
+                "Test Subject",
+                "<p>Custom Body</p>",
+                mock_db,
+                kind=EmailKind.family_invite,
+            )
 
         # Verify the HTML passed to send_message includes branding
         call_args = mock_send.call_args
@@ -189,20 +169,181 @@ class TestSendEmail:
         mock_send = MagicMock(side_effect=_no_op)
         mock_db = MagicMock()
         with patch("app.mail.mail_manager.send_message", mock_send):
-            with patch("app.mail.check_unsubscribed", return_value=False):
-                await send_email(
-                    "test@example.com",
-                    "Test Subject",
-                    "<p>Body</p>",
-                    mock_db,
-                    kind=EmailKind.admin_failure_notice,
-                    user_id=1,
-                    exempt_unsubscribe=True,
-                    include_unsubscribe_link=False,
-                )
+            await send_email(
+                "test@example.com",
+                "Test Subject",
+                "<p>Body</p>",
+                mock_db,
+                kind=EmailKind.admin_failure_notice,
+                user_id=1,
+                exempt_unsubscribe=True,
+                include_unsubscribe_link=False,
+            )
 
         html = mock_send.call_args[0][0].body
         assert "unsubscribe" not in html.lower()
+
+    async def test_footer_link_is_per_recipient_without_cc_bcc(self, monkeypatch):
+        """No CC/BCC: the footer carries the token link bound to the To address."""
+        from app.mail import send_email
+
+        async def _no_op(*args, **kwargs):
+            return None
+
+        mock_send = MagicMock(side_effect=_no_op)
+        mock_db = MagicMock()
+        with patch("app.mail.mail_manager.send_message", mock_send):
+            await send_email(
+                "to@example.com",
+                "Test Subject",
+                "<p>Body</p>",
+                mock_db,
+                kind=EmailKind.custom_message,
+            )
+
+        html = mock_send.call_args[0][0].body
+        assert "/api/auth/unsubscribe?token=" in html
+        assert "/api/auth/unsubscribe/enter" not in html
+
+    @pytest.mark.parametrize("cc_bcc", [(True, False), (False, True), (True, True)])
+    async def test_footer_link_is_enter_email_page_with_cc_or_bcc(self, monkeypatch, cc_bcc):
+        """One shared footer can't carry a per-recipient token: with CC or
+        BCC on the envelope the link is the enter-your-email page, so each
+        recipient unsubscribes their own address (not the To's)."""
+        from app.mail import send_email
+
+        async def _no_op(*args, **kwargs):
+            return None
+
+        mock_send = MagicMock(side_effect=_no_op)
+        mock_db = MagicMock()
+        with patch("app.mail.mail_manager.send_message", mock_send):
+            await send_email(
+                "to@example.com",
+                "Test Subject",
+                "<p>Body</p>",
+                mock_db,
+                kind=EmailKind.custom_message,
+                cc=["cc@example.com"] if cc_bcc[0] else (),
+                bcc=["bcc@example.com"] if cc_bcc[1] else (),
+            )
+
+        html = mock_send.call_args[0][0].body
+        assert "/api/auth/unsubscribe/enter" in html
+        assert "/api/auth/unsubscribe?token=" not in html
+
+    @pytest.mark.parametrize(
+        ("envelope", "invalid"),
+        [
+            ({"cc": ["bad@example.test"]}, [("cc", "bad@example.test")]),
+            ({"bcc": ["bad@example.invalid"]}, [("bcc", "bad@example.invalid")]),
+            (
+                {"cc": ["ok@example.com", "bad@example.test"], "bcc": ["also@example.localhost"]},
+                [("cc", "bad@example.test"), ("bcc", "also@example.localhost")],
+            ),
+        ],
+    )
+    async def test_invalid_cc_bcc_address_named_per_part_and_not_sent(self, monkeypatch, envelope, invalid):
+        """A CC/BCC the app's looser validation accepts but the mail layer
+        rejects (special-use domains) blocks the send and is named with its
+        envelope part — the To address may be perfectly fine, so blaming the
+        recipient would be wrong. Nothing is built or sent."""
+        from app.mail import send_email
+
+        async def _no_op(*args, **kwargs):
+            return None
+
+        mock_send = MagicMock(side_effect=_no_op)
+        mock_db = MagicMock()
+        with patch("app.mail.mail_manager.send_message", mock_send):
+            result = await send_email(
+                "to@example.com",
+                "Test Subject",
+                "<p>Body</p>",
+                mock_db,
+                kind=EmailKind.custom_message,
+                **envelope,
+            )
+
+        assert result == {
+            "sent": False,
+            "reason": "invalid_address",
+            "unsubscribed_emails": [],
+            "invalid_emails": [{"part": part, "address": address} for part, address in invalid],
+        }
+        mock_send.assert_not_called()  # nothing is built or sent
+
+    async def test_invalid_to_address_named_as_to(self, monkeypatch):
+        """A To address the mail layer rejects is named with part "to" —
+        same as the old behavior, now explicit."""
+        from app.mail import send_email
+
+        async def _no_op(*args, **kwargs):
+            return None
+
+        mock_send = MagicMock(side_effect=_no_op)
+        mock_db = MagicMock()
+        with patch("app.mail.mail_manager.send_message", mock_send):
+            result = await send_email(
+                "bad@example.test",
+                "Test Subject",
+                "<p>Body</p>",
+                mock_db,
+                kind=EmailKind.custom_message,
+            )
+
+        assert result == {
+            "sent": False,
+            "reason": "invalid_address",
+            "unsubscribed_emails": [],
+            "invalid_emails": [{"part": "to", "address": "bad@example.test"}],
+        }
+        mock_send.assert_not_called()
+
+    async def test_construction_failure_fallback_names_offender_from_error_info(self, monkeypatch):
+        """Defensive fallback: if MessageSchema construction fails after the
+        up-front envelope check passed (only possible if the two ever
+        disagree — e.g. a fastapi_mail change), the response names the
+        offending envelope field from pydantic's error info instead of
+        blaming the recipient, and nothing is built or sent."""
+        from fastapi_mail import MessageSchema
+        from pydantic import ValidationError
+
+        from app.mail import send_email
+
+        # A real ValidationError with the loc on the cc field — generated
+        # by the mail layer itself, so the test exercises the same error
+        # shape send_email would see.
+        construction_error: ValidationError | None = None
+        try:
+            MessageSchema(recipients=["to@example.com"], body="b", subtype="html", cc=["bad@example.test"])
+            pytest.fail("expected MessageSchema to reject the cc address")
+        except ValidationError as exc:
+            construction_error = exc
+        assert construction_error is not None
+
+        async def _no_op(*args, **kwargs):
+            return None
+
+        mock_send = MagicMock(side_effect=_no_op)
+        mock_db = MagicMock()
+        with patch("app.mail.MessageSchema", side_effect=construction_error), patch("app.mail.mail_manager.send_message", mock_send):
+            result = await send_email(
+                "to@example.com",
+                "Test Subject",
+                "<p>Body</p>",
+                mock_db,
+                kind=EmailKind.custom_message,
+                cc=["ok@example.com"],
+            )
+
+        assert result == {
+            "sent": False,
+            "reason": "invalid_address",
+            "unsubscribed_emails": [],
+            "invalid_emails": [{"part": "cc", "address": "bad@example.test"}],
+        }
+        mock_send.assert_not_called()
 
 
 class TestEmailTemplates:
@@ -646,6 +787,70 @@ class TestUnsubscribeEndpoint:
         pref = db.query(EmailPreference).filter(EmailPreference.email == "upper@example.com").first()
         assert pref is not None
 
+    # -- /unsubscribe/enter: email-entry flow for CC/BCC footers -----------
+
+    def test_enter_get_renders_form_and_writes_nothing(self, test_client: TestClient, db: Session):
+        """The CC/BCC footer page: a form to type one's own address; GET never unsubscribes."""
+        from app.models import EmailPreference
+
+        resp = test_client.get("/api/auth/unsubscribe/enter")
+        assert resp.status_code == 200
+        assert "text/html" in resp.headers["content-type"]
+        assert resp.headers["cache-control"] == "no-store"
+        # The form posts the typed address back to the same path
+        assert 'name="email"' in resp.text
+        assert db.query(EmailPreference).count() == 0
+
+    def test_enter_post_unsubscribes_and_normalises(self, test_client: TestClient, db: Session):
+        from app.models import EmailPreference
+
+        resp = test_client.post("/api/auth/unsubscribe/enter", data={"email": "Enter@Example.com "})
+        assert resp.status_code == 200
+        assert "text/html" in resp.headers["content-type"]
+        assert resp.headers["cache-control"] == "no-store"
+        assert "enter@example.com" in resp.text  # done page names the address
+
+        pref = db.query(EmailPreference).filter(EmailPreference.email == "enter@example.com").first()
+        assert pref is not None
+        assert pref.unsubscribed_at is not None
+
+    def test_enter_post_updates_existing(self, test_client: TestClient, db: Session):
+        from app.models import EmailPreference
+
+        # 2020 is far enough in the past that the handler's now() must differ
+        old_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        pref = EmailPreference(email="again@example.com", unsubscribed_at=old_time)
+        db.add(pref)
+        db.commit()
+
+        resp = test_client.post("/api/auth/unsubscribe/enter", data={"email": "again@example.com"})
+        assert resp.status_code == 200
+
+        db.refresh(pref)
+        assert pref.unsubscribed_at > old_time
+
+    def test_enter_post_invalid_email_rejected(self, test_client: TestClient, db: Session):
+        from app.models import EmailPreference
+
+        resp = test_client.post("/api/auth/unsubscribe/enter", data={"email": "not-an-email"})
+        assert resp.status_code == 400
+        assert db.query(EmailPreference).count() == 0
+
+    def test_enter_post_missing_email_rejected(self, test_client: TestClient, db: Session):
+        from app.models import EmailPreference
+
+        resp = test_client.post("/api/auth/unsubscribe/enter", data={})
+        assert resp.status_code == 400
+        assert db.query(EmailPreference).count() == 0
+
+    def test_enter_post_non_utf8_body_rejected_400(self, test_client: TestClient, db: Session):
+        """A malformed (non-UTF-8) body is a 400, not a 500."""
+        from app.models import EmailPreference
+
+        resp = test_client.post("/api/auth/unsubscribe/enter", content=b"\xff\xfeemail=x@example.com")
+        assert resp.status_code == 400
+        assert db.query(EmailPreference).count() == 0
+
     # -- Token validation ----------------------------------------------------
 
     def test_get_invalid_token(self, test_client: TestClient):
@@ -736,7 +941,7 @@ class TestSendEmailLogging:
                 kind=EmailKind.family_invite,
                 user_id=actor.id,
             )
-        assert result == {"sent": True, "reason": None}
+        assert result == {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": []}
 
         rows = db.query(SentEmail).all()
         assert len(rows) == 1
@@ -747,6 +952,40 @@ class TestSendEmailLogging:
         assert row.user_id == actor.id
         assert row.failure_reason is None
         assert row.sent_at is not None
+        # Only custom-message emails record the email itself — template
+        # kinds keep their subject/body/envelope columns NULL.
+        assert row.subject is None
+        assert row.body_html is None
+        assert row.cc_emails is None
+        assert row.bcc_emails is None
+
+    async def test_custom_message_records_body_and_envelope(self, db: Session):
+        """Custom (freeform admin) sends record the email itself — the admin
+        history view's data (subject, body pre brand-chrome, envelope)."""
+        from app.mail import send_email
+        from app.models import EmailKind, EmailStatus, SentEmail
+
+        async def _no_op(*args, **kwargs):
+            return None
+
+        with patch("app.mail.mail_manager.send_message", MagicMock(side_effect=_no_op)):
+            result = await send_email(
+                "Custom@Example.com",
+                "Subject",
+                "<p>Body</p>",
+                db,
+                kind=EmailKind.custom_message,
+                cc=["Cc@Example.com", "cc@example.com"],
+                bcc=["BCC@x.COM"],
+            )
+        assert result == {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": []}
+
+        row = db.query(SentEmail).one()
+        assert row.status == EmailStatus.sent
+        assert row.subject == "Subject"
+        assert row.body_html == "<p>Body</p>"  # pre brand-chrome
+        assert row.cc_emails == ["cc@example.com"]  # normalized + deduped
+        assert row.bcc_emails == ["bcc@x.com"]
 
     async def test_records_failed_row_on_unsubscribe(self, db: Session):
         from app.mail import send_email
@@ -762,7 +1001,12 @@ class TestSendEmailLogging:
             db,
             kind=EmailKind.claim_confirmation,
         )
-        assert result == {"sent": False, "reason": "unsubscribed"}
+        assert result == {
+            "sent": False,
+            "reason": "unsubscribed",
+            "unsubscribed_emails": ["nope@example.com"],
+            "invalid_emails": [],
+        }
 
         rows = db.query(SentEmail).all()
         assert len(rows) == 1
@@ -770,6 +1014,9 @@ class TestSendEmailLogging:
         assert rows[0].status == EmailStatus.failed
         assert rows[0].failure_reason == "unsubscribed"
         assert rows[0].user_id is None  # not provided
+        # Template kinds record the attempt, but not the email itself.
+        assert rows[0].subject is None
+        assert rows[0].body_html is None
 
     async def test_records_failed_row_on_smtp_error(self, db: Session):
         from app.mail import send_email
@@ -789,7 +1036,7 @@ class TestSendEmailLogging:
                 kind=EmailKind.admin_failure_notice,
                 user_id=actor.id,
             )
-        assert result == {"sent": False, "reason": "smtp_error"}
+        assert result == {"sent": False, "reason": "smtp_error", "unsubscribed_emails": [], "invalid_emails": []}
 
         rows = db.query(SentEmail).all()
         assert len(rows) == 1
@@ -797,6 +1044,62 @@ class TestSendEmailLogging:
         assert rows[0].status == EmailStatus.failed
         assert rows[0].failure_reason == "smtp_error"
         assert rows[0].user_id == actor.id
+
+    async def test_invalid_cc_records_envelope_and_names_the_part(self, db: Session):
+        """A failed envelope validation records the attempt with the
+        requested envelope, and the reason names the failing part (the
+        recipient column alone can't say which field failed)."""
+        from app.mail import send_email
+        from app.models import EmailKind, EmailStatus, SentEmail
+
+        async def _no_op(*args, **kwargs):
+            return None
+
+        with patch("app.mail.mail_manager.send_message", MagicMock(side_effect=_no_op)):
+            result = await send_email(
+                "to@example.com",
+                "Subject",
+                "<p>Body</p>",
+                db,
+                kind=EmailKind.custom_message,
+                cc=["ok@example.com", "bad@example.test"],
+            )
+        assert result["sent"] is False
+        assert result["reason"] == "invalid_address"
+
+        row = db.query(SentEmail).one()
+        assert row.status == EmailStatus.failed
+        assert row.failure_reason == "invalid_address (cc: bad@example.test)"
+        # The requested envelope is kept so the log shows what was addressed.
+        assert row.cc_emails == ["ok@example.com", "bad@example.test"]
+        assert row.body_html == "<p>Body</p>"
+
+    async def test_invalid_to_address_non_custom_kind_keeps_bare_reason(self, db: Session):
+        """Template kinds (no cc/bcc) keep the bare ``invalid_address``
+        reason — the row's recipient_email column already names the address,
+        and the envelope columns stay NULL."""
+        from app.mail import send_email
+        from app.models import EmailKind, EmailStatus, SentEmail
+
+        async def _no_op(*args, **kwargs):
+            return None
+
+        with patch("app.mail.mail_manager.send_message", MagicMock(side_effect=_no_op)):
+            result = await send_email(
+                "bad@example.test",
+                "Subject",
+                "<p>Body</p>",
+                db,
+                kind=EmailKind.family_invite,
+            )
+        assert result["sent"] is False
+        assert result["invalid_emails"] == [{"part": "to", "address": "bad@example.test"}]
+
+        row = db.query(SentEmail).one()
+        assert row.status == EmailStatus.failed
+        assert row.failure_reason == "invalid_address"
+        assert row.cc_emails is None
+        assert row.bcc_emails is None
 
     async def test_one_row_per_attempt(self, db: Session):
         """Two consecutive attempts produce two rows."""

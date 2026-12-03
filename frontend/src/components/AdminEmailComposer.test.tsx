@@ -14,6 +14,11 @@ import { AdminEmailComposer } from "./AdminEmailComposer";
 function wrap(props: Partial<React.ComponentProps<typeof AdminEmailComposer>> = {}) {
   const onClose = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // The preview's From line (the sender query resolves in every open render)
+  vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({
+    from_name: "Kindness Is Magic",
+    from_email: "no-reply@example.com",
+  });
   const utils = render(
     <QueryClientProvider client={queryClient}>
       <ToastContainer>
@@ -64,7 +69,7 @@ describe("AdminEmailComposer", () => {
 
   it("submits the trimmed recipient, subject, and message", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null });
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null, unsubscribed_emails: [], invalid_emails: [] });
 
     wrap();
 
@@ -80,13 +85,15 @@ describe("AdminEmailComposer", () => {
         recipient_email: "Rec@Example.COM",
         subject: "  Hi there  ",
         message: "Line one\n\nLine two",
+        cc_emails: [],
+        bcc_emails: [],
       });
     });
   });
 
   it("sends a blank subject as-is (the api function converts it to null)", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null });
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null, unsubscribed_emails: [], invalid_emails: [] });
 
     wrap();
 
@@ -97,13 +104,15 @@ describe("AdminEmailComposer", () => {
         recipient_email: "rec@example.com",
         subject: "",
         message: "Body text",
+        cc_emails: [],
+        bcc_emails: [],
       });
     });
   });
 
   it("success: shows a success toast and closes", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null });
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null, unsubscribed_emails: [], invalid_emails: [] });
     const { onClose } = wrap();
 
     await fillAndSend(user);
@@ -114,30 +123,192 @@ describe("AdminEmailComposer", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("unsubscribed result: info toast explaining the skipped send, and closes", async () => {
+  it("unsubscribed result: info toast naming the matching address, and closes", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: false, reason: "unsubscribed" });
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({
+      sent: false,
+      reason: "unsubscribed",
+      unsubscribed_emails: ["gone@example.com"],
+      invalid_emails: [],
+    });
     const { onClose } = wrap();
+
+    await fillAndSend(user);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Send skipped — gone@example.com has unsubscribed/)).toBeInTheDocument();
+    });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("unsubscribed result with several addresses: all are named (plural)", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({
+      sent: false,
+      reason: "unsubscribed",
+      unsubscribed_emails: ["one@example.com", "two@example.com"],
+      invalid_emails: [],
+    });
+    wrap();
+
+    await fillAndSend(user);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Send skipped — one@example.com, two@example.com have unsubscribed/)).toBeInTheDocument();
+    });
+  });
+
+  it("unsubscribed result without an address list: falls back to the generic toast", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({
+      sent: false,
+      reason: "unsubscribed",
+      unsubscribed_emails: [],
+      invalid_emails: [],
+    });
+    wrap();
 
     await fillAndSend(user);
 
     await waitFor(() => {
       expect(screen.getByText(/Send skipped — the recipient has unsubscribed/)).toBeInTheDocument();
     });
+  });
+
+  it("sends cc/bcc parsed from the optional fields (normalized, deduped)", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null, unsubscribed_emails: [], invalid_emails: [] });
+
+    wrap();
+
+    // Open the collapsed Cc/Bcc section and fill both fields
+    await user.click(screen.getByText("Cc / Bcc"));
+    await user.type(screen.getByLabelText("Cc (optional)"), "  CC@Example.com , cc@example.com\nb@x.com ");
+    await user.type(screen.getByLabelText("Bcc (optional)"), "B1@X.COM");
+    await fillAndSend(user);
+
+    await waitFor(() => {
+      expect(api.adminSendCustomEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cc_emails: ["cc@example.com", "b@x.com"],
+          bcc_emails: ["b1@x.com"],
+        })
+      );
+    });
+  });
+
+  it("invalid cc/bcc entries: inline errors name them, Send is blocked, and the section can't stay collapsed", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null, unsubscribed_emails: [], invalid_emails: [] });
+
+    wrap();
+
+    await user.click(screen.getByText("Cc / Bcc"));
+    await user.type(screen.getByLabelText("Cc (optional)"), "nope");
+    await user.type(screen.getByLabelText("Bcc (optional)"), "also-bad, fine@x.com");
+
+    // Inline errors name exactly the offending entries (valid entries are not named)
+    expect(await screen.findByText("Invalid email address: nope")).toBeInTheDocument();
+    expect(screen.getByText("Invalid email address: also-bad")).toBeInTheDocument();
+
+    // Send is blocked while an entry is invalid
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+
+    // Closing the section while an error is active reopens it (the reason
+    // must stay visible)
+    const section = screen.getByText("Cc / Bcc").closest("details");
+    await user.click(screen.getByText("Cc / Bcc"));
+    expect(section).toHaveAttribute("open");
+
+    // Fix the entries — the errors clear, Send unblocks, and the send goes
+    // through with only the valid addresses
+    await user.clear(screen.getByLabelText("Cc (optional)"));
+    await user.type(screen.getByLabelText("Cc (optional)"), "ok@x.com");
+    await user.clear(screen.getByLabelText("Bcc (optional)"));
+    await user.type(screen.getByLabelText("Bcc (optional)"), "fine@x.com");
+    await fillAndSend(user);
+
+    await waitFor(() => {
+      expect(api.adminSendCustomEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ cc_emails: ["ok@x.com"], bcc_emails: ["fine@x.com"] })
+      );
+    });
+  });
+
+  it("invalid_address result: error toast naming the failing Cc, and closes", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({
+      sent: false,
+      reason: "invalid_address",
+      unsubscribed_emails: [],
+      invalid_emails: [{ part: "cc", address: "bad@example.test" }],
+    });
+    const { onClose } = wrap();
+
+    await fillAndSend(user);
+
+    // The Cc is named — the recipient (To) is fine, so the toast must not
+    // blame it
+    await waitFor(() => {
+      expect(screen.getByText(/The email could not be sent — invalid address: Cc bad@example\.test/)).toBeInTheDocument();
+    });
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("invalid_address result: error toast about the invalid address, and closes", async () => {
+  it("invalid_address result for the recipient: names the Recipient part", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: false, reason: "invalid_address" });
-    const { onClose } = wrap();
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({
+      sent: false,
+      reason: "invalid_address",
+      unsubscribed_emails: [],
+      invalid_emails: [{ part: "to", address: "bad@example.test" }],
+    });
+    wrap();
+
+    await fillAndSend(user);
+
+    await waitFor(() => {
+      expect(screen.getByText(/The email could not be sent — invalid address: Recipient bad@example\.test/)).toBeInTheDocument();
+    });
+  });
+
+  it("invalid_address result with several addresses: all are named (plural)", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({
+      sent: false,
+      reason: "invalid_address",
+      unsubscribed_emails: [],
+      invalid_emails: [
+        { part: "cc", address: "one@example.test" },
+        { part: "bcc", address: "two@example.invalid" },
+      ],
+    });
+    wrap();
+
+    await fillAndSend(user);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/The email could not be sent — invalid addresses: Cc one@example\.test, Bcc two@example\.invalid/)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("invalid_address result without a list: falls back to the generic toast", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({
+      sent: false,
+      reason: "invalid_address",
+      unsubscribed_emails: [],
+      invalid_emails: [],
+    });
+    wrap();
 
     await fillAndSend(user);
 
     await waitFor(() => {
       expect(screen.getByText(/The email could not be sent — the recipient address is invalid/)).toBeInTheDocument();
     });
-    expect(onClose).toHaveBeenCalled();
   });
 
   it("request failure: error toast from the API error, dialog stays open", async () => {
@@ -160,7 +331,7 @@ describe("AdminEmailComposer", () => {
 
   it("disables Send until both recipient and message are present", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null });
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null, unsubscribed_emails: [], invalid_emails: [] });
     wrap();
 
     const send = screen.getByRole("button", { name: "Send" });
@@ -173,16 +344,21 @@ describe("AdminEmailComposer", () => {
     expect(send).toBeEnabled();
   });
 
-  it("live preview shows the recipient meta line and message paragraphs", async () => {
+  it("live preview shows the From, recipient meta lines, Cc/Bcc lines, and message paragraphs", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null });
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null, unsubscribed_emails: [], invalid_emails: [] });
     wrap();
 
     await user.type(screen.getByLabelText("Recipient"), "rec@example.com");
+    await user.click(screen.getByText("Cc / Bcc"));
+    await user.type(screen.getByLabelText("Cc (optional)"), "cc@example.com");
     await user.type(screen.getByLabelText("Message"), "First paragraph\n\nSecond paragraph");
 
-    // Default subject shown while the subject field is blank
+    // Configured sender in the From line (env-driven, read from the server)
+    expect(screen.getByText("From: Kindness Is Magic <no-reply@example.com>")).toBeInTheDocument();
     expect(screen.getByText("To: rec@example.com — Subject: A message from Kindness Is Magic ✨")).toBeInTheDocument();
+    expect(screen.getByText("Cc: cc@example.com")).toBeInTheDocument();
+    expect(screen.queryByText("Bcc:")).not.toBeInTheDocument();
     expect(screen.getByText("First paragraph")).toBeInTheDocument();
     expect(screen.getByText("Second paragraph")).toBeInTheDocument();
   });
@@ -428,7 +604,7 @@ describe("AdminEmailComposer with recipient options", () => {
 
   it("switching the select to another known recipient sends to it", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null });
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null, unsubscribed_emails: [], invalid_emails: [] });
     wrap({ prefilledRecipient: "alice@example.com", recipientOptions: options });
 
     await user.selectOptions(screen.getByLabelText("Recipient"), "ray@example.com");
@@ -442,7 +618,7 @@ describe("AdminEmailComposer with recipient options", () => {
 
   it("selecting Other… reveals the free-text field and sends to it", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null });
+    vi.spyOn(api, "adminSendCustomEmail").mockResolvedValue({ sent: true, reason: null, unsubscribed_emails: [], invalid_emails: [] });
     wrap({ prefilledRecipient: "alice@example.com", recipientOptions: options });
 
     await user.selectOptions(screen.getByLabelText("Recipient"), "other");

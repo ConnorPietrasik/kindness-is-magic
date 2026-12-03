@@ -710,11 +710,35 @@ export interface ReferrerInviteEmailItem {
 export interface SentEmailSummary {
   id: number;
   recipient_email: string;
+  /**
+   * The sent subject — only custom-message rows carry one. Optional: the
+   * list endpoint omits the key entirely when the Subject column isn't
+   * requested (column filter), so `undefined` as well as `null` occur.
+   */
+  subject?: string | null;
   kind: EmailKind;
   status: EmailStatus;
   failure_reason: string | null;
   sent_at: string;
   sender_name: string | null;
+}
+
+/**
+ * One sent-email log row in full — the admin history drill-in. Mirrors
+ * SentEmailDetail: the summary plus the saved envelope and body (body is
+ * the rendered HTML pre brand-chrome; null/empty for non-custom rows and
+ * for rows logged before recording began).
+ */
+export interface SentEmailDetail extends SentEmailSummary {
+  body_html: string | null;
+  cc_emails: string[];
+  bcc_emails: string[];
+}
+
+/** The configured sending identity (the From line of every app email). Mirrors EmailSenderInfo. */
+export interface SenderInfo {
+  from_name: string;
+  from_email: string;
 }
 
 /** Payload for an admin custom-email send. Mirrors AdminSendEmailRequest. */
@@ -724,6 +748,10 @@ export interface AdminSendEmailPayload {
   subject: string | null;
   /** Plain text, never HTML. */
   message: string;
+  /** Extra CC envelope addresses (blank → []). */
+  cc_emails: string[];
+  /** Extra BCC envelope addresses (blank → []). */
+  bcc_emails: string[];
 }
 
 /** Outcome of an admin custom-email send attempt. Mirrors AdminSendEmailResult. */
@@ -731,6 +759,13 @@ export interface AdminSendEmailResult {
   sent: boolean;
   /** "unsubscribed", "invalid_address", or "smtp_error" when `sent` is false. */
   reason: "unsubscribed" | "invalid_address" | "smtp_error" | null;
+  /** Non-empty only for an "unsubscribed" block — exactly which To/Cc/Bcc
+      addresses matched, so the admin can fix them and retry. */
+  unsubscribed_emails: string[];
+  /** Non-empty only for an "invalid_address" failure — exactly which
+      envelope field (`part`) and address the mail layer rejected, so the
+      admin can fix it and retry. */
+  invalid_emails: { part: "to" | "cc" | "bcc"; address: string }[];
 }
 
 /** One row of the unsubscribe blocklist. Mirrors EmailPreferenceSummary. */

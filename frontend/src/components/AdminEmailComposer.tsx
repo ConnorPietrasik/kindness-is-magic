@@ -26,24 +26,29 @@
  * `prefilledSubject` / `prefilledMessage`, which land in the form on open
  * (the admin still edits before sending); `onSent` fires with the
  * recipient address after a successful send only, so the entry point can
- * react (e.g. mark the donor thanked). Sends via
- * POST /api/admin/emails/send, which reuses the shared send path: the
- * unsubscribe gate applies (unsubscribed recipients are blocked and
- * reported), and one SentEmail row (kind custom_message) is recorded per
- * attempt — so the sent-email log is invalidated on every completed attempt.
+ * react (e.g. mark the donor thanked). An optional Cc / Bcc section adds
+ * envelope addresses — the server's unsubscribe gate covers To + Cc + Bcc,
+ * and a blocked send's toast names the matching address(es). Sends via
+ * POST /api/admin/emails/send, which reuses the shared send path:
+ * the unsubscribe gate applies, and one SentEmail row (kind
+ * custom_message) is recorded per attempt — including the subject, body,
+ * and envelope — so the sent-email log is invalidated on every completed
+ * attempt.
  */
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { DEFAULT_PANEL_WIDTH, getMaxPanelWidth, MIN_PANEL_WIDTH, PARKED_PANEL_WIDTH, useResizablePanel } from "../hooks/useResizablePanel";
-import { adminSendCustomEmail } from "../lib/api";
+import { adminGetEmailSender, adminSendCustomEmail } from "../lib/api";
 import { CUSTOM_EMAIL_DEFAULT_SUBJECT, splitMessageParagraphs } from "../lib/emailPreview";
-import { adminSentEmails } from "../lib/queryKeys";
+import { adminEmailSender, adminSentEmails } from "../lib/queryKeys";
 import { formatApiError } from "../lib/utils";
+import { isValidEmail, parseManualEmails } from "../lib/validators";
 import type { AdminSendEmailPayload } from "../types";
 import { Button } from "./Button";
 import { EmailPreviewFrame } from "./EmailPreviewFrame";
+import { ErrorBox } from "./ErrorBox";
 import { FormField } from "./FormField";
 
 /** Select value for the "Other…" free-text recipient option. */
@@ -103,6 +108,9 @@ export function AdminEmailComposer({
   const [otherRecipient, setOtherRecipient] = useState("");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
+  // Cc/Bcc free text (parsed on send; blank → no envelope addresses)
+  const [ccText, setCcText] = useState("");
+  const [bccText, setBccText] = useState("");
 
   const {
     width,
@@ -179,11 +187,34 @@ export function AdminEmailComposer({
       }
       setSubject(prefilledSubject ?? "");
       setMessage(prefilledMessage ?? "");
+      setCcText("");
+      setBccText("");
     }
   }, [open, prefilledRecipient, prefillMatch, prefilledSubject, prefilledMessage]);
 
   const trimmedRecipient = recipient.trim();
-  const canSend = trimmedRecipient.length > 0 && message.trim().length > 0;
+
+  // Cc/Bcc parsed for the payload and the preview (blank → no addresses).
+  const ccEmails = parseManualEmails(ccText);
+  const bccEmails = parseManualEmails(bccText);
+
+  // Obvious typos are flagged before submit — the server stays the authority
+  // (it also enforces the length limit and the mail layer's stricter rules).
+  const invalidCc = ccEmails.filter((email) => !isValidEmail(email));
+  const invalidBcc = bccEmails.filter((email) => !isValidEmail(email));
+  const hasCcBccError = invalidCc.length > 0 || invalidBcc.length > 0;
+
+  const canSend = trimmedRecipient.length > 0 && message.trim().length > 0 && !hasCcBccError;
+
+  // The configured From line for the preview (env-driven on the server,
+  // changes only with a deploy — cache forever). The drawer is always
+  // mounted by its page, so fetch only while it is open.
+  const { data: sender } = useQuery({
+    queryKey: adminEmailSender,
+    queryFn: adminGetEmailSender,
+    enabled: open,
+    staleTime: Infinity,
+  });
 
   const sendMut = useMutation({
     mutationFn: (data: AdminSendEmailPayload) => adminSendCustomEmail(data),
@@ -196,9 +227,25 @@ export function AdminEmailComposer({
         // Only a real delivery counts (skipped sends above don't reach here).
         onSent?.(trimmedRecipient);
       } else if (result.reason === "unsubscribed") {
-        toast.info("Send skipped — the recipient has unsubscribed from our emails.");
+        // The response names exactly which To/Cc/Bcc address(es) matched.
+        const blocked = result.unsubscribed_emails ?? [];
+        toast.info(
+          blocked.length > 0
+            ? `Send skipped — ${blocked.join(", ")} ${blocked.length === 1 ? "has" : "have"} unsubscribed from our emails.`
+            : "Send skipped — the recipient has unsubscribed from our emails."
+        );
       } else if (result.reason === "invalid_address") {
-        toast.error("The email could not be sent — the recipient address is invalid.");
+        // The response names exactly which To/Cc/Bcc address(es) the mail
+        // layer rejected — the To may be fine, so don't blame the recipient.
+        const invalid = result.invalid_emails ?? [];
+        const partLabels = { to: "Recipient", cc: "Cc", bcc: "Bcc" } as const;
+        toast.error(
+          invalid.length > 0
+            ? `The email could not be sent — invalid ${invalid.length === 1 ? "address" : "addresses"}: ${invalid
+                .map((entry) => `${partLabels[entry.part]} ${entry.address}`)
+                .join(", ")}`
+            : "The email could not be sent — the recipient address is invalid."
+        );
       } else {
         toast.error("The email could not be sent (SMTP error). Please try again.");
       }
@@ -224,6 +271,8 @@ export function AdminEmailComposer({
       recipient_email: trimmedRecipient,
       subject, // blank → null in the api function (server applies the default)
       message,
+      cc_emails: ccEmails,
+      bcc_emails: bccEmails,
     });
   }
 
@@ -408,6 +457,53 @@ export function AdminEmailComposer({
                   }}
                 />
                 <p className="text-right text-xs text-gray-400">{message.length}/5000</p>
+
+                {/* Optional envelope addresses — collapsed so the To/subject/
+                    message form stays compact. */}
+                <details
+                  className="rounded-lg border border-gray-200 bg-gray-50"
+                  onToggle={(e) => {
+                    // An invalid address blocks Send — keep the reason
+                    // visible: the section can't stay collapsed while an
+                    // error is active (it starts collapsed).
+                    if (hasCcBccError && !e.currentTarget.open) e.currentTarget.open = true;
+                  }}
+                >
+                  <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium text-gray-700">Cc / Bcc</summary>
+                  <div className="flex flex-col gap-3 px-3 pb-3">
+                    <FormField
+                      label="Cc"
+                      labelSuffix="(optional)"
+                      as="textarea"
+                      fieldProps={{
+                        value: ccText,
+                        onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setCcText(e.target.value),
+                        placeholder: "One address per line, or comma-separated…",
+                        rows: 2,
+                        autoComplete: "off",
+                      }}
+                    />
+                    {invalidCc.length > 0 && (
+                      <ErrorBox message={`Invalid email address${invalidCc.length > 1 ? "es" : ""}: ${invalidCc.join(", ")}`} />
+                    )}
+                    <FormField
+                      label="Bcc"
+                      labelSuffix="(optional)"
+                      as="textarea"
+                      fieldProps={{
+                        value: bccText,
+                        onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setBccText(e.target.value),
+                        placeholder: "One address per line, or comma-separated…",
+                        rows: 2,
+                        autoComplete: "off",
+                      }}
+                    />
+                    {invalidBcc.length > 0 && (
+                      <ErrorBox message={`Invalid email address${invalidBcc.length > 1 ? "es" : ""}: ${invalidBcc.join(", ")}`} />
+                    )}
+                  </div>
+                </details>
+
                 <div className="mt-1 flex justify-end gap-3">
                   <Button type="button" variant="secondary" onClick={onClose}>
                     Cancel
@@ -418,8 +514,15 @@ export function AdminEmailComposer({
                 </div>
               </div>
 
-              {/* Live preview — same line-break rule as the server's rendering */}
-              <EmailPreviewFrame to={trimmedRecipient || null} subject={subject.trim() || CUSTOM_EMAIL_DEFAULT_SUBJECT}>
+              {/* Live preview — same line-break rule as the server's rendering,
+                  with the configured From line and the Cc/Bcc envelope */}
+              <EmailPreviewFrame
+                to={trimmedRecipient || null}
+                from={sender ?? null}
+                cc={ccEmails.length > 0 ? ccEmails : null}
+                bcc={bccEmails.length > 0 ? bccEmails : null}
+                subject={subject.trim() || CUSTOM_EMAIL_DEFAULT_SUBJECT}
+              >
                 {paragraphs.length > 0 ? (
                   paragraphs.map((lines, i) => (
                     <p key={i} className="mb-3">

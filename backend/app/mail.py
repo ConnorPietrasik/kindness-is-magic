@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 import jwt
 from fastapi_mail import ConnectionConfig, FastMail, MessageSchema
-from pydantic import ValidationError
+from pydantic import BaseModel, NameEmail, ValidationError
 from sqlalchemy.orm import Session
 
 from app.auth import SECRET_KEY, ALGORITHM
@@ -108,10 +108,16 @@ def _unsubscribe_url(email: str) -> str:
     return f"{base}{path}?{params}"
 
 
-def check_unsubscribed(email: str, db: Session) -> bool:
-    """Query the preference table. Returns True if unsubscribed_at is not null."""
-    pref = db.query(EmailPreference).filter(EmailPreference.email == email.lower()).first()
-    return pref is not None and pref.unsubscribed_at is not None
+def _unsubscribe_enter_url() -> str:
+    """Link to the public enter-your-email unsubscribe page.
+
+    A single shared message carries one footer, so a per-recipient token
+    link (which binds exactly one address) is wrong whenever the envelope
+    has CC/BCC recipients — the link would only cover the To address and
+    would unsubscribe the wrong person for everyone else. Those emails link
+    here instead, and the recipient types their own address.
+    """
+    return f"{APP_BASE_URL}/api/auth/unsubscribe/enter"
 
 
 # ---------------------------------------------------------------------------
@@ -126,15 +132,153 @@ def _record_sent_email(
     user_id: int | None,
     status: EmailStatus,
     failure_reason: str | None,
+    *,
+    subject: str | None = None,
+    body_html: str | None = None,
+    cc_emails: list[str] | None = None,
+    bcc_emails: list[str] | None = None,
 ) -> None:
     """Insert + commit one ``SentEmail`` row for a send attempt.
 
     Exception to the "no ``commit()`` in helper functions" rule: ``send_email``
     owns the send outcome, and the log row must persist independently of the
     caller's transaction (e.g. a failed send that the route turns into a 500).
+
+    ``subject`` / ``body_html`` / ``cc_emails`` / ``bcc_emails`` record the
+    email itself (body as passed to ``send_email`` — pre brand-chrome — and
+    the requested envelope, normalized) so the admin history view can show
+    what was (attempted to be) sent. Only ``custom_message`` rows carry
+    these: the other kinds hold fixed template bodies, and persisting a copy
+    of every one is just space. ``send_email`` passes them on every attempt
+    of a custom send, blocked ones included. An empty envelope (nothing
+    requested) is stored as NULL, like the never-requested columns of the
+    other kinds — the history API reports both as ``[]``.
     """
-    db.add(SentEmail(user_id=user_id, recipient_email=to_addr, kind=kind, status=status, failure_reason=failure_reason))
+    # Only custom (freeform admin) emails record the email itself — the
+    # other kinds' bodies are fixed templates (see docstring).
+    if kind != EmailKind.custom_message:
+        subject = None
+        body_html = None
+        cc_emails = None
+        bcc_emails = None
+
+    db.add(
+        SentEmail(
+            user_id=user_id,
+            recipient_email=to_addr,
+            kind=kind,
+            status=status,
+            failure_reason=failure_reason,
+            subject=subject,
+            body_html=body_html,
+            cc_emails=cc_emails or None,
+            bcc_emails=bcc_emails or None,
+        )
+    )
     db.commit()
+
+
+def _normalize_cc_bcc(addresses: list[str]) -> list[str]:
+    """Normalize a CC/BCC list: strip + lowercase, drop empties, dedupe
+    (first occurrence wins) — same convention as campaign ``extra_emails``."""
+    seen: set[str] = set()
+    normalized: list[str] = []
+    for address in addresses:
+        email = address.strip().lower()
+        if email and email not in seen:
+            seen.add(email)
+            normalized.append(email)
+    return normalized
+
+
+def _unsubscribed_addresses(addresses: list[str], db: Session) -> list[str]:
+    """Return the addresses on the unsubscribe blocklist (input order, deduped).
+
+    One query over the union — the gate checks the whole envelope (To +
+    CC + BCC), not just the primary recipient. A row blocks only when
+    ``unsubscribed_at`` is set.
+    """
+    unique = list(dict.fromkeys(addresses))
+    if not unique:
+        return []
+    blocked = {
+        row[0]
+        for row in db.query(EmailPreference.email)
+        .filter(EmailPreference.email.in_(unique), EmailPreference.unsubscribed_at.is_not(None))
+        .all()
+    }
+    return [address for address in unique if address in blocked]
+
+
+class _NameEmailProbe(BaseModel):
+    """Run the mail layer's strict address check (``NameEmail``) on one address.
+
+    This is the same validator ``MessageSchema`` applies to recipients/cc/bcc
+    at construction — a probe that passes means construction cannot fail on
+    that address (e.g. special-use domains like ``.test`` are rejected here
+    and there, while the app's own looser ``validate_email`` accepts them).
+    """
+
+    address: NameEmail
+
+
+def _invalid_envelope_addresses(
+    to_addr: str,
+    cc_addrs: list[str],
+    bcc_addrs: list[str],
+) -> list[tuple[str, str, str]]:
+    """Check the whole envelope (To + CC + BCC) against strict address validation.
+
+    Returns ``(part, address, message)`` for every address the mail layer
+    would reject, in To → CC → BCC order — ``[]`` when the whole envelope is
+    valid. The message names the syntax/domain class, never the address
+    (PII rule: it may go in logs).
+    """
+    offenders: list[tuple[str, str, str]] = []
+    for part, addresses in (("to", [to_addr]), ("cc", cc_addrs), ("bcc", bcc_addrs)):
+        for address in addresses:
+            try:
+                _NameEmailProbe(address=address)
+            except ValidationError as exc:
+                offenders.append((part, address, exc.errors()[0]["msg"] if exc.errors() else "unknown"))
+    return offenders
+
+
+def _invalid_address_reason(offenders: list[tuple[str, str, str]]) -> str:
+    """The ``failure_reason`` for an envelope validation failure.
+
+    A lone To failure stays bare ``invalid_address`` — the row's
+    ``recipient_email`` column already names that address. Otherwise the
+    first non-To offender is named so the log row shows which envelope field
+    failed (part + one address fits the String(255) column); every offender
+    is named in the response, and so in the toast.
+    """
+    for part, address, _ in offenders:
+        if part != "to":
+            return f"invalid_address ({part}: {address})"
+    return "invalid_address"
+
+
+def _construction_offenders(exc: ValidationError) -> list[tuple[str, str]]:
+    """Best-effort ``(part, address)`` pairs from a ``MessageSchema`` ValidationError.
+
+    Fallback for the defensive catch in ``send_email``: the up-front
+    envelope check runs the same ``NameEmail`` validation the schema applies,
+    so this only runs if construction ever fails on something the check
+    didn't see (e.g. a fastapi_mail change). Maps pydantic's ``loc`` field
+    back to the envelope part and takes the offending string from
+    ``input``; errors on non-envelope fields are skipped, so the result is
+    ``[]`` when the failure can't be attributed.
+    """
+    parts = {"recipients": "to", "cc": "cc", "bcc": "bcc"}
+    offenders: list[tuple[str, str]] = []
+    for error in exc.errors():
+        loc = error.get("loc") or ()
+        part = parts.get(loc[0]) if loc else None
+        address = error.get("input")
+        if part is not None and isinstance(address, str):
+            offenders.append((part, address))
+    return offenders
 
 
 async def send_email(
@@ -146,31 +290,111 @@ async def send_email(
     user_id: int | None = None,
     exempt_unsubscribe: bool = False,
     include_unsubscribe_link: bool = True,
+    cc: list[str] = (),
+    bcc: list[str] = (),
 ) -> dict:
     """Send an email via SMTP.
 
+    * ``cc`` / ``bcc`` are extra envelope addresses, normalized internally
+      (strip + lower, deduped). The unsubscribe gate covers **all** of To +
+      CC + BCC — an explicit opt-out beats a forgotten CC: when any of them
+      is unsubscribed the whole send is blocked (nothing is built or sent)
+      and the result names the matching addresses in ``unsubscribed_emails``
+      so the caller can tell the admin what to fix. Transactional callers
+      pass no cc/bcc, so their gate behavior is unchanged.
     * Checks unsubscribe unless ``exempt_unsubscribe=True``.
-    * Wraps body with a branded header and optional unsubscribe footer.
+    * Wraps body with a branded header and optional unsubscribe footer. The
+      footer's link is per-recipient (a signed token bound to the To address)
+      — except when the envelope has CC/BCC recipients, where one shared
+      footer can't be per-recipient, so it links the enter-your-email page
+      and each recipient unsubscribes their own address.
     * Records one ``SentEmail`` log row per attempt (``user_id`` is the actor
-      whose action triggered the send, NULL when unauthenticated).
-    * Never raises: an address the mail layer's strict validation rejects
-      (e.g. special-use domains like ``.test``, which the app's own looser
-      validation accepts) is recorded as failed with reason
-      ``invalid_address``; SMTP failures are logged at ERROR level and
-      recorded with reason ``smtp_error``. Escaping an exception here would
-      wedge the campaign delivery worker on one recipient forever.
-    * Returns ``{"sent": bool, "reason": str | None}``.
+      whose action triggered the send, NULL when unauthenticated). Custom
+      (freeform admin) sends also record the subject, the body as passed
+      here (pre brand-chrome), and the requested envelope — on every attempt,
+      blocked ones included; the other kinds store NULL (their bodies are
+      templates).
+    * Never raises: the whole envelope (To + CC + BCC) is checked against
+      the mail layer's strict validation before anything is built — an
+      address it rejects (e.g. special-use domains like ``.test``, which the
+      app's own looser validation accepts) is recorded as failed with reason
+      ``invalid_address`` and named (part + address) in the result's
+      ``invalid_emails``; SMTP failures are logged at ERROR level and
+      recorded with reason ``smtp_error``. If message construction itself
+      fails (which the up-front check makes essentially impossible), it is
+      recorded the same way, naming the offender best-effort from pydantic's
+      error info. Escaping an exception here would wedge the campaign
+      delivery worker on one recipient forever.
+    * Returns ``{"sent": bool, "reason": str | None, "unsubscribed_emails":
+      list[str], "invalid_emails": list[{"part", "address"}]}`` —
+      ``unsubscribed_emails`` is non-empty only for an unsubscribed block,
+      ``invalid_emails`` only for an envelope validation failure.
     """
     to_addr = to.lower()
+    cc_addrs = _normalize_cc_bcc(cc)
+    bcc_addrs = _normalize_cc_bcc(bcc)
 
-    # Unsubscribe gate (skip for exempt emails like password resets)
-    if not exempt_unsubscribe and check_unsubscribed(to_addr, db):
-        logger.info("Email suppressed (unsubscribed): kind=%s", kind)
-        _record_sent_email(db, to_addr, kind, user_id, EmailStatus.failed, "unsubscribed")
-        return {"sent": False, "reason": "unsubscribed"}
+    # Unsubscribe gate (skip for exempt emails like password resets). No
+    # address in the log — PII rule.
+    if not exempt_unsubscribe:
+        blocked = _unsubscribed_addresses([to_addr, *cc_addrs, *bcc_addrs], db)
+        if blocked:
+            logger.info("Email suppressed (unsubscribed): kind=%s", kind)
+            _record_sent_email(
+                db,
+                to_addr,
+                kind,
+                user_id,
+                EmailStatus.failed,
+                "unsubscribed",
+                subject=subject,
+                body_html=html_body,
+                cc_emails=cc_addrs,
+                bcc_emails=bcc_addrs,
+            )
+            return {"sent": False, "reason": "unsubscribed", "unsubscribed_emails": blocked, "invalid_emails": []}
 
-    # Build full HTML with branded header and optional unsubscribe footer
-    unsubscribe_url = _unsubscribe_url(to_addr) if include_unsubscribe_link else None
+    # Strict envelope validation — the same NameEmail check MessageSchema
+    # runs at construction, run up front so a failing CC/BCC is named as such
+    # (blaming the recipient would be wrong: the To address may be fine).
+    offenders = _invalid_envelope_addresses(to_addr, cc_addrs, bcc_addrs)
+    if offenders:
+        # No address in the log — PII rule (the msg names the domain class).
+        logger.error(
+            "Envelope address failed mail validation (kind=%s, parts=%s): %s",
+            kind,
+            "/".join(dict.fromkeys(part for part, _, _ in offenders)),
+            offenders[0][2],
+        )
+        _record_sent_email(
+            db,
+            to_addr,
+            kind,
+            user_id,
+            EmailStatus.failed,
+            _invalid_address_reason(offenders),
+            subject=subject,
+            body_html=html_body,
+            cc_emails=cc_addrs,
+            bcc_emails=bcc_addrs,
+        )
+        return {
+            "sent": False,
+            "reason": "invalid_address",
+            "unsubscribed_emails": [],
+            "invalid_emails": [{"part": part, "address": address} for part, address, _ in offenders],
+        }
+
+    # Build full HTML with branded header and optional unsubscribe footer.
+    # With CC/BCC on the envelope the shared footer can't carry a
+    # per-recipient token link — it would only cover the To address — so
+    # everyone gets the enter-your-email page instead.
+    if not include_unsubscribe_link:
+        unsubscribe_url = None
+    elif cc_addrs or bcc_addrs:
+        unsubscribe_url = _unsubscribe_enter_url()
+    else:
+        unsubscribe_url = _unsubscribe_url(to_addr)
     full_html = _wrap_email(html_body, unsubscribe_url)
 
     try:
@@ -182,21 +406,67 @@ async def send_email(
             recipients=[to_addr],
             body=full_html,
             subtype="html",
+            cc=cc_addrs,
+            bcc=bcc_addrs,
         )
         await mail_manager.send_message(message)
         logger.info("Email sent: kind=%s", kind)
-        _record_sent_email(db, to_addr, kind, user_id, EmailStatus.sent, None)
-        return {"sent": True, "reason": None}
+        _record_sent_email(
+            db,
+            to_addr,
+            kind,
+            user_id,
+            EmailStatus.sent,
+            None,
+            subject=subject,
+            body_html=html_body,
+            cc_emails=cc_addrs,
+            bcc_emails=bcc_addrs,
+        )
+        return {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": []}
     except ValidationError as exc:
+        # Defensive fallback — the up-front envelope check runs the same
+        # NameEmail validation MessageSchema applies, so this only fires if
+        # construction fails on something the check didn't see (e.g. a
+        # fastapi_mail change). Name the offending envelope field from
+        # pydantic's error info when it is on one (``[]`` otherwise) —
+        # never blame the To address outright.
         first = exc.errors()[0] if exc.errors() else {}
         # No address in the log — PII rule (the msg names the domain class).
-        logger.error("Recipient address failed mail validation (kind=%s): %s", kind, first.get("msg", "unknown"))
-        _record_sent_email(db, to_addr, kind, user_id, EmailStatus.failed, "invalid_address")
-        return {"sent": False, "reason": "invalid_address"}
+        logger.error("Message construction failed (kind=%s): %s", kind, first.get("msg", "unknown"))
+        _record_sent_email(
+            db,
+            to_addr,
+            kind,
+            user_id,
+            EmailStatus.failed,
+            "invalid_address",
+            subject=subject,
+            body_html=html_body,
+            cc_emails=cc_addrs,
+            bcc_emails=bcc_addrs,
+        )
+        return {
+            "sent": False,
+            "reason": "invalid_address",
+            "unsubscribed_emails": [],
+            "invalid_emails": [{"part": part, "address": address} for part, address in _construction_offenders(exc)],
+        }
     except Exception as exc:  # noqa: BLE001
         logger.error("SMTP error sending email (kind=%s): %s", kind, exc)
-        _record_sent_email(db, to_addr, kind, user_id, EmailStatus.failed, "smtp_error")
-        return {"sent": False, "reason": "smtp_error"}
+        _record_sent_email(
+            db,
+            to_addr,
+            kind,
+            user_id,
+            EmailStatus.failed,
+            "smtp_error",
+            subject=subject,
+            body_html=html_body,
+            cc_emails=cc_addrs,
+            bcc_emails=bcc_addrs,
+        )
+        return {"sent": False, "reason": "smtp_error", "unsubscribed_emails": [], "invalid_emails": []}
 
 
 # ---------------------------------------------------------------------------

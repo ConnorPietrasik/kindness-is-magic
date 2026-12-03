@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useDeadlineBanner } from "../hooks/useDeadlineBanner";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { claimFamily } from "../lib/api";
 import { CASH_CLAIM_GROCERIES_AMOUNT_USD } from "../lib/constants";
 import { donorClaims, familyWishList, publicFamilies } from "../lib/queryKeys";
@@ -24,6 +25,12 @@ interface ClaimModalProps {
 }
 
 export function ClaimModal({ familyId, open, onClose, currentLocation, cashOnly }: ClaimModalProps) {
+  // Close on Escape through the shared open-dialogs stack (window-level, so
+  // it also works with focus outside the dialog) — but only while this
+  // dialog is topmost, so a popup stacked on top of it closes first
+  // (src/hooks/useDialogEscape.ts).
+  useDialogEscape(open, onClose);
+
   if (!open) return null;
 
   const handleBackdropClick = (e: React.MouseEvent) => {
@@ -31,14 +38,7 @@ export function ClaimModal({ familyId, open, onClose, currentLocation, cashOnly 
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4"
-      onClick={handleBackdropClick}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
-      role="presentation"
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4" onClick={handleBackdropClick} role="presentation">
       <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true">
         <AuthGateContent familyId={familyId} onClose={onClose} currentLocation={currentLocation} cashOnly={cashOnly} />
       </div>
