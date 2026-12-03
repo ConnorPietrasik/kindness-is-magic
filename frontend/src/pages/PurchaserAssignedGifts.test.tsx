@@ -83,7 +83,6 @@ const mockWishDetail: WishDetail = {
   person_id: 1,
   person_given_name: "Alice",
   person_family_name: "The Johnsons",
-  shoppable: null,
 };
 
 function listResponse(wishes: PurchaserWishSummary[]): PurchaserWishListResponse {

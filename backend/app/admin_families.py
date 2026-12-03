@@ -7,7 +7,7 @@ import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import func, or_
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
@@ -16,11 +16,9 @@ from app.display_ids import compute_display_ids
 from app.models import (
     Family,
     FamilyVerificationStatus,
-    Person,
     Referrer,
     User,
     UserRole,
-    Wish,
     WishApprovalStatus,
     WishLockLevel,
 )
@@ -62,21 +60,6 @@ from app.search_sort import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-def mark_family_wishes_shoppable(db: Session, family_id: int) -> None:
-    """Mark every active wish of a family shoppable (the cash-only invariant).
-
-    Covers the family wish (direct ``family_id``) and person wishes through
-    the family's persons. Idempotent; does not commit — caller owns the
-    transaction.
-    """
-    person_ids = [row[0] for row in db.query(Person.id).filter(Person.family_id == family_id).all()]
-    conditions = [Wish.family_id == family_id]
-    if person_ids:
-        conditions.append(Wish.person_id.in_(person_ids))
-    for wish in db.query(Wish).filter(Wish.deleted_at.is_(None), or_(*conditions)).all():
-        wish.shoppable = True
 
 
 family_admin_router = APIRouter(
@@ -445,14 +428,9 @@ def update_family(
             raise HTTPException(status_code=422, detail="The assigned delivery person has already been deleted")
         if delivery_user.role != UserRole.delivery:
             raise HTTPException(status_code=422, detail="User is not a delivery person")
-    was_cash_only = fam.cash_only
     partial_update(fam, body, exclude={"family_wish"})
     if body.family_wish is not None:
         attach_family_wish(db, fam, body.family_wish)
-    # The cash-only flip is the moment shopping for the whole family starts —
-    # clear every active wish to shop. One-way: unlocking clears nothing.
-    if body.cash_only is True and not was_cash_only:
-        mark_family_wishes_shoppable(db, fam.id)
     db.commit()
     db.refresh(fam)
     logger.info("Admin updated family (id=%s)", fam_id)

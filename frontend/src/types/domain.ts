@@ -359,10 +359,6 @@ export interface WishListSummary {
   received_at: string | null;
   purchaser_note: string | null;
   printed_at: string | null;
-  /** Admin-only "cleared to shop" marker. Present only when the `columns`
-   * param requests the column (absent otherwise) — the shoppable *filter*
-   * works independently of the column's visibility. */
-  shoppable?: boolean;
   created_at: string | null;
 }
 
@@ -407,8 +403,6 @@ export interface AdminWishUpdate {
   purchased_where?: string | null;
   received_at?: string | null;
   purchaser_note?: string | null;
-  /** Admin-only "cleared to shop" marker (omitted = no-op). */
-  shoppable?: boolean;
 }
 
 /** Mirrors WishDetail — full wish with person context (returned by detail endpoint).
@@ -417,8 +411,6 @@ export interface WishDetail extends WishSummary {
   person_id: number | null;
   person_given_name: string | null;
   person_family_name: string | null;
-  /** Admin-only "cleared to shop" marker — null in purchaser-context responses. */
-  shoppable: boolean | null;
 }
 
 /** Payload for creating a single wish (person_id inferred from route). */

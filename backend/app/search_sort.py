@@ -450,7 +450,6 @@ WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "id": Wish.id,
     "size": Wish.size,
     "color": Wish.color,
-    "shoppable": Wish.shoppable,
     "purchased_at": Wish.purchased_at,
     "purchased_where": Wish.purchased_where,
     "received_at": Wish.received_at,

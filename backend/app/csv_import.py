@@ -780,11 +780,6 @@ def _process_people(
         db.add(person)
         db.flush()
 
-        # Creation rule: wishes born on a cash-only family are born shoppable
-        # (the family was resolved above, so it is in the session).
-        family = db.get(Family, family_id)
-        shoppable = family.cash_only if family is not None else False
-
         # Create wish(es) based on age
         if age >= 18:
             # Adult: one 'adult' wish
@@ -794,7 +789,6 @@ def _process_people(
                 description=wish_desc,
                 size=size,
                 color=color,
-                shoppable=shoppable,
             )
             db.add(wish)
         else:
@@ -805,7 +799,6 @@ def _process_people(
                 description=wish_desc,
                 size=size,
                 color=color,
-                shoppable=shoppable,
             )
             fun_wish_obj = Wish(
                 person_id=person.id,
@@ -813,7 +806,6 @@ def _process_people(
                 description=fun_wish,
                 size=None,
                 color=None,
-                shoppable=shoppable,
             )
             db.add_all([practical_wish, fun_wish_obj])
 

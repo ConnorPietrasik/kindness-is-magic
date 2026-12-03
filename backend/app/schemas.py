@@ -1264,19 +1264,14 @@ class WishDetail(WishSummary):
     person_id: int | None = None
     person_given_name: str | None = None
     person_family_name: str | None = None
-    # Admin-only "cleared to shop" marker — present when built with
-    # ``build_wish_detail(include_shoppable=True)`` (admin endpoints); null in
-    # purchaser responses.
-    shoppable: bool | None = None
 
 
 class AdminWishUpdate(BaseModel):
     """Admin-only partial update for a wish.
 
-    Includes definition fields (type, description, size, color),
+    Includes definition fields (type, description, size, color) and
     purchase-tracking fields (assigned_to_id, purchased_at, purchased_where,
-    received_at, purchaser_note), and the admin-only ``shoppable`` marker
-    (omitted = no-op; plain bool, no clearing sentinels).
+    received_at, purchaser_note).
     """
 
     type: WishType | None = None
@@ -1289,7 +1284,6 @@ class AdminWishUpdate(BaseModel):
     purchased_where: clearable_text(200)
     received_at: clearable_datetime()
     purchaser_note: clearable_text(400)
-    shoppable: bool | None = None
 
     @field_validator("description")
     @classmethod
@@ -1392,8 +1386,6 @@ class WishListSummary(BaseModel):
     received_at: datetime | None = None
     purchaser_note: str | None = None
     printed_at: datetime | None = None
-    # Admin-only "cleared to shop" marker (see Wish.shoppable).
-    shoppable: bool | None = None
     created_at: datetime | None = None
 
 

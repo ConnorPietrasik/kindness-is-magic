@@ -232,11 +232,10 @@ export default function HelpAdmin() {
               <p>
                 Also hidden by default: <strong>Color</strong> (usually already in the description text), <strong>Printed</strong> (when the
                 wish's card was last marked printed — sortable, with a date-range filter in the header), <strong>Cash Only</strong>{" "}
-                (shopping has started, so the family accepts cash sponsorships only), <strong>Shoppable</strong> (the internal "cleared to
-                shop" marker — the wish is fine to shop for even though its family isn't cash-only), <strong>Sponsored</strong> (the family
-                has an active sponsorship), and <strong>Family Approval</strong> (where the family is in the approval flow: entering wishes,
-                waiting on the referrer, waiting on the admin, or fully approved). Toggle them on from the column menu, and use the matching
-                filters above the table to narrow the list.
+                (shopping has started, so the family accepts cash sponsorships only), <strong>Sponsored</strong> (the family has an active
+                sponsorship), and <strong>Family Approval</strong> (where the family is in the approval flow: entering wishes, waiting on
+                the referrer, waiting on the admin, or fully approved). Toggle them on from the column menu, and use the matching filters
+                above the table to narrow the list.
               </p>
               <h3>Batch assign</h3>
               <p>

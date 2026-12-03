@@ -163,7 +163,7 @@ describe("useColumnOrder", () => {
     // "type" is now directly left of "family_name" (which shifted one right).
     expect(order.indexOf("type")).toBe(order.indexOf("family_name") - 1);
     expect(order.indexOf("family_name")).toBe(6);
-    expect(order).toHaveLength(30);
+    expect(order).toHaveLength(29);
   });
 
   it("moveBy skips hidden columns when visibleKeys is provided (right)", () => {

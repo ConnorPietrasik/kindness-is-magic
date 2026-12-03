@@ -99,7 +99,6 @@ def list_wishes(
     family_cash_only: bool | None = Query(None),
     family_sponsored: bool | None = Query(None),
     family_wish_approval_status: WishApprovalStatus | None = Query(None),
-    shoppable: bool | None = Query(None),
     columns: str | None = Query(None),
     sort: str | None = Query(None),
     # Per-column text search: one optional param per text-searchable field
@@ -247,8 +246,6 @@ def list_wishes(
             query = query.filter(WISH_DATE_RANGE_FIELDS[field] < _pacific_day_start(to_day + timedelta(days=1)))
     if wish_type is not None:
         query = query.filter(Wish.type == wish_type)
-    if shoppable is not None:
-        query = query.filter(Wish.shoppable == shoppable)
     # Owner-family state filters: match across both family paths (the
     # person's family or the wish's direct family), like family_id.
     if family_cash_only is not None:
@@ -588,7 +585,7 @@ def get_wish(
     """Get a single wish with person context (null person for family wishes)."""
     wish = get_active_or_404(db, Wish, wish_id, "Wish not found")
     person = get_or_404(db, Person, wish.person_id, "Person not found") if wish.person_id is not None else None
-    return WishDetail(**build_wish_detail(wish, person, db, include_shoppable=True))
+    return WishDetail(**build_wish_detail(wish, person, db))
 
 
 @admin_wishes_router.patch("/{wish_id}")
@@ -623,7 +620,7 @@ def update_wish(
     db.refresh(wish)
 
     logger.info("Admin updated wish (id=%d)", wish_id)
-    return WishDetail(**build_wish_detail(wish, person, db, include_shoppable=True))
+    return WishDetail(**build_wish_detail(wish, person, db))
 
 
 @admin_wishes_router.post("/{wish_id}/mark-purchased")
@@ -653,7 +650,7 @@ def mark_purchased(
     db.refresh(wish)
 
     logger.info("Admin marked wish (id=%d) as purchased", wish_id)
-    return WishDetail(**build_wish_detail(wish, person, db, include_shoppable=True))
+    return WishDetail(**build_wish_detail(wish, person, db))
 
 
 @admin_wishes_router.post("/{wish_id}/unmark-purchased")
@@ -689,7 +686,7 @@ def unmark_purchased(
     db.refresh(wish)
 
     logger.info("Admin unmarked wish (id=%d) as purchased", wish_id)
-    return WishDetail(**build_wish_detail(wish, person, db, include_shoppable=True))
+    return WishDetail(**build_wish_detail(wish, person, db))
 
 
 @admin_wishes_router.post("/{wish_id}/mark-printed")
@@ -712,7 +709,7 @@ def mark_printed(
     db.refresh(wish)
 
     logger.info("Admin marked wish (id=%d) as printed", wish_id)
-    return WishDetail(**build_wish_detail(wish, person, db, include_shoppable=True))
+    return WishDetail(**build_wish_detail(wish, person, db))
 
 
 @admin_wishes_router.post("/{wish_id}/unmark-printed")
@@ -738,4 +735,4 @@ def unmark_printed(
     db.refresh(wish)
 
     logger.info("Admin unmarked wish (id=%d) as printed", wish_id)
-    return WishDetail(**build_wish_detail(wish, person, db, include_shoppable=True))
+    return WishDetail(**build_wish_detail(wish, person, db))

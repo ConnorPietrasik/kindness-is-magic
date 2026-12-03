@@ -429,11 +429,6 @@ class Wish(Base):
     purchased_where: Mapped[str | None] = mapped_column(String(200), nullable=True)
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     purchaser_note: Mapped[str | None] = mapped_column(String(400), nullable=True)
-    # Admin-set "cleared to shop" marker (admin-only visibility): the wish is
-    # fine to shop for even though its family isn't cash-only-locked. Auto-set
-    # when the owner family becomes cash-only and for wishes created on a
-    # cash-only family; never auto-cleared. Admin-write only.
-    shoppable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     # When the wish card was last marked printed (explicit action — the sheet
     # pages and list pages never stamp it on read).
     printed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

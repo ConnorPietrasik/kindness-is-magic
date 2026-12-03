@@ -48,7 +48,6 @@ const mockWish1: WishListSummary = {
   received_at: null,
   purchaser_note: null,
   printed_at: null,
-  shoppable: false,
   created_at: "2025-11-01T09:30:00Z",
 };
 
@@ -85,7 +84,6 @@ const mockWish2: WishListSummary = {
   received_at: "2025-12-20T00:00:00Z",
   purchaser_note: "Got a great deal",
   printed_at: null,
-  shoppable: true,
   created_at: "2025-11-02T10:00:00Z",
 };
 
@@ -122,7 +120,6 @@ const mockFamilyWish: WishListSummary = {
   received_at: null,
   purchaser_note: null,
   printed_at: null,
-  shoppable: false,
   created_at: "2025-11-03T08:00:00Z",
 };
 
@@ -150,7 +147,6 @@ const mockWishDetail: WishDetail = {
   person_id: 10,
   person_given_name: "Alice",
   person_family_name: "The Johnsons",
-  shoppable: false,
 };
 
 const mockUser: UserDropdownItem = {
@@ -1521,134 +1517,6 @@ describe("AdminWishes", () => {
       await waitFor(() => {
         expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored: undefined }));
       });
-    });
-  });
-
-  it("keeps the Shoppable column hidden by default and renders the cart marker when enabled", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
-    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
-
-    wrap(<AdminWishes />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Alice")).toBeInTheDocument();
-    });
-
-    // Hidden by default
-    expect(screen.queryByRole("button", { name: "Sort by Shoppable" })).not.toBeInTheDocument();
-
-    // …but available in the ColumnToggle popover
-    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
-    await user.click(screen.getByLabelText("Shoppable"));
-    await user.click(screen.getByRole("button", { name: "Apply" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Sort by Shoppable" })).toBeInTheDocument();
-    });
-
-    // The shoppable row (LEGO set) gets the cart marker; the plain row doesn't
-    const shoppableRow = screen.getByText("LEGO set").closest("tr");
-    expect(shoppableRow).toContainElement(screen.getByRole("img", { name: "Shoppable" }));
-    const plainRow = screen.getByText("Winter jacket").closest("tr");
-    expect(plainRow).not.toContainElement(screen.getByRole("img", { name: "Shoppable" }));
-
-    // The header sorts via the standard asc → desc cycle
-    const lastListParams = () => {
-      const calls = (api.adminListWishes as ReturnType<typeof vi.spyOn>).mock.calls;
-      return calls[calls.length - 1]?.[0] as AdminWishesListParams | undefined;
-    };
-    const shoppableHeader = () => screen.getByRole("button", { name: /Sort by Shoppable/ });
-    await user.click(shoppableHeader());
-    await waitFor(() => expect(lastListParams()?.sort).toBe("shoppable"));
-    await user.click(shoppableHeader());
-    await waitFor(() => expect(lastListParams()?.sort).toBe("-shoppable"));
-  });
-
-  it("sends the shoppable filter param from the select", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
-    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
-
-    wrap(<AdminWishes />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Alice")).toBeInTheDocument();
-    });
-
-    const lastListParams = () => {
-      const calls = (api.adminListWishes as ReturnType<typeof vi.spyOn>).mock.calls;
-      return calls[calls.length - 1]?.[0] as AdminWishesListParams | undefined;
-    };
-
-    // Default is not sent
-    expect(lastListParams()?.shoppable).toBeUndefined();
-
-    await user.selectOptions(screen.getByLabelText("Shoppable filter"), "true");
-    await waitFor(() => expect(lastListParams()?.shoppable).toBe(true));
-
-    await user.selectOptions(screen.getByLabelText("Shoppable filter"), "false");
-    await waitFor(() => expect(lastListParams()?.shoppable).toBe(false));
-
-    // Back to default drops the param
-    await user.selectOptions(screen.getByLabelText("Shoppable filter"), "all");
-    await waitFor(() => expect(lastListParams()?.shoppable).toBeUndefined());
-  });
-
-  it("edit form toggles shoppable and omits it from the payload when unchanged", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
-    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
-    vi.spyOn(api, "adminGetWish").mockResolvedValue(mockWishDetail);
-    vi.spyOn(api, "adminUpdateWish").mockResolvedValue(mockWishDetail);
-
-    wrap(<AdminWishes />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Alice")).toBeInTheDocument();
-    });
-
-    const editButtons = screen.getAllByText("Edit");
-    await user.click(editButtons[0]!);
-
-    await waitFor(() => {
-      expect(screen.getByText("Edit Wish")).toBeInTheDocument();
-    });
-
-    // Unchecked (the detail's shoppable is false). The checkbox's accessible
-    // name carries the internal-use hint; scope to role to avoid the
-    // "Shoppable filter" select.
-    const shoppableCheckbox = screen.getByRole("checkbox", { name: /Shoppable/ });
-    expect(shoppableCheckbox).not.toBeChecked();
-
-    // Save an unrelated change — unchanged shoppable stays out of the payload
-    await user.clear(screen.getByLabelText("Color"));
-    await user.type(screen.getByLabelText("Color"), "Blue");
-    await user.click(screen.getByText("Update"));
-
-    await waitFor(() => {
-      expect(api.adminUpdateWish).toHaveBeenCalledWith(1, expect.objectContaining({ color: "Blue" }));
-    });
-    const unchangedCall = (api.adminUpdateWish as ReturnType<typeof vi.spyOn>).mock.calls[0];
-    expect(unchangedCall[1]).not.toHaveProperty("shoppable");
-
-    // The form closes on save — reopen and toggle the checkbox (fresh query —
-    // the input is re-created on reopen)
-    await waitFor(() => {
-      expect(screen.queryByText("Edit Wish")).not.toBeInTheDocument();
-    });
-    await user.click(screen.getAllByText("Edit")[0]!);
-    const reopenedCheckbox = () => screen.getByRole("checkbox", { name: /Shoppable/ });
-    await waitFor(() => {
-      expect(reopenedCheckbox()).toBeInTheDocument();
-    });
-    expect(reopenedCheckbox()).not.toBeChecked();
-
-    await user.click(reopenedCheckbox());
-    await user.click(screen.getByText("Update"));
-
-    await waitFor(() => {
-      expect(api.adminUpdateWish).toHaveBeenCalledWith(1, expect.objectContaining({ shoppable: true }));
     });
   });
 });

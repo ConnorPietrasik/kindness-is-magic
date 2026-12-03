@@ -49,7 +49,6 @@ const wishBase = {
   received_at: null,
   purchaser_note: null,
   printed_at: null,
-  shoppable: false,
 };
 
 const personWish: WishListSummary = {
@@ -109,7 +108,6 @@ const mockWishDetail: WishDetail = {
   person_id: 1,
   person_given_name: "Alice",
   person_family_name: "The Johnsons",
-  shoppable: false,
 };
 
 function listResponse(wishes: WishListSummary[]): WishListResponse {
