@@ -54,6 +54,7 @@ export default function PurchaserAssignedGifts() {
           columnSearch={PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH}
           sortFields={PURCHASER_ASSIGNED_GIFT_SORT_FIELDS}
           familyColumn={{ key: "family_display_id", sortable: false }}
+          linkDisplayIds={false}
           detailFn={purchaserGetWish}
           updateFn={purchaserUpdateWish}
           markPurchasedFn={purchaserMarkPurchased}

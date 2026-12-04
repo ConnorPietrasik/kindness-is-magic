@@ -72,6 +72,52 @@ describe("DisplayId", () => {
     });
   });
 
+  describe("wish formats (owner id + type suffix)", () => {
+    it("links referrer and family parts of a person wish (R-F-PA)", () => {
+      const { container } = renderDisplayId({ displayId: "2-1-1A", familyId: 10, referrerId: 2 });
+      const referrerLink = screen.getByRole("link", { name: "2" });
+      expect(referrerLink).toHaveAttribute("href", "/admin/referrers/2/families");
+      const familyLink = screen.getByRole("link", { name: "1" });
+      expect(familyLink).toHaveAttribute("href", "/admin/families/10/people");
+      // Person part (with suffix) stays plain text
+      expect(screen.getAllByRole("link")).toHaveLength(2);
+      expect(container.textContent).toBe("2-1-1A");
+    });
+
+    it("links referrer and family parts of a family wish (R-F-F)", () => {
+      const { container } = renderDisplayId({ displayId: "2-1-F", familyId: 10, referrerId: 2 });
+      const referrerLink = screen.getByRole("link", { name: "2" });
+      expect(referrerLink).toHaveAttribute("href", "/admin/referrers/2/families");
+      const familyLink = screen.getByRole("link", { name: "1" });
+      expect(familyLink).toHaveAttribute("href", "/admin/families/10/people");
+      expect(screen.getAllByRole("link")).toHaveLength(2);
+      expect(container.textContent).toBe("2-1-F");
+    });
+
+    it("links the family part of an orphan-family wish (0-1-F) without a referrer link", () => {
+      const { container } = renderDisplayId({ displayId: "0-1-F", familyId: 10, referrerId: 0 });
+      expect(screen.queryByRole("link", { name: "0" })).not.toBeInTheDocument();
+      const familyLink = screen.getByRole("link", { name: "1" });
+      expect(familyLink).toHaveAttribute("href", "/admin/families/10/people");
+      expect(container.textContent).toBe("0-1-F");
+    });
+
+    it("renders a non-enumerable family wish (0-F) as plain text", () => {
+      renderDisplayId({ displayId: "0-F", familyId: 10 });
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+      expect(screen.getByText("0-F")).toBeInTheDocument();
+    });
+
+    it("renders scoped and non-enumerable wish IDs (1-F, 1A, 0A) as plain text", () => {
+      for (const id of ["1-F", "1A", "0A"]) {
+        const rendered = renderDisplayId({ displayId: id, familyId: 10 });
+        expect(rendered.container.textContent).toBe(id);
+        expect(rendered.container.querySelector("a")).toBeNull();
+        rendered.unmount();
+      }
+    });
+  });
+
   describe("special / scoped values", () => {
     it("renders PENDING as plain text", () => {
       renderDisplayId({ displayId: "PENDING", familyId: 10 });

@@ -596,7 +596,11 @@ function PeopleTable({
               // "wishes" is one logical column — adults get a single
               // colSpan=2 cell, children get one cell per wish type.
               const personCells: Record<string, React.ReactNode> = {
-                display_id: <Td className="whitespace-nowrap text-xs text-gray-400">{p.display_id}</Td>,
+                display_id: (
+                  <Td className="whitespace-nowrap text-xs text-gray-400">
+                    <DisplayId displayId={p.display_id} familyId={p.family_id} />
+                  </Td>
+                ),
                 given_name: <Td className="font-medium text-gray-900">{p.given_name}</Td>,
                 age: <Td>{p.age}</Td>,
                 wishes:

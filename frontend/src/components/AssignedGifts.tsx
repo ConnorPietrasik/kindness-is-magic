@@ -51,6 +51,7 @@ import { ColumnHeader } from "./ColumnHeader";
 import { ColumnToggle } from "./ColumnToggle";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DatePicker } from "./DatePicker";
+import { DisplayId } from "./DisplayId";
 import { DraggableTh } from "./DraggableTh";
 import { FilterInput } from "./FilterInput";
 import { FilterSelect } from "./FilterSelect";
@@ -77,6 +78,12 @@ import { WishTypeBadge } from "./WishTypeBadge";
 export interface AssignedGiftRow extends MarkPurchasedDialogWish {
   id: number;
   display_id: string | null;
+  /**
+   * Family DB id — both variants carry it (the purchaser response uses it for
+   * the public wishlist link). Drives the DisplayId family link in the admin
+   * variant; the purchaser variant renders the cell as plain text.
+   */
+  family_id?: number;
   type: WishType;
   description: string;
   size: string | null;
@@ -202,6 +209,13 @@ export interface AssignedGiftsViewProps<
    * only — purchaser responses carry no family PII).
    */
   familyColumn: { key: string; sortable: boolean };
+  /**
+   * Admin: display IDs are flat hierarchical IDs and the admin can open the
+   * linked pages, so the cell renders them with clickable referrer/family
+   * parts. Purchaser: plain text (the links point at admin pages the
+   * purchaser can't open).
+   */
+  linkDisplayIds: boolean;
   /** Fetch a single wish by id (for the inline edit form). */
   detailFn: (id: number) => Promise<WishDetail>;
   /** Update the purchase-tracking fields on a wish. */
@@ -436,6 +450,7 @@ export function AssignedGiftsView<
   columnSearch,
   sortFields,
   familyColumn,
+  linkDisplayIds,
   detailFn,
   updateFn,
   markPurchasedFn,
@@ -823,7 +838,11 @@ export function AssignedGiftsView<
               // (admin: family_wish_approval_status, purchaser: wish_approval_status).
               const approvalStatus = w.family_wish_approval_status ?? w.wish_approval_status;
               const wishCells: Record<string, React.ReactNode> = {
-                display_id: <Td className="whitespace-nowrap font-mono text-xs">{w.display_id ?? "—"}</Td>,
+                display_id: (
+                  <Td className="whitespace-nowrap font-mono text-xs">
+                    {linkDisplayIds ? <DisplayId displayId={w.display_id} familyId={w.family_id ?? 0} /> : (w.display_id ?? "—")}
+                  </Td>
+                ),
                 person_given_name: <Td>{w.person_given_name ?? "Family"}</Td>,
                 person_role: <Td>{w.person_role ? personRoleLabel(w.person_role) : "—"}</Td>,
                 person_age: <Td>{w.person_age ?? "—"}</Td>,

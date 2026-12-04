@@ -22,6 +22,7 @@ import { Card } from "../components/Card";
 import { ClearViewButton } from "../components/ClearViewButton";
 import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
@@ -510,24 +511,34 @@ function MatchPaymentModal({ payment, onClose, onMatched }: { payment: ZeffyPaym
                 </div>
 
                 <ul className="mt-2 space-y-1.5">
-                  {donor.claims.map((claim) => (
-                    <li key={claim.claim_id} className="flex items-center justify-between gap-2 text-sm">
-                      <label className="flex min-w-0 items-center gap-2">
-                        <input
-                          type="checkbox"
-                          aria-label={`Match sponsorship ${claim.claim_id} (family ${claim.family.display_id})`}
-                          checked={selected.has(claim.claim_id)}
-                          onChange={() => toggleClaim(claim.claim_id)}
-                          className="h-4 w-4 shrink-0 rounded border-gray-300"
-                        />
-                        <span className="truncate">
-                          Family {claim.family.display_id}
-                          {claim.includes_groceries ? " + groceries" : ""}
-                        </span>
-                      </label>
-                      <span className="shrink-0 text-xs font-medium text-gray-600">${claim.line_total_usd}</span>
-                    </li>
-                  ))}
+                  {donor.claims.map((claim) => {
+                    // A non-enumerable family (e.g. soft-deleted) has no stable display ID —
+                    // display IDs are positions among *active* families — so show the raw PK.
+                    const familyLabel = claim.family.display_id === "0" ? `#${claim.family.id}` : claim.family.display_id;
+                    return (
+                      <li key={claim.claim_id} className="flex items-center justify-between gap-2 text-sm">
+                        <label className="flex min-w-0 items-center gap-2">
+                          <input
+                            type="checkbox"
+                            aria-label={`Match sponsorship ${claim.claim_id} (family ${familyLabel})`}
+                            checked={selected.has(claim.claim_id)}
+                            onChange={() => toggleClaim(claim.claim_id)}
+                            className="h-4 w-4 shrink-0 rounded border-gray-300"
+                          />
+                          <span className="truncate">
+                            Family{" "}
+                            {claim.family.display_id === "0" ? (
+                              <span>#{claim.family.id}</span>
+                            ) : (
+                              <DisplayId displayId={claim.family.display_id} familyId={claim.family.id} />
+                            )}
+                            {claim.includes_groceries ? " + groceries" : ""}
+                          </span>
+                        </label>
+                        <span className="shrink-0 text-xs font-medium text-gray-600">${claim.line_total_usd}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             );

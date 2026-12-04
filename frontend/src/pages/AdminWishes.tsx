@@ -29,6 +29,7 @@ import { ColumnHeader } from "../components/ColumnHeader";
 import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DatePicker } from "../components/DatePicker";
+import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
 import { FilterInput } from "../components/FilterInput";
 import { FilterSelect } from "../components/FilterSelect";
@@ -650,7 +651,11 @@ export default function AdminWishes() {
             <TableBody>
               {wishes.map((w) => {
                 const wishCells: Record<string, React.ReactNode> = {
-                  display_id: <Td className="whitespace-nowrap font-mono text-xs">{w.display_id ?? "—"}</Td>,
+                  display_id: (
+                    <Td className="whitespace-nowrap font-mono text-xs">
+                      <DisplayId displayId={w.display_id} familyId={w.family_id} />
+                    </Td>
+                  ),
                   person_given_name: (
                     <Td>
                       {/* person_given_name is null only for family wishes — person_id is

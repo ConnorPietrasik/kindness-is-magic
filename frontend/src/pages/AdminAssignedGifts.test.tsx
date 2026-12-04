@@ -185,10 +185,18 @@ describe("AdminAssignedGifts", () => {
     });
 
     expect(listSpy).toHaveBeenCalledWith(expect.objectContaining({ assigned_to_id: 42 }));
-    // Person wish and family wish both render with their display ids
+    // Person wish and family wish both render with their display ids, with
+    // the referrer/family parts linking to their admin pages (admin variant)
     expect(screen.getByText("LEGO")).toBeInTheDocument();
-    expect(screen.getByText("2-1-1A")).toBeInTheDocument();
-    expect(screen.getByText("2-2-F")).toBeInTheDocument();
+    const personIdCell = screen.getByRole("cell", { name: "2-1-1A" });
+    expect(within(personIdCell).getByRole("link", { name: "2" })).toHaveAttribute("href", "/admin/referrers/2/families");
+    expect(within(personIdCell).getByRole("link", { name: "1" })).toHaveAttribute("href", "/admin/families/5/people");
+    const familyIdCell = screen.getByRole("cell", { name: "2-2-F" });
+    // Both segments of "2-2-F" read "2", so assert the links by position
+    const familyIdLinks = within(familyIdCell).getAllByRole("link");
+    expect(familyIdLinks).toHaveLength(2);
+    expect(familyIdLinks[0]).toHaveAttribute("href", "/admin/referrers/2/families");
+    expect(familyIdLinks[1]).toHaveAttribute("href", "/admin/families/6/people");
   });
 
   it("links the family column to the admin family page", async () => {

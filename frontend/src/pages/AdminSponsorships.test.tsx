@@ -98,6 +98,9 @@ describe("AdminSponsorships", () => {
     expect(aliceRow).toHaveTextContent("The Example Family");
     expect(aliceRow).toHaveTextContent("Active");
     expect(within(aliceRow).getByRole("link", { name: "View" })).toHaveAttribute("href", "/donor/claims/1");
+    // Display ID parts link to the referrer's families and the family's people
+    expect(within(aliceRow).getByRole("link", { name: "2" })).toHaveAttribute("href", "/admin/referrers/2/families");
+    expect(within(aliceRow).getByRole("link", { name: "1" })).toHaveAttribute("href", "/admin/families/5/people");
 
     // Cancelled cash row: name + cancellation date + Unpaid + Restore button
     const bobRow = screen.getByText("bob@example.com").closest("tr")!;

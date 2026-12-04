@@ -1,4 +1,3 @@
-Make the wish display-id clickable by section on the manage wishes page
 Individually resizable columns for admin pages
 Table UI redesign; have all the filters be inside their own columns instead of up top maybe?
 Add a way to print wish cards without the borders and such; the cards themselves were professionally printed on expensive paper, but they need the info added on

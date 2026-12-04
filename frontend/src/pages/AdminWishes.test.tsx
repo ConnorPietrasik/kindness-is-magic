@@ -229,10 +229,17 @@ describe("AdminWishes", () => {
     expect(screen.getByText("Winter jacket")).toBeInTheDocument();
     expect(screen.getByText("LEGO set")).toBeInTheDocument();
 
-    // ID column (visible by default) shows each wish's display_id
+    // ID column (visible by default) shows each wish's display_id, with the
+    // referrer/family parts linking to their admin pages
     expect(screen.getByRole("columnheader", { name: "ID" })).toBeInTheDocument();
-    expect(screen.getByText("2-1-1A")).toBeInTheDocument();
-    expect(screen.getByText("2-1-2B")).toBeInTheDocument();
+    const wishRow1 = screen.getByText("Winter jacket").closest("tr");
+    expect(wishRow1).not.toBeNull();
+    expect(wishRow1).toHaveTextContent("2-1-1A");
+    const wishRow2 = screen.getByText("LEGO set").closest("tr");
+    expect(wishRow2).not.toBeNull();
+    expect(wishRow2).toHaveTextContent("2-1-2B");
+    expect(within(wishRow1!).getByRole("link", { name: "2" })).toHaveAttribute("href", "/admin/referrers/2/families");
+    expect(within(wishRow1!).getByRole("link", { name: "1" })).toHaveAttribute("href", "/admin/families/5/people");
   });
 
   it("renders Family for family wish rows (null person) and offers the Family filter option", async () => {
@@ -259,8 +266,10 @@ describe("AdminWishes", () => {
     // Type badge shows the family type
     expect(screen.getByText("family")).toBeInTheDocument();
 
-    // Family wish row shows its display_id
-    expect(screen.getByText("2-1-F")).toBeInTheDocument();
+    // Family wish row shows its display_id, with referrer/family parts linked
+    expect(row).toHaveTextContent("2-1-F");
+    expect(within(row!).getByRole("link", { name: "2" })).toHaveAttribute("href", "/admin/referrers/2/families");
+    expect(within(row!).getByRole("link", { name: "1" })).toHaveAttribute("href", "/admin/families/5/people");
 
     // Type filter offers a Family option
     expect(screen.getByRole("option", { name: "Family" })).toBeInTheDocument();

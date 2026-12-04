@@ -3,12 +3,19 @@
  *
  * Family format:  `{referrer_id}-{family_seq}`   (e.g. "2-1")
  * Person format:  `{referrer_id}-{family_seq}-{person_seq}` (e.g. "2-1-1")
+ * Wish format:    owner display_id + wish-type suffix — person wishes get a
+ *                 bare letter ("2-1-1A"), family wishes get "-F" ("2-1-F").
+ *                 The referrer/family parts link as above; the suffix stays
+ *                 plain text.
  *
  * The referrer part links to the referrer's families page.
  * The family part links to the family's people page.
  *
- * Special / scoped values (PENDING, REJECTED, DELETED, single-segment)
- * are rendered as plain text.
+ * Special / scoped values are rendered as plain text: PENDING, REJECTED,
+ * DELETED, single-segment IDs (scoped positions, "0A"/"1A" wish IDs), and
+ * two-segment wish IDs of non-enumerable or scoped owners ("0-F", "1-F") —
+ * a real family ID's second segment is always a numeric position, never a
+ * wish-type marker.
  */
 
 import { Link } from "react-router-dom";
@@ -50,8 +57,12 @@ export function DisplayId({ displayId, familyId, referrerId }: DisplayIdProps) {
   const resolvedReferrerId = referrerId ?? parseReferrerId(displayId);
   const hasReferrerLink = resolvedReferrerId != null && resolvedReferrerId > 0;
 
-  // Family format: "R-F"
-  if (segments.length === 2) {
+  // Family format: "R-F". The second segment is the family's position, so
+  // it is numeric; a non-numeric second segment ("0-F" — non-enumerable
+  // family, "1-F" — scoped view) marks a wish ID with no enumerable family
+  // to link, so it renders as plain text below.
+  const secondSegment = segments[1];
+  if (segments.length === 2 && secondSegment != null && /^\d+$/.test(secondSegment)) {
     return (
       <>
         {hasReferrerLink ? (
@@ -69,7 +80,8 @@ export function DisplayId({ displayId, familyId, referrerId }: DisplayIdProps) {
     );
   }
 
-  // Person format: "R-F-P"
+  // Person format: "R-F-P" — also matches person wishes "R-F-P{A|B|X}" and
+  // family wishes "R-F-F" (the third segment stays plain text either way)
   if (segments.length === 3) {
     return (
       <>

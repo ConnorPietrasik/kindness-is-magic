@@ -19,6 +19,7 @@ import { Card } from "../components/Card";
 import { ClearViewButton } from "../components/ClearViewButton";
 import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
 import { FilterInput } from "../components/FilterInput";
 import { FilterSelect } from "../components/FilterSelect";
@@ -38,7 +39,7 @@ import { adminListClaims, adminRestoreClaim } from "../lib/api";
 import { adminClaims, familyWishList, publicFamilies } from "../lib/queryKeys";
 import { route } from "../lib/routes";
 import { formatDateTime } from "../lib/utils";
-import { type AdminClaim, type AdminClaimsListParams, type ClaimFamilyInfo, isPendingCash } from "../types";
+import { type AdminClaim, type AdminClaimsListParams, isPendingCash } from "../types";
 
 const STATUS_FILTERS: { value: "" | "active" | "cancelled"; label: string }[] = [
   { value: "", label: "All" },
@@ -68,15 +69,6 @@ function sanitizeView(raw: unknown): Partial<AdminSponsorshipsView> {
 /* ------------------------------------------------------------------ */
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
-
-/**
- * A non-enumerable family (e.g. soft-deleted) has no stable display ID —
- * display IDs are positions among *active* families — so show the raw PK,
- * the only stable identifier left.
- */
-function familyLabel(fam: Pick<ClaimFamilyInfo, "id" | "display_id">): string {
-  return fam.display_id === "0" ? `#${fam.id}` : fam.display_id;
-}
 
 export default function AdminSponsorships() {
   const toast = useToast();
@@ -225,7 +217,16 @@ export default function AdminSponsorships() {
                   family: (
                     <Td className="text-sm">
                       <div className="text-gray-900">{claim.family_name}</div>
-                      <div className="mt-0.5 text-[11px] text-gray-500">{familyLabel(claim.family)}</div>
+                      {/* A non-enumerable family (e.g. soft-deleted) has no stable display ID —
+                          display IDs are positions among *active* families — so show the raw
+                          PK, the only stable identifier left. */}
+                      <div className="mt-0.5 text-[11px] text-gray-500">
+                        {claim.family.display_id === "0" ? (
+                          <span>#{claim.family.id}</span>
+                        ) : (
+                          <DisplayId displayId={claim.family.display_id} familyId={claim.family.id} />
+                        )}
+                      </div>
                     </Td>
                   ),
                   commitment: (

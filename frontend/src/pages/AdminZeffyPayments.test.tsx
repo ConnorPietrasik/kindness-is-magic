@@ -375,12 +375,53 @@ describe("AdminZeffyPayments", () => {
     expect(screen.getAllByText(/Cart total:/)).toHaveLength(2);
     expect(screen.getByText("$1100")).toBeInTheDocument();
     // Per-claim rows with line totals (scoped to the modal — the payment's
-    // own Amount cell in the list below also renders "$600")
-    expect(screen.getByText("Family 3-1 + groceries")).toBeInTheDocument();
+    // own Amount cell in the list below also renders "$600"). The display ID
+    // parts are links, so assert on the label's text content.
+    const groceriesLabel = screen.getByRole("checkbox", { name: "Match sponsorship 31 (family 3-1)" }).closest("label");
+    expect(groceriesLabel).not.toBeNull();
+    expect(groceriesLabel).toHaveTextContent("Family 3-1 + groceries");
+    expect(within(groceriesLabel!).getByRole("link", { name: "3" })).toHaveAttribute("href", "/admin/referrers/3/families");
+    expect(within(groceriesLabel!).getByRole("link", { name: "1" })).toHaveAttribute("href", "/admin/families/20/people");
     expect(within(screen.getByRole("dialog")).getByText("$600")).toBeInTheDocument();
     // The anonymous donor shows the email as the name
     expect(screen.getByText("other@example.com")).toBeInTheDocument();
-    expect(screen.getByText("Family 3-3")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Match sponsorship 40 (family 3-3)" }).closest("label")).toHaveTextContent("Family 3-3");
+  });
+
+  it('shows the raw family PK when a claim\'s family is non-enumerable (display ID "0")', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListZeffyPayments").mockResolvedValue(pageResponse([unmatchedPayment]));
+    vi.spyOn(api, "adminListZeffyPendingClaims").mockResolvedValue({
+      donors: [
+        {
+          donor_id: 6,
+          donor_email: "loner@example.com",
+          donor_display_name: null,
+          item_count: 1,
+          total_usd: 400,
+          claims: [
+            {
+              claim_id: 55,
+              family: { id: 30, display_id: "0", bio: null, person_count: 1, min_age: 2, max_age: 9, deleted: true },
+              includes_groceries: false,
+              line_total_usd: 400,
+              payment_expires_at: "2099-12-04T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    });
+
+    wrap();
+
+    await screen.findByText("Alice Donor");
+    await user.click(screen.getByRole("button", { name: "Match manually" }));
+
+    // The label (and its aria-label) falls back to the raw PK, no links
+    const label = (await screen.findByRole("checkbox", { name: "Match sponsorship 55 (family #30)" })).closest("label");
+    expect(label).not.toBeNull();
+    expect(label).toHaveTextContent("Family #30");
+    expect(within(label!).queryAllByRole("link")).toHaveLength(0);
   });
 
   it("keeps confirm disabled until a claim is selected, then shows the expected-amount hints", async () => {

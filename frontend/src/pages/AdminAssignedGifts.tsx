@@ -70,6 +70,7 @@ function AdminAssignedGiftsList({ userId }: { userId: number }) {
           columnSearch={ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH}
           sortFields={ADMIN_ASSIGNED_GIFT_SORT_FIELDS}
           familyColumn={{ key: "family_name", sortable: true }}
+          linkDisplayIds
           detailFn={adminGetWish}
           updateFn={adminUpdateWish}
           markPurchasedFn={adminMarkPurchased}
