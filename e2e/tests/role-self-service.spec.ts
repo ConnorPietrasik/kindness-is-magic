@@ -299,7 +299,7 @@ test.describe("Role Self-Service — display name", () => {
     /* Login as our isolated referrer */
     await page.goto("/login");
     await page.getByLabel("Email").fill(displayNameData.email);
-    await page.getByLabel("Password").fill(displayNameData.password);
+    await page.getByLabel("Password", { exact: true }).fill(displayNameData.password);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/);
@@ -395,7 +395,7 @@ test.describe("Role Self-Service — password change", () => {
     const page = await context.newPage();
     await page.goto("/login");
     await page.getByLabel("Email").fill(passwordData.email);
-    await page.getByLabel("Password").fill(PASSWORD_ORIGINAL);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD_ORIGINAL);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/);
@@ -422,7 +422,7 @@ test.describe("Role Self-Service — password change", () => {
     const oldPage = await oldCtx.newPage();
     await oldPage.goto("/login");
     await oldPage.getByLabel("Email").fill(passwordData.email);
-    await oldPage.getByLabel("Password").fill(PASSWORD_ORIGINAL);
+    await oldPage.getByLabel("Password", { exact: true }).fill(PASSWORD_ORIGINAL);
     await oldPage.getByRole("button", { name: "Sign in" }).click();
     await expect(oldPage.getByText("Incorrect email or password")).toBeVisible({ timeout: 10_000 });
     await oldCtx.close();
@@ -432,7 +432,7 @@ test.describe("Role Self-Service — password change", () => {
     const newPage = await newCtx.newPage();
     await newPage.goto("/login");
     await newPage.getByLabel("Email").fill(passwordData.email);
-    await newPage.getByLabel("Password").fill(PASSWORD_NEW);
+    await newPage.getByLabel("Password", { exact: true }).fill(PASSWORD_NEW);
     await newPage.getByRole("button", { name: "Sign in" }).click();
     await newPage.waitForURL(/\/dashboard/);
     await expect(newPage.getByRole("heading", { name: "Welcome back!" })).toBeVisible({ timeout: 10_000 });

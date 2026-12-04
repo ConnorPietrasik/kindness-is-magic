@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { FormField } from "../components/FormField";
 import { Logo } from "../components/Logo";
 import { useToast } from "../context/ToastContext";
 import { resetPasswordRequest } from "../lib/api";
@@ -63,41 +64,39 @@ export default function ResetPassword() {
         <p className="mb-6 text-sm text-gray-500">Enter your new password below.</p>
 
         <form onSubmit={handleSubmit}>
-          <div className="mb-4 text-left">
-            <label htmlFor="rp-new" className="mb-1.5 block text-sm font-medium text-gray-700">
-              New Password
-            </label>
-            <input
-              id="rp-new"
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              minLength={8}
-              maxLength={72}
-              autoComplete="new-password"
-              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-base outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              placeholder="Min 8 characters"
-            />
-          </div>
+          <FormField
+            label="New Password"
+            htmlFor="rp-new"
+            type="password"
+            reveal
+            className="mb-4 text-left"
+            fieldProps={{
+              value: newPassword,
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => setNewPassword(e.target.value),
+              required: true,
+              minLength: 8,
+              maxLength: 72,
+              autoComplete: "new-password",
+              placeholder: "Min 8 characters",
+            }}
+          />
 
-          <div className="mb-4 text-left">
-            <label htmlFor="rp-confirm" className="mb-1.5 block text-sm font-medium text-gray-700">
-              Confirm Password
-            </label>
-            <input
-              id="rp-confirm"
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              minLength={8}
-              maxLength={72}
-              autoComplete="new-password"
-              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-base outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              placeholder="Re-enter password"
-            />
-          </div>
+          <FormField
+            label="Confirm Password"
+            htmlFor="rp-confirm"
+            type="password"
+            reveal
+            className="mb-4 text-left"
+            fieldProps={{
+              value: confirmPassword,
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => setConfirmPassword(e.target.value),
+              required: true,
+              minLength: 8,
+              maxLength: 72,
+              autoComplete: "new-password",
+              placeholder: "Re-enter password",
+            }}
+          />
 
           <button
             type="submit"

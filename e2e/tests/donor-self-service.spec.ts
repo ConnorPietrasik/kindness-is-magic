@@ -76,7 +76,7 @@ test.describe.serial("Donor Self-Service — claim lifecycle", () => {
     // Login as donor
     await page.goto("/login");
     await page.getByLabel("Email").fill(testData.donorEmail);
-    await page.getByLabel("Password").fill(testData.donorPassword);
+    await page.getByLabel("Password", { exact: true }).fill(testData.donorPassword);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     // Donors are redirected to the shared dashboard
@@ -108,7 +108,7 @@ test.describe.serial("Donor Self-Service — claim lifecycle", () => {
     // Login as donor
     await page.goto("/login");
     await page.getByLabel("Email").fill(testData.donorEmail);
-    await page.getByLabel("Password").fill(testData.donorPassword);
+    await page.getByLabel("Password", { exact: true }).fill(testData.donorPassword);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(/\/dashboard/);
 
@@ -139,7 +139,7 @@ test.describe.serial("Donor Self-Service — claim lifecycle", () => {
     // Login as donor
     await page.goto("/login");
     await page.getByLabel("Email").fill(testData.donorEmail);
-    await page.getByLabel("Password").fill(testData.donorPassword);
+    await page.getByLabel("Password", { exact: true }).fill(testData.donorPassword);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(/\/dashboard/);
 
@@ -173,7 +173,7 @@ test.describe.serial("Donor Self-Service — claim lifecycle", () => {
     // Login as donor
     await page.goto("/login");
     await page.getByLabel("Email").fill(testData.donorEmail);
-    await page.getByLabel("Password").fill(testData.donorPassword);
+    await page.getByLabel("Password", { exact: true }).fill(testData.donorPassword);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(/\/dashboard/);
 
@@ -222,7 +222,7 @@ test.describe.serial("Donor Self-Service — claim lifecycle", () => {
     // Login as donor
     await page.goto("/login");
     await page.getByLabel("Email").fill(testData.donorEmail);
-    await page.getByLabel("Password").fill(testData.donorPassword);
+    await page.getByLabel("Password", { exact: true }).fill(testData.donorPassword);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(/\/dashboard/);
 
@@ -254,7 +254,7 @@ test.describe.serial("Donor Self-Service — claim lifecycle", () => {
     // Login as donor
     await page.goto("/login");
     await page.getByLabel("Email").fill(testData.donorEmail);
-    await page.getByLabel("Password").fill(testData.donorPassword);
+    await page.getByLabel("Password", { exact: true }).fill(testData.donorPassword);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(/\/dashboard/);
 
@@ -305,7 +305,7 @@ test.describe.serial("Donor Self-Service — claim lifecycle", () => {
     // Login as donor
     await page.goto("/login");
     await page.getByLabel("Email").fill(testData.donorEmail);
-    await page.getByLabel("Password").fill(testData.donorPassword);
+    await page.getByLabel("Password", { exact: true }).fill(testData.donorPassword);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(/\/dashboard/);
 

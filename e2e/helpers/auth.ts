@@ -43,7 +43,7 @@ export async function loginAs(
   await page.goto("/login");
 
   await page.getByLabel("Email").fill(creds.email);
-  await page.getByLabel("Password").fill(creds.password);
+  await page.getByLabel("Password", { exact: true }).fill(creds.password);
   await page.getByRole("button", { name: "Sign in" }).click();
 
   /* Wait for any dashboard URL (main or role-specific). Role-specific wrappers add their own assertions. */

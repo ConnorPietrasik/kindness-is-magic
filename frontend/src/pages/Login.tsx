@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { FormField } from "../components/FormField";
 import { Logo } from "../components/Logo";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -54,37 +55,34 @@ export default function Login() {
         <h1 className="mb-6 text-center text-base text-gray-500 font-normal">Sign in</h1>
 
         <form onSubmit={handleSubmit}>
-          <div className="mb-4">
-            <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-gray-700">
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-base outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              placeholder="you@example.com"
-            />
-          </div>
+          <FormField
+            label="Email"
+            htmlFor="email"
+            type="email"
+            className="mb-4"
+            fieldProps={{
+              value: email,
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value),
+              required: true,
+              autoComplete: "email",
+              placeholder: "you@example.com",
+            }}
+          />
 
-          <div className="mb-4">
-            <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-gray-700">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete="current-password"
-              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-base outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-              placeholder="••••••••"
-            />
-          </div>
+          <FormField
+            label="Password"
+            htmlFor="password"
+            type="password"
+            reveal
+            className="mb-4"
+            fieldProps={{
+              value: password,
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value),
+              required: true,
+              autoComplete: "current-password",
+              placeholder: "••••••••",
+            }}
+          />
 
           <button
             type="submit"

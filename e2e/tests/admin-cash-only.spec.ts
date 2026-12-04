@@ -121,7 +121,7 @@ test.describe.serial("Admin cash-only family lock", () => {
 
     await donorPage.goto("/login");
     await donorPage.getByLabel("Email").fill(testData.donorEmail);
-    await donorPage.getByLabel("Password").fill(testData.donorPassword);
+    await donorPage.getByLabel("Password", { exact: true }).fill(testData.donorPassword);
     await donorPage.getByRole("button", { name: "Sign in" }).click();
     await donorPage.waitForURL(/\/dashboard/);
 

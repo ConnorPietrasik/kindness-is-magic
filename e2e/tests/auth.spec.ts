@@ -29,7 +29,7 @@ test.describe("Authentication", () => {
   test("login with invalid credentials shows error", async ({ page }) => {
     await page.goto("/login");
     await page.getByLabel("Email").fill("wrong@example.com");
-    await page.getByLabel("Password").fill("wrongpassword");
+    await page.getByLabel("Password", { exact: true }).fill("wrongpassword");
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await expect(page.getByText("Incorrect email or password")).toBeVisible();

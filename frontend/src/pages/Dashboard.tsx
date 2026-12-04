@@ -1027,6 +1027,7 @@ function PasswordRow() {
           <FormField
             label="Current password"
             type="password"
+            reveal
             fieldProps={{
               value: oldPass,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => setOldPass(e.target.value),
@@ -1037,6 +1038,7 @@ function PasswordRow() {
           <FormField
             label="New password"
             type="password"
+            reveal
             fieldProps={{
               value: newPass,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => setNewPass(e.target.value),
@@ -1050,6 +1052,7 @@ function PasswordRow() {
           <FormField
             label="Confirm new password"
             type="password"
+            reveal
             fieldProps={{
               value: confirmPass,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => setConfirmPass(e.target.value),

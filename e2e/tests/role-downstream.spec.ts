@@ -272,7 +272,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     /* Login redirects to /dashboard — navigate to assigned gifts */
@@ -292,7 +292,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -331,7 +331,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -378,7 +378,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -411,7 +411,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -453,7 +453,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -482,7 +482,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -534,7 +534,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -575,7 +575,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -638,7 +638,7 @@ test.describe.serial("Role Downstream — delivery", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     /* Login redirects to /dashboard — navigate to delivery dashboard */
@@ -656,7 +656,7 @@ test.describe.serial("Role Downstream — delivery", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -674,7 +674,7 @@ test.describe.serial("Role Downstream — delivery", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -698,7 +698,7 @@ test.describe.serial("Role Downstream — delivery", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -714,7 +714,7 @@ test.describe.serial("Role Downstream — delivery", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
@@ -743,7 +743,7 @@ test.describe.serial("Role Downstream — delivery", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });

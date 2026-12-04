@@ -81,7 +81,7 @@ test.describe("help: routing and access control", () => {
 
     await page.goto("/login");
     await page.getByLabel("Email").fill(DONOR_CREDS.email);
-    await page.getByLabel("Password").fill(DONOR_CREDS.password);
+    await page.getByLabel("Password", { exact: true }).fill(DONOR_CREDS.password);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(/\/dashboard/);
 

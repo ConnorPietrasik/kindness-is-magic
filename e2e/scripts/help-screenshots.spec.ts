@@ -591,7 +591,7 @@ test.describe.serial("help page screenshots", () => {
     const page = await context.newPage();
     await page.goto("/login");
     await page.getByLabel("Email").fill(DONOR_EMAIL);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(/\/dashboard/);
 

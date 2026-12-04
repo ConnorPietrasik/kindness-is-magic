@@ -75,7 +75,7 @@ test.describe("Password reset", () => {
     /* Step 3: Verify original password still works (reset was not completed) */
     await page.goto("/login");
     await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password").fill(originalPassword);
+    await page.getByLabel("Password", { exact: true }).fill(originalPassword);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     /* Should login successfully — family users land on /family/dashboard */

@@ -154,7 +154,7 @@ test.describe("Donor claim detail — wish table column order", () => {
     const page = await context.newPage();
     await page.goto("/login");
     await page.getByLabel("Email").fill(donor.email);
-    await page.getByLabel("Password").fill(donor.password);
+    await page.getByLabel("Password", { exact: true }).fill(donor.password);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(/\/dashboard/);
 

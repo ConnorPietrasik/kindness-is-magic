@@ -156,7 +156,7 @@ test.describe("Core Flow", () => {
 
       await referrerPage.goto("/login");
       await referrerPage.getByLabel("Email").fill(TEST_REFERRER_EMAIL);
-      await referrerPage.getByLabel("Password").fill(PASSWORD);
+      await referrerPage.getByLabel("Password", { exact: true }).fill(PASSWORD);
       await referrerPage.getByRole("button", { name: "Sign in" }).click();
       await referrerPage.waitForURL(/\/dashboard/);
       await expect(referrerPage.getByRole("heading", { name: "Welcome back!" })).toBeVisible();
@@ -240,7 +240,7 @@ test.describe("Core Flow", () => {
 
       await familyPage.goto("/login");
       await familyPage.getByLabel("Email").fill(TEST_FAMILY_EMAIL);
-      await familyPage.getByLabel("Password").fill(PASSWORD);
+      await familyPage.getByLabel("Password", { exact: true }).fill(PASSWORD);
       await familyPage.getByRole("button", { name: "Sign in" }).click();
       await familyPage.waitForURL(/\/family\/dashboard/);
       await expect(familyPage.getByRole("heading", { name: "Family Dashboard" })).toBeVisible();

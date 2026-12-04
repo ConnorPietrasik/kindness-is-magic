@@ -1,9 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FormField } from "./FormField";
 
 describe("FormField", () => {
+  // vitest runs with globals: false, so RTL's auto-cleanup never registers; screen queries
+  // are document-wide, so stale renders from earlier tests would break later lookups.
+  afterEach(() => {
+    cleanup();
+  });
   /* ── Label rendering ────────────────────────────────────── */
 
   it("renders label with correct text and htmlFor", () => {
@@ -114,6 +119,54 @@ describe("FormField", () => {
     await user.type(input, " world");
     // Value is controlled so it stays 'hello' (onChange is a no-op)
     expect(input).toHaveValue("hello");
+  });
+
+  /* ── Reveal (password eye toggle) ─────────────────────────── */
+
+  it("hides the password by default and shows no toggle without reveal", () => {
+    const { container } = render(<FormField label="Password" type="password" fieldProps={{ name: "pw" }} />);
+
+    expect(container.querySelector("input")).toHaveAttribute("type", "password");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("toggles a password input between password and text with the eye button", async () => {
+    const user = userEvent.setup();
+    render(<FormField label="Password" type="password" reveal fieldProps={{ name: "pw" }} />);
+
+    const input = screen.getByLabelText("Password");
+    const toggle = screen.getByRole("button", { name: "Show password" });
+    expect(input).toHaveAttribute("type", "password");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(toggle);
+
+    expect(input).toHaveAttribute("type", "text");
+    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "Hide password" }));
+
+    expect(input).toHaveAttribute("type", "password");
+  });
+
+  it("keeps typing working after revealing the password", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<FormField label="Password" type="password" reveal fieldProps={{ name: "pw", value: "", onChange }} />);
+
+    const input = screen.getByLabelText("Password");
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    await user.type(input, "secret");
+
+    // Value is controlled (no-op onChange), but every keystroke reaches the handler.
+    expect(onChange).toHaveBeenCalledTimes(6);
+  });
+
+  it("ignores reveal for non-input elements", () => {
+    const { container } = render(<FormField label="Notes" as="textarea" type="password" reveal fieldProps={{ name: "notes" }} />);
+
+    expect(container.querySelector("textarea")).not.toHaveAttribute("type");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   /* ── className handling ─────────────────────────────────── */

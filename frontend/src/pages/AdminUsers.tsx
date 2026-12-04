@@ -757,6 +757,7 @@ function UserForm({ title, initial, isEdit, referrers, families, onCreate, onUpd
             <FormField
               label="Password"
               type="password"
+              reveal
               fieldProps={{
                 value: form.password,
                 onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -773,6 +774,7 @@ function UserForm({ title, initial, isEdit, referrers, families, onCreate, onUpd
             <FormField
               label="Confirm Password"
               type="password"
+              reveal
               fieldProps={{
                 value: form.confirmPassword,
                 onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -831,6 +833,7 @@ function ResetPasswordDialog({ open, userId, form, setForm, onSubmit, onCancel, 
           <FormField
             label="New password"
             type="password"
+            reveal
             fieldProps={{
               value: form.password,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, password: e.target.value }),
@@ -844,6 +847,7 @@ function ResetPasswordDialog({ open, userId, form, setForm, onSubmit, onCancel, 
           <FormField
             label="Confirm password"
             type="password"
+            reveal
             fieldProps={{
               value: form.confirmPassword,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, confirmPassword: e.target.value }),

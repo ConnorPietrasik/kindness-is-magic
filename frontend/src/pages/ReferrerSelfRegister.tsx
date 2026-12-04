@@ -44,7 +44,6 @@ export default function ReferrerSelfRegister() {
     email: urlEmail,
   });
   const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
 
   // Keep form in sync if URL params change
   useEffect(() => {
@@ -153,28 +152,25 @@ export default function ReferrerSelfRegister() {
 
           <PhoneInput value={form.phone_number} onChange={(val) => update("phone_number", val)} />
 
-          <div>
-            <FormField
-              label="Password"
-              type={showPassword ? "text" : "password"}
-              fieldProps={{
-                value: form.password,
-                onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("password", e.target.value),
-                required: true,
-                minLength: 8,
-                maxLength: 72,
-                placeholder: "Min 8 characters",
-                autoComplete: "new-password",
-              }}
-            />
-            <button type="button" onClick={() => setShowPassword(!showPassword)} className="mt-1 text-xs text-btn-start hover:underline">
-              {showPassword ? "Hide" : "Show"} password
-            </button>
-          </div>
+          <FormField
+            label="Password"
+            type="password"
+            reveal
+            fieldProps={{
+              value: form.password,
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("password", e.target.value),
+              required: true,
+              minLength: 8,
+              maxLength: 72,
+              placeholder: "Min 8 characters",
+              autoComplete: "new-password",
+            }}
+          />
 
           <FormField
             label="Confirm Password"
-            type={showPassword ? "text" : "password"}
+            type="password"
+            reveal
             fieldProps={{
               value: form.confirmPassword,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("confirmPassword", e.target.value),

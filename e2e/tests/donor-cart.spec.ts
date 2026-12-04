@@ -98,7 +98,7 @@ async function loginDonor(browser: Browser, donor: Donor): Promise<{ context: Br
   const page = await context.newPage();
   await page.goto("/login");
   await page.getByLabel("Email").fill(donor.email);
-  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(/\/dashboard/);
   return { context, page };

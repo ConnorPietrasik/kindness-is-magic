@@ -106,7 +106,7 @@ test.describe.serial("Guest claim from wish list → direct claim", () => {
 
     // 4. Log in as the API-created donor
     await page.getByLabel("Email").fill(SIGNIN_DONOR_EMAIL);
-    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
     // 5. Lands back on the same family's wish list with the claim modal open

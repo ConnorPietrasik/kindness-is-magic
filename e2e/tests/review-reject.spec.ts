@@ -54,7 +54,7 @@ async function uiLogin(browser: Browser, email: string, password: string): Promi
   const page = await context.newPage();
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   return page;
 }
