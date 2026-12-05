@@ -225,9 +225,9 @@ export default function HelpAdmin() {
               <p>
                 The type badge tells you who the wish is for: a whole-family wish, an adult's wish, or a child's practical or fun wish. The
                 Size column carries the details a shopper needs. The Purchased column fills in as purchasers buy gifts, and Assigned to
-                shows which purchaser owns the wish. From a row you can mark a gift purchased yourself, or unmark a gift that was marked by
-                mistake — yours or a purchaser's — after a confirm prompt. The row's ⋮ menu also marks the wish's card printed or unprinted
-                (the sheet page does the same for a whole print).
+                shows which purchaser owns the wish. Rows tinted soft green have a received date. From a row you can mark a gift purchased
+                yourself, or unmark a gift that was marked by mistake — yours or a purchaser's — after a confirm prompt. The row's ⋮ menu
+                also marks the wish's card printed or unprinted (the sheet page does the same for a whole print).
               </p>
               <p>
                 Also hidden by default: <strong>Color</strong> (usually already in the description text), <strong>Printed</strong> (when the
@@ -287,7 +287,7 @@ export default function HelpAdmin() {
                 cleared (your note is kept). To hand wishes to a purchaser instead, use the Manage Wishes page: assign one wish from its
                 row, or check several and use <strong>Batch assign</strong> in the bulk actions bar above the list. As gifts get bought, the
                 Purchased column fills in with the date; the where-it-was-bought detail lives in the Purchased Where column, which is hidden
-                by default.
+                by default. Rows tinted soft green have a received date.
               </p>
               <h3>Wish cards</h3>
               <HelpImage

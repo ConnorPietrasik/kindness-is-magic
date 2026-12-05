@@ -57,7 +57,8 @@ export default function HelpPurchaser() {
               <h3>Mark a gift purchased</h3>
               <p>
                 Click <strong>Mark purchased</strong> on a row. A small form asks for the date (pre-filled with today), where you bought it,
-                an optional note, and an optional received date. Save, and the row shows a green check with your date.
+                an optional note, and an optional received date. Save, and the row shows a green check with your date. Rows tinted soft
+                green have a received date, so delivered gifts stand out at a glance.
               </p>
               <p>
                 Clicked the wrong gift? The button turns into <strong>Unmark purchased</strong> once a row is marked — click it and confirm,

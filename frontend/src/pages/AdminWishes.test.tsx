@@ -309,6 +309,26 @@ describe("AdminWishes", () => {
     expect(personRow).not.toHaveClass("border-t-gray-800");
   });
 
+  it("highlights received wish rows with a soft green background", async () => {
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Winter jacket")).toBeInTheDocument();
+    });
+
+    // mockWish2 carries received_at; mockWish1 does not
+    const receivedRow = screen.getByText("LEGO set").closest("tr");
+    expect(receivedRow).not.toBeNull();
+    expect(receivedRow).toHaveClass("bg-green-50");
+
+    const unreceivedRow = screen.getByText("Winter jacket").closest("tr");
+    expect(unreceivedRow).not.toBeNull();
+    expect(unreceivedRow).not.toHaveClass("bg-green-50");
+  });
+
   it("does not mark family wish rows when an explicit sort is active", async () => {
     // A persisted column sort overrides the grouped default
     localStorage.setItem("kim:listView:adminWishes:filters", JSON.stringify({ sortField: "description" }));

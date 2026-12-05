@@ -936,7 +936,7 @@ export function AssignedGiftsView<
               };
               return (
                 <React.Fragment key={w.id}>
-                  <Tr>
+                  <Tr className={w.received_at != null ? "bg-green-50" : undefined}>
                     <Td bare>
                       <input
                         type="checkbox"

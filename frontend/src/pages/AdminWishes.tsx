@@ -799,9 +799,15 @@ export default function AdminWishes() {
                   // each family wish first in its family block — mark those
                   // rows with a dark top border as the family separator.
                   const isFamilyStart = view.sortField === "" && w.type === "family";
+                  const rowClasses = [
+                    isFamilyStart ? "border-t-2 border-t-gray-800" : undefined,
+                    w.received_at != null ? "bg-green-50" : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
                   return (
                     <React.Fragment key={w.id}>
-                      <Tr key={w.id} className={isFamilyStart ? "border-t-2 border-t-gray-800" : undefined}>
+                      <Tr key={w.id} className={rowClasses || undefined}>
                         <Td bare>
                           <input
                             type="checkbox"

@@ -199,6 +199,31 @@ describe("AdminAssignedGifts", () => {
     expect(familyIdLinks[1]).toHaveAttribute("href", "/admin/families/6/people");
   });
 
+  it("highlights received wish rows with a soft green background", async () => {
+    const receivedWish: WishListSummary = {
+      ...personWish,
+      id: 3,
+      display_id: "2-3-1A",
+      description: "Hat",
+      received_at: "2026-02-01T00:00:00Z",
+    };
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, receivedWish]));
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Coat")).toBeInTheDocument();
+    });
+
+    const receivedRow = screen.getByText("Hat").closest("tr");
+    expect(receivedRow).not.toBeNull();
+    expect(receivedRow).toHaveClass("bg-green-50");
+
+    const unreceivedRow = screen.getByText("Coat").closest("tr");
+    expect(unreceivedRow).not.toBeNull();
+    expect(unreceivedRow).not.toHaveClass("bg-green-50");
+  });
+
   it("links the family column to the admin family page", async () => {
     vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
 

@@ -171,6 +171,31 @@ describe("PurchaserAssignedGifts", () => {
     expect(screen.queryByText("2-2", { selector: "a" })).not.toBeInTheDocument();
   });
 
+  it("highlights received wish rows with a soft green background", async () => {
+    const receivedWish: PurchaserWishSummary = {
+      ...adminLockedWish,
+      id: 3,
+      display_id: "2-3-1A",
+      description: "Hat",
+      received_at: "2026-02-01T00:00:00Z",
+    };
+    vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish, receivedWish]));
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Coat")).toBeInTheDocument();
+    });
+
+    const receivedRow = screen.getByText("Hat").closest("tr");
+    expect(receivedRow).not.toBeNull();
+    expect(receivedRow).toHaveClass("bg-green-50");
+
+    const unreceivedRow = screen.getByText("Coat").closest("tr");
+    expect(unreceivedRow).not.toBeNull();
+    expect(unreceivedRow).not.toHaveClass("bg-green-50");
+  });
+
   it("renders the table at wide width by default", async () => {
     vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish]));
 

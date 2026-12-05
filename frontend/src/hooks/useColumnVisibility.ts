@@ -78,11 +78,13 @@ export function useColumnVisibility(resourceKey: string) {
     if (resourceKey === "adminReferrers") resolved.add("family_count");
     // adminWishes always sends "purchased_at" (the row's Mark/Unmark
     // purchased button depends on it, so hiding the column must not change
-    // which button a purchased row offers) and "printed_at" (the row
-    // kebab's Mark printed / Mark unprinted item depends on it)
+    // which button a purchased row offers), "printed_at" (the row kebab's
+    // Mark printed / Mark unprinted item depends on it) and "received_at"
+    // (the received-row highlight depends on it)
     if (resourceKey === "adminWishes") {
       resolved.add("purchased_at");
       resolved.add("printed_at");
+      resolved.add("received_at");
     }
     // The admin assigned-gifts mark-purchased dialog prefills from the row
     // (no detail refetch) — its fields must survive column hiding; the row

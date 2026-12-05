@@ -113,6 +113,15 @@ describe("useColumnVisibility", () => {
     expect(giftsResult.current.apiColumns).toContain("printed_at");
   });
 
+  it("keeps received_at in adminWishes apiColumns when the column is hidden", () => {
+    // The received-row highlight depends on the field
+    localStorage.setItem("kim:columns:adminWishes", JSON.stringify(["display_id", "description"]));
+
+    const { result } = renderHook(() => useColumnVisibility("adminWishes"));
+    expect(result.current.visibleColumns).not.toContain("received_at");
+    expect(result.current.apiColumns).toContain("received_at");
+  });
+
   it("resetToDefaults restores the default set", () => {
     localStorage.setItem("kim:columns:adminReferrers", JSON.stringify(["phone_number", "created_at"]));
 
