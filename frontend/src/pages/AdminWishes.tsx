@@ -32,12 +32,14 @@ import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
 import { FilterInput } from "../components/FilterInput";
 import { FilterSelect } from "../components/FilterSelect";
+import { FitWidthProvider } from "../components/FitWidthProvider";
 import { FormField } from "../components/FormField";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { MarkPurchasedDialog } from "../components/MarkPurchasedDialog";
 import { MutationErrors } from "../components/MutationErrors";
 import { OptionalLabel } from "../components/OptionalLabel";
 import { Pagination } from "../components/Pagination";
+import { ResizeTh } from "../components/ResizeTh";
 import { PageSpinner, Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
 import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
@@ -47,6 +49,7 @@ import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
 import { useColumnWidths } from "../hooks/useColumnWidths";
+import { useContentColumnWidth } from "../hooks/useContentColumnWidth";
 import { useCrudManager } from "../hooks/useCrudManager";
 import { useDebouncedState } from "../hooks/useDebouncedState";
 import { useUsersDropdown } from "../hooks/useDropdowns";
@@ -86,6 +89,9 @@ import type { ColumnDef } from "../types/columns";
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
 /* ------------------------------------------------------------------ */
+
+/** Actions-column fallback width until the first content measurement lands. */
+const ACTIONS_FALLBACK_WIDTH = 300;
 
 const CASH_ONLY_FILTERS: FilterSelectOption[] = [
   { value: "all", label: "Any" },
@@ -265,7 +271,11 @@ export default function AdminWishes() {
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminWishes");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminWishes", visibleColumns);
-  const { widthFor, resizeProps } = useColumnWidths("adminWishes");
+  // Actions column: default to the widest row's one-line content (tight fit,
+  // no wrapped ⋮ menu); a user drag overrides the measurement.
+  const { cellRef: actionsCellRef, width: actionsWidth } = useContentColumnWidth();
+  const staticWidths = useMemo(() => ({ actions: actionsWidth ?? ACTIONS_FALLBACK_WIDTH }), [actionsWidth]);
+  const { widthFor, resizeProps } = useColumnWidths("adminWishes", staticWidths);
   const { widthClass, fitColumns } = useTableWidth("adminWishes");
 
   // Visible columns in the user's custom order — that order is the sheet
@@ -514,463 +524,467 @@ export default function AdminWishes() {
       <HeaderBar left={<BackLink to={ROUTES.DASHBOARD} label="Dashboard" />} />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        {/* Header */}
-        <div className="mb-6">
-          <h2 className="text-xl font-bold text-violet-950">Manage Wishes</h2>
-        </div>
+        <FitWidthProvider>
+          {/* Header */}
+          <div className="mb-6">
+            <h2 className="text-xl font-bold text-violet-950">Manage Wishes</h2>
+          </div>
 
-        {/* Filters + view controls */}
-        <TableToolbar
-          actions={
-            <ViewControls
-              isViewNonDefault={isViewNonDefault}
-              onClearView={handleClearView}
-              isDefaultOrder={isDefaultOrder}
-              onResetOrder={resetOrder}
-              resourceKey="adminWishes"
-            />
-          }
-        >
-          <FilterField label="Search every column" className="min-w-56 flex-1">
-            <FilterInput
-              className="w-full"
-              placeholder="Search every column…"
-              ariaLabel="Search every column"
-              value={view.search}
-              onChange={(search) => {
-                setView((v) => ({ ...v, search }));
-              }}
-            />
-          </FilterField>
+          {/* Filters + view controls */}
+          <TableToolbar
+            actions={
+              <ViewControls
+                isViewNonDefault={isViewNonDefault}
+                onClearView={handleClearView}
+                isDefaultOrder={isDefaultOrder}
+                onResetOrder={resetOrder}
+                resourceKey="adminWishes"
+              />
+            }
+          >
+            <FilterField label="Search every column" className="min-w-56 flex-1">
+              <FilterInput
+                className="w-full"
+                placeholder="Search every column…"
+                ariaLabel="Search every column"
+                value={view.search}
+                onChange={(search) => {
+                  setView((v) => ({ ...v, search }));
+                }}
+              />
+            </FilterField>
 
-          <FilterField label="Assigned to">
-            <FilterSelect
-              ariaLabel="Assigned to filter"
-              value={view.assignedTo != null ? String(view.assignedTo) : ""}
-              onChange={(value) => {
-                setView((v) => ({ ...v, assignedTo: value ? parseInt(value, 10) : null }));
-                resetPage();
-              }}
-              options={[
-                { value: "", label: "All assignees" },
-                { value: "0", label: "Unassigned" },
-                ...users.map((u) => ({ value: String(u.id), label: u.display_name })),
-              ]}
-            />
-          </FilterField>
-
-          <FilterField label="Purchased">
-            <FilterSelect
-              ariaLabel="Purchased filter"
-              value={view.purchased}
-              onChange={(purchased) => {
-                setView((v) => ({ ...v, purchased }));
-                resetPage();
-              }}
-              options={PURCHASED_FILTERS}
-            />
-          </FilterField>
-
-          <FilterField label="Gift type">
-            <FilterSelect
-              ariaLabel="Gift type filter"
-              value={view.wishType}
-              onChange={(wishType) => {
-                setView((v) => ({ ...v, wishType }));
-                resetPage();
-              }}
-              options={WISH_TYPE_FILTERS}
-            />
-          </FilterField>
-
-          <FilterField label="Family approval">
-            <FilterSelect
-              ariaLabel="Family approval filter"
-              value={view.approvalStatus}
-              onChange={(approvalStatus) => {
-                setView((v) => ({ ...v, approvalStatus }));
-                resetPage();
-              }}
-              options={WISH_APPROVAL_STATUS_FILTERS}
-            />
-          </FilterField>
-
-          <FilterField label="Cash-only families">
-            <FilterSelect
-              ariaLabel="Cash only filter"
-              value={view.cashOnly}
-              onChange={(cashOnly) => {
-                setView((v) => ({ ...v, cashOnly }));
-                resetPage();
-              }}
-              options={CASH_ONLY_FILTERS}
-            />
-          </FilterField>
-
-          {/* Sponsored families' wishes are hidden by default — the checkbox is its own
-              caption ("Show sponsored"), so it needs no FilterField label of its own */}
-          <div className="self-end pb-2">
-            <label className="flex cursor-pointer select-none items-center gap-2 whitespace-nowrap text-sm text-gray-700">
-              <input
-                type="checkbox"
-                checked={view.showSponsored}
-                onChange={(e) => {
-                  setView((v) => ({ ...v, showSponsored: e.target.checked }));
+            <FilterField label="Assigned to">
+              <FilterSelect
+                ariaLabel="Assigned to filter"
+                value={view.assignedTo != null ? String(view.assignedTo) : ""}
+                onChange={(value) => {
+                  setView((v) => ({ ...v, assignedTo: value ? parseInt(value, 10) : null }));
                   resetPage();
                 }}
-                className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500"
+                options={[
+                  { value: "", label: "All assignees" },
+                  { value: "0", label: "Unassigned" },
+                  ...users.map((u) => ({ value: String(u.id), label: u.display_name })),
+                ]}
               />
-              Show sponsored
-            </label>
-          </div>
-        </TableToolbar>
+            </FilterField>
 
-        {/* Bulk actions */}
-        <BulkActionsBar count={selectedIds.size} onClear={() => setSelectedIds(new Set())}>
-          <Button onClick={() => setBatchAssignOpen(true)} disabled={selectedIds.size === 0 || batchAssignMut.isPending}>
-            Batch assign ({selectedIds.size})
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => navigate(route.adminWishesWishCards(Array.from(selectedIds)))}
-            disabled={selectedIds.size === 0}
-          >
-            Print wish cards ({selectedIds.size})
-          </Button>
-        </BulkActionsBar>
+            <FilterField label="Purchased">
+              <FilterSelect
+                ariaLabel="Purchased filter"
+                value={view.purchased}
+                onChange={(purchased) => {
+                  setView((v) => ({ ...v, purchased }));
+                  resetPage();
+                }}
+                options={PURCHASED_FILTERS}
+              />
+            </FilterField>
 
-        {/* Table */}
-        {wishes.length === 0 ? (
-          <Card>
-            <p className="py-8 text-center text-gray-400">No wishes found.</p>
-          </Card>
-        ) : (
-          <Table columns={[34, ...displayColumns.map((key) => widthFor(key)), 255]} fit={fitColumns}>
-            <TableHead>
-              <Th bare>
+            <FilterField label="Gift type">
+              <FilterSelect
+                ariaLabel="Gift type filter"
+                value={view.wishType}
+                onChange={(wishType) => {
+                  setView((v) => ({ ...v, wishType }));
+                  resetPage();
+                }}
+                options={WISH_TYPE_FILTERS}
+              />
+            </FilterField>
+
+            <FilterField label="Family approval">
+              <FilterSelect
+                ariaLabel="Family approval filter"
+                value={view.approvalStatus}
+                onChange={(approvalStatus) => {
+                  setView((v) => ({ ...v, approvalStatus }));
+                  resetPage();
+                }}
+                options={WISH_APPROVAL_STATUS_FILTERS}
+              />
+            </FilterField>
+
+            <FilterField label="Cash-only families">
+              <FilterSelect
+                ariaLabel="Cash only filter"
+                value={view.cashOnly}
+                onChange={(cashOnly) => {
+                  setView((v) => ({ ...v, cashOnly }));
+                  resetPage();
+                }}
+                options={CASH_ONLY_FILTERS}
+              />
+            </FilterField>
+
+            {/* Sponsored families' wishes are hidden by default — the checkbox is its own
+              caption ("Show sponsored"), so it needs no FilterField label of its own */}
+            <div className="self-end pb-2">
+              <label className="flex cursor-pointer select-none items-center gap-2 whitespace-nowrap text-sm text-gray-700">
                 <input
                   type="checkbox"
-                  checked={wishes.length > 0 && wishes.every((w) => selectedIds.has(w.id))}
-                  onChange={toggleSelectAll}
-                  className="h-4 w-4 rounded border-gray-300 text-btn-start focus:ring-btn-start"
-                  aria-label="Select all wishes on this page"
+                  checked={view.showSponsored}
+                  onChange={(e) => {
+                    setView((v) => ({ ...v, showSponsored: e.target.checked }));
+                    resetPage();
+                  }}
+                  className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500"
                 />
-              </Th>
-              {displayColumns.map((key) => (
-                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, defByKey[key]?.label)}>
-                  {key === "display_id" ? (
-                    <span>ID</span>
-                  ) : (
-                    <ColumnHeader
-                      label={defByKey[key]?.label ?? key}
-                      field={searchFieldFor(key)}
-                      searchKind={WISH_COLUMN_SEARCH[key]}
-                      sortField={view.sortField}
-                      columnSearch={view.columnSearch}
-                      onSort={handleSortClick}
-                      onSearchChange={updateColumnSearch}
-                    />
-                  )}
-                </DraggableTh>
-              ))}
-              <Th>Actions</Th>
-            </TableHead>
-            <TableBody>
-              {wishes.map((w) => {
-                const wishCells: Record<string, React.ReactNode> = {
-                  display_id: (
-                    <Td className="font-mono text-xs">
-                      <DisplayId displayId={w.display_id} familyId={w.family_id} />
-                    </Td>
-                  ),
-                  person_given_name: (
-                    <Td>
-                      {/* person_given_name is null only for family wishes — person_id is
-                          not in the column-filtered list response */}
-                      {w.person_given_name == null ? (
-                        <span className="font-medium">Family</span>
-                      ) : (
-                        <Link to={route.adminFamilyPeople(w.family_id)} className="text-btn-start hover:underline">
-                          {w.person_given_name}
-                        </Link>
-                      )}
-                    </Td>
-                  ),
-                  person_role: <Td>{w.person_role ? personRoleLabel(w.person_role) : "—"}</Td>,
-                  person_age: <Td>{w.person_age ?? "—"}</Td>,
-                  person_note: <Td className="text-xs">{w.person_note || "—"}</Td>,
-                  family_name: (
-                    <Td>
-                      <Link to={route.adminFamilyPeople(w.family_id)} className="text-btn-start hover:underline">
-                        {w.family_name ?? `Family #${w.family_id}`}
-                      </Link>
-                    </Td>
-                  ),
-                  family_contact_name: <Td>{w.family_contact_name ?? "—"}</Td>,
-                  family_phone_number: <Td>{w.family_phone_number ?? "—"}</Td>,
-                  family_address: <Td>{w.family_address ?? "—"}</Td>,
-                  family_verification_status: (
-                    <Td>{w.family_verification_status ? <ApprovalBadge status={w.family_verification_status} /> : "—"}</Td>
-                  ),
-                  family_bio: <Td>{w.family_bio ?? "—"}</Td>,
-                  family_referrer_notes: <Td className="text-xs">{w.family_referrer_notes || "—"}</Td>,
-                  family_cash_only: (
-                    <Td>
-                      {w.family_cash_only ? (
-                        <span title="Cash only" role="img" aria-label="Cash only">
-                          ✅
-                        </span>
-                      ) : (
-                        <span className="text-xs text-gray-400">—</span>
-                      )}
-                    </Td>
-                  ),
-                  family_sponsored: (
-                    <Td>
-                      {w.family_sponsored ? (
-                        <span title="Sponsored" role="img" aria-label="Sponsored">
-                          💝
-                        </span>
-                      ) : (
-                        <span className="text-xs text-gray-400">—</span>
-                      )}
-                    </Td>
-                  ),
-                  family_wish_approval_status: (
-                    <Td>{w.family_wish_approval_status ? <WishApprovalBadge status={w.family_wish_approval_status} /> : "—"}</Td>
-                  ),
-                  referrer_name: <Td>{w.referrer_name ?? "—"}</Td>,
-                  referrer_phone_number: <Td>{w.referrer_phone_number ?? "—"}</Td>,
-                  referrer_pickup_window: (
-                    <Td className="text-xs">{w.referrer_pickup_window ? new Date(w.referrer_pickup_window).toLocaleDateString() : "—"}</Td>
-                  ),
-                  type: (
-                    <Td>
-                      <WishTypeBadge type={w.type} />
-                    </Td>
-                  ),
-                  description: <Td>{w.description}</Td>,
-                  size: <Td>{w.size ?? "—"}</Td>,
-                  color: <Td>{w.color ?? "—"}</Td>,
-                  assigned_to: <Td>{w.assigned_to_name ?? "—"}</Td>,
-                  purchased_at: (
-                    <Td>
-                      {w.purchased_at ? (
-                        <span className="text-xs text-green-700" title={formatDateTime(w.purchased_at)}>
-                          ✓ {formatDateTime(w.purchased_at)}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-gray-400">—</span>
-                      )}
-                    </Td>
-                  ),
-                  created_at: <Td className="text-xs text-gray-500">{formatDateTime(w.created_at)}</Td>,
-                  printed_at: (
-                    <Td>
-                      {w.printed_at ? (
-                        <span className="text-xs text-green-700" title={formatDateTime(w.printed_at)}>
-                          ✓ {formatDateTime(w.printed_at)}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-gray-400">—</span>
-                      )}
-                    </Td>
-                  ),
-                  purchased_where: <Td className="text-xs">{w.purchased_where || "—"}</Td>,
-                  received_at: (
-                    <Td className="text-xs text-gray-500">{w.received_at ? new Date(w.received_at).toLocaleDateString() : "—"}</Td>
-                  ),
-                  purchaser_note: <Td className="text-xs">{w.purchaser_note || "—"}</Td>,
-                };
-                // The grouped default sort (no explicit sort field) places
-                // each family wish first in its family block — mark those
-                // rows with a dark top border as the family separator.
-                const isFamilyStart = view.sortField === "" && w.type === "family";
-                return (
-                  <React.Fragment key={w.id}>
-                    <Tr key={w.id} className={isFamilyStart ? "border-t-2 border-t-gray-800" : undefined}>
-                      <Td bare>
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.has(w.id)}
-                          onChange={() => toggleSelect(w.id)}
-                          className="h-4 w-4 rounded border-gray-300 text-btn-start focus:ring-btn-start"
-                          aria-label={`Select wish for ${w.person_given_name ?? "Family"}`}
-                        />
+                Show sponsored
+              </label>
+            </div>
+          </TableToolbar>
+
+          {/* Bulk actions */}
+          <BulkActionsBar count={selectedIds.size} onClear={() => setSelectedIds(new Set())}>
+            <Button onClick={() => setBatchAssignOpen(true)} disabled={selectedIds.size === 0 || batchAssignMut.isPending}>
+              Batch assign ({selectedIds.size})
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => navigate(route.adminWishesWishCards(Array.from(selectedIds)))}
+              disabled={selectedIds.size === 0}
+            >
+              Print wish cards ({selectedIds.size})
+            </Button>
+          </BulkActionsBar>
+
+          {/* Table */}
+          {wishes.length === 0 ? (
+            <Card>
+              <p className="py-8 text-center text-gray-400">No wishes found.</p>
+            </Card>
+          ) : (
+            <Table columns={[34, ...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
+              <TableHead>
+                <Th bare>
+                  <input
+                    type="checkbox"
+                    checked={wishes.length > 0 && wishes.every((w) => selectedIds.has(w.id))}
+                    onChange={toggleSelectAll}
+                    className="h-4 w-4 rounded border-gray-300 text-btn-start focus:ring-btn-start"
+                    aria-label="Select all wishes on this page"
+                  />
+                </Th>
+                {displayColumns.map((key) => (
+                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, defByKey[key]?.label)}>
+                    {key === "display_id" ? (
+                      <span>ID</span>
+                    ) : (
+                      <ColumnHeader
+                        label={defByKey[key]?.label ?? key}
+                        field={searchFieldFor(key)}
+                        searchKind={WISH_COLUMN_SEARCH[key]}
+                        sortField={view.sortField}
+                        columnSearch={view.columnSearch}
+                        onSort={handleSortClick}
+                        onSearchChange={updateColumnSearch}
+                      />
+                    )}
+                  </DraggableTh>
+                ))}
+                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+              </TableHead>
+              <TableBody>
+                {wishes.map((w) => {
+                  const wishCells: Record<string, React.ReactNode> = {
+                    display_id: (
+                      <Td className="font-mono text-xs">
+                        <DisplayId displayId={w.display_id} familyId={w.family_id} />
                       </Td>
-                      {displayColumns.map((key) => (
-                        <Fragment key={key}>{wishCells[key]}</Fragment>
-                      ))}
+                    ),
+                    person_given_name: (
                       <Td>
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="px-3 py-1.5 text-xs"
-                            onClick={() => (editingId === w.id ? cancelForm() : openEdit(w.id))}
-                          >
-                            {editingId === w.id ? "Done" : "Edit"}
-                          </Button>
-                          {w.purchased_at != null ? (
-                            <Button
-                              variant="warning-soft"
-                              size="sm"
-                              className="px-3 py-1.5 text-xs"
-                              onClick={() => setUnmarkId(w.id)}
-                              disabled={unmarkMut.isPending}
-                            >
-                              Unmark purchased
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="success-soft"
-                              size="sm"
-                              className="px-3 py-1.5 text-xs"
-                              onClick={() => setMarkPurchasedId(w.id)}
-                              disabled={markPurchasedMut.isPending}
-                            >
-                              Mark purchased
-                            </Button>
-                          )}
-                          <ActionsDropdown
-                            items={[
-                              {
-                                label: "Print wish card",
-                                variant: "secondary" as const,
-                                onClick: () => navigate(route.adminWishesWishCards([w.id])),
-                              },
-                              w.printed_at == null
-                                ? {
-                                    label: "Mark printed",
-                                    variant: "secondary" as const,
-                                    onClick: () => markPrintedMut.mutate(w.id),
-                                    disabled: markPrintedMut.isPending,
-                                  }
-                                : {
-                                    label: "Mark unprinted",
-                                    variant: "secondary" as const,
-                                    onClick: () => unmarkPrintedMut.mutate(w.id),
-                                    disabled: unmarkPrintedMut.isPending,
-                                  },
-                              {
-                                label: "Assign…",
-                                variant: "secondary" as const,
-                                onClick: () => {
-                                  setSelectedIds(new Set([w.id]));
-                                  setBatchAssignOpen(true);
-                                },
-                                disabled: batchAssignMut.isPending,
-                              },
-                              ...(w.assigned_to_id != null
-                                ? [
-                                    {
-                                      label: "Unassign",
-                                      variant: "secondary" as const,
-                                      // 0 is the backend's clear-FK sentinel — the batch
-                                      // endpoint unassigns instead of assigning
-                                      onClick: () => batchAssignMut.mutate({ wish_ids: [w.id], assigned_to_id: 0 }),
-                                      disabled: batchAssignMut.isPending || editingId != null,
-                                    },
-                                  ]
-                                : []),
-                            ]}
-                            disabled={updateMut.isPending}
-                          />
-                        </div>
+                        {/* person_given_name is null only for family wishes — person_id is
+                          not in the column-filtered list response */}
+                        {w.person_given_name == null ? (
+                          <span className="font-medium">Family</span>
+                        ) : (
+                          <Link to={route.adminFamilyPeople(w.family_id)} className="text-btn-start hover:underline">
+                            {w.person_given_name}
+                          </Link>
+                        )}
                       </Td>
-                    </Tr>
-                    {editingId === w.id && (
-                      <Tr key={`${w.id}-edit`}>
-                        <Td colSpan={displayColumns.length + 2} className="!py-3">
-                          <div className="rounded-xl bg-gray-50 p-4">
-                            {detailLoading ? (
-                              <div className="flex items-center justify-center gap-3 py-6 text-btn-start">
-                                <Spinner size="sm" />
-                                <span className="text-sm font-medium">Loading…</span>
-                              </div>
-                            ) : detail ? (
-                              <WishEditForm
-                                wish={detail}
-                                users={users}
-                                onSave={handleUpdateWish}
-                                onCancel={cancelForm}
-                                loading={updateMut.isPending}
-                              />
-                            ) : null}
+                    ),
+                    person_role: <Td>{w.person_role ? personRoleLabel(w.person_role) : "—"}</Td>,
+                    person_age: <Td>{w.person_age ?? "—"}</Td>,
+                    person_note: <Td className="text-xs">{w.person_note || "—"}</Td>,
+                    family_name: (
+                      <Td>
+                        <Link to={route.adminFamilyPeople(w.family_id)} className="text-btn-start hover:underline">
+                          {w.family_name ?? `Family #${w.family_id}`}
+                        </Link>
+                      </Td>
+                    ),
+                    family_contact_name: <Td>{w.family_contact_name ?? "—"}</Td>,
+                    family_phone_number: <Td>{w.family_phone_number ?? "—"}</Td>,
+                    family_address: <Td>{w.family_address ?? "—"}</Td>,
+                    family_verification_status: (
+                      <Td>{w.family_verification_status ? <ApprovalBadge status={w.family_verification_status} /> : "—"}</Td>
+                    ),
+                    family_bio: <Td>{w.family_bio ?? "—"}</Td>,
+                    family_referrer_notes: <Td className="text-xs">{w.family_referrer_notes || "—"}</Td>,
+                    family_cash_only: (
+                      <Td>
+                        {w.family_cash_only ? (
+                          <span title="Cash only" role="img" aria-label="Cash only">
+                            ✅
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
+                      </Td>
+                    ),
+                    family_sponsored: (
+                      <Td>
+                        {w.family_sponsored ? (
+                          <span title="Sponsored" role="img" aria-label="Sponsored">
+                            💝
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
+                      </Td>
+                    ),
+                    family_wish_approval_status: (
+                      <Td>{w.family_wish_approval_status ? <WishApprovalBadge status={w.family_wish_approval_status} /> : "—"}</Td>
+                    ),
+                    referrer_name: <Td>{w.referrer_name ?? "—"}</Td>,
+                    referrer_phone_number: <Td>{w.referrer_phone_number ?? "—"}</Td>,
+                    referrer_pickup_window: (
+                      <Td className="text-xs">
+                        {w.referrer_pickup_window ? new Date(w.referrer_pickup_window).toLocaleDateString() : "—"}
+                      </Td>
+                    ),
+                    type: (
+                      <Td>
+                        <WishTypeBadge type={w.type} />
+                      </Td>
+                    ),
+                    description: <Td>{w.description}</Td>,
+                    size: <Td>{w.size ?? "—"}</Td>,
+                    color: <Td>{w.color ?? "—"}</Td>,
+                    assigned_to: <Td>{w.assigned_to_name ?? "—"}</Td>,
+                    purchased_at: (
+                      <Td>
+                        {w.purchased_at ? (
+                          <span className="text-xs text-green-700" title={formatDateTime(w.purchased_at)}>
+                            ✓ {formatDateTime(w.purchased_at)}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
+                      </Td>
+                    ),
+                    created_at: <Td className="text-xs text-gray-500">{formatDateTime(w.created_at)}</Td>,
+                    printed_at: (
+                      <Td>
+                        {w.printed_at ? (
+                          <span className="text-xs text-green-700" title={formatDateTime(w.printed_at)}>
+                            ✓ {formatDateTime(w.printed_at)}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
+                      </Td>
+                    ),
+                    purchased_where: <Td className="text-xs">{w.purchased_where || "—"}</Td>,
+                    received_at: (
+                      <Td className="text-xs text-gray-500">{w.received_at ? new Date(w.received_at).toLocaleDateString() : "—"}</Td>
+                    ),
+                    purchaser_note: <Td className="text-xs">{w.purchaser_note || "—"}</Td>,
+                  };
+                  // The grouped default sort (no explicit sort field) places
+                  // each family wish first in its family block — mark those
+                  // rows with a dark top border as the family separator.
+                  const isFamilyStart = view.sortField === "" && w.type === "family";
+                  return (
+                    <React.Fragment key={w.id}>
+                      <Tr key={w.id} className={isFamilyStart ? "border-t-2 border-t-gray-800" : undefined}>
+                        <Td bare>
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(w.id)}
+                            onChange={() => toggleSelect(w.id)}
+                            className="h-4 w-4 rounded border-gray-300 text-btn-start focus:ring-btn-start"
+                            aria-label={`Select wish for ${w.person_given_name ?? "Family"}`}
+                          />
+                        </Td>
+                        {displayColumns.map((key) => (
+                          <Fragment key={key}>{wishCells[key]}</Fragment>
+                        ))}
+                        <Td ref={actionsCellRef(w.id)}>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="px-3 py-1.5 text-xs"
+                              onClick={() => (editingId === w.id ? cancelForm() : openEdit(w.id))}
+                            >
+                              {editingId === w.id ? "Done" : "Edit"}
+                            </Button>
+                            {w.purchased_at != null ? (
+                              <Button
+                                variant="warning-soft"
+                                size="sm"
+                                className="px-3 py-1.5 text-xs"
+                                onClick={() => setUnmarkId(w.id)}
+                                disabled={unmarkMut.isPending}
+                              >
+                                Unmark purchased
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="success-soft"
+                                size="sm"
+                                className="px-3 py-1.5 text-xs"
+                                onClick={() => setMarkPurchasedId(w.id)}
+                                disabled={markPurchasedMut.isPending}
+                              >
+                                Mark purchased
+                              </Button>
+                            )}
+                            <ActionsDropdown
+                              items={[
+                                {
+                                  label: "Print wish card",
+                                  variant: "secondary" as const,
+                                  onClick: () => navigate(route.adminWishesWishCards([w.id])),
+                                },
+                                w.printed_at == null
+                                  ? {
+                                      label: "Mark printed",
+                                      variant: "secondary" as const,
+                                      onClick: () => markPrintedMut.mutate(w.id),
+                                      disabled: markPrintedMut.isPending,
+                                    }
+                                  : {
+                                      label: "Mark unprinted",
+                                      variant: "secondary" as const,
+                                      onClick: () => unmarkPrintedMut.mutate(w.id),
+                                      disabled: unmarkPrintedMut.isPending,
+                                    },
+                                {
+                                  label: "Assign…",
+                                  variant: "secondary" as const,
+                                  onClick: () => {
+                                    setSelectedIds(new Set([w.id]));
+                                    setBatchAssignOpen(true);
+                                  },
+                                  disabled: batchAssignMut.isPending,
+                                },
+                                ...(w.assigned_to_id != null
+                                  ? [
+                                      {
+                                        label: "Unassign",
+                                        variant: "secondary" as const,
+                                        // 0 is the backend's clear-FK sentinel — the batch
+                                        // endpoint unassigns instead of assigning
+                                        onClick: () => batchAssignMut.mutate({ wish_ids: [w.id], assigned_to_id: 0 }),
+                                        disabled: batchAssignMut.isPending || editingId != null,
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                              disabled={updateMut.isPending}
+                            />
                           </div>
                         </Td>
                       </Tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
+                      {editingId === w.id && (
+                        <Tr key={`${w.id}-edit`}>
+                          <Td colSpan={displayColumns.length + 2} className="!py-3">
+                            <div className="rounded-xl bg-gray-50 p-4">
+                              {detailLoading ? (
+                                <div className="flex items-center justify-center gap-3 py-6 text-btn-start">
+                                  <Spinner size="sm" />
+                                  <span className="text-sm font-medium">Loading…</span>
+                                </div>
+                              ) : detail ? (
+                                <WishEditForm
+                                  wish={detail}
+                                  users={users}
+                                  onSave={handleUpdateWish}
+                                  onCancel={cancelForm}
+                                  loading={updateMut.isPending}
+                                />
+                              ) : null}
+                            </div>
+                          </Td>
+                        </Tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
 
-        {/* Pagination */}
-        <Pagination
-          page={pagination.page}
-          totalPages={pageInfo.totalPages}
-          total={listData?.total ?? 0}
-          pageSize={pagination.pageSize}
-          onPageChange={pagination.goToPage}
-          onPageSizeChange={pagination.setPageSize}
-        />
+          {/* Pagination */}
+          <Pagination
+            page={pagination.page}
+            totalPages={pageInfo.totalPages}
+            total={listData?.total ?? 0}
+            pageSize={pagination.pageSize}
+            onPageChange={pagination.goToPage}
+            onPageSizeChange={pagination.setPageSize}
+          />
 
-        {/* Mark-purchased dialog — opens immediately; shows a spinner while
+          {/* Mark-purchased dialog — opens immediately; shows a spinner while
             the detail loads and an error (with retry) if the fetch fails */}
-        <MarkPurchasedDialog
-          open={markPurchasedId !== null}
-          wish={markWishQuery.data ?? null}
-          error={markWishQuery.isError && !markWishQuery.isFetching ? markWishQuery.error : undefined}
-          onRetry={() => markWishQuery.refetch()}
-          onSubmit={(data) => {
-            if (markPurchasedId != null) {
-              markPurchasedMut.mutate({ id: markPurchasedId, data });
-            }
-          }}
-          onCancel={() => setMarkPurchasedId(null)}
-          loading={markPurchasedMut.isPending}
-        />
+          <MarkPurchasedDialog
+            open={markPurchasedId !== null}
+            wish={markWishQuery.data ?? null}
+            error={markWishQuery.isError && !markWishQuery.isFetching ? markWishQuery.error : undefined}
+            onRetry={() => markWishQuery.refetch()}
+            onSubmit={(data) => {
+              if (markPurchasedId != null) {
+                markPurchasedMut.mutate({ id: markPurchasedId, data });
+              }
+            }}
+            onCancel={() => setMarkPurchasedId(null)}
+            loading={markPurchasedMut.isPending}
+          />
 
-        {/* Unmark-purchased confirmation — destructive (clears purchase details) */}
-        <ConfirmDialog
-          open={unmarkId !== null}
-          title="Unmark this wish as purchased?"
-          description="The purchased date, location and received date will be cleared. The purchaser note is kept."
-          confirmLabel="Yes, unmark"
-          loadingLabel="Unmarking…"
-          loading={unmarkMut.isPending}
-          onConfirm={() => {
-            if (unmarkId != null) unmarkMut.mutate(unmarkId);
-          }}
-          onCancel={() => setUnmarkId(null)}
-        />
+          {/* Unmark-purchased confirmation — destructive (clears purchase details) */}
+          <ConfirmDialog
+            open={unmarkId !== null}
+            title="Unmark this wish as purchased?"
+            description="The purchased date, location and received date will be cleared. The purchaser note is kept."
+            confirmLabel="Yes, unmark"
+            loadingLabel="Unmarking…"
+            loading={unmarkMut.isPending}
+            onConfirm={() => {
+              if (unmarkId != null) unmarkMut.mutate(unmarkId);
+            }}
+            onCancel={() => setUnmarkId(null)}
+          />
 
-        {/* Batch-assign dialog */}
-        <BatchAssignDialog
-          open={batchAssignOpen}
-          selectedCount={selectedIds.size}
-          users={users}
-          assignedToId={assignUserId}
-          onAssignToChange={setAssignUserId}
-          onSubmit={() => {
-            if (assignUserId == null) return;
-            batchAssignMut.mutate({
-              wish_ids: Array.from(selectedIds),
-              assigned_to_id: assignUserId,
-            });
-          }}
-          onCancel={() => {
-            setBatchAssignOpen(false);
-            setAssignUserId(null);
-          }}
-          loading={batchAssignMut.isPending}
-        />
+          {/* Batch-assign dialog */}
+          <BatchAssignDialog
+            open={batchAssignOpen}
+            selectedCount={selectedIds.size}
+            users={users}
+            assignedToId={assignUserId}
+            onAssignToChange={setAssignUserId}
+            onSubmit={() => {
+              if (assignUserId == null) return;
+              batchAssignMut.mutate({
+                wish_ids: Array.from(selectedIds),
+                assigned_to_id: assignUserId,
+              });
+            }}
+            onCancel={() => {
+              setBatchAssignOpen(false);
+              setAssignUserId(null);
+            }}
+            loading={batchAssignMut.isPending}
+          />
 
-        {/* Errors */}
-        <MutationErrors mutations={[updateMut, markPurchasedMut, unmarkMut, batchAssignMut, markPrintedMut, unmarkPrintedMut]} />
+          {/* Errors */}
+          <MutationErrors mutations={[updateMut, markPurchasedMut, unmarkMut, batchAssignMut, markPrintedMut, unmarkPrintedMut]} />
+        </FitWidthProvider>
       </main>
     </div>
   );

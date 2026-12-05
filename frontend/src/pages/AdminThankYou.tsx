@@ -20,11 +20,13 @@ import { ColumnHeader } from "../components/ColumnHeader";
 import { DraggableTh } from "../components/DraggableTh";
 import { FilterInput } from "../components/FilterInput";
 import { FilterSelect } from "../components/FilterSelect";
+import { FitWidthProvider } from "../components/FitWidthProvider";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
+import { ResizeTh } from "../components/ResizeTh";
 import { PageSpinner } from "../components/Spinner";
-import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
 import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
@@ -39,6 +41,9 @@ import { thankYouDonors } from "../lib/queryKeys";
 import { buildThankYouDraft } from "../lib/thankYouDraft";
 import { formatDateTime, formatUsd } from "../lib/utils";
 import type { AdminThankYouDonorsListParams, ThankYouDonor } from "../types";
+
+/** Default widths for fixed columns outside the toggleable registry. */
+const STATIC_COLUMN_WIDTHS = { actions: 220 };
 
 const THANKED_FILTERS: { value: "" | "unthanked" | "thanked"; label: string }[] = [
   { value: "", label: "All" },
@@ -157,7 +162,7 @@ export default function AdminThankYou() {
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminThankYou");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminThankYou", visibleColumns);
-  const { widthFor, resizeProps } = useColumnWidths("adminThankYou");
+  const { widthFor, resizeProps } = useColumnWidths("adminThankYou", STATIC_COLUMN_WIDTHS);
   const thankYouLabels = columnLabels(defs);
   const { widthClass, fitColumns } = useTableWidth("adminThankYou");
 
@@ -245,201 +250,203 @@ export default function AdminThankYou() {
       <HeaderBar />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        {/* Header */}
-        <div className="mb-6">
-          <h2 className="text-xl font-bold text-violet-950">Thank-You Emails</h2>
-        </div>
+        <FitWidthProvider>
+          {/* Header */}
+          <div className="mb-6">
+            <h2 className="text-xl font-bold text-violet-950">Thank-You Emails</h2>
+          </div>
 
-        {/* Filters + view controls */}
-        <TableToolbar
-          actions={
-            <ViewControls
-              isViewNonDefault={isViewNonDefault}
-              onClearView={handleClearView}
-              isDefaultOrder={isDefaultOrder}
-              onResetOrder={resetOrder}
-              resourceKey="adminThankYou"
-            />
-          }
-        >
-          <FilterField label="Email, name, or family" className="min-w-56 flex-1">
-            <FilterInput
-              className="w-full"
-              placeholder="Email, name, or family…"
-              ariaLabel="Email, name, or family"
-              value={view.search}
-              onChange={(search) => setView((v) => ({ ...v, search }))}
-            />
-          </FilterField>
+          {/* Filters + view controls */}
+          <TableToolbar
+            actions={
+              <ViewControls
+                isViewNonDefault={isViewNonDefault}
+                onClearView={handleClearView}
+                isDefaultOrder={isDefaultOrder}
+                onResetOrder={resetOrder}
+                resourceKey="adminThankYou"
+              />
+            }
+          >
+            <FilterField label="Email, name, or family" className="min-w-56 flex-1">
+              <FilterInput
+                className="w-full"
+                placeholder="Email, name, or family…"
+                ariaLabel="Email, name, or family"
+                value={view.search}
+                onChange={(search) => setView((v) => ({ ...v, search }))}
+              />
+            </FilterField>
 
-          <FilterField label="Thanked">
-            <FilterSelect
-              ariaLabel="Thanked filter"
-              value={view.thanked}
-              onChange={(thanked) => {
-                setView((v) => ({ ...v, thanked }));
-                pagination.goToPage(1);
-              }}
-              options={THANKED_FILTERS}
-            />
-          </FilterField>
+            <FilterField label="Thanked">
+              <FilterSelect
+                ariaLabel="Thanked filter"
+                value={view.thanked}
+                onChange={(thanked) => {
+                  setView((v) => ({ ...v, thanked }));
+                  pagination.goToPage(1);
+                }}
+                options={THANKED_FILTERS}
+              />
+            </FilterField>
 
-          <FilterField label="Source">
-            <FilterSelect
-              ariaLabel="Source filter"
-              value={view.source}
-              onChange={(source) => {
-                setView((v) => ({ ...v, source }));
-                pagination.goToPage(1);
-              }}
-              options={SOURCE_FILTERS}
-            />
-          </FilterField>
-        </TableToolbar>
+            <FilterField label="Source">
+              <FilterSelect
+                ariaLabel="Source filter"
+                value={view.source}
+                onChange={(source) => {
+                  setView((v) => ({ ...v, source }));
+                  pagination.goToPage(1);
+                }}
+                options={SOURCE_FILTERS}
+              />
+            </FilterField>
+          </TableToolbar>
 
-        {/* Info note */}
-        <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
-          Sponsors whose sponsorships are fulfilled, plus people who gave through the general donation link. Draft a personalized thank-you
-          from any row — sending it marks the donor as thanked — or use “Mark thanked” when you thanked them out-of-band.
-        </div>
+          {/* Info note */}
+          <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
+            Sponsors whose sponsorships are fulfilled, plus people who gave through the general donation link. Draft a personalized
+            thank-you from any row — sending it marks the donor as thanked — or use “Mark thanked” when you thanked them out-of-band.
+          </div>
 
-        {/* Table */}
-        {donors.length === 0 ? (
-          <Card>
-            <p className="py-8 text-center text-gray-400">No donors to thank yet.</p>
-          </Card>
-        ) : (
-          <Table columns={[...displayColumns.map((key) => widthFor(key)), 220]} fit={fitColumns}>
-            <TableHead>
-              {displayColumns.map((key) => {
-                const sortFieldForColumn = COLUMN_SORT_FIELD[key];
-                return (
-                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, thankYouLabels[key])}>
-                    {sortFieldForColumn ? (
-                      /* No per-column search on this page — only the sort button */
-                      <ColumnHeader
-                        label={thankYouLabels[key] ?? key}
-                        field={sortFieldForColumn}
-                        sortField={view.sortField}
-                        columnSearch={{}}
-                        onSort={handleSortClick}
-                        onSearchChange={() => {}}
-                      />
-                    ) : (
-                      thankYouLabels[key]
-                    )}
-                  </DraggableTh>
-                );
-              })}
-              <Th>Actions</Th>
-            </TableHead>
-            <TableBody>
-              {donors.map((donor) => {
-                const donorCells: Record<string, React.ReactNode> = {
-                  email: <Td className="font-medium text-gray-900">{donor.email}</Td>,
-                  display_name: <Td className="text-sm text-gray-700">{donor.display_name ?? "—"}</Td>,
-                  source: (
-                    <Td>
-                      <SourceChips donor={donor} />
-                    </Td>
-                  ),
-                  sponsorships:
-                    donor.claim_count === 0 ? (
-                      <Td className="text-sm text-gray-400">—</Td>
-                    ) : (
-                      <Td className="text-sm">
-                        <div className="text-gray-900">{donor.claim_count} fulfilled</div>
-                        <div className="mt-0.5 text-[11px] text-gray-500">{donor.claim_family_names.join(", ")}</div>
-                        {donor.latest_fulfilled_at && (
-                          <div className="mt-0.5 text-[11px] text-gray-400">Fulfilled {formatDateTime(donor.latest_fulfilled_at)}</div>
-                        )}
-                      </Td>
-                    ),
-                  general_donations:
-                    donor.general_payment_count === 0 ? (
-                      <Td className="text-sm text-gray-400">—</Td>
-                    ) : (
-                      <Td className="text-sm">
-                        <div className="text-gray-900">
-                          {donor.general_payment_count} · {formatUsd(donor.general_total_cents)}
-                        </div>
-                        {donor.latest_donation_at && (
-                          <div className="mt-0.5 text-[11px] text-gray-400">Newest {formatDateTime(donor.latest_donation_at)}</div>
-                        )}
-                      </Td>
-                    ),
-                  latest_activity: donor.latest_activity_at ? (
-                    <Td className="text-sm text-gray-700">{formatDateTime(donor.latest_activity_at)}</Td>
-                  ) : (
-                    <Td className="text-sm text-gray-400">—</Td>
-                  ),
-                  thanked: (
-                    <Td className="text-sm">
-                      {donor.thanked_at ? (
-                        <span className="font-medium text-emerald-600">
-                          Thanked {formatDateTime(donor.thanked_at)}
-                          {donor.thanked_by_name ? ` by ${donor.thanked_by_name}` : ""}
-                        </span>
+          {/* Table */}
+          {donors.length === 0 ? (
+            <Card>
+              <p className="py-8 text-center text-gray-400">No donors to thank yet.</p>
+            </Card>
+          ) : (
+            <Table columns={[...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
+              <TableHead>
+                {displayColumns.map((key) => {
+                  const sortFieldForColumn = COLUMN_SORT_FIELD[key];
+                  return (
+                    <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, thankYouLabels[key])}>
+                      {sortFieldForColumn ? (
+                        /* No per-column search on this page — only the sort button */
+                        <ColumnHeader
+                          label={thankYouLabels[key] ?? key}
+                          field={sortFieldForColumn}
+                          sortField={view.sortField}
+                          columnSearch={{}}
+                          onSort={handleSortClick}
+                          onSearchChange={() => {}}
+                        />
                       ) : (
-                        <span className="text-gray-500">Not thanked</span>
+                        thankYouLabels[key]
                       )}
-                    </Td>
-                  ),
-                };
-                return (
-                  <Tr key={donor.email}>
-                    {displayColumns.map((key) => (
-                      <Fragment key={key}>{donorCells[key]}</Fragment>
-                    ))}
-                    <Td>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="primary" onClick={() => setDraftFor(donor)}>
-                          Draft email
-                        </Button>
+                    </DraggableTh>
+                  );
+                })}
+                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+              </TableHead>
+              <TableBody>
+                {donors.map((donor) => {
+                  const donorCells: Record<string, React.ReactNode> = {
+                    email: <Td className="font-medium text-gray-900">{donor.email}</Td>,
+                    display_name: <Td className="text-sm text-gray-700">{donor.display_name ?? "—"}</Td>,
+                    source: (
+                      <Td>
+                        <SourceChips donor={donor} />
+                      </Td>
+                    ),
+                    sponsorships:
+                      donor.claim_count === 0 ? (
+                        <Td className="text-sm text-gray-400">—</Td>
+                      ) : (
+                        <Td className="text-sm">
+                          <div className="text-gray-900">{donor.claim_count} fulfilled</div>
+                          <div className="mt-0.5 text-[11px] text-gray-500">{donor.claim_family_names.join(", ")}</div>
+                          {donor.latest_fulfilled_at && (
+                            <div className="mt-0.5 text-[11px] text-gray-400">Fulfilled {formatDateTime(donor.latest_fulfilled_at)}</div>
+                          )}
+                        </Td>
+                      ),
+                    general_donations:
+                      donor.general_payment_count === 0 ? (
+                        <Td className="text-sm text-gray-400">—</Td>
+                      ) : (
+                        <Td className="text-sm">
+                          <div className="text-gray-900">
+                            {donor.general_payment_count} · {formatUsd(donor.general_total_cents)}
+                          </div>
+                          {donor.latest_donation_at && (
+                            <div className="mt-0.5 text-[11px] text-gray-400">Newest {formatDateTime(donor.latest_donation_at)}</div>
+                          )}
+                        </Td>
+                      ),
+                    latest_activity: donor.latest_activity_at ? (
+                      <Td className="text-sm text-gray-700">{formatDateTime(donor.latest_activity_at)}</Td>
+                    ) : (
+                      <Td className="text-sm text-gray-400">—</Td>
+                    ),
+                    thanked: (
+                      <Td className="text-sm">
                         {donor.thanked_at ? (
-                          <Button variant="secondary" disabled={unmarkMut.isPending} onClick={() => unmarkMut.mutate(donor.email)}>
-                            Mark unthanked
-                          </Button>
+                          <span className="font-medium text-emerald-600">
+                            Thanked {formatDateTime(donor.thanked_at)}
+                            {donor.thanked_by_name ? ` by ${donor.thanked_by_name}` : ""}
+                          </span>
                         ) : (
-                          <Button variant="secondary" disabled={markMut.isPending} onClick={() => markMut.mutate(donor.email)}>
-                            Mark thanked
-                          </Button>
+                          <span className="text-gray-500">Not thanked</span>
                         )}
-                      </div>
-                    </Td>
-                  </Tr>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
+                      </Td>
+                    ),
+                  };
+                  return (
+                    <Tr key={donor.email}>
+                      {displayColumns.map((key) => (
+                        <Fragment key={key}>{donorCells[key]}</Fragment>
+                      ))}
+                      <Td>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button variant="primary" onClick={() => setDraftFor(donor)}>
+                            Draft email
+                          </Button>
+                          {donor.thanked_at ? (
+                            <Button variant="secondary" disabled={unmarkMut.isPending} onClick={() => unmarkMut.mutate(donor.email)}>
+                              Mark unthanked
+                            </Button>
+                          ) : (
+                            <Button variant="secondary" disabled={markMut.isPending} onClick={() => markMut.mutate(donor.email)}>
+                              Mark thanked
+                            </Button>
+                          )}
+                        </div>
+                      </Td>
+                    </Tr>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
 
-        {/* Pagination */}
-        <Pagination
-          page={pagination.page}
-          totalPages={pageInfo.totalPages}
-          total={listData?.total ?? 0}
-          pageSize={pagination.pageSize}
-          onPageChange={pagination.goToPage}
-          onPageSizeChange={pagination.setPageSize}
-        />
+          {/* Pagination */}
+          <Pagination
+            page={pagination.page}
+            totalPages={pageInfo.totalPages}
+            total={listData?.total ?? 0}
+            pageSize={pagination.pageSize}
+            onPageChange={pagination.goToPage}
+            onPageSizeChange={pagination.setPageSize}
+          />
 
-        {/* Personalized draft — pre-filled; a successful send auto-marks thanked */}
-        <AdminEmailComposer
-          open={draftFor !== null}
-          contextLabel={draftFor ? `${draftFor.display_name ?? "General donor"} — ${draftFor.email}` : null}
-          context={draftFor ? <DonorContextBlock donor={draftFor} /> : null}
-          prefilledRecipient={draftFor?.email ?? null}
-          prefilledSubject={draft?.subject ?? null}
-          prefilledMessage={draft?.message ?? null}
-          onSent={(email) => {
-            if (draftFor && email === draftFor.email) markMut.mutate(email);
-          }}
-          onClose={() => setDraftFor(null)}
-        />
+          {/* Personalized draft — pre-filled; a successful send auto-marks thanked */}
+          <AdminEmailComposer
+            open={draftFor !== null}
+            contextLabel={draftFor ? `${draftFor.display_name ?? "General donor"} — ${draftFor.email}` : null}
+            context={draftFor ? <DonorContextBlock donor={draftFor} /> : null}
+            prefilledRecipient={draftFor?.email ?? null}
+            prefilledSubject={draft?.subject ?? null}
+            prefilledMessage={draft?.message ?? null}
+            onSent={(email) => {
+              if (draftFor && email === draftFor.email) markMut.mutate(email);
+            }}
+            onClose={() => setDraftFor(null)}
+          />
 
-        {/* Errors */}
-        <MutationErrors mutations={[markMut, unmarkMut]} />
+          {/* Errors */}
+          <MutationErrors mutations={[markMut, unmarkMut]} />
+        </FitWidthProvider>
       </main>
     </div>
   );

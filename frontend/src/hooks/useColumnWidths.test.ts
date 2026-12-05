@@ -154,6 +154,41 @@ describe("useColumnWidths", () => {
     expect(typeof props.onResizeReset).toBe("function");
     expect(typeof props.onResizeCommit).toBe("function");
   });
+
+  describe("static widths (columns outside the registry)", () => {
+    const STATIC = { actions: 300 };
+
+    it("uses the static default for unknown-to-the-registry keys", () => {
+      const { result } = renderHook(() => useColumnWidths("adminWishes", STATIC));
+      expect(result.current.widthFor("actions")).toBe(300);
+      // Still falls back for keys with neither a registry entry nor a static default
+      expect(result.current.widthFor(UNKNOWN)).toBe(DEFAULT_COLUMN_WIDTH);
+    });
+
+    it("persists and reloads an override for a static column", () => {
+      const { result } = renderHook(() => useColumnWidths("adminWishes", STATIC));
+
+      act(() => result.current.setWidth("actions", 380));
+      act(() => result.current.commitWidths());
+
+      expect(JSON.parse(localStorage.getItem(KEY) ?? "{}")).toEqual({ actions: 380 });
+
+      // A fresh mount (reload) keeps the override — the static default is
+      // part of the sanitize defaults, so the stored entry survives.
+      const remounted = renderHook(() => useColumnWidths("adminWishes", STATIC));
+      expect(remounted.result.current.widthFor("actions")).toBe(380);
+    });
+
+    it("drops a static override dragged back to its default", () => {
+      const { result } = renderHook(() => useColumnWidths("adminWishes", STATIC));
+
+      act(() => result.current.setWidth("actions", 380));
+      act(() => result.current.setWidth("actions", STATIC.actions!));
+
+      expect(result.current.widthFor("actions")).toBe(300);
+      expect(result.current.customWidthCount).toBe(0);
+    });
+  });
 });
 
 describe("clampColumnWidth", () => {

@@ -17,6 +17,7 @@ import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
 import { defaultFamilyForm, defaultPersonForm } from "../components/defaults";
 import { FamilyForm } from "../components/FamilyForm";
+import { FitWidthProvider } from "../components/FitWidthProvider";
 import { HeaderBar } from "../components/HeaderBar";
 import {
   HierarchicalManage,
@@ -27,8 +28,9 @@ import { InfoRow } from "../components/InfoRow";
 import { InternalNotesSection } from "../components/InternalNotesSection";
 import { MutationErrors } from "../components/MutationErrors";
 import { PersonForm } from "../components/PersonForm";
+import { ResizeTh } from "../components/ResizeTh";
 import { Spinner } from "../components/Spinner";
-import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
 import { TableToolbar, ViewControls } from "../components/TableToolbar";
 import { WishCellAdult, WishCellType, wishText } from "../components/WishCell";
 import { useToast } from "../context/ToastContext";
@@ -76,6 +78,9 @@ import { ROUTES, route } from "../lib/routes";
 import { normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload, PersonDetail, PersonPayload, WishSummary } from "../types";
 import { personRoleLabel } from "../types";
+
+/** Default widths for fixed columns outside the toggleable registry. */
+const STATIC_COLUMN_WIDTHS = { actions: 200 };
 
 /* ------------------------------------------------------------------ */
 /* Page                                                                */
@@ -217,131 +222,133 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
       />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        <div className="mb-6">
-          <h2 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Family &amp; People</h2>
-        </div>
+        <FitWidthProvider>
+          <div className="mb-6">
+            <h2 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Family &amp; People</h2>
+          </div>
 
-        {/* View controls (no filters on this page — the people table lives
+          {/* View controls (no filters on this page — the people table lives
             inside the hierarchical view below the family card) */}
-        <TableToolbar
-          actions={
-            <ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminFamilyPeople">
-              <Button variant="secondary" onClick={() => setSendEmailOpen(true)}>
-                Send email
-              </Button>
-            </ViewControls>
-          }
-        />
+          <TableToolbar
+            actions={
+              <ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminFamilyPeople">
+                <Button variant="secondary" onClick={() => setSendEmailOpen(true)}>
+                  Send email
+                </Button>
+              </ViewControls>
+            }
+          />
 
-        <HierarchicalManage
-          parent={{
-            id: famIdNum,
-            queryKey: familyKey,
-            fetchFn: adminGetFamily,
-            updateApi: adminUpdateFamily,
-            normaliseFn: (formData, original) => normalizeUpdatePayload(formData, original) as FamilyPayload,
-            render: (props) => (
-              <FamilyCard
-                {...props}
-                famId={famIdNum}
-                referrerMap={referrerMap}
-                referrersLoading={referrersLoading}
-                deliveryUserMap={deliveryUserMap}
-                deliveryUsersLoading={deliveryUsersLoading}
-              />
-            ),
-            invalidationKeys: [
-              familyKey,
-              // A full family edit changes list columns (name, contact,
-              // delivery), the family dropdown, the family's wish row, slip
-              // content, and the family name shown on user rows.
-              adminFamilies,
-              adminFamiliesDropdown,
-              adminPackingSlips,
-              adminDeliverySlips,
-              adminWishes,
-              adminWishCards,
-              adminReviewQueue,
-              adminUsers,
-              adminDeletedUsers,
-              // Reassigning the family to another referrer (or unassigning)
-              // moves it between referrer-scoped lists and changes the
-              // referrers' family counts (referrers list + referrer details).
-              adminReferrerFamiliesAll,
-              adminDeletedReferrerFamiliesAll,
-              adminReferrers,
-            ],
-            entityName: "Family",
-          }}
-          child={{
-            queryKey: peopleKey,
-            listFn: (params) => adminListFamilyPeople(famIdNum, params ? { ...params, columns: apiColumns } : undefined),
-            detailFn: getPerson,
-            createNormaliseFn: (formData) => ({ ...formData, family_id: famIdNum }) as PersonPayload,
-            createApi: (data) => adminCreatePerson(data),
-            updateApi: adminUpdatePerson,
-            deleteApi: adminDeletePerson,
-            restoreApi: adminRestorePerson,
-            updateNormaliseFn: (formData, original) => normalizeUpdatePayload(formData as PersonPayload, original),
-            formDefault: defaultPersonForm as unknown as PersonPayload,
-            formComponent: PersonForm,
-            render: (rows, callbacks, ctx) => (
-              <PeopleTable
-                rows={rows as PersonDetail[]}
-                callbacks={callbacks}
-                isDeletedView={ctx.isDeletedView}
-                displayColumns={displayColumns}
-                onReorder={reorder}
-                onMoveBy={moveBy}
-              />
-            ),
-            title: "People",
-            createButtonLabel: "+ Add person",
-            sortToggle: { label: "Newest first", value: "-created_at" },
-            // Person add/delete changes the family's people count in the
-            // families lists (flat + every referrer's scoped list), in the
-            // review queue, and row membership in the flat people lists.
-            invalidationKeys: [
-              peopleKey,
-              deletedPeopleKey,
-              familyKey,
-              adminPeople,
-              adminDeletedPeople,
-              adminFamilies,
-              adminReferrerFamiliesAll,
-              adminPackingSlips,
-              adminWishes,
-              adminWishCards,
-              adminReviewQueue,
-            ],
-            entityName: "Person",
-          }}
-          tabs={{
-            deleted: {
-              queryKey: deletedPeopleKey,
-              listFn: (params) =>
-                adminListDeletedPeople({
-                  page: params?.page ?? 1,
-                  page_size: params?.page_size ?? 20,
-                  family_id: famIdNum,
-                  columns: apiColumns,
-                }),
-              readonly: true,
-            },
-          }}
-          storageKey={`adminFamilyPeople:${famIdNum}`}
-        />
+          <HierarchicalManage
+            parent={{
+              id: famIdNum,
+              queryKey: familyKey,
+              fetchFn: adminGetFamily,
+              updateApi: adminUpdateFamily,
+              normaliseFn: (formData, original) => normalizeUpdatePayload(formData, original) as FamilyPayload,
+              render: (props) => (
+                <FamilyCard
+                  {...props}
+                  famId={famIdNum}
+                  referrerMap={referrerMap}
+                  referrersLoading={referrersLoading}
+                  deliveryUserMap={deliveryUserMap}
+                  deliveryUsersLoading={deliveryUsersLoading}
+                />
+              ),
+              invalidationKeys: [
+                familyKey,
+                // A full family edit changes list columns (name, contact,
+                // delivery), the family dropdown, the family's wish row, slip
+                // content, and the family name shown on user rows.
+                adminFamilies,
+                adminFamiliesDropdown,
+                adminPackingSlips,
+                adminDeliverySlips,
+                adminWishes,
+                adminWishCards,
+                adminReviewQueue,
+                adminUsers,
+                adminDeletedUsers,
+                // Reassigning the family to another referrer (or unassigning)
+                // moves it between referrer-scoped lists and changes the
+                // referrers' family counts (referrers list + referrer details).
+                adminReferrerFamiliesAll,
+                adminDeletedReferrerFamiliesAll,
+                adminReferrers,
+              ],
+              entityName: "Family",
+            }}
+            child={{
+              queryKey: peopleKey,
+              listFn: (params) => adminListFamilyPeople(famIdNum, params ? { ...params, columns: apiColumns } : undefined),
+              detailFn: getPerson,
+              createNormaliseFn: (formData) => ({ ...formData, family_id: famIdNum }) as PersonPayload,
+              createApi: (data) => adminCreatePerson(data),
+              updateApi: adminUpdatePerson,
+              deleteApi: adminDeletePerson,
+              restoreApi: adminRestorePerson,
+              updateNormaliseFn: (formData, original) => normalizeUpdatePayload(formData as PersonPayload, original),
+              formDefault: defaultPersonForm as unknown as PersonPayload,
+              formComponent: PersonForm,
+              render: (rows, callbacks, ctx) => (
+                <PeopleTable
+                  rows={rows as PersonDetail[]}
+                  callbacks={callbacks}
+                  isDeletedView={ctx.isDeletedView}
+                  displayColumns={displayColumns}
+                  onReorder={reorder}
+                  onMoveBy={moveBy}
+                />
+              ),
+              title: "People",
+              createButtonLabel: "+ Add person",
+              sortToggle: { label: "Newest first", value: "-created_at" },
+              // Person add/delete changes the family's people count in the
+              // families lists (flat + every referrer's scoped list), in the
+              // review queue, and row membership in the flat people lists.
+              invalidationKeys: [
+                peopleKey,
+                deletedPeopleKey,
+                familyKey,
+                adminPeople,
+                adminDeletedPeople,
+                adminFamilies,
+                adminReferrerFamiliesAll,
+                adminPackingSlips,
+                adminWishes,
+                adminWishCards,
+                adminReviewQueue,
+              ],
+              entityName: "Person",
+            }}
+            tabs={{
+              deleted: {
+                queryKey: deletedPeopleKey,
+                listFn: (params) =>
+                  adminListDeletedPeople({
+                    page: params?.page ?? 1,
+                    page_size: params?.page_size ?? 20,
+                    family_id: famIdNum,
+                    columns: apiColumns,
+                  }),
+                readonly: true,
+              },
+            }}
+            storageKey={`adminFamilyPeople:${famIdNum}`}
+          />
 
-        {/* Send email — prefilled from the family contact; the recipient
+          {/* Send email — prefilled from the family contact; the recipient
             select also offers the family's referrer ("Other…" for anyone) */}
-        <AdminEmailComposer
-          open={sendEmailOpen}
-          contextLabel={familyDetail ? `Family ${familyDetail.display_id ?? familyDetail.id} — ${familyDetail.family_name}` : null}
-          context={emailContext}
-          prefilledRecipient={familyDetail?.contact_email ?? null}
-          recipientOptions={recipientOptions}
-          onClose={() => setSendEmailOpen(false)}
-        />
+          <AdminEmailComposer
+            open={sendEmailOpen}
+            contextLabel={familyDetail ? `Family ${familyDetail.display_id ?? familyDetail.id} — ${familyDetail.family_name}` : null}
+            context={emailContext}
+            prefilledRecipient={familyDetail?.contact_email ?? null}
+            recipientOptions={recipientOptions}
+            onClose={() => setSendEmailOpen(false)}
+          />
+        </FitWidthProvider>
       </main>
     </div>
   );
@@ -555,7 +562,7 @@ function PeopleTable({
 }) {
   const actionColSpan = displayColumns.length + 1 + (displayColumns.includes("wishes") ? 1 : 0);
   // This page's own width preference (separate view of the people column set).
-  const { widthFor, resizeProps, defs } = useColumnWidths("adminFamilyPeople");
+  const { widthFor, resizeProps, defs } = useColumnWidths("adminFamilyPeople", STATIC_COLUMN_WIDTHS);
   const { fitColumns } = useTableWidth("adminFamilyPeople");
   const labels = columnLabels(defs);
   return (
@@ -567,7 +574,7 @@ function PeopleTable({
           // "wishes" is two table columns (one header each) under one unit
           key === "wishes" ? [Math.round(widthFor(key) / 2), Math.round(widthFor(key) / 2)] : [widthFor(key)]
         ),
-        200,
+        widthFor("actions"),
       ]}
     >
       {rows.length === 0 ? (
@@ -604,7 +611,7 @@ function PeopleTable({
                 </DraggableTh>
               )
             )}
-            <Th>Actions</Th>
+            <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
           </TableHead>
           <TableBody>
             {rows.map((p) => {

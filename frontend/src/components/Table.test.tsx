@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FitWidthProvider } from "./FitWidthProvider";
 import { Table } from "./Table";
 
 afterEach(() => {
@@ -125,5 +126,88 @@ describe("Table", () => {
     expect(container.querySelector("table")?.style.width).toBe("700px");
     expect(container.querySelector("table")?.style.minWidth).toBe("700px");
     expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
+  describe("fit width reporting (FitWidthProvider)", () => {
+    // The provider's content div is the outermost div; the table wrapper sits inside it.
+    const scopeDiv = (container: HTMLElement) => container.firstElementChild as HTMLElement;
+
+    it("caps the provider content to the table's width in fit mode", () => {
+      const { container } = render(
+        <FitWidthProvider>
+          <Table columns={[180, 200]} fit>
+            {rows}
+          </Table>
+        </FitWidthProvider>
+      );
+
+      // jsdom resolves no stylesheet, so the wrapper's borders measure 0 —
+      // the reported width is exactly the sum of the columns.
+      expect(scopeDiv(container).style.maxWidth).toBe("380px");
+    });
+
+    it("updates the cap when the column widths change", () => {
+      const { container, rerender } = render(
+        <FitWidthProvider>
+          <Table columns={[180, 200]} fit>
+            {rows}
+          </Table>
+        </FitWidthProvider>
+      );
+      expect(scopeDiv(container).style.maxWidth).toBe("380px");
+
+      rerender(
+        <FitWidthProvider>
+          <Table columns={[300, 200]} fit>
+            {rows}
+          </Table>
+        </FitWidthProvider>
+      );
+      expect(scopeDiv(container).style.maxWidth).toBe("500px");
+    });
+
+    it("leaves the content uncapped outside fit mode", () => {
+      const { container, rerender } = render(
+        <FitWidthProvider>
+          <Table columns={[180, 200]} fit>
+            {rows}
+          </Table>
+        </FitWidthProvider>
+      );
+      expect(scopeDiv(container).style.maxWidth).toBe("380px");
+
+      rerender(
+        <FitWidthProvider>
+          <Table columns={[180, 200]}>{rows}</Table>
+        </FitWidthProvider>
+      );
+      expect(scopeDiv(container).style.maxWidth).toBe("");
+    });
+
+    it("leaves the content uncapped when the table has no column widths", () => {
+      const { container } = render(
+        <FitWidthProvider>
+          <Table fit>{rows}</Table>
+        </FitWidthProvider>
+      );
+
+      expect(scopeDiv(container).style.maxWidth).toBe("");
+    });
+
+    it("uncaps the content when the fit table unmounts", () => {
+      const { container, rerender } = render(
+        <FitWidthProvider>
+          <Table columns={[180, 200]} fit>
+            {rows}
+          </Table>
+        </FitWidthProvider>
+      );
+      expect(scopeDiv(container).style.maxWidth).toBe("380px");
+
+      // Unmount just the table, keeping the provider mounted — the table's
+      // effect cleanup must clear the cap it reported.
+      rerender(<FitWidthProvider>{null}</FitWidthProvider>);
+      expect(scopeDiv(container).style.maxWidth).toBe("");
+    });
   });
 });

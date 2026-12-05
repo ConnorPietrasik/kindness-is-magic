@@ -20,12 +20,14 @@ import { DraggableTh } from "../components/DraggableTh";
 import { ErrorBox } from "../components/ErrorBox";
 import { FilterInput } from "../components/FilterInput";
 import { FilterSelect } from "../components/FilterSelect";
+import { FitWidthProvider } from "../components/FitWidthProvider";
 import { FormField } from "../components/FormField";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
+import { ResizeTh } from "../components/ResizeTh";
 import { PageSpinner, Spinner } from "../components/Spinner";
-import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
 import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
@@ -72,6 +74,9 @@ import type {
   UserPasswordReset,
   UserRole,
 } from "../types";
+
+/** Default widths for fixed columns outside the toggleable registry. */
+const STATIC_COLUMN_WIDTHS = { actions: 200 };
 
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
@@ -146,7 +151,7 @@ export default function AdminUsers() {
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminUsers");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminUsers", visibleColumns);
-  const { widthFor, resizeProps } = useColumnWidths("adminUsers");
+  const { widthFor, resizeProps } = useColumnWidths("adminUsers", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminUsers");
 
   // Visible columns in the user's custom order (drives header + row render).
@@ -314,283 +319,285 @@ export default function AdminUsers() {
       <HeaderBar />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        {/* Header */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-bold text-violet-950">Manage Users</h2>
-          {!isDeletedView && <Button onClick={openCreate}>+ Add user</Button>}
-        </div>
+        <FitWidthProvider>
+          {/* Header */}
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-bold text-violet-950">Manage Users</h2>
+            {!isDeletedView && <Button onClick={openCreate}>+ Add user</Button>}
+          </div>
 
-        {/* Tabs */}
-        <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
+          {/* Tabs */}
+          <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
 
-        {/* Filters + view controls */}
-        <TableToolbar
-          actions={
-            isDeletedView ? (
-              <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-            ) : (
-              <ViewControls
-                isViewNonDefault={isViewNonDefault}
-                onClearView={handleClearView}
-                isDefaultOrder={isDefaultOrder}
-                onResetOrder={resetOrder}
-                resourceKey="adminUsers"
+          {/* Filters + view controls */}
+          <TableToolbar
+            actions={
+              isDeletedView ? (
+                <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
+              ) : (
+                <ViewControls
+                  isViewNonDefault={isViewNonDefault}
+                  onClearView={handleClearView}
+                  isDefaultOrder={isDefaultOrder}
+                  onResetOrder={resetOrder}
+                  resourceKey="adminUsers"
+                />
+              )
+            }
+          >
+            <FilterField label="Search email or name" className="min-w-56 flex-1">
+              <FilterInput
+                className="w-full"
+                placeholder="Search email or name…"
+                ariaLabel="Search email or name"
+                value={view.search}
+                onChange={(search) => setView((v) => ({ ...v, search }))}
               />
-            )
-          }
-        >
-          <FilterField label="Search email or name" className="min-w-56 flex-1">
-            <FilterInput
-              className="w-full"
-              placeholder="Search email or name…"
-              ariaLabel="Search email or name"
-              value={view.search}
-              onChange={(search) => setView((v) => ({ ...v, search }))}
-            />
-          </FilterField>
+            </FilterField>
 
-          <FilterField label="Role">
-            <FilterSelect
-              ariaLabel="Role filter"
-              value={view.role}
-              onChange={(role) => {
-                setView((v) => ({ ...v, role }));
-                pagination.goToPage(1);
-              }}
-              options={ROLE_FILTERS}
-            />
-          </FilterField>
+            <FilterField label="Role">
+              <FilterSelect
+                ariaLabel="Role filter"
+                value={view.role}
+                onChange={(role) => {
+                  setView((v) => ({ ...v, role }));
+                  pagination.goToPage(1);
+                }}
+                options={ROLE_FILTERS}
+              />
+            </FilterField>
 
-          {/* Sort is a select here, so it reads as a filter */}
-          <FilterField label="Sort by">
-            <FilterSelect
-              ariaLabel="Sort"
-              value={view.sortField}
-              tint={false}
-              onChange={(sortField) => {
-                setView((v) => ({ ...v, sortField }));
-                pagination.goToPage(1);
-              }}
-              options={SORT_FILTERS}
-            />
-          </FilterField>
-        </TableToolbar>
+            {/* Sort is a select here, so it reads as a filter */}
+            <FilterField label="Sort by">
+              <FilterSelect
+                ariaLabel="Sort"
+                value={view.sortField}
+                tint={false}
+                onChange={(sortField) => {
+                  setView((v) => ({ ...v, sortField }));
+                  pagination.goToPage(1);
+                }}
+                options={SORT_FILTERS}
+              />
+            </FilterField>
+          </TableToolbar>
 
-        {/* Tab panel content */}
-        <div role="tabpanel">
-          {/* Create form (active tab only) */}
-          {showForm && (
-            <UserForm
-              title="Add User"
-              initial={defaultUserForm}
-              isEdit={false}
-              referrers={referrers}
-              families={families}
-              onCreate={handleCreateUser}
-              onUpdate={handleUpdateUser}
-              onCancel={cancelForm}
-              loading={!!createMut.isPending}
-            />
-          )}
+          {/* Tab panel content */}
+          <div role="tabpanel">
+            {/* Create form (active tab only) */}
+            {showForm && (
+              <UserForm
+                title="Add User"
+                initial={defaultUserForm}
+                isEdit={false}
+                referrers={referrers}
+                families={families}
+                onCreate={handleCreateUser}
+                onUpdate={handleUpdateUser}
+                onCancel={cancelForm}
+                loading={!!createMut.isPending}
+              />
+            )}
 
-          {/* Table */}
-          {users.length === 0 ? (
-            <Card>
-              <p className="py-8 text-center text-gray-400">{isDeletedView ? "No deleted users." : "No users found."}</p>
-            </Card>
-          ) : (
-            <Table columns={[...displayColumns.map((key) => widthFor(key)), 200]} fit={fitColumns}>
-              <TableHead>
-                {displayColumns.map((key) => (
-                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, userLabels[key])}>
-                    {userHeaders[key]}
-                  </DraggableTh>
-                ))}
-                <Th>Actions</Th>
-              </TableHead>
-              <TableBody>
-                {users.map((u) => {
-                  const userCells: Record<string, React.ReactNode> = {
-                    email: <Td className={u.deleted_at != null ? "text-gray-400" : ""}>{u.email}</Td>,
-                    display_name: <Td className={u.deleted_at != null ? "text-gray-400" : ""}>{u.display_name}</Td>,
-                    role: (
-                      <Td>
-                        <RoleBadge role={u.role} />
-                      </Td>
-                    ),
-                    linked_to: (
-                      <Td>
-                        {u.referrer_id ? (
-                          <Link to={route.adminReferrerFamilies(u.referrer_id)} className="text-btn-start hover:underline">
-                            {u.referrer_name}
-                          </Link>
-                        ) : u.family_id ? (
-                          <Link to={route.adminFamilyPeople(u.family_id)} className="text-btn-start hover:underline">
-                            {u.family_name}
-                          </Link>
-                        ) : (
-                          "—"
-                        )}
-                      </Td>
-                    ),
-                    created_at: <Td className="text-xs text-gray-500">{new Date(u.created_at).toLocaleDateString()}</Td>,
-                    referrer_id: <Td className="text-xs text-gray-500">{u.referrer_id ?? "—"}</Td>,
-                    family_id: <Td className="text-xs text-gray-500">{u.family_id ?? "—"}</Td>,
-                  };
-                  return (
-                    <React.Fragment key={u.id}>
-                      <Tr>
-                        {displayColumns.map((key) => (
-                          <Fragment key={key}>{userCells[key]}</Fragment>
-                        ))}
+            {/* Table */}
+            {users.length === 0 ? (
+              <Card>
+                <p className="py-8 text-center text-gray-400">{isDeletedView ? "No deleted users." : "No users found."}</p>
+              </Card>
+            ) : (
+              <Table columns={[...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
+                <TableHead>
+                  {displayColumns.map((key) => (
+                    <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, userLabels[key])}>
+                      {userHeaders[key]}
+                    </DraggableTh>
+                  ))}
+                  <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+                </TableHead>
+                <TableBody>
+                  {users.map((u) => {
+                    const userCells: Record<string, React.ReactNode> = {
+                      email: <Td className={u.deleted_at != null ? "text-gray-400" : ""}>{u.email}</Td>,
+                      display_name: <Td className={u.deleted_at != null ? "text-gray-400" : ""}>{u.display_name}</Td>,
+                      role: (
                         <Td>
-                          <div className="flex flex-wrap gap-2">
-                            {!isDeletedView && u.deleted_at == null && (
-                              <>
+                          <RoleBadge role={u.role} />
+                        </Td>
+                      ),
+                      linked_to: (
+                        <Td>
+                          {u.referrer_id ? (
+                            <Link to={route.adminReferrerFamilies(u.referrer_id)} className="text-btn-start hover:underline">
+                              {u.referrer_name}
+                            </Link>
+                          ) : u.family_id ? (
+                            <Link to={route.adminFamilyPeople(u.family_id)} className="text-btn-start hover:underline">
+                              {u.family_name}
+                            </Link>
+                          ) : (
+                            "—"
+                          )}
+                        </Td>
+                      ),
+                      created_at: <Td className="text-xs text-gray-500">{new Date(u.created_at).toLocaleDateString()}</Td>,
+                      referrer_id: <Td className="text-xs text-gray-500">{u.referrer_id ?? "—"}</Td>,
+                      family_id: <Td className="text-xs text-gray-500">{u.family_id ?? "—"}</Td>,
+                    };
+                    return (
+                      <React.Fragment key={u.id}>
+                        <Tr>
+                          {displayColumns.map((key) => (
+                            <Fragment key={key}>{userCells[key]}</Fragment>
+                          ))}
+                          <Td>
+                            <div className="flex flex-wrap gap-2">
+                              {!isDeletedView && u.deleted_at == null && (
+                                <>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    className="px-3 py-1.5 text-xs"
+                                    onClick={() => (editingId === u.id ? cancelForm() : openEdit(u.id))}
+                                  >
+                                    {editingId === u.id ? "Done" : "Edit"}
+                                  </Button>
+                                  <ActionsDropdown
+                                    items={[
+                                      {
+                                        label: "Reset password",
+                                        variant: "secondary" as const,
+                                        onClick: () => {
+                                          setResetPasswordId(u.id);
+                                          setResetForm({ password: "", confirmPassword: "" });
+                                        },
+                                        disabled: !!editingId,
+                                      },
+                                      {
+                                        label: "Delete",
+                                        variant: "danger" as const,
+                                        onClick: () => confirmDelete(u.id),
+                                      },
+                                    ]}
+                                    disabled={deleteMut.isPending}
+                                  />
+                                </>
+                              )}
+                              {isDeletedView && (
                                 <Button
                                   variant="secondary"
                                   size="sm"
                                   className="px-3 py-1.5 text-xs"
-                                  onClick={() => (editingId === u.id ? cancelForm() : openEdit(u.id))}
+                                  onClick={() => setRestoreConfirm(u.id)}
+                                  disabled={restoreMut.isPending}
                                 >
-                                  {editingId === u.id ? "Done" : "Edit"}
+                                  Restore
                                 </Button>
-                                <ActionsDropdown
-                                  items={[
-                                    {
-                                      label: "Reset password",
-                                      variant: "secondary" as const,
-                                      onClick: () => {
-                                        setResetPasswordId(u.id);
-                                        setResetForm({ password: "", confirmPassword: "" });
-                                      },
-                                      disabled: !!editingId,
-                                    },
-                                    {
-                                      label: "Delete",
-                                      variant: "danger" as const,
-                                      onClick: () => confirmDelete(u.id),
-                                    },
-                                  ]}
-                                  disabled={deleteMut.isPending}
-                                />
-                              </>
-                            )}
-                            {isDeletedView && (
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                className="px-3 py-1.5 text-xs"
-                                onClick={() => setRestoreConfirm(u.id)}
-                                disabled={restoreMut.isPending}
-                              >
-                                Restore
-                              </Button>
-                            )}
-                          </div>
-                        </Td>
-                      </Tr>
-                      {editingId === u.id && (
-                        <Tr key={`${u.id}-edit`}>
-                          <Td colSpan={displayColumns.length + 1} className="!py-3">
-                            <div className="rounded-xl bg-gray-50 p-4">
-                              {detailLoading ? (
-                                <div className="flex items-center justify-center gap-3 py-6 text-btn-start">
-                                  <Spinner size="sm" />
-                                  <span className="text-sm font-medium">Loading…</span>
-                                </div>
-                              ) : detail ? (
-                                <UserForm
-                                  title="Edit User"
-                                  initial={detail}
-                                  isEdit={true}
-                                  referrers={referrers}
-                                  families={families}
-                                  onCreate={handleCreateUser}
-                                  onUpdate={handleUpdateUser}
-                                  onCancel={cancelForm}
-                                  loading={!!updateMut.isPending}
-                                />
-                              ) : null}
+                              )}
                             </div>
                           </Td>
                         </Tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
+                        {editingId === u.id && (
+                          <Tr key={`${u.id}-edit`}>
+                            <Td colSpan={displayColumns.length + 1} className="!py-3">
+                              <div className="rounded-xl bg-gray-50 p-4">
+                                {detailLoading ? (
+                                  <div className="flex items-center justify-center gap-3 py-6 text-btn-start">
+                                    <Spinner size="sm" />
+                                    <span className="text-sm font-medium">Loading…</span>
+                                  </div>
+                                ) : detail ? (
+                                  <UserForm
+                                    title="Edit User"
+                                    initial={detail}
+                                    isEdit={true}
+                                    referrers={referrers}
+                                    families={families}
+                                    onCreate={handleCreateUser}
+                                    onUpdate={handleUpdateUser}
+                                    onCancel={cancelForm}
+                                    loading={!!updateMut.isPending}
+                                  />
+                                ) : null}
+                              </div>
+                            </Td>
+                          </Tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
 
-          {/* Pagination */}
-          <Pagination
-            page={pagination.page}
-            totalPages={pageInfo.totalPages}
-            total={listData?.total ?? 0}
-            pageSize={pagination.pageSize}
-            onPageChange={pagination.goToPage}
-            onPageSizeChange={pagination.setPageSize}
-          />
+            {/* Pagination */}
+            <Pagination
+              page={pagination.page}
+              totalPages={pageInfo.totalPages}
+              total={listData?.total ?? 0}
+              pageSize={pagination.pageSize}
+              onPageChange={pagination.goToPage}
+              onPageSizeChange={pagination.setPageSize}
+            />
 
-          {/* Delete confirmation */}
-          <ConfirmDialog
-            open={deleteConfirm !== null}
-            title={
-              <>
-                Delete user <strong>#{deleteConfirm}</strong>?
-              </>
-            }
-            description="This will soft-delete the user. They will no longer be able to log in."
-            onConfirm={() => {
-              if (deleteConfirm != null) {
-                deleteMut.mutate(deleteConfirm);
-                cancelDelete();
+            {/* Delete confirmation */}
+            <ConfirmDialog
+              open={deleteConfirm !== null}
+              title={
+                <>
+                  Delete user <strong>#{deleteConfirm}</strong>?
+                </>
               }
-            }}
-            onCancel={cancelDelete}
-            loading={deleteMut.isPending}
-          />
+              description="This will soft-delete the user. They will no longer be able to log in."
+              onConfirm={() => {
+                if (deleteConfirm != null) {
+                  deleteMut.mutate(deleteConfirm);
+                  cancelDelete();
+                }
+              }}
+              onCancel={cancelDelete}
+              loading={deleteMut.isPending}
+            />
 
-          {/* Restore confirmation */}
-          <ConfirmDialog
-            open={restoreConfirm !== null}
-            title={
-              <>
-                Restore user <strong>#{restoreConfirm}</strong>?
-              </>
-            }
-            onConfirm={() => {
-              if (restoreConfirm != null) {
-                restoreMut.mutate(restoreConfirm);
-                setRestoreConfirm(null);
+            {/* Restore confirmation */}
+            <ConfirmDialog
+              open={restoreConfirm !== null}
+              title={
+                <>
+                  Restore user <strong>#{restoreConfirm}</strong>?
+                </>
               }
-            }}
-            onCancel={() => setRestoreConfirm(null)}
-            loading={restoreMut.isPending}
-            confirmLabel="Yes, restore"
-            loadingLabel="Restoring…"
-            confirmVariant="secondary"
-          />
+              onConfirm={() => {
+                if (restoreConfirm != null) {
+                  restoreMut.mutate(restoreConfirm);
+                  setRestoreConfirm(null);
+                }
+              }}
+              onCancel={() => setRestoreConfirm(null)}
+              loading={restoreMut.isPending}
+              confirmLabel="Yes, restore"
+              loadingLabel="Restoring…"
+              confirmVariant="secondary"
+            />
 
-          {/* Reset password dialog */}
-          <ResetPasswordDialog
-            open={resetPasswordId !== null}
-            userId={resetPasswordId}
-            form={resetForm}
-            setForm={setResetForm}
-            onSubmit={handleResetPassword}
-            onCancel={() => {
-              setResetPasswordId(null);
-              setResetPasswordError("");
-            }}
-            loading={resetPasswordMut.isPending}
-            passwordError={resetPasswordError}
-          />
-        </div>
+            {/* Reset password dialog */}
+            <ResetPasswordDialog
+              open={resetPasswordId !== null}
+              userId={resetPasswordId}
+              form={resetForm}
+              setForm={setResetForm}
+              onSubmit={handleResetPassword}
+              onCancel={() => {
+                setResetPasswordId(null);
+                setResetPasswordError("");
+              }}
+              loading={resetPasswordMut.isPending}
+              passwordError={resetPasswordError}
+            />
+          </div>
 
-        {/* Errors */}
-        <MutationErrors mutations={[createMut, updateMut, deleteMut, restoreMut, resetPasswordMut]} />
+          {/* Errors */}
+          <MutationErrors mutations={[createMut, updateMut, deleteMut, restoreMut, resetPasswordMut]} />
+        </FitWidthProvider>
       </main>
     </div>
   );

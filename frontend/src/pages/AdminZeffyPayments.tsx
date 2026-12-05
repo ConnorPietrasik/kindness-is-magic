@@ -22,12 +22,14 @@ import { Card } from "../components/Card";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
+import { FitWidthProvider } from "../components/FitWidthProvider";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { PageError } from "../components/PageError";
 import { Pagination } from "../components/Pagination";
+import { ResizeTh } from "../components/ResizeTh";
 import { PageSpinner } from "../components/Spinner";
-import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
 import { FilterGroup, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
@@ -50,6 +52,9 @@ import { adminZeffyPayments, adminZeffyPendingClaims, adminZeffyUnmatchedSummary
 import { route } from "../lib/routes";
 import { formatApiError, formatDateTime, formatUsd } from "../lib/utils";
 import type { ZeffyPayment } from "../types";
+
+/** Default widths for fixed columns outside the toggleable registry. */
+const STATIC_COLUMN_WIDTHS = { actions: 180 };
 
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
@@ -83,7 +88,7 @@ export default function AdminZeffyPayments() {
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminZeffyPayments");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminZeffyPayments", visibleColumns);
-  const { widthFor, resizeProps } = useColumnWidths("adminZeffyPayments");
+  const { widthFor, resizeProps } = useColumnWidths("adminZeffyPayments", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminZeffyPayments");
 
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
@@ -201,188 +206,190 @@ export default function AdminZeffyPayments() {
       <HeaderBar />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        {/* Header */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-bold text-violet-950">Zeffy Payments</h2>
-          <Button variant="secondary" onClick={() => syncMut.mutate()} loading={syncMut.isPending}>
-            Sync with Zeffy
-          </Button>
-        </div>
+        <FitWidthProvider>
+          {/* Header */}
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-bold text-violet-950">Zeffy Payments</h2>
+            <Button variant="secondary" onClick={() => syncMut.mutate()} loading={syncMut.isPending}>
+              Sync with Zeffy
+            </Button>
+          </div>
 
-        {/* Info note */}
-        <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
-          Succeeded payments on the dedicated sponsorship form. Payments that didn&apos;t auto-match to a donor&apos;s cart need a manual
-          match below — the admin dashboard shows a banner while any are waiting. Use <em>Sync with Zeffy</em> to pull new payments
-          immediately (a background sync also runs hourly).
-        </div>
+          {/* Info note */}
+          <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
+            Succeeded payments on the dedicated sponsorship form. Payments that didn&apos;t auto-match to a donor&apos;s cart need a manual
+            match below — the admin dashboard shows a banner while any are waiting. Use <em>Sync with Zeffy</em> to pull new payments
+            immediately (a background sync also runs hourly).
+          </div>
 
-        {/* Filters + view controls */}
-        <TableToolbar
-          actions={
-            <ViewControls
-              isViewNonDefault={isViewNonDefault}
-              onClearView={handleClearView}
-              isDefaultOrder={isDefaultOrder}
-              onResetOrder={resetOrder}
-              resourceKey="adminZeffyPayments"
-            />
-          }
-        >
-          <FilterGroup label="Show">
-            <label htmlFor="show-matched" className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
-              <input
-                id="show-matched"
-                type="checkbox"
-                checked={view.showMatched}
-                onChange={(e) => {
-                  setView((v) => ({ ...v, showMatched: e.target.checked }));
-                  pagination.goToPage(1);
-                }}
-                className="h-4 w-4 rounded border-gray-300"
+          {/* Filters + view controls */}
+          <TableToolbar
+            actions={
+              <ViewControls
+                isViewNonDefault={isViewNonDefault}
+                onClearView={handleClearView}
+                isDefaultOrder={isDefaultOrder}
+                onResetOrder={resetOrder}
+                resourceKey="adminZeffyPayments"
               />
-              Show matched
-            </label>
-          </FilterGroup>
-        </TableToolbar>
+            }
+          >
+            <FilterGroup label="Show">
+              <label htmlFor="show-matched" className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                <input
+                  id="show-matched"
+                  type="checkbox"
+                  checked={view.showMatched}
+                  onChange={(e) => {
+                    setView((v) => ({ ...v, showMatched: e.target.checked }));
+                    pagination.goToPage(1);
+                  }}
+                  className="h-4 w-4 rounded border-gray-300"
+                />
+                Show matched
+              </label>
+            </FilterGroup>
+          </TableToolbar>
 
-        {/* Table */}
-        {payments.length === 0 ? (
-          <Card>
-            <p className="py-8 text-center text-gray-400">{view.showMatched ? "No payments found." : "No unmatched payments."}</p>
-          </Card>
-        ) : (
-          <Table columns={[...displayColumns.map((key) => widthFor(key)), 180]} fit={fitColumns}>
-            <TableHead>
-              {displayColumns.map((key) => (
-                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, paymentLabels[key])}>
-                  {paymentHeaders[key]}
-                </DraggableTh>
-              ))}
-              <Th>Actions</Th>
-            </TableHead>
-            <TableBody>
-              {payments.map((payment) => {
-                const paymentCells: Record<string, React.ReactNode> = {
-                  created_at: <Td className="text-sm text-gray-500">{formatDateTime(payment.created_at)}</Td>,
-                  buyer_name: (
-                    <Td className="font-medium text-gray-900">{payment.buyer_name ?? <span className="text-gray-400">—</span>}</Td>
-                  ),
-                  buyer_email: <Td>{payment.buyer_email ?? <span className="text-gray-400">—</span>}</Td>,
-                  amount_cents: <Td className="font-semibold text-gray-900">{formatUsd(payment.amount_cents)}</Td>,
-                  currency: <Td className="uppercase text-gray-500">{payment.currency}</Td>,
-                  receipt_url: payment.receipt_url ? (
-                    <Td>
-                      <a
-                        href={payment.receipt_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-medium text-btn-start hover:underline"
-                      >
-                        Receipt
-                      </a>
-                    </Td>
-                  ) : (
-                    <Td>
-                      <span className="text-gray-400">—</span>
-                    </Td>
-                  ),
-                  matched: (
-                    <Td>
-                      {payment.matched ? (
-                        <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-                          Matched
-                        </span>
-                      ) : payment.seen_at ? (
-                        <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                          Seen
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600">
-                          Unmatched
-                        </span>
-                      )}
-                      {payment.refund_status === "full" && (
-                        <span className="ml-1.5 inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
-                          Refunded
-                        </span>
-                      )}
-                      {payment.refund_status === "partial" && (
-                        <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                          Partially refunded
-                        </span>
-                      )}
-                      {payment.matched && payment.claim_ids.length > 0 && (
-                        <div className="mt-0.5 flex flex-wrap gap-1">
-                          {payment.claim_ids.map((claimId) => (
-                            <Link
-                              key={claimId}
-                              to={route.donorClaimDetail(claimId)}
-                              className="text-xs font-medium text-btn-start hover:underline"
-                            >
-                              Sponsorship {claimId}
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-                    </Td>
-                  ),
-                };
-                return (
-                  <Tr key={payment.id}>
-                    {displayColumns.map((key) => (
-                      <Fragment key={key}>{paymentCells[key]}</Fragment>
-                    ))}
-                    <Td>
-                      <div className="flex items-center gap-1.5">
+          {/* Table */}
+          {payments.length === 0 ? (
+            <Card>
+              <p className="py-8 text-center text-gray-400">{view.showMatched ? "No payments found." : "No unmatched payments."}</p>
+            </Card>
+          ) : (
+            <Table columns={[...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
+              <TableHead>
+                {displayColumns.map((key) => (
+                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, paymentLabels[key])}>
+                    {paymentHeaders[key]}
+                  </DraggableTh>
+                ))}
+                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+              </TableHead>
+              <TableBody>
+                {payments.map((payment) => {
+                  const paymentCells: Record<string, React.ReactNode> = {
+                    created_at: <Td className="text-sm text-gray-500">{formatDateTime(payment.created_at)}</Td>,
+                    buyer_name: (
+                      <Td className="font-medium text-gray-900">{payment.buyer_name ?? <span className="text-gray-400">—</span>}</Td>
+                    ),
+                    buyer_email: <Td>{payment.buyer_email ?? <span className="text-gray-400">—</span>}</Td>,
+                    amount_cents: <Td className="font-semibold text-gray-900">{formatUsd(payment.amount_cents)}</Td>,
+                    currency: <Td className="uppercase text-gray-500">{payment.currency}</Td>,
+                    receipt_url: payment.receipt_url ? (
+                      <Td>
+                        <a
+                          href={payment.receipt_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-btn-start hover:underline"
+                        >
+                          Receipt
+                        </a>
+                      </Td>
+                    ) : (
+                      <Td>
+                        <span className="text-gray-400">—</span>
+                      </Td>
+                    ),
+                    matched: (
+                      <Td>
                         {payment.matched ? (
-                          <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => setUnmatchTarget(payment)}>
-                            Unmatch
-                          </Button>
+                          <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                            Matched
+                          </span>
+                        ) : payment.seen_at ? (
+                          <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                            Seen
+                          </span>
                         ) : (
-                          <>
-                            <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => setMatchTarget(payment)}>
-                              Match manually
-                            </Button>
-                            {payment.seen_at ? (
-                              <Button
-                                variant="secondary"
-                                className="px-3 py-1 text-xs"
-                                loading={clearSeenMut.isPending && clearSeenMut.variables === payment.id}
-                                onClick={() => clearSeenMut.mutate(payment.id)}
-                              >
-                                Unseen
-                              </Button>
-                            ) : (
-                              <Button
-                                variant="secondary"
-                                className="px-3 py-1 text-xs"
-                                loading={markSeenMut.isPending && markSeenMut.variables === payment.id}
-                                onClick={() => markSeenMut.mutate(payment.id)}
-                              >
-                                Seen
-                              </Button>
-                            )}
-                          </>
+                          <span className="inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                            Unmatched
+                          </span>
                         )}
-                      </div>
-                    </Td>
-                  </Tr>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
+                        {payment.refund_status === "full" && (
+                          <span className="ml-1.5 inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
+                            Refunded
+                          </span>
+                        )}
+                        {payment.refund_status === "partial" && (
+                          <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                            Partially refunded
+                          </span>
+                        )}
+                        {payment.matched && payment.claim_ids.length > 0 && (
+                          <div className="mt-0.5 flex flex-wrap gap-1">
+                            {payment.claim_ids.map((claimId) => (
+                              <Link
+                                key={claimId}
+                                to={route.donorClaimDetail(claimId)}
+                                className="text-xs font-medium text-btn-start hover:underline"
+                              >
+                                Sponsorship {claimId}
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </Td>
+                    ),
+                  };
+                  return (
+                    <Tr key={payment.id}>
+                      {displayColumns.map((key) => (
+                        <Fragment key={key}>{paymentCells[key]}</Fragment>
+                      ))}
+                      <Td>
+                        <div className="flex items-center gap-1.5">
+                          {payment.matched ? (
+                            <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => setUnmatchTarget(payment)}>
+                              Unmatch
+                            </Button>
+                          ) : (
+                            <>
+                              <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => setMatchTarget(payment)}>
+                                Match manually
+                              </Button>
+                              {payment.seen_at ? (
+                                <Button
+                                  variant="secondary"
+                                  className="px-3 py-1 text-xs"
+                                  loading={clearSeenMut.isPending && clearSeenMut.variables === payment.id}
+                                  onClick={() => clearSeenMut.mutate(payment.id)}
+                                >
+                                  Unseen
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="secondary"
+                                  className="px-3 py-1 text-xs"
+                                  loading={markSeenMut.isPending && markSeenMut.variables === payment.id}
+                                  onClick={() => markSeenMut.mutate(payment.id)}
+                                >
+                                  Seen
+                                </Button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </Td>
+                    </Tr>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
 
-        {/* Pagination */}
-        <Pagination
-          page={pagination.page}
-          totalPages={pageInfo.totalPages}
-          total={listData?.total ?? 0}
-          pageSize={pagination.pageSize}
-          pageSizeOptions={pagination.pageSizeOptions}
-          onPageChange={pagination.goToPage}
-          onPageSizeChange={pagination.setPageSize}
-        />
+          {/* Pagination */}
+          <Pagination
+            page={pagination.page}
+            totalPages={pageInfo.totalPages}
+            total={listData?.total ?? 0}
+            pageSize={pagination.pageSize}
+            pageSizeOptions={pagination.pageSizeOptions}
+            onPageChange={pagination.goToPage}
+            onPageSizeChange={pagination.setPageSize}
+          />
+        </FitWidthProvider>
       </main>
 
       {matchTarget && (

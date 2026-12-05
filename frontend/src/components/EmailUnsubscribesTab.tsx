@@ -30,9 +30,13 @@ import { DraggableTh } from "./DraggableTh";
 import { FilterInput } from "./FilterInput";
 import { MutationErrors } from "./MutationErrors";
 import { Pagination } from "./Pagination";
+import { ResizeTh } from "./ResizeTh";
 import { PageSpinner } from "./Spinner";
-import { Table, TableBody, TableHead, Td, Th, Tr } from "./Table";
+import { Table, TableBody, TableHead, Td, Tr } from "./Table";
 import { FilterField, TableToolbar, ViewControls } from "./TableToolbar";
+
+/** Default widths for fixed columns outside the toggleable registry. */
+const STATIC_COLUMN_WIDTHS = { actions: 170 };
 
 /* ------------------------------------------------------------------ */
 /* Tab                                                                 */
@@ -49,7 +53,7 @@ export function EmailUnsubscribesTab() {
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminEmailUnsubscribes");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminEmailUnsubscribes", visibleColumns);
-  const { widthFor, resizeProps } = useColumnWidths("adminEmailUnsubscribes");
+  const { widthFor, resizeProps } = useColumnWidths("adminEmailUnsubscribes", STATIC_COLUMN_WIDTHS);
   const { fitColumns } = useTableWidth("adminEmailUnsubscribes");
   const unsubscribeLabels = columnLabels(defs);
 
@@ -119,14 +123,14 @@ export function EmailUnsubscribesTab() {
           <p className="py-8 text-center text-gray-400">No unsubscribed emails.</p>
         </Card>
       ) : (
-        <Table columns={[...displayColumns.map((key) => widthFor(key)), 170]} fit={fitColumns}>
+        <Table columns={[...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
           <TableHead>
             {displayColumns.map((key) => (
               <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, unsubscribeLabels[key])}>
                 {unsubscribeHeaders[key]}
               </DraggableTh>
             ))}
-            <Th>Actions</Th>
+            <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
           </TableHead>
           <TableBody>
             {preferences.map((pref) => {

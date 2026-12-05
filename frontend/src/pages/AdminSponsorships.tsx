@@ -21,11 +21,13 @@ import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
 import { FilterInput } from "../components/FilterInput";
 import { FilterSelect } from "../components/FilterSelect";
+import { FitWidthProvider } from "../components/FitWidthProvider";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
+import { ResizeTh } from "../components/ResizeTh";
 import { PageSpinner } from "../components/Spinner";
-import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
 import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
@@ -40,6 +42,9 @@ import { adminClaims, familyWishList, publicFamilies } from "../lib/queryKeys";
 import { route } from "../lib/routes";
 import { formatDateTime } from "../lib/utils";
 import { type AdminClaim, type AdminClaimsListParams, isPendingCash } from "../types";
+
+/** Default widths for fixed columns outside the toggleable registry. */
+const STATIC_COLUMN_WIDTHS = { actions: 200 };
 
 const STATUS_FILTERS: { value: "" | "active" | "cancelled"; label: string }[] = [
   { value: "", label: "All" },
@@ -79,7 +84,7 @@ export default function AdminSponsorships() {
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminSponsorships");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminSponsorships", visibleColumns);
-  const { widthFor, resizeProps } = useColumnWidths("adminSponsorships");
+  const { widthFor, resizeProps } = useColumnWidths("adminSponsorships", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminSponsorships");
 
   // Visible columns in the user's custom order (drives header + row render).
@@ -160,179 +165,181 @@ export default function AdminSponsorships() {
       <HeaderBar />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        {/* Header */}
-        <div className="mb-6">
-          <h2 className="text-xl font-bold text-violet-950">Sponsorships</h2>
-        </div>
+        <FitWidthProvider>
+          {/* Header */}
+          <div className="mb-6">
+            <h2 className="text-xl font-bold text-violet-950">Sponsorships</h2>
+          </div>
 
-        {/* Filters + view controls */}
-        <TableToolbar
-          actions={
-            <ViewControls
-              isViewNonDefault={isViewNonDefault}
-              onClearView={handleClearView}
-              isDefaultOrder={isDefaultOrder}
-              onResetOrder={resetOrder}
-              resourceKey="adminSponsorships"
-            />
-          }
-        >
-          <FilterField label="Donor email or family name" className="min-w-56 flex-1">
-            <FilterInput
-              className="w-full"
-              placeholder="Donor email or family name…"
-              ariaLabel="Donor email or family name"
-              value={view.search}
-              onChange={(search) => setView((v) => ({ ...v, search }))}
-            />
-          </FilterField>
+          {/* Filters + view controls */}
+          <TableToolbar
+            actions={
+              <ViewControls
+                isViewNonDefault={isViewNonDefault}
+                onClearView={handleClearView}
+                isDefaultOrder={isDefaultOrder}
+                onResetOrder={resetOrder}
+                resourceKey="adminSponsorships"
+              />
+            }
+          >
+            <FilterField label="Donor email or family name" className="min-w-56 flex-1">
+              <FilterInput
+                className="w-full"
+                placeholder="Donor email or family name…"
+                ariaLabel="Donor email or family name"
+                value={view.search}
+                onChange={(search) => setView((v) => ({ ...v, search }))}
+              />
+            </FilterField>
 
-          <FilterField label="Status">
-            <FilterSelect
-              ariaLabel="Sponsorship status filter"
-              value={view.status}
-              onChange={(status) => {
-                setView((v) => ({ ...v, status }));
-                pagination.goToPage(1);
-              }}
-              options={STATUS_FILTERS}
-            />
-          </FilterField>
-        </TableToolbar>
+            <FilterField label="Status">
+              <FilterSelect
+                ariaLabel="Sponsorship status filter"
+                value={view.status}
+                onChange={(status) => {
+                  setView((v) => ({ ...v, status }));
+                  pagination.goToPage(1);
+                }}
+                options={STATUS_FILTERS}
+              />
+            </FilterField>
+          </TableToolbar>
 
-        {/* Info note */}
-        <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
-          All sponsorships — active and cancelled (cancelled includes lapsed cash payment windows). Cancelled sponsorships are hidden
-          everywhere else; restoring an unpaid cash one re-opens it with a fresh payment window. Paid sponsorships cannot be cancelled or
-          restored.
-        </div>
+          {/* Info note */}
+          <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
+            All sponsorships — active and cancelled (cancelled includes lapsed cash payment windows). Cancelled sponsorships are hidden
+            everywhere else; restoring an unpaid cash one re-opens it with a fresh payment window. Paid sponsorships cannot be cancelled or
+            restored.
+          </div>
 
-        {/* Table */}
-        {claims.length === 0 ? (
-          <Card>
-            <p className="py-8 text-center text-gray-400">No sponsorships.</p>
-          </Card>
-        ) : (
-          <Table columns={[...displayColumns.map((key) => widthFor(key)), 200]} fit={fitColumns}>
-            <TableHead>
-              {displayColumns.map((key) => (
-                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, sponsorshipLabels[key])}>
-                  {sponsorshipHeaders[key]}
-                </DraggableTh>
-              ))}
-              <Th>Actions</Th>
-            </TableHead>
-            <TableBody>
-              {claims.map((claim) => {
-                const claimCells: Record<string, React.ReactNode> = {
-                  donor_email: <Td className="font-medium text-gray-900">{claim.donor_email}</Td>,
-                  family: (
-                    <Td className="text-sm">
-                      <div className="text-gray-900">{claim.family_name}</div>
-                      {/* A non-enumerable family (e.g. soft-deleted) has no stable display ID —
+          {/* Table */}
+          {claims.length === 0 ? (
+            <Card>
+              <p className="py-8 text-center text-gray-400">No sponsorships.</p>
+            </Card>
+          ) : (
+            <Table columns={[...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
+              <TableHead>
+                {displayColumns.map((key) => (
+                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, sponsorshipLabels[key])}>
+                    {sponsorshipHeaders[key]}
+                  </DraggableTh>
+                ))}
+                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+              </TableHead>
+              <TableBody>
+                {claims.map((claim) => {
+                  const claimCells: Record<string, React.ReactNode> = {
+                    donor_email: <Td className="font-medium text-gray-900">{claim.donor_email}</Td>,
+                    family: (
+                      <Td className="text-sm">
+                        <div className="text-gray-900">{claim.family_name}</div>
+                        {/* A non-enumerable family (e.g. soft-deleted) has no stable display ID —
                           display IDs are positions among *active* families — so show the raw
                           PK, the only stable identifier left. */}
-                      <div className="mt-0.5 text-[11px] text-gray-500">
-                        {claim.family.display_id === "0" ? (
-                          <span>#{claim.family.id}</span>
+                        <div className="mt-0.5 text-[11px] text-gray-500">
+                          {claim.family.display_id === "0" ? (
+                            <span>#{claim.family.id}</span>
+                          ) : (
+                            <DisplayId displayId={claim.family.display_id} familyId={claim.family.id} />
+                          )}
+                        </div>
+                      </Td>
+                    ),
+                    commitment: (
+                      <Td>
+                        <div>
+                          <span className="text-sm capitalize text-gray-700">{claim.commitment_type}</span>
+                          {claim.commitment_type === "cash" && (
+                            <p className="mt-0.5 text-[11px] text-gray-500">
+                              {claim.paid_at != null ? `Paid ${formatDateTime(claim.paid_at)}` : "Unpaid"}
+                            </p>
+                          )}
+                        </div>
+                      </Td>
+                    ),
+                    sponsorship_status: (
+                      <Td className="text-sm">
+                        {claim.deleted_at != null ? (
+                          <span className="text-gray-500">Cancelled {formatDateTime(claim.deleted_at)}</span>
+                        ) : isPendingCash(claim) ? (
+                          <span className="font-medium text-amber-600">Awaiting payment</span>
+                        ) : claim.fulfilled_at != null ? (
+                          <span className="font-medium text-emerald-600">Fulfilled</span>
                         ) : (
-                          <DisplayId displayId={claim.family.display_id} familyId={claim.family.id} />
+                          <span className="font-medium text-blue-600">Active</span>
                         )}
-                      </div>
-                    </Td>
-                  ),
-                  commitment: (
-                    <Td>
-                      <div>
-                        <span className="text-sm capitalize text-gray-700">{claim.commitment_type}</span>
-                        {claim.commitment_type === "cash" && (
-                          <p className="mt-0.5 text-[11px] text-gray-500">
-                            {claim.paid_at != null ? `Paid ${formatDateTime(claim.paid_at)}` : "Unpaid"}
-                          </p>
+                      </Td>
+                    ),
+                  };
+                  return (
+                    <Tr key={claim.id}>
+                      {displayColumns.map((key) => (
+                        <Fragment key={key}>{claimCells[key]}</Fragment>
+                      ))}
+                      <Td>
+                        {claim.deleted_at != null ? (
+                          <Button
+                            variant="secondary"
+                            disabled={!isRestorable(claim)}
+                            title={isRestorable(claim) ? undefined : restoreHint(claim)}
+                            onClick={() => setRestoreConfirm(claim)}
+                          >
+                            Restore
+                          </Button>
+                        ) : (
+                          <Link
+                            to={route.donorClaimDetail(claim.id)}
+                            className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+                          >
+                            View
+                          </Link>
                         )}
-                      </div>
-                    </Td>
-                  ),
-                  sponsorship_status: (
-                    <Td className="text-sm">
-                      {claim.deleted_at != null ? (
-                        <span className="text-gray-500">Cancelled {formatDateTime(claim.deleted_at)}</span>
-                      ) : isPendingCash(claim) ? (
-                        <span className="font-medium text-amber-600">Awaiting payment</span>
-                      ) : claim.fulfilled_at != null ? (
-                        <span className="font-medium text-emerald-600">Fulfilled</span>
-                      ) : (
-                        <span className="font-medium text-blue-600">Active</span>
-                      )}
-                    </Td>
-                  ),
-                };
-                return (
-                  <Tr key={claim.id}>
-                    {displayColumns.map((key) => (
-                      <Fragment key={key}>{claimCells[key]}</Fragment>
-                    ))}
-                    <Td>
-                      {claim.deleted_at != null ? (
-                        <Button
-                          variant="secondary"
-                          disabled={!isRestorable(claim)}
-                          title={isRestorable(claim) ? undefined : restoreHint(claim)}
-                          onClick={() => setRestoreConfirm(claim)}
-                        >
-                          Restore
-                        </Button>
-                      ) : (
-                        <Link
-                          to={route.donorClaimDetail(claim.id)}
-                          className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
-                        >
-                          View
-                        </Link>
-                      )}
-                    </Td>
-                  </Tr>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
+                      </Td>
+                    </Tr>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
 
-        {/* Pagination */}
-        <Pagination
-          page={pagination.page}
-          totalPages={pageInfo.totalPages}
-          total={listData?.total ?? 0}
-          pageSize={pagination.pageSize}
-          onPageChange={pagination.goToPage}
-          onPageSizeChange={pagination.setPageSize}
-        />
+          {/* Pagination */}
+          <Pagination
+            page={pagination.page}
+            totalPages={pageInfo.totalPages}
+            total={listData?.total ?? 0}
+            pageSize={pagination.pageSize}
+            onPageChange={pagination.goToPage}
+            onPageSizeChange={pagination.setPageSize}
+          />
 
-        {/* Restore confirmation */}
-        <ConfirmDialog
-          open={restoreConfirm !== null}
-          title={
-            <>
-              Restore sponsorship <strong>{restoreConfirm?.family_name}</strong>?
-            </>
-          }
-          description="The sponsorship is re-opened with a fresh payment window and the family becomes claimed again. If the family was sponsored or deleted in the meantime, the restore will fail."
-          onConfirm={() => {
-            if (restoreConfirm != null) {
-              const name = restoreConfirm.family_name;
-              restoreMut.mutate(restoreConfirm.id, { onSuccess: () => toast.success(`Sponsorship ${name} restored`) });
-              setRestoreConfirm(null);
+          {/* Restore confirmation */}
+          <ConfirmDialog
+            open={restoreConfirm !== null}
+            title={
+              <>
+                Restore sponsorship <strong>{restoreConfirm?.family_name}</strong>?
+              </>
             }
-          }}
-          onCancel={() => setRestoreConfirm(null)}
-          loading={restoreMut.isPending}
-          confirmLabel="Restore"
-          loadingLabel="Restoring…"
-          confirmVariant="success"
-        />
+            description="The sponsorship is re-opened with a fresh payment window and the family becomes claimed again. If the family was sponsored or deleted in the meantime, the restore will fail."
+            onConfirm={() => {
+              if (restoreConfirm != null) {
+                const name = restoreConfirm.family_name;
+                restoreMut.mutate(restoreConfirm.id, { onSuccess: () => toast.success(`Sponsorship ${name} restored`) });
+                setRestoreConfirm(null);
+              }
+            }}
+            onCancel={() => setRestoreConfirm(null)}
+            loading={restoreMut.isPending}
+            confirmLabel="Restore"
+            loadingLabel="Restoring…"
+            confirmVariant="success"
+          />
 
-        {/* Errors */}
-        <MutationErrors mutations={[restoreMut]} />
+          {/* Errors */}
+          <MutationErrors mutations={[restoreMut]} />
+        </FitWidthProvider>
       </main>
     </div>
   );

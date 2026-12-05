@@ -25,6 +25,7 @@ import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
 import { useColumnWidths } from "../hooks/useColumnWidths";
+import { useContentColumnWidth } from "../hooks/useContentColumnWidth";
 import { useCrudManager } from "../hooks/useCrudManager";
 import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
@@ -60,6 +61,7 @@ import { MarkPurchasedDialog, type MarkPurchasedDialogWish } from "./MarkPurchas
 import { MutationErrors } from "./MutationErrors";
 import { OptionalLabel } from "./OptionalLabel";
 import { Pagination } from "./Pagination";
+import { ResizeTh } from "./ResizeTh";
 import { PageSpinner, Spinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "./Table";
 import { FilterField, TableToolbar, ViewControls } from "./TableToolbar";
@@ -327,6 +329,9 @@ function fieldFor(key: string): string {
 /* Persisted view state                                                */
 /* ------------------------------------------------------------------ */
 
+/** Actions-column fallback width until the first content measurement lands. */
+const ACTIONS_FALLBACK_WIDTH = 300;
+
 interface AssignedGiftsView {
   purchased: string;
   wishType: string;
@@ -519,7 +524,11 @@ export function AssignedGiftsView<
   // mark-purchased dialog's prefill fields) — see useColumnVisibility.
   const { visibleColumns, defs, apiColumns } = useColumnVisibility(columnResourceKey);
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder(columnResourceKey, visibleColumns);
-  const { widthFor, resizeProps } = useColumnWidths(columnResourceKey);
+  // Actions column: default to the widest row's one-line content (tight fit,
+  // no wrapped ⋮ menu); a user drag overrides the measurement.
+  const { cellRef: actionsCellRef, width: actionsWidth } = useContentColumnWidth();
+  const staticWidths = useMemo(() => ({ actions: actionsWidth ?? ACTIONS_FALLBACK_WIDTH }), [actionsWidth]);
+  const { widthFor, resizeProps } = useColumnWidths(columnResourceKey, staticWidths);
   const { fitColumns } = useTableWidth(columnResourceKey);
 
   // Visible columns in the user's custom order — that order is the sheet
@@ -815,7 +824,7 @@ export function AssignedGiftsView<
           <p className="py-8 text-center text-gray-400">{emptyMessage}</p>
         </Card>
       ) : (
-        <Table columns={[34, ...displayColumns.map((key) => widthFor(key)), 255]} fit={fitColumns}>
+        <Table columns={[34, ...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
           <TableHead>
             <Th bare>
               <input
@@ -845,7 +854,7 @@ export function AssignedGiftsView<
                 )}
               </DraggableTh>
             ))}
-            <Th>Actions</Th>
+            <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
           </TableHead>
           <TableBody>
             {wishes.map((w) => {
@@ -940,7 +949,7 @@ export function AssignedGiftsView<
                     {displayColumns.map((key) => (
                       <React.Fragment key={key}>{wishCells[key]}</React.Fragment>
                     ))}
-                    <Td>
+                    <Td ref={actionsCellRef(w.id)}>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           variant="secondary"

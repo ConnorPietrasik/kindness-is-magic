@@ -17,6 +17,7 @@ import { AdminEmailComposer } from "../components/AdminEmailComposer";
 import { Button } from "../components/Button";
 import { EmailCampaignsTab } from "../components/EmailCampaignsTab";
 import { EmailUnsubscribesTab } from "../components/EmailUnsubscribesTab";
+import { FitWidthProvider } from "../components/FitWidthProvider";
 import { HeaderBar } from "../components/HeaderBar";
 import { SentEmailsTab } from "../components/SentEmailsTab";
 import { useTableWidth } from "../hooks/useTableWidth";
@@ -59,42 +60,44 @@ export default function AdminEmails() {
       <HeaderBar />
 
       <main className="mx-auto w-full px-4 py-8 sm:px-6">
-        <div className={`mx-auto ${widthClass}`}>
-          {/* Header */}
-          <div className="mb-6 flex items-center justify-between">
-            <h2 className="text-xl font-bold text-violet-950">Emails</h2>
-            <Button onClick={() => setComposerOpen(true)}>+ Compose</Button>
-          </div>
+        <FitWidthProvider>
+          <div className={`mx-auto ${widthClass}`}>
+            {/* Header */}
+            <div className="mb-6 flex items-center justify-between">
+              <h2 className="text-xl font-bold text-violet-950">Emails</h2>
+              <Button onClick={() => setComposerOpen(true)}>+ Compose</Button>
+            </div>
 
-          {/* Tabs (URL-backed — each tab deep-links via ?tab=) */}
-          <div role="tablist" className="mb-6 flex gap-4 border-b border-gray-200">
-            {TABS.map(({ key, label }) => (
-              <button
-                key={key}
-                role="tab"
-                type="button"
-                id={`email-tab-${key}`}
-                aria-selected={tab === key}
-                aria-controls={tab === key ? `email-tabpanel-${key}` : undefined}
-                onClick={() => tab !== key && selectTab(key)}
-                className={`border-b-2 px-1 py-2 text-sm font-medium transition-colors ${
-                  tab === key ? "border-violet-600 text-violet-700" : "border-transparent text-gray-500 hover:text-gray-700"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+            {/* Tabs (URL-backed — each tab deep-links via ?tab=) */}
+            <div role="tablist" className="mb-6 flex gap-4 border-b border-gray-200">
+              {TABS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  role="tab"
+                  type="button"
+                  id={`email-tab-${key}`}
+                  aria-selected={tab === key}
+                  aria-controls={tab === key ? `email-tabpanel-${key}` : undefined}
+                  onClick={() => tab !== key && selectTab(key)}
+                  className={`border-b-2 px-1 py-2 text-sm font-medium transition-colors ${
+                    tab === key ? "border-violet-600 text-violet-700" : "border-transparent text-gray-500 hover:text-gray-700"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
 
-          <div role="tabpanel" id={`email-tabpanel-${tab}`} aria-labelledby={`email-tab-${tab}`}>
-            {tab === "sent" && <SentEmailsTab />}
-            {tab === "campaigns" && <EmailCampaignsTab />}
-            {tab === "unsubscribes" && <EmailUnsubscribesTab />}
-          </div>
+            <div role="tabpanel" id={`email-tabpanel-${tab}`} aria-labelledby={`email-tab-${tab}`}>
+              {tab === "sent" && <SentEmailsTab />}
+              {tab === "campaigns" && <EmailCampaignsTab />}
+              {tab === "unsubscribes" && <EmailUnsubscribesTab />}
+            </div>
 
-          {/* Generic compose — no prefill (any recipient) */}
-          <AdminEmailComposer open={composerOpen} onClose={() => setComposerOpen(false)} />
-        </div>
+            {/* Generic compose — no prefill (any recipient) */}
+            <AdminEmailComposer open={composerOpen} onClose={() => setComposerOpen(false)} />
+          </div>
+        </FitWidthProvider>
       </main>
     </div>
   );

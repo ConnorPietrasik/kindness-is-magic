@@ -1,4 +1,5 @@
-import { forwardRef, memo, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, memo, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
+import { FitWidthContext } from "./FitWidthProvider";
 
 /**
  * The wrapper's content-box width — computed the way ResizeObserver reports
@@ -32,7 +33,9 @@ interface TableProps {
    * the column widths — leftover container width is not redistributed, and
    * the wrapper scrolls when the columns exceed the container. The wrapper
    * shrink-wraps the table and centers it, so the card's border tracks the
-   * table's right edge instead of leaving blank card to its right. Pairs with
+   * table's right edge instead of leaving blank card to its right. Inside a
+   * `FitWidthProvider` it also reports its width, capping the page content
+   * above it to the table's width. Pairs with
    * `useTableWidth`'s `fitColumns`.
    */
   fit?: boolean;
@@ -47,6 +50,7 @@ interface TableProps {
 export function Table({ className = "", children, columns, slackMode = "last", fit = false }: TableProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(0);
+  const reportFitWidth = useContext(FitWidthContext);
   const cols = columns ?? [];
   const sized = cols.length > 0;
   const baseWidth = cols.reduce((sum, width) => sum + width, 0);
@@ -67,6 +71,21 @@ export function Table({ className = "", children, columns, slackMode = "last", f
     observer.observe(node);
     return () => observer.disconnect();
   }, [sized, fit]);
+
+  useLayoutEffect(() => {
+    // Report the fit width to an enclosing <FitWidthProvider> so the page
+    // content above the table can be capped to the table's width. Derived
+    // from the columns, never from the measured wrapper — a clamped ancestor
+    // can't feed a stale width back in. Includes the wrapper's borders so a
+    // consumer using it as a max-width hugs the shrink-wrapped wrapper exactly.
+    if (!fit || !sized) return;
+    const node = wrapperRef.current;
+    if (!node) return;
+    const style = window.getComputedStyle(node);
+    const border = (Number.parseFloat(style.borderLeftWidth) || 0) + (Number.parseFloat(style.borderRightWidth) || 0);
+    reportFitWidth(baseWidth + border);
+    return () => reportFitWidth(null);
+  }, [fit, sized, baseWidth, reportFitWidth]);
 
   const slack = sized && !fit ? Math.max(0, available - baseWidth) : 0;
   // "spread" gives each column an even share; the last column takes the
@@ -178,11 +197,16 @@ interface TdProps {
  * Td — body cell. Wraps and top-aligns so a narrow column grows down instead of
  * clipping; `whitespace-nowrap` on a cell still wins.
  */
-export const Td = memo(({ className = "", children, colSpan, bare = false }: TdProps) => (
-  <td
-    {...(colSpan !== undefined && { colSpan })}
-    className={`break-words py-3 align-top text-gray-700 ${bare ? "text-center" : "px-4"} ${className}`}
-  >
-    {children}
-  </td>
-));
+export const Td = memo(
+  forwardRef<HTMLTableCellElement, TdProps>(function Td({ className = "", children, colSpan, bare = false }, ref) {
+    return (
+      <td
+        ref={ref}
+        {...(colSpan !== undefined && { colSpan })}
+        className={`break-words py-3 align-top text-gray-700 ${bare ? "text-center" : "px-4"} ${className}`}
+      >
+        {children}
+      </td>
+    );
+  })
+);

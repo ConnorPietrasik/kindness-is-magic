@@ -16,6 +16,7 @@ import { DraggableTh } from "../components/DraggableTh";
 import { defaultFamilyForm, defaultReferrerForm } from "../components/defaults";
 import { FamilyForm } from "../components/FamilyForm";
 import { FamilyTableRow } from "../components/FamilyTableRow";
+import { FitWidthProvider } from "../components/FitWidthProvider";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import {
   HierarchicalManage,
@@ -25,8 +26,9 @@ import {
 import { InfoRow } from "../components/InfoRow";
 import { MutationErrors } from "../components/MutationErrors";
 import { ReferrerForm } from "../components/ReferrerForm";
+import { ResizeTh } from "../components/ResizeTh";
 import { Spinner } from "../components/Spinner";
-import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
 import { TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
@@ -66,6 +68,9 @@ import {
 import { ROUTES } from "../lib/routes";
 import { formatDateTime, getApprovalStatusRowClass, normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload, ReferrerDetail } from "../types";
+
+/** Default widths for fixed columns outside the toggleable registry. */
+const STATIC_COLUMN_WIDTHS = { actions: 220 };
 
 /* ------------------------------------------------------------------ */
 /* Page                                                                */
@@ -137,141 +142,143 @@ function ReferrerFamiliesPage({ refIdNum }: { refIdNum: number }) {
       <HeaderBar left={<BackLink to={ROUTES.ADMIN_REFERRERS} label="Referrers" />} />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        <div className="mb-6">
-          <h2 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Referrer &amp; Families</h2>
-        </div>
+        <FitWidthProvider>
+          <div className="mb-6">
+            <h2 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Referrer &amp; Families</h2>
+          </div>
 
-        {/* View controls (no filters on this page — the families table lives
+          {/* View controls (no filters on this page — the families table lives
             inside the hierarchical view below the referrer card) */}
-        <TableToolbar
-          actions={
-            <ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminReferrerFamilies">
-              <Button variant="secondary" onClick={() => setSendEmailTarget({ type: "referrer" })}>
-                Send email
-              </Button>
-            </ViewControls>
-          }
-        />
+          <TableToolbar
+            actions={
+              <ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminReferrerFamilies">
+                <Button variant="secondary" onClick={() => setSendEmailTarget({ type: "referrer" })}>
+                  Send email
+                </Button>
+              </ViewControls>
+            }
+          />
 
-        <HierarchicalManage
-          parent={{
-            id: refIdNum,
-            queryKey: referrerKey,
-            fetchFn: adminGetReferrer,
-            updateApi: adminUpdateReferrer,
-            render: (props) => <ReferrerCard {...props} />,
-          }}
-          child={{
-            queryKey: familiesKey,
-            listFn: (params) => adminListReferrerFamilies(refIdNum, params ? { ...params, columns: apiColumns } : undefined),
-            detailFn: adminGetFamily,
-            createApi: (data) => adminCreateFamily(data),
-            updateApi: adminUpdateFamily,
-            deleteApi: adminDeleteFamily,
-            restoreApi: adminRestoreFamily,
-            createNormaliseFn: (formData) => ({ ...formData, referrer_id: refIdNum }),
-            updateNormaliseFn: (formData, original) => normalizeUpdatePayload(formData, original) as FamilyPayload,
-            formDefault: defaultFamilyForm as unknown as FamilyPayload,
-            formComponent: FamilyForm,
-            formExtra: { showReferrerNotes: true, showCashOnly: true, deliveryUserMap, deliveryUsersLoading } as Partial<
-              React.ComponentProps<typeof FamilyForm>
-            >,
-            render: (rows, callbacks, ctx) => (
-              <FamiliesTable
-                rows={rows as FamilyDetail[]}
-                callbacks={callbacks}
-                isDeletedView={ctx.isDeletedView}
-                displayColumns={displayColumns}
-                onReorder={reorder}
-                onMoveBy={moveBy}
-                onResetLock={onResetLock}
-                onFullyApprove={onFullyApprove}
-                onSendEmail={(id) => {
-                  const fam = (rows as FamilyDetail[]).find((f) => f.id === id);
-                  if (fam) setSendEmailTarget({ type: "family", family: fam });
-                }}
-                isLockActionPending={resetMut.isPending || fullyApproveMut.isPending}
-              />
-            ),
-            title: "Families",
-            createButtonLabel: "+ Add family",
-            sortToggle: { label: "Newest first", value: "-created_at" },
-            invalidationKeys: [
-              familiesKey,
-              deletedFamiliesKey,
-              adminFamilies,
-              adminDeletedFamilies,
-              // Delete/restore cascades to the family's user account(s)
-              // (users lists), changes slip content, and moves the family
-              // in/out of the review queue.
-              adminUsers,
-              adminDeletedUsers,
-              adminPackingSlips,
-              adminDeliverySlips,
-              adminWishes,
-              adminWishCards,
-              adminReviewQueue,
-              adminFamiliesDropdown,
-              // Delete/restore also soft-deletes/restores the family's
-              // people (flat people lists), and create/delete/restore
-              // changes this referrer's family count (the referrers list,
-              // whose prefix also covers this referrer's card).
-              adminPeople,
-              adminDeletedPeople,
-              adminReferrers,
-            ],
-            entityName: "Family",
-          }}
-          tabs={{
-            deleted: {
-              queryKey: deletedFamiliesKey,
-              listFn: (params) =>
-                adminListDeletedFamilies({
-                  page: params?.page ?? 1,
-                  page_size: params?.page_size ?? 20,
-                  referrer_id: refIdNum,
-                  columns: apiColumns,
-                }),
-              readonly: true,
-            },
-          }}
-          pagination={{ enabled: true }}
-          storageKey={`adminReferrerFamilies:${refIdNum}`}
-          dialogs={{
-            deleteDescription: "This will also soft-delete all people in the family.",
-            restoreDescription: "This will also restore all people in the family.",
-          }}
-        />
+          <HierarchicalManage
+            parent={{
+              id: refIdNum,
+              queryKey: referrerKey,
+              fetchFn: adminGetReferrer,
+              updateApi: adminUpdateReferrer,
+              render: (props) => <ReferrerCard {...props} />,
+            }}
+            child={{
+              queryKey: familiesKey,
+              listFn: (params) => adminListReferrerFamilies(refIdNum, params ? { ...params, columns: apiColumns } : undefined),
+              detailFn: adminGetFamily,
+              createApi: (data) => adminCreateFamily(data),
+              updateApi: adminUpdateFamily,
+              deleteApi: adminDeleteFamily,
+              restoreApi: adminRestoreFamily,
+              createNormaliseFn: (formData) => ({ ...formData, referrer_id: refIdNum }),
+              updateNormaliseFn: (formData, original) => normalizeUpdatePayload(formData, original) as FamilyPayload,
+              formDefault: defaultFamilyForm as unknown as FamilyPayload,
+              formComponent: FamilyForm,
+              formExtra: { showReferrerNotes: true, showCashOnly: true, deliveryUserMap, deliveryUsersLoading } as Partial<
+                React.ComponentProps<typeof FamilyForm>
+              >,
+              render: (rows, callbacks, ctx) => (
+                <FamiliesTable
+                  rows={rows as FamilyDetail[]}
+                  callbacks={callbacks}
+                  isDeletedView={ctx.isDeletedView}
+                  displayColumns={displayColumns}
+                  onReorder={reorder}
+                  onMoveBy={moveBy}
+                  onResetLock={onResetLock}
+                  onFullyApprove={onFullyApprove}
+                  onSendEmail={(id) => {
+                    const fam = (rows as FamilyDetail[]).find((f) => f.id === id);
+                    if (fam) setSendEmailTarget({ type: "family", family: fam });
+                  }}
+                  isLockActionPending={resetMut.isPending || fullyApproveMut.isPending}
+                />
+              ),
+              title: "Families",
+              createButtonLabel: "+ Add family",
+              sortToggle: { label: "Newest first", value: "-created_at" },
+              invalidationKeys: [
+                familiesKey,
+                deletedFamiliesKey,
+                adminFamilies,
+                adminDeletedFamilies,
+                // Delete/restore cascades to the family's user account(s)
+                // (users lists), changes slip content, and moves the family
+                // in/out of the review queue.
+                adminUsers,
+                adminDeletedUsers,
+                adminPackingSlips,
+                adminDeliverySlips,
+                adminWishes,
+                adminWishCards,
+                adminReviewQueue,
+                adminFamiliesDropdown,
+                // Delete/restore also soft-deletes/restores the family's
+                // people (flat people lists), and create/delete/restore
+                // changes this referrer's family count (the referrers list,
+                // whose prefix also covers this referrer's card).
+                adminPeople,
+                adminDeletedPeople,
+                adminReferrers,
+              ],
+              entityName: "Family",
+            }}
+            tabs={{
+              deleted: {
+                queryKey: deletedFamiliesKey,
+                listFn: (params) =>
+                  adminListDeletedFamilies({
+                    page: params?.page ?? 1,
+                    page_size: params?.page_size ?? 20,
+                    referrer_id: refIdNum,
+                    columns: apiColumns,
+                  }),
+                readonly: true,
+              },
+            }}
+            pagination={{ enabled: true }}
+            storageKey={`adminReferrerFamilies:${refIdNum}`}
+            dialogs={{
+              deleteDescription: "This will also soft-delete all people in the family.",
+              restoreDescription: "This will also restore all people in the family.",
+            }}
+          />
 
-        {/* Unapprove / fully approve confirmations (shared via useWishLockActions) */}
-        {confirmDialogs}
+          {/* Unapprove / fully approve confirmations (shared via useWishLockActions) */}
+          {confirmDialogs}
 
-        {/* Lock-action failures (HierarchicalManage only toasts its own CRUD mutations) */}
-        <MutationErrors mutations={[resetMut, fullyApproveMut]} />
+          {/* Lock-action failures (HierarchicalManage only toasts its own CRUD mutations) */}
+          <MutationErrors mutations={[resetMut, fullyApproveMut]} />
 
-        {/* Send email — one composer for the referrer (header) and the family
+          {/* Send email — one composer for the referrer (header) and the family
             rows (action menu); recipient select over the known recipients */}
-        <AdminEmailComposer
-          open={sendEmailTarget !== null}
-          contextLabel={
-            sendEmailTarget === null
-              ? null
-              : sendEmailTarget.type === "referrer"
-                ? referrerDetail
-                  ? `Referrer ${referrerDetail.id} — ${referrerDetail.name}`
-                  : null
-                : `Family ${sendEmailTarget.family.display_id ?? sendEmailTarget.family.id} — ${sendEmailTarget.family.family_name}`
-          }
-          prefilledRecipient={
-            sendEmailTarget === null
-              ? null
-              : sendEmailTarget.type === "referrer"
-                ? (referrerDetail?.email ?? null)
-                : (sendEmailTarget.family.contact_email ?? null)
-          }
-          recipientOptions={recipientOptions}
-          onClose={() => setSendEmailTarget(null)}
-        />
+          <AdminEmailComposer
+            open={sendEmailTarget !== null}
+            contextLabel={
+              sendEmailTarget === null
+                ? null
+                : sendEmailTarget.type === "referrer"
+                  ? referrerDetail
+                    ? `Referrer ${referrerDetail.id} — ${referrerDetail.name}`
+                    : null
+                  : `Family ${sendEmailTarget.family.display_id ?? sendEmailTarget.family.id} — ${sendEmailTarget.family.family_name}`
+            }
+            prefilledRecipient={
+              sendEmailTarget === null
+                ? null
+                : sendEmailTarget.type === "referrer"
+                  ? (referrerDetail?.email ?? null)
+                  : (sendEmailTarget.family.contact_email ?? null)
+            }
+            recipientOptions={recipientOptions}
+            onClose={() => setSendEmailTarget(null)}
+          />
+        </FitWidthProvider>
       </main>
     </div>
   );
@@ -372,7 +379,7 @@ function FamiliesTable({
   isLockActionPending: boolean;
 }) {
   // This page's own width preference (separate view of the families column set).
-  const { widthFor, resizeProps, defs } = useColumnWidths("adminReferrerFamilies");
+  const { widthFor, resizeProps, defs } = useColumnWidths("adminReferrerFamilies", STATIC_COLUMN_WIDTHS);
   const { fitColumns } = useTableWidth("adminReferrerFamilies");
   const labels = columnLabels(defs);
   if (rows.length === 0) {
@@ -386,7 +393,7 @@ function FamiliesTable({
   }
 
   return (
-    <Table columns={[...displayColumns.map((key) => widthFor(key)), 220]} fit={fitColumns}>
+    <Table columns={[...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
       {/* Columns render in this page's own user order (same column set as the main families page). */}
       <TableHead>
         {displayColumns.map((key) => (
@@ -394,7 +401,7 @@ function FamiliesTable({
             {familyHeaders[key]}
           </DraggableTh>
         ))}
-        <Th>Actions</Th>
+        <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
       </TableHead>
       <TableBody>
         {rows.map((f) => (

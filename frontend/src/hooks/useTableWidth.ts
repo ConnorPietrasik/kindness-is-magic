@@ -58,8 +58,10 @@ const FALLBACK_WIDTH_MODE: TableWidthMode = "compact";
 
 const WIDTH_CLASS_MAP: Record<TableWidthMode, string> = {
   // "fit" needs no container class: the fit behavior lives in the table
-  // itself (Table's `fit` prop — width = sum of column widths, no slack).
-  // A `max-w-fit` here would feed the table's width back into the measured
+  // itself (Table's `fit` prop — width = sum of column widths, no slack), and
+  // the page content above the table is capped to that width by
+  // `FitWidthProvider`, which the fit table reports its width to. A
+  // `max-w-fit` class here would feed the table's width back into the measured
   // container width (fit-content loop), pinning whatever width the table
   // last rendered — so mode switches would land on stale widths.
   fit: "",
@@ -111,7 +113,9 @@ export function useTableWidth(resourceKey: string) {
     widthMode,
     widthClass: getWidthClass(widthMode),
     // Pass to the page's <Table> so "fit" mode sizes the table itself
-    // (width = sum of column widths) instead of via a container class.
+    // (width = sum of column widths) instead of via a container class. The
+    // page content is capped to that width by wrapping it in
+    // <FitWidthProvider> — no extra wiring needed here.
     fitColumns: widthMode === "fit",
     setWidthMode,
     widthModes: WIDTH_MODES,

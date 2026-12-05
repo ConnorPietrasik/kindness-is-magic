@@ -28,10 +28,14 @@ import { DraggableTh } from "./DraggableTh";
 import { FilterInput } from "./FilterInput";
 import { FilterSelect } from "./FilterSelect";
 import { Pagination } from "./Pagination";
+import { ResizeTh } from "./ResizeTh";
 import { SentEmailViewDialog } from "./SentEmailViewDialog";
 import { PageSpinner } from "./Spinner";
-import { Table, TableBody, TableHead, Td, Th, Tr } from "./Table";
+import { Table, TableBody, TableHead, Td, Tr } from "./Table";
 import { FilterField, TableToolbar, ViewControls } from "./TableToolbar";
+
+/** Default widths for fixed columns outside the toggleable registry. */
+const STATIC_COLUMN_WIDTHS = { actions: 150 };
 
 const STATUS_OPTIONS: EmailStatus[] = ["sent", "failed", "reset"];
 
@@ -50,7 +54,7 @@ export function SentEmailsTab() {
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminSentEmails");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminSentEmails", visibleColumns);
-  const { widthFor, resizeProps } = useColumnWidths("adminSentEmails");
+  const { widthFor, resizeProps } = useColumnWidths("adminSentEmails", STATIC_COLUMN_WIDTHS);
   const { fitColumns } = useTableWidth("adminSentEmails");
   const emailLabels = columnLabels(defs);
 
@@ -148,14 +152,14 @@ export function SentEmailsTab() {
           <p className="py-8 text-center text-gray-400">No sent emails found.</p>
         </Card>
       ) : (
-        <Table columns={[...displayColumns.map((key) => widthFor(key)), 150]} fit={fitColumns}>
+        <Table columns={[...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
           <TableHead>
             {displayColumns.map((key) => (
               <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, emailLabels[key])}>
                 {emailHeaders[key]}
               </DraggableTh>
             ))}
-            <Th>Actions</Th>
+            <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
           </TableHead>
           <TableBody>
             {emails.map((email) => {

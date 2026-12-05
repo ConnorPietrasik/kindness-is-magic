@@ -15,6 +15,7 @@ import {
   type AssignedGiftsListParams,
   AssignedGiftsView,
 } from "../components/AssignedGifts";
+import { FitWidthProvider } from "../components/FitWidthProvider";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { PageSpinner } from "../components/Spinner";
 import { useAuth } from "../context/AuthContext";
@@ -58,36 +59,38 @@ function AdminAssignedGiftsList({ userId }: { userId: number }) {
       <HeaderBar left={<BackLink to={ROUTES.DASHBOARD} label="Dashboard" />} />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        <AssignedGiftsView
-          title="My Assigned Gifts"
-          emptyMessage="No wishes assigned to you."
-          rootKey={adminWishes}
-          detailKey={adminWishDetail}
-          invalidationKeys={[adminWishes, adminPackingSlips, adminWishCards]}
-          // Annotated param so the view can infer the response type from this arrow's return
-          listFn={(params: AssignedGiftsListParams) => adminListWishes({ ...params, assigned_to_id: userId })}
-          columnResourceKey="adminAssignedGifts"
-          columnSearch={ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH}
-          sortFields={ADMIN_ASSIGNED_GIFT_SORT_FIELDS}
-          familyColumn={{ key: "family_name", sortable: true }}
-          linkDisplayIds
-          detailFn={adminGetWish}
-          updateFn={adminUpdateWish}
-          markPurchasedFn={adminMarkPurchased}
-          unmarkPurchasedFn={adminUnmarkPurchased}
-          batchMarkPurchasedFn={adminBatchMarkPurchased}
-          markPrintedFn={adminMarkPrinted}
-          unmarkPrintedFn={adminUnmarkPrinted}
-          batchMarkPrintedFn={adminBatchMarkPrinted}
-          batchUnmarkPrintedFn={adminBatchUnmarkPrinted}
-          onPrintWishCards={(wishIds) => navigate(route.adminAssignedWishCards(wishIds))}
-          onPrintAllWishCards={() => navigate(route.adminAssignedWishCards())}
-          renderFamilyCell={(w) => (
-            <Link to={route.adminFamilyPeople(w.family_id)} className="text-btn-start hover:underline">
-              {familyMap[w.family_id] ?? `Family #${w.family_id}`}
-            </Link>
-          )}
-        />
+        <FitWidthProvider>
+          <AssignedGiftsView
+            title="My Assigned Gifts"
+            emptyMessage="No wishes assigned to you."
+            rootKey={adminWishes}
+            detailKey={adminWishDetail}
+            invalidationKeys={[adminWishes, adminPackingSlips, adminWishCards]}
+            // Annotated param so the view can infer the response type from this arrow's return
+            listFn={(params: AssignedGiftsListParams) => adminListWishes({ ...params, assigned_to_id: userId })}
+            columnResourceKey="adminAssignedGifts"
+            columnSearch={ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH}
+            sortFields={ADMIN_ASSIGNED_GIFT_SORT_FIELDS}
+            familyColumn={{ key: "family_name", sortable: true }}
+            linkDisplayIds
+            detailFn={adminGetWish}
+            updateFn={adminUpdateWish}
+            markPurchasedFn={adminMarkPurchased}
+            unmarkPurchasedFn={adminUnmarkPurchased}
+            batchMarkPurchasedFn={adminBatchMarkPurchased}
+            markPrintedFn={adminMarkPrinted}
+            unmarkPrintedFn={adminUnmarkPrinted}
+            batchMarkPrintedFn={adminBatchMarkPrinted}
+            batchUnmarkPrintedFn={adminBatchUnmarkPrinted}
+            onPrintWishCards={(wishIds) => navigate(route.adminAssignedWishCards(wishIds))}
+            onPrintAllWishCards={() => navigate(route.adminAssignedWishCards())}
+            renderFamilyCell={(w) => (
+              <Link to={route.adminFamilyPeople(w.family_id)} className="text-btn-start hover:underline">
+                {familyMap[w.family_id] ?? `Family #${w.family_id}`}
+              </Link>
+            )}
+          />
+        </FitWidthProvider>
       </main>
     </div>
   );

@@ -19,8 +19,9 @@
  * start a reorder.
  */
 
-import { type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type DragEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { COLUMN_WIDTH_STEP } from "../hooks/useColumnWidths";
+import { ResizeHandle, useResizeDrag } from "./ResizeTh";
 
 const DRAG_END_EVENT = "kim:column-drag-end";
 const DRAG_OVER_EVENT = "kim:column-drag-over";
@@ -86,8 +87,7 @@ export function DraggableTh({
   // Selection ring: shown while the header is focused (click or keyboard),
   // not only on :focus-visible (keyboard), so a click gives immediate feedback.
   const [selected, setSelected] = useState(false);
-  const [resizing, setResizing] = useState(false);
-  const resizeStart = useRef({ x: 0, width: 0 });
+  const { resizing, resizeHandlers } = useResizeDrag({ resizeKey, resizeWidth, onResize, onResizeCommit });
   const headerId = useId();
 
   // Track the shared insertion point; clear it if the drag ends elsewhere
@@ -177,30 +177,6 @@ export function DraggableTh({
     }
   }
 
-  function handleResizeStart(e: PointerEvent<HTMLElement>) {
-    if (!resizeKey || !onResize) return;
-    // Left button only — a right/middle-button press on the splitter must not
-    // hijack the gesture (context menus, middle-click paste, …).
-    if (e.button !== 0) return;
-    // Stop text selection while the resize drag runs.
-    e.preventDefault();
-    e.stopPropagation();
-    resizeStart.current = { x: e.clientX, width: resizeWidth };
-    setResizing(true);
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  }
-
-  function handleResizeMove(e: PointerEvent<HTMLElement>) {
-    if (!resizing || !resizeKey || !onResize) return;
-    onResize(resizeKey, resizeStart.current.width + (e.clientX - resizeStart.current.x));
-  }
-
-  function handleResizeEnd() {
-    setResizing(false);
-    // The gesture's frames coalesced into one pending write — persist it now.
-    onResizeCommit?.();
-  }
-
   const indicator =
     dropPos === "before"
       ? "bg-violet-50/60 shadow-[inset_3px_0_0_0_#8b5cf6]"
@@ -228,26 +204,13 @@ export function DraggableTh({
     >
       {children}
       {resizeKey && onResize && (
-        // aria-hidden: a pointer affordance, not a control — must stay out of
-        // the column's accessible name.
-        <span
-          data-resize-handle=""
-          data-resize-column={resizeKey}
-          aria-hidden="true"
-          title={resizeLabel ? `Resize ${resizeLabel} — drag, or double-click to reset` : "Drag to resize — double-click to reset"}
-          onPointerDown={handleResizeStart}
-          onPointerMove={handleResizeMove}
-          onPointerUp={handleResizeEnd}
-          onPointerCancel={handleResizeEnd}
+        <ResizeHandle
+          resizeKey={resizeKey}
+          resizeLabel={resizeLabel}
+          resizing={resizing}
+          handlers={resizeHandlers}
           onDoubleClick={() => onResizeReset?.(resizeKey)}
-          className="group/handle absolute inset-y-0 right-0 z-10 flex w-3 cursor-col-resize touch-none items-center"
-        >
-          <span
-            className={`mx-auto block h-full w-0.5 rounded-full transition-colors ${
-              resizing ? "bg-btn-start" : "bg-gray-200 group-hover/handle:bg-btn-start"
-            }`}
-          />
-        </span>
+        />
       )}
     </th>
   );

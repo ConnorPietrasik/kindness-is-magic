@@ -20,11 +20,13 @@ import { FamilyForm } from "../components/FamilyForm";
 import { FamilyTableRow } from "../components/FamilyTableRow";
 import { FilterInput } from "../components/FilterInput";
 import { FilterSelect } from "../components/FilterSelect";
+import { FitWidthProvider } from "../components/FitWidthProvider";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
+import { ResizeTh } from "../components/ResizeTh";
 import { PageSpinner, Spinner } from "../components/Spinner";
-import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
 import { FilterField, FilterGroup, FilterHint, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
@@ -67,6 +69,9 @@ import {
 import { route } from "../lib/routes";
 import { getApprovalStatusRowClass, normalizeUpdatePayload, parseNonNegativeInt, sanitizeNonNegativeInt } from "../lib/utils";
 import type { AdminFamiliesListParams, FamilyDetail, FamilyPayload, FilterSelectOption } from "../types";
+
+/** Default widths for fixed columns outside the toggleable registry. */
+const STATIC_COLUMN_WIDTHS = { actions: 230 };
 
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
@@ -157,7 +162,7 @@ export default function AdminFamilies() {
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminFamilies");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminFamilies", visibleColumns);
-  const { widthFor, resizeProps } = useColumnWidths("adminFamilies");
+  const { widthFor, resizeProps } = useColumnWidths("adminFamilies", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminFamilies");
 
   // Visible columns in the user's custom order (drives header + row render).
@@ -431,297 +436,299 @@ export default function AdminFamilies() {
       <HeaderBar />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        {/* Header */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-bold text-violet-950">Manage Families</h2>
-          {!isDeletedView && <Button onClick={openCreate}>+ Add family</Button>}
-        </div>
+        <FitWidthProvider>
+          {/* Header */}
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-bold text-violet-950">Manage Families</h2>
+            {!isDeletedView && <Button onClick={openCreate}>+ Add family</Button>}
+          </div>
 
-        {/* Tabs */}
-        <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
+          {/* Tabs */}
+          <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
 
-        {/* Filters + view controls (deleted tab: escape hatch only) */}
-        <TableToolbar
-          actions={
-            isDeletedView ? (
-              <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-            ) : (
-              <ViewControls
-                isViewNonDefault={isViewNonDefault}
-                onClearView={handleClearView}
-                isDefaultOrder={isDefaultOrder}
-                onResetOrder={resetOrder}
-                resourceKey="adminFamilies"
-              >
-                <Button
-                  type="button"
-                  variant={view.newestFirst ? "primary" : "secondary"}
-                  aria-pressed={view.newestFirst}
-                  onClick={handleNewestToggle}
-                >
-                  Newest first
-                </Button>
-              </ViewControls>
-            )
-          }
-        >
-          {!isDeletedView && (
-            <>
-              <FilterField label="Search families and people" className="min-w-56 flex-1">
-                <FilterInput
-                  className="w-full"
-                  placeholder="Search families and people…"
-                  ariaLabel="Search families and people"
-                  value={view.search}
-                  onChange={(search) => setView((v) => ({ ...v, search }))}
-                />
-              </FilterField>
-
-              <FilterField label="Verification">
-                <FilterSelect
-                  ariaLabel="Verification status filter"
-                  value={view.verificationStatus}
-                  options={VERIFICATION_STATUS_FILTERS}
-                  onChange={(verificationStatus) => {
-                    setView((v) => ({ ...v, verificationStatus }));
-                    pagination.goToPage(1);
-                  }}
-                />
-              </FilterField>
-
-              <FilterField label="Wish approval">
-                <FilterSelect
-                  ariaLabel="Wish approval status filter"
-                  value={view.approvalStatus}
-                  onChange={(approvalStatus) => {
-                    setView((v) => ({ ...v, approvalStatus }));
-                    pagination.goToPage(1);
-                  }}
-                  options={APPROVAL_STATUS_FILTERS}
-                />
-              </FilterField>
-
-              <FilterField label="People" hint="min — max">
-                <FilterGroup>
-                  <FilterInput
-                    className="w-16"
-                    type="number"
-                    min={0}
-                    compact
-                    placeholder="Min"
-                    ariaLabel="Minimum people"
-                    value={view.minPersonCount}
-                    onChange={(minPersonCount) => setView((v) => ({ ...v, minPersonCount }))}
-                  />
-                  <FilterHint>—</FilterHint>
-                  <FilterInput
-                    className="w-16"
-                    type="number"
-                    min={0}
-                    compact
-                    placeholder="Max"
-                    ariaLabel="Maximum people"
-                    value={view.maxPersonCount}
-                    onChange={(maxPersonCount) => setView((v) => ({ ...v, maxPersonCount }))}
-                  />
-                </FilterGroup>
-              </FilterField>
-            </>
-          )}
-        </TableToolbar>
-
-        {/* Tab panel content */}
-        <div role="tabpanel">
-          {/* Create form (active tab only) */}
-          {showForm && (
-            <FamilyForm
-              title="Add Family"
-              initial={defaultFamilyForm}
-              isEdit={false}
-              referrerMap={referrerMap}
-              referrerOptionsLoading={referrersLoading}
-              deliveryUserMap={deliveryUserMap}
-              deliveryUsersLoading={deliveryUsersLoading}
-              showReferrerNotes
-              showCashOnly
-              onSubmit={handleCreate}
-              onCancel={cancelForm}
-              loading={!!createMut?.isPending}
-            />
-          )}
-
-          {/* Table — always rendered so column headers / filters stay visible */}
-          <Table columns={displayColumns.map((key) => widthFor(key)).concat(230)} fit={fitColumns}>
-            <TableHead>
-              {displayColumns.map((key) => (
-                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, familyLabels[key])}>
-                  {familyHeaders[key]}
-                </DraggableTh>
-              ))}
-              <Th>Actions</Th>
-            </TableHead>
-            <TableBody>
-              {families.length === 0 ? (
-                <Tr>
-                  <Td colSpan={displayColumns.length + 1} className="!text-center !text-gray-400 py-12">
-                    {isDeletedView ? "No deleted families." : "No families yet."}
-                  </Td>
-                </Tr>
+          {/* Filters + view controls (deleted tab: escape hatch only) */}
+          <TableToolbar
+            actions={
+              isDeletedView ? (
+                <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
               ) : (
-                families.map((f) => (
-                  <React.Fragment key={f.id}>
-                    <Tr data-id={f.id} className={getApprovalStatusRowClass(f)}>
-                      <FamilyTableRow
-                        family={f}
-                        visibleColumns={displayColumns}
-                        isDeletedView={isDeletedView}
-                        isEditing={editingId === f.id}
-                        referrerMap={referrerMap}
-                        showPackingSlipAction
-                        showDeliverySlipAction
-                        onSendEmail={handleSendEmail}
-                        onEdit={(id) => (editingId === id ? cancelForm() : openEdit(id))}
-                        onDelete={(id) => confirmDelete(id)}
-                        onRestore={(id) => setRestoreConfirm(id)}
-                        onResetLock={onResetLock}
-                        onFullyApprove={onFullyApprove}
-                        onViewPackingSlip={(id) => navigate(route.adminPackingSlips([id]))}
-                        onViewDeliverySlip={(id) => navigate(route.adminDeliverySlips([id]))}
-                        isDeleting={deleteMut?.isPending ?? false}
-                        isRestoring={restoreMut.isPending}
-                        isLockActionPending={resetMut.isPending || fullyApproveMut.isPending}
-                      />
-                    </Tr>
-                    {editingId === f.id && (
-                      <Tr key={`${f.id}-edit`}>
-                        <Td colSpan={displayColumns.length + 1} className="!py-3">
-                          <div className="rounded-xl bg-gray-50 p-4">
-                            {detailLoading ? (
-                              <div className="flex items-center justify-center gap-3 py-6 text-btn-start">
-                                <Spinner size="sm" />
-                                <span className="text-sm font-medium">Loading…</span>
-                              </div>
-                            ) : detail ? (
-                              <FamilyForm
-                                title={`Edit Family #${detail.display_id}`}
-                                initial={detail}
-                                isEdit={true}
-                                referrerMap={referrerMap}
-                                referrerOptionsLoading={referrersLoading}
-                                deliveryUserMap={deliveryUserMap}
-                                deliveryUsersLoading={deliveryUsersLoading}
-                                showReferrerNotes
-                                showCashOnly
-                                onSubmit={handleUpdate}
-                                onCancel={cancelForm}
-                                loading={!!updateMut?.isPending}
-                              />
-                            ) : null}
-                          </div>
-                        </Td>
+                <ViewControls
+                  isViewNonDefault={isViewNonDefault}
+                  onClearView={handleClearView}
+                  isDefaultOrder={isDefaultOrder}
+                  onResetOrder={resetOrder}
+                  resourceKey="adminFamilies"
+                >
+                  <Button
+                    type="button"
+                    variant={view.newestFirst ? "primary" : "secondary"}
+                    aria-pressed={view.newestFirst}
+                    onClick={handleNewestToggle}
+                  >
+                    Newest first
+                  </Button>
+                </ViewControls>
+              )
+            }
+          >
+            {!isDeletedView && (
+              <>
+                <FilterField label="Search families and people" className="min-w-56 flex-1">
+                  <FilterInput
+                    className="w-full"
+                    placeholder="Search families and people…"
+                    ariaLabel="Search families and people"
+                    value={view.search}
+                    onChange={(search) => setView((v) => ({ ...v, search }))}
+                  />
+                </FilterField>
+
+                <FilterField label="Verification">
+                  <FilterSelect
+                    ariaLabel="Verification status filter"
+                    value={view.verificationStatus}
+                    options={VERIFICATION_STATUS_FILTERS}
+                    onChange={(verificationStatus) => {
+                      setView((v) => ({ ...v, verificationStatus }));
+                      pagination.goToPage(1);
+                    }}
+                  />
+                </FilterField>
+
+                <FilterField label="Wish approval">
+                  <FilterSelect
+                    ariaLabel="Wish approval status filter"
+                    value={view.approvalStatus}
+                    onChange={(approvalStatus) => {
+                      setView((v) => ({ ...v, approvalStatus }));
+                      pagination.goToPage(1);
+                    }}
+                    options={APPROVAL_STATUS_FILTERS}
+                  />
+                </FilterField>
+
+                <FilterField label="People" hint="min — max">
+                  <FilterGroup>
+                    <FilterInput
+                      className="w-16"
+                      type="number"
+                      min={0}
+                      compact
+                      placeholder="Min"
+                      ariaLabel="Minimum people"
+                      value={view.minPersonCount}
+                      onChange={(minPersonCount) => setView((v) => ({ ...v, minPersonCount }))}
+                    />
+                    <FilterHint>—</FilterHint>
+                    <FilterInput
+                      className="w-16"
+                      type="number"
+                      min={0}
+                      compact
+                      placeholder="Max"
+                      ariaLabel="Maximum people"
+                      value={view.maxPersonCount}
+                      onChange={(maxPersonCount) => setView((v) => ({ ...v, maxPersonCount }))}
+                    />
+                  </FilterGroup>
+                </FilterField>
+              </>
+            )}
+          </TableToolbar>
+
+          {/* Tab panel content */}
+          <div role="tabpanel">
+            {/* Create form (active tab only) */}
+            {showForm && (
+              <FamilyForm
+                title="Add Family"
+                initial={defaultFamilyForm}
+                isEdit={false}
+                referrerMap={referrerMap}
+                referrerOptionsLoading={referrersLoading}
+                deliveryUserMap={deliveryUserMap}
+                deliveryUsersLoading={deliveryUsersLoading}
+                showReferrerNotes
+                showCashOnly
+                onSubmit={handleCreate}
+                onCancel={cancelForm}
+                loading={!!createMut?.isPending}
+              />
+            )}
+
+            {/* Table — always rendered so column headers / filters stay visible */}
+            <Table columns={displayColumns.map((key) => widthFor(key)).concat(widthFor("actions"))} fit={fitColumns}>
+              <TableHead>
+                {displayColumns.map((key) => (
+                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, familyLabels[key])}>
+                    {familyHeaders[key]}
+                  </DraggableTh>
+                ))}
+                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+              </TableHead>
+              <TableBody>
+                {families.length === 0 ? (
+                  <Tr>
+                    <Td colSpan={displayColumns.length + 1} className="!text-center !text-gray-400 py-12">
+                      {isDeletedView ? "No deleted families." : "No families yet."}
+                    </Td>
+                  </Tr>
+                ) : (
+                  families.map((f) => (
+                    <React.Fragment key={f.id}>
+                      <Tr data-id={f.id} className={getApprovalStatusRowClass(f)}>
+                        <FamilyTableRow
+                          family={f}
+                          visibleColumns={displayColumns}
+                          isDeletedView={isDeletedView}
+                          isEditing={editingId === f.id}
+                          referrerMap={referrerMap}
+                          showPackingSlipAction
+                          showDeliverySlipAction
+                          onSendEmail={handleSendEmail}
+                          onEdit={(id) => (editingId === id ? cancelForm() : openEdit(id))}
+                          onDelete={(id) => confirmDelete(id)}
+                          onRestore={(id) => setRestoreConfirm(id)}
+                          onResetLock={onResetLock}
+                          onFullyApprove={onFullyApprove}
+                          onViewPackingSlip={(id) => navigate(route.adminPackingSlips([id]))}
+                          onViewDeliverySlip={(id) => navigate(route.adminDeliverySlips([id]))}
+                          isDeleting={deleteMut?.isPending ?? false}
+                          isRestoring={restoreMut.isPending}
+                          isLockActionPending={resetMut.isPending || fullyApproveMut.isPending}
+                        />
                       </Tr>
-                    )}
-                  </React.Fragment>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                      {editingId === f.id && (
+                        <Tr key={`${f.id}-edit`}>
+                          <Td colSpan={displayColumns.length + 1} className="!py-3">
+                            <div className="rounded-xl bg-gray-50 p-4">
+                              {detailLoading ? (
+                                <div className="flex items-center justify-center gap-3 py-6 text-btn-start">
+                                  <Spinner size="sm" />
+                                  <span className="text-sm font-medium">Loading…</span>
+                                </div>
+                              ) : detail ? (
+                                <FamilyForm
+                                  title={`Edit Family #${detail.display_id}`}
+                                  initial={detail}
+                                  isEdit={true}
+                                  referrerMap={referrerMap}
+                                  referrerOptionsLoading={referrersLoading}
+                                  deliveryUserMap={deliveryUserMap}
+                                  deliveryUsersLoading={deliveryUsersLoading}
+                                  showReferrerNotes
+                                  showCashOnly
+                                  onSubmit={handleUpdate}
+                                  onCancel={cancelForm}
+                                  loading={!!updateMut?.isPending}
+                                />
+                              ) : null}
+                            </div>
+                          </Td>
+                        </Tr>
+                      )}
+                    </React.Fragment>
+                  ))
+                )}
+              </TableBody>
+            </Table>
 
-          {/* Delete confirmation */}
-          <ConfirmDialog
-            open={deleteConfirm !== null}
-            title={
-              <>
-                Delete family <strong>#{deleteConfirm}</strong>?
-              </>
-            }
-            description="This will also soft-delete all people in the family."
-            onConfirm={() => {
-              if (deleteConfirm != null) {
-                deleteMut?.mutate(deleteConfirm);
-                cancelDelete();
+            {/* Delete confirmation */}
+            <ConfirmDialog
+              open={deleteConfirm !== null}
+              title={
+                <>
+                  Delete family <strong>#{deleteConfirm}</strong>?
+                </>
               }
-            }}
-            onCancel={cancelDelete}
-            loading={deleteMut?.isPending}
-          />
+              description="This will also soft-delete all people in the family."
+              onConfirm={() => {
+                if (deleteConfirm != null) {
+                  deleteMut?.mutate(deleteConfirm);
+                  cancelDelete();
+                }
+              }}
+              onCancel={cancelDelete}
+              loading={deleteMut?.isPending}
+            />
 
-          {/* Restore confirmation */}
-          <ConfirmDialog
-            open={restoreConfirm !== null}
-            title={
-              <>
-                Restore family <strong>#{restoreConfirm}</strong>?
-              </>
-            }
-            description="This will also restore all people in the family."
-            onConfirm={() => {
-              if (restoreConfirm != null) {
-                restoreMut?.mutate(restoreConfirm);
-                setRestoreConfirm(null);
+            {/* Restore confirmation */}
+            <ConfirmDialog
+              open={restoreConfirm !== null}
+              title={
+                <>
+                  Restore family <strong>#{restoreConfirm}</strong>?
+                </>
               }
-            }}
-            onCancel={() => setRestoreConfirm(null)}
-            loading={restoreMut?.isPending}
-            confirmLabel="Yes, restore"
-            loadingLabel="Restoring…"
-            confirmVariant="secondary"
+              description="This will also restore all people in the family."
+              onConfirm={() => {
+                if (restoreConfirm != null) {
+                  restoreMut?.mutate(restoreConfirm);
+                  setRestoreConfirm(null);
+                }
+              }}
+              onCancel={() => setRestoreConfirm(null)}
+              loading={restoreMut?.isPending}
+              confirmLabel="Yes, restore"
+              loadingLabel="Restoring…"
+              confirmVariant="secondary"
+            />
+
+            {/* Lock edit confirmation */}
+            <ConfirmDialog
+              open={lockEditConfirm}
+              title="Edit admin-approved family?"
+              description="This family is fully approved and visible to donors. Changes will be immediately visible. Are you sure you want to proceed?"
+              onConfirm={handleUpdateConfirmed}
+              onCancel={() => {
+                setLockEditConfirm(false);
+                pendingPayload.current = null;
+              }}
+              loading={updateMut?.isPending}
+              confirmLabel="Yes, update"
+              loadingLabel="Updating…"
+              confirmVariant="primary"
+            />
+
+            {/* Unapprove / fully approve confirmations (shared via useWishLockActions) */}
+            {confirmDialogs}
+
+            {/* Send email — one composer for the whole table, prefilled per row */}
+            <AdminEmailComposer
+              open={sendEmailFamily !== null}
+              contextLabel={
+                sendEmailFamily ? `Family ${sendEmailFamily.display_id ?? sendEmailFamily.id} — ${sendEmailFamily.family_name}` : null
+              }
+              context={
+                sendEmailFamily?.family_wish ? (
+                  <p>
+                    <span className="font-medium text-gray-900">Family wish:</span> {sendEmailFamily.family_wish}
+                  </p>
+                ) : null
+              }
+              prefilledRecipient={sendEmailFamily?.contact_email ?? null}
+              recipientOptions={sendEmailFamily?.contact_email ? [{ email: sendEmailFamily.contact_email, label: "Family contact" }] : null}
+              onClose={() => setSendEmailFamily(null)}
+            />
+
+            {/* Pagination */}
+            <Pagination
+              page={pagination.page}
+              totalPages={pageInfo.totalPages}
+              total={listData?.total ?? 0}
+              pageSize={pagination.pageSize}
+              onPageChange={pagination.goToPage}
+              onPageSizeChange={pagination.setPageSize}
+            />
+          </div>
+
+          {/* Errors */}
+          <MutationErrors
+            mutations={[createMut, updateMut, deleteMut, restoreMut, resetMut, fullyApproveMut].filter(
+              (m): m is NonNullable<typeof m> => m != null
+            )}
           />
-
-          {/* Lock edit confirmation */}
-          <ConfirmDialog
-            open={lockEditConfirm}
-            title="Edit admin-approved family?"
-            description="This family is fully approved and visible to donors. Changes will be immediately visible. Are you sure you want to proceed?"
-            onConfirm={handleUpdateConfirmed}
-            onCancel={() => {
-              setLockEditConfirm(false);
-              pendingPayload.current = null;
-            }}
-            loading={updateMut?.isPending}
-            confirmLabel="Yes, update"
-            loadingLabel="Updating…"
-            confirmVariant="primary"
-          />
-
-          {/* Unapprove / fully approve confirmations (shared via useWishLockActions) */}
-          {confirmDialogs}
-
-          {/* Send email — one composer for the whole table, prefilled per row */}
-          <AdminEmailComposer
-            open={sendEmailFamily !== null}
-            contextLabel={
-              sendEmailFamily ? `Family ${sendEmailFamily.display_id ?? sendEmailFamily.id} — ${sendEmailFamily.family_name}` : null
-            }
-            context={
-              sendEmailFamily?.family_wish ? (
-                <p>
-                  <span className="font-medium text-gray-900">Family wish:</span> {sendEmailFamily.family_wish}
-                </p>
-              ) : null
-            }
-            prefilledRecipient={sendEmailFamily?.contact_email ?? null}
-            recipientOptions={sendEmailFamily?.contact_email ? [{ email: sendEmailFamily.contact_email, label: "Family contact" }] : null}
-            onClose={() => setSendEmailFamily(null)}
-          />
-
-          {/* Pagination */}
-          <Pagination
-            page={pagination.page}
-            totalPages={pageInfo.totalPages}
-            total={listData?.total ?? 0}
-            pageSize={pagination.pageSize}
-            onPageChange={pagination.goToPage}
-            onPageSizeChange={pagination.setPageSize}
-          />
-        </div>
-
-        {/* Errors */}
-        <MutationErrors
-          mutations={[createMut, updateMut, deleteMut, restoreMut, resetMut, fullyApproveMut].filter(
-            (m): m is NonNullable<typeof m> => m != null
-          )}
-        />
+        </FitWidthProvider>
       </main>
     </div>
   );
