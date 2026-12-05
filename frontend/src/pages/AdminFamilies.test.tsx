@@ -714,7 +714,7 @@ describe("AdminFamilies — persisted view state", () => {
     });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Search every column"), "bed");
+    await user.type(screen.getByLabelText("Search families and people"), "bed");
 
     expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilies:filters")!)).toEqual(expect.objectContaining({ search: "bed" }));
   });

@@ -199,7 +199,7 @@ def list_wishes(
             query = query.filter(Wish.purchased_at.is_(None))
         # "all" means no filter
     if search is not None:
-        query = query.filter(or_(*wish_global_search_terms(f"%{escape_like(search)}%")))
+        query = query.filter(or_(*wish_global_search_terms(search)))
     # Per-column text search: one optional param per text-searchable field,
     # ANDed with each other and everything above.
     for field, value in {

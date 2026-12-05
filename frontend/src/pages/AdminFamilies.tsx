@@ -467,11 +467,11 @@ export default function AdminFamilies() {
         >
           {!isDeletedView && (
             <>
-              <FilterField label="Search every column" className="min-w-56 flex-1">
+              <FilterField label="Search families and people" className="min-w-56 flex-1">
                 <FilterInput
                   className="w-full"
-                  placeholder="Search every column…"
-                  ariaLabel="Search every column"
+                  placeholder="Search families and people…"
+                  ariaLabel="Search families and people"
                   value={view.search}
                   onChange={(search) => setView((v) => ({ ...v, search }))}
                 />

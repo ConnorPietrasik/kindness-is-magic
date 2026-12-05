@@ -67,8 +67,6 @@ def _make_family_approval_states(db: Session) -> list:
 
     Order: entering_wishes, waiting_referrer, waiting_admin, fully_approved.
     """
-    from datetime import datetime, timezone
-
     families = _make_families(db, ["A", "B", "C", "D"], lock_levels=["family", "family", "referrer", "admin"])
     families[1].wish_review_requested_at = datetime.now(timezone.utc)
     db.commit()
@@ -354,6 +352,52 @@ class TestFamiliesSearch:
         assert resp.status_code == 200
         assert resp.json()["total"] == 1
 
+    def test_search_matches_family_people(self, test_client: TestClient, admin_user, db: Session):
+        """The global search also ORs across the family's people (name/note substrings, whole-value role)."""
+        from app.models import Person, PersonRole
+
+        families = _make_families(db, ["Smith Family", "Jones Family"])
+        db.add_all(
+            [
+                Person(family_id=families[0].id, given_name="Maple", role=PersonRole.cat, age=3, note="fluffy"),
+                Person(family_id=families[1].id, given_name="Ash", role=PersonRole.son, age=10),
+            ]
+        )
+        db.commit()
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"search": "Maple"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Smith Family"
+
+        # matches via role rather than any family field
+        resp = test_client.get("/api/admin/families", params={"search": "son"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Jones Family"
+
+        # role is a whole-value match (closed vocabulary), not a substring:
+        # "so" does not match the role "son", and nothing else matches "so"
+        resp = test_client.get("/api/admin/families", params={"search": "so"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
+
+    def test_search_ignores_soft_deleted_people(self, test_client: TestClient, admin_user, db: Session):
+        """The live list's people search only matches active people."""
+        from app.models import Person, PersonRole
+
+        families = _make_families(db, ["Smith Family"])
+        db.add(Person(family_id=families[0].id, given_name="Ghost", role=PersonRole.cat, age=2, deleted_at=datetime.now(timezone.utc)))
+        db.commit()
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"search": "Ghost"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
+
     def test_targeted_filters_combine_with_and(self, test_client: TestClient, admin_user, db: Session):
         from app.models import FamilyVerificationStatus, WishLockLevel
 
@@ -557,9 +601,16 @@ class TestPeopleSearch:
         db.commit()
         _admin_login(test_client)
 
+        # Role matches as a whole (case-insensitive) value, not a substring
         resp = test_client.get("/api/admin/people", params={"search_role": "Son"})
         assert resp.status_code == 200
         assert resp.json()["total"] == 1
+        resp = test_client.get("/api/admin/people", params={"search_role": "SON"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 1
+        resp = test_client.get("/api/admin/people", params={"search_role": "so"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
 
     def test_search_note(self, test_client: TestClient, admin_user, family_record, db: Session):
         from app.models import Person, PersonRole
@@ -617,10 +668,13 @@ class TestPeopleSearch:
         assert resp.status_code == 200
         assert resp.json()["total"] == 1
 
-        # search across role
+        # search across role (whole value — the "daugh" prefix matches nothing)
         resp = test_client.get("/api/admin/people", params={"search": "Daughter"})
         assert resp.status_code == 200
         assert resp.json()["total"] == 1
+        resp = test_client.get("/api/admin/people", params={"search": "Daugh"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
 
         # search across note
         resp = test_client.get("/api/admin/people", params={"search": "Tall"})
@@ -1131,6 +1185,20 @@ class TestDeletedFamiliesFiltering:
             resp = test_client.get("/api/admin/families/deleted", params={"search": value})
             assert resp.status_code == 200
             assert resp.json()["total"] == 1, f"search={value!r} should match exactly one family"
+
+    def test_search_ignores_soft_deleted_people(self, test_client: TestClient, admin_user, db: Session):
+        """The people-search term matches active roster rows only — never a deleted family's former roster."""
+        from app.models import Person, PersonRole
+
+        families = _make_families(db, ["Smith Family"])
+        db.add(Person(family_id=families[0].id, given_name="Maple", role=PersonRole.cat, age=3))
+        db.commit()
+        _admin_login(test_client)
+        _delete_families_api(test_client, families)
+
+        resp = test_client.get("/api/admin/families/deleted", params={"search": "Maple"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
 
     def test_verification_status_filter(self, test_client: TestClient, admin_user, db: Session):
         self._make_deleted_families(test_client, db, ["A", "B", "C"], statuses=["verified", "pending", "verified"])

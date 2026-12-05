@@ -104,7 +104,7 @@ test.describe.serial("Admin Packing Slips", () => {
 
     /* The family list accumulates data from every test in the suite — narrow
        it to ours with the page's search box (1s debounce). */
-    await page.getByLabel("Search every column").fill(testData.familyName!);
+    await page.getByLabel("Search families and people").fill(testData.familyName!);
     const row = page.getByRole("row").filter({ hasText: testData.familyName! });
     await expect(row.first()).toBeVisible({ timeout: 15_000 });
     await row.first().getByRole("button", { name: "More actions" }).click();

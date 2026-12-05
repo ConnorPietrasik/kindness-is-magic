@@ -477,6 +477,38 @@ class TestListWishes:
         # 2 person wishes (family via person) + the family wish (family directly)
         assert data3["total"] == 3
 
+    def test_filter_search_exact_fields_whole_value(self, test_client, admin_user, wish_tree, second_family_with_wishes):
+        """Global search matches WISH_SEARCH_EXACT_FIELDS as whole values, never substrings."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        # All four fixture wishes belong to "son" people (case-insensitive whole value)
+        for value in ("son", "SON"):
+            resp = test_client.get("/api/admin/wishes", params={"search": value})
+            assert resp.status_code == 200
+            assert resp.json()["total"] == 4, f"search={value!r} should match all son wishes"
+        # The prefix "so" matches no role, and appears in no other searched field
+        resp = test_client.get("/api/admin/wishes", params={"search": "so"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
+        # person_age: whole value — "12" matches only the 12-year-old's two
+        # wishes, never the 10-year-old's. (A pure substring-vs-whole probe
+        # isn't possible for single digits here: every digit also occurs in a
+        # searched phone number, so "1"/"0"/"2" match via those regardless.)
+        resp = test_client.get("/api/admin/wishes", params={"search": "12"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 2
+        # family_verification_status: whole value — "verified" matches all six
+        # wishes (both fixture families are verified); the prefix "ver" would
+        # substring-match all six too, but whole-value matching yields none
+        resp = test_client.get("/api/admin/wishes", params={"search": "verified"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 6
+        resp = test_client.get("/api/admin/wishes", params={"search": "ver"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
+
     def test_filter_search_wildcards_match_literally(self, test_client, admin_user, wish_tree, second_family_with_wishes, db):
         """LIKE wildcards typed by the user match literally, not as pattern syntax."""
         test_client.post(

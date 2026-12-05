@@ -183,7 +183,9 @@ def list_deleted_families(
     Accepts the same search/status/count/sort params as the live list. The
     cascade delete soft-deletes a family's people and family wish, so wish
     search and the person count/sort read those rows in any state — the
-    deleted view stays searchable by the family's former wish and roster.
+    deleted view stays searchable by the family's former wish. The people
+    search term matches active roster rows only, so deleted families never
+    match by person name/role/note.
     """
     query = db.query(Family).filter(Family.deleted_at.isnot(None))
     if referrer_id is not None:

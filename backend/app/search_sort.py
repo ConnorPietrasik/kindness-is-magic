@@ -289,22 +289,35 @@ def apply_family_list_filters(
     """Apply the admin family list's search/status/count filters to *query*.
 
     Each provided filter is ANDed together; ``search`` ORs across family
-    name, contact, phone, and the family wish; targeted params search single
-    fields.
+    name, contact, phone, the family wish, and the family's people (given
+    name and note as substrings, role as a whole value — same closed-
+    vocabulary rule as ``WISH_SEARCH_EXACT_FIELDS``, so "so" doesn't match
+    "son"); targeted params search single fields.
 
     *wish_expr* and *person_count_expr* default to the active-only
     expressions (live list). The /deleted list passes the INCL_DELETED
     variants, because a family's cascade delete soft-deletes its wish and
-    people.
+    people. The people-search term itself always matches active roster rows
+    only — a deleted family's cascade-soft-deleted people never match.
     """
     if search is not None:
         pattern = f"%{escape_like(search)}%"
+        person_conds = [Person.family_id == Family.id, Person.deleted_at.is_(None)]
+        person_conds.append(
+            or_(
+                Person.given_name.ilike(pattern, escape="\\"),
+                Person.role.cast(String).ilike(escape_like(search), escape="\\"),
+                Person.note.ilike(pattern, escape="\\"),
+            )
+        )
+        person_match = select(Person.id).where(*person_conds).correlate(Family).exists()
         query = query.filter(
             or_(
                 Family.family_name.ilike(pattern, escape="\\"),
                 Family.contact_name.ilike(pattern, escape="\\"),
                 Family.phone_number.ilike(pattern, escape="\\"),
                 wish_expr.ilike(pattern, escape="\\"),
+                person_match,
             )
         )
     if search_name is not None:
@@ -340,9 +353,12 @@ def apply_person_list_filters(
     """Apply the admin people list's search/age filters to *query*.
 
     Each provided filter is ANDed together; ``search`` ORs across given
-    name, role, note, and wish descriptions. The caller outer-joins Wish
-    when *search* or *search_wish* is set (and deduplicates with
-    ``distinct()`` in that case, since the join duplicates person rows).
+    name, role, note, and wish descriptions — role matches as a whole
+    (case-insensitive) value, never a substring (closed vocabulary, same
+    rule as ``WISH_SEARCH_EXACT_FIELDS``; *search_role* likewise). The
+    caller outer-joins Wish when *search* or *search_wish* is set (and
+    deduplicates with ``distinct()`` in that case, since the join
+    duplicates person rows).
 
     The join must not filter on ``Wish.deleted_at``: the /deleted list
     relies on it matching cascade-soft-deleted wishes, and the live list has
@@ -353,7 +369,7 @@ def apply_person_list_filters(
         query = query.filter(
             or_(
                 Person.given_name.ilike(pattern, escape="\\"),
-                Person.role.cast(String).ilike(pattern, escape="\\"),
+                Person.role.cast(String).ilike(escape_like(search), escape="\\"),
                 Person.note.ilike(pattern, escape="\\"),
                 Wish.description.ilike(pattern, escape="\\"),
             )
@@ -361,7 +377,7 @@ def apply_person_list_filters(
     if search_name is not None:
         query = query.filter(Person.given_name.ilike(f"%{escape_like(search_name)}%", escape="\\"))
     if search_role is not None:
-        query = query.filter(Person.role.cast(String).ilike(f"%{escape_like(search_role)}%", escape="\\"))
+        query = query.filter(Person.role.cast(String).ilike(escape_like(search_role), escape="\\"))
     if search_note is not None:
         query = query.filter(Person.note.ilike(f"%{escape_like(search_note)}%", escape="\\"))
     if search_wish is not None:
@@ -555,22 +571,31 @@ WISH_DATE_RANGE_FIELDS: dict[str, ColumnElement] = {
 }
 
 
-def wish_global_search_terms(pattern: str) -> list[ColumnElement]:
+def wish_global_search_terms(search: str) -> list[ColumnElement]:
     """ILIKE terms for the admin wish list's global search box.
 
     Covers every field in WISH_SEARCH_FIELDS. Owner-family fields keep
     both family paths as separate terms (the person's family OR the wish's
     direct family) instead of the single coalesced term used for
     per-column search, so the OR shape matches the existing family-name
-    terms.
+    terms. Fields in ``WISH_SEARCH_EXACT_FIELDS`` (person_role, person_age,
+    family_verification_status) match as whole (case-insensitive) values,
+    never substrings — closed vocabularies, same rule as their per-column
+    entries.
     """
-    terms = [col.ilike(pattern, escape="\\") for field, col in WISH_SEARCH_FIELDS.items() if field not in WISH_FAMILY_SEARCH_ATTRS]
+    pattern = f"%{escape_like(search)}%"
+    terms = [
+        col.ilike(escape_like(search) if field in WISH_SEARCH_EXACT_FIELDS else pattern, escape="\\")
+        for field, col in WISH_SEARCH_FIELDS.items()
+        if field not in WISH_FAMILY_SEARCH_ATTRS
+    ]
     for attr in WISH_FAMILY_SEARCH_ATTRS.values():
+        exact = f"family_{attr}" in WISH_SEARCH_EXACT_FIELDS
         for family_alias in (Family, DIRECT_FAMILY):
             col = getattr(family_alias, attr)
             if attr == "verification_status":
                 col = col.cast(String)
-            terms.append(col.ilike(pattern, escape="\\"))
+            terms.append(col.ilike(escape_like(search) if exact else pattern, escape="\\"))
     return terms
 
 

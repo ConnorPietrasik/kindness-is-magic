@@ -114,7 +114,7 @@ test.describe("Admin families — persisted view state", () => {
 
     // --- Search text: set it, then prove it survives its own round trip ---
     // (Unique string — the list empties, but the persisted input rehydrates.)
-    const search = page.getByLabel("Search every column");
+    const search = page.getByLabel("Search families and people");
     await search.fill("e2e-views-no-match");
 
     await page.getByLabel("Home").click();

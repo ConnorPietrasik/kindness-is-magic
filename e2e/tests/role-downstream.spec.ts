@@ -768,7 +768,7 @@ test.describe.serial("Role Downstream — delivery", () => {
     // The family list accumulates data from every test in the suite — narrow
     // it to ours with the page's search box (1s debounce) instead of
     // paginating through the whole table.
-    await page.getByLabel("Search every column").fill(DELIVERY.familyName);
+    await page.getByLabel("Search families and people").fill(DELIVERY.familyName);
     const row = page.getByRole("row").filter({ hasText: DELIVERY.familyName });
     await expect(row.first()).toBeVisible({ timeout: 15_000 });
     await row.first().getByRole("button", { name: "More actions" }).click();
