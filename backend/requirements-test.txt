@@ -1,6 +1,6 @@
 -r requirements.txt
 pytest>=9.2.0
-httpx>=0.28
+httpx>=0.29.0
 # Pinned exactly: starlette (a fastapi transitive, itself pinned in
 # requirements.txt) switched its TestClient to httpx2, and httpx2 2.16's
 # IndexedCookieJar orders duplicate cookies by domain instead of insertion

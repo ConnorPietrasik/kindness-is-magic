@@ -7,7 +7,7 @@ PyJWT==2.15.1
 bcrypt==5.0.0
 slowapi==0.1.10
 fastapi-mail==1.6.8
-httpx==0.28.1
+httpx==0.29.0
 # Pinned transitives: the prod image is built from this file alone
 # (Dockerfile), so anything unpinned floats to whatever PyPI's latest is at
 # build time — potentially past what CI last validated. These carry
