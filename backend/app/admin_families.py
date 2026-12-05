@@ -93,6 +93,7 @@ def list_families(
     wish_approval_status: WishApprovalStatus | None = Query(None),
     min_person_count: int | None = Query(None, ge=0),
     max_person_count: int | None = Query(None, ge=0),
+    cash_only: bool | None = Query(None),
     sort: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
@@ -128,6 +129,7 @@ def list_families(
         wish_approval_status=wish_approval_status,
         min_person_count=min_person_count,
         max_person_count=max_person_count,
+        cash_only=cash_only,
     )
 
     total = query.count()
@@ -174,6 +176,7 @@ def list_deleted_families(
     wish_approval_status: WishApprovalStatus | None = Query(None),
     min_person_count: int | None = Query(None, ge=0),
     max_person_count: int | None = Query(None, ge=0),
+    cash_only: bool | None = Query(None),
     sort: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
@@ -201,6 +204,7 @@ def list_deleted_families(
         wish_approval_status=wish_approval_status,
         min_person_count=min_person_count,
         max_person_count=max_person_count,
+        cash_only=cash_only,
         wish_expr=FAMILY_WISH_INCL_DELETED,
         person_count_expr=FAMILY_PERSON_COUNT_INCL_DELETED,
     )

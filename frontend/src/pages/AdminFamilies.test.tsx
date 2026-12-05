@@ -490,6 +490,32 @@ describe("AdminFamilies", () => {
     });
   });
 
+  it("cash only filter sends the cash_only param and persists the choice", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    const select = screen.getByLabelText("Cash only status filter") as HTMLSelectElement;
+    await user.selectOptions(select, "true");
+
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ cash_only: true }));
+    });
+    expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilies:filters")!)).toEqual(expect.objectContaining({ cashOnly: "true" }));
+
+    // The param change remounts the filter bar — re-query before the next interaction
+    await user.selectOptions(await screen.findByLabelText("Cash only status filter"), "false");
+
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ cash_only: false }));
+    });
+  });
+
   it("person count header cycles sort asc/desc", async () => {
     const user = userEvent.setup();
     mockListApis();
@@ -763,6 +789,7 @@ describe("AdminFamilies — persisted view state", () => {
       maxPersonCount: "",
       verificationStatus: "",
       approvalStatus: "",
+      cashOnly: "",
       sortField: null,
       newestFirst: false,
     });

@@ -283,10 +283,11 @@ def apply_family_list_filters(
     wish_approval_status: WishApprovalStatus | None,
     min_person_count: int | None,
     max_person_count: int | None,
+    cash_only: bool | None = None,
     wish_expr: ColumnElement = FAMILY_WISH,
     person_count_expr: ColumnElement = FAMILY_PERSON_COUNT,
 ) -> Query:
-    """Apply the admin family list's search/status/count filters to *query*.
+    """Apply the admin family list's search/status/count/cash-only filters to *query*.
 
     Each provided filter is ANDed together; ``search`` ORs across family
     name, contact, phone, the family wish, and the family's people (given
@@ -336,6 +337,8 @@ def apply_family_list_filters(
         query = query.filter(person_count_expr >= min_person_count)
     if max_person_count is not None:
         query = query.filter(person_count_expr <= max_person_count)
+    if cash_only is not None:
+        query = query.filter(Family.cash_only.is_(cash_only))
     return query
 
 

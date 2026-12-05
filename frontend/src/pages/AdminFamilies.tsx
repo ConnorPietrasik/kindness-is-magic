@@ -87,6 +87,7 @@ interface AdminFamiliesView {
   maxPersonCount: string;
   verificationStatus: string;
   approvalStatus: string;
+  cashOnly: string;
   sortField: string | null;
   newestFirst: boolean;
 }
@@ -101,6 +102,7 @@ const DEFAULT_VIEW: AdminFamiliesView = {
   maxPersonCount: "",
   verificationStatus: "",
   approvalStatus: "",
+  cashOnly: "",
   sortField: null,
   newestFirst: false,
 };
@@ -121,6 +123,13 @@ const APPROVAL_STATUS_FILTERS: FilterSelectOption[] = [
   { value: "waiting_admin", label: "Waiting admin" },
   { value: "fully_approved", label: "Fully approved" },
 ];
+// Stored as "" | "true" | "false" — mapped to the boolean query param on the request
+const CASH_ONLY_STATUSES = ["", "true", "false"] as const;
+const CASH_ONLY_FILTERS: FilterSelectOption[] = [
+  { value: "", label: "All" },
+  { value: "true", label: "Cash only" },
+  { value: "false", label: "Not cash only" },
+];
 const SORT_FIELDS = ["person_count", "-person_count"] as const;
 
 function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
@@ -140,6 +149,7 @@ function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
     approvalStatus: (APPROVAL_STATUSES as readonly string[]).includes(r.approvalStatus as string)
       ? (r.approvalStatus as string)
       : undefined,
+    cashOnly: (CASH_ONLY_STATUSES as readonly string[]).includes(r.cashOnly as string) ? (r.cashOnly as string) : undefined,
     sortField: (SORT_FIELDS as readonly string[]).includes(r.sortField as string) ? (r.sortField as string) : null,
     newestFirst: r.newestFirst === true,
   };
@@ -209,6 +219,7 @@ export default function AdminFamilies() {
     view.maxPersonCount !== "" ||
     view.verificationStatus !== "" ||
     view.approvalStatus !== "" ||
+    view.cashOnly !== "" ||
     view.sortField !== null ||
     view.newestFirst ||
     isDeletedView ||
@@ -229,6 +240,7 @@ export default function AdminFamilies() {
       wish_approval_status: view.approvalStatus || undefined,
       min_person_count: parseNonNegativeInt(debouncedMinPersonCount),
       max_person_count: parseNonNegativeInt(debouncedMaxPersonCount),
+      cash_only: view.cashOnly === "" ? undefined : view.cashOnly === "true",
       sort: view.newestFirst ? "-created_at" : view.sortField || undefined,
     }),
     [
@@ -243,6 +255,7 @@ export default function AdminFamilies() {
       debouncedMaxPersonCount,
       view.verificationStatus,
       view.approvalStatus,
+      view.cashOnly,
       view.sortField,
       view.newestFirst,
     ]
@@ -504,6 +517,18 @@ export default function AdminFamilies() {
                       pagination.goToPage(1);
                     }}
                     options={APPROVAL_STATUS_FILTERS}
+                  />
+                </FilterField>
+
+                <FilterField label="Cash only">
+                  <FilterSelect
+                    ariaLabel="Cash only status filter"
+                    value={view.cashOnly}
+                    onChange={(cashOnly) => {
+                      setView((v) => ({ ...v, cashOnly }));
+                      pagination.goToPage(1);
+                    }}
+                    options={CASH_ONLY_FILTERS}
                   />
                 </FilterField>
 

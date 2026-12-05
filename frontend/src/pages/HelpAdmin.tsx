@@ -165,9 +165,9 @@ export default function HelpAdmin() {
               <h3>Finding a family</h3>
               <p>
                 Search across all fields — the search box also matches each family's people by name, role, and note — or narrow the table
-                with the filters: verification status, wish approval status, and a minimum or maximum number of people. The family name,
-                family wish, contact, and phone columns each have their own filter box too. Row colors track wish review: a green row is
-                fully approved and visible to donors, and a yellow row cleared its referrer and is waiting on you.
+                with the filters: verification status, wish approval status, cash-only status, and a minimum or maximum number of people.
+                The family name, family wish, contact, and phone columns each have their own filter box too. Row colors track wish review: a
+                green row is fully approved and visible to donors, and a yellow row cleared its referrer and is waiting on you.
               </p>
               <h3>Working with a family</h3>
               <ul>

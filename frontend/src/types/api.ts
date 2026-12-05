@@ -53,6 +53,7 @@ export interface AdminFamiliesListParams extends AdminListParams {
   wish_approval_status?: string;
   min_person_count?: number;
   max_person_count?: number;
+  cash_only?: boolean;
 }
 
 /** Query params for the admin people list endpoint. */

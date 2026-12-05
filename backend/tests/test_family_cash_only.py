@@ -165,6 +165,53 @@ class TestAdminWrite:
         assert resp.json()["cash_only"] is False
 
 
+class TestAdminListFilter:
+    """The admin family lists filter by the ``cash_only`` query param."""
+
+    def test_filter_cash_only_true_and_false(self, test_client: TestClient, db: Session, admin_user):
+        _admin_login(test_client)
+        cash_fam = _claimable_family(db, "Cash Shop Family")
+        _claimable_family(db, "Gift Shop Family")
+        _set_cash_only(test_client, cash_fam, True)
+
+        resp = test_client.get("/api/admin/families", params={"columns": "id,cash_only", "cash_only": "true"})
+        assert resp.status_code == 200
+        names = {f["family_name"] for f in resp.json()["families"]}
+        assert "Cash Shop Family" in names
+        assert "Gift Shop Family" not in names
+
+        resp = test_client.get("/api/admin/families", params={"columns": "id,cash_only", "cash_only": "false"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert any(f["family_name"] == "Gift Shop Family" for f in body["families"])
+        assert all(f["cash_only"] is False for f in body["families"])
+
+    def test_filter_omitted_returns_all(self, test_client: TestClient, db: Session, admin_user):
+        _admin_login(test_client)
+        cash_fam = _claimable_family(db, "Unfiltered Cash Family")
+        _claimable_family(db, "Unfiltered Gift Family")
+        _set_cash_only(test_client, cash_fam, True)
+
+        resp = test_client.get("/api/admin/families", params={"columns": "id,cash_only", "search_name": "Unfiltered"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 2
+
+    def test_deleted_list_supports_cash_only_filter(self, test_client: TestClient, db: Session, admin_user):
+        _admin_login(test_client)
+        cash_fam = _claimable_family(db, "Deleted Cash Family")
+        gift_fam = _claimable_family(db, "Deleted Gift Family")
+        _set_cash_only(test_client, cash_fam, True)
+        for fam in (cash_fam, gift_fam):
+            resp = test_client.delete(f"/api/admin/families/{fam.id}")
+            assert resp.status_code == 204
+
+        resp = test_client.get("/api/admin/families/deleted", params={"columns": "id,cash_only", "cash_only": "true"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["cash_only"] is True
+
+
 # =========================================================================
 # Create paths ignore the field (admin-write only)
 # =========================================================================

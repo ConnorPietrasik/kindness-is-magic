@@ -94,8 +94,11 @@ test.describe.serial("Admin cash-only family lock", () => {
     const row = (await findRowInTable(adminPage, FAMILY_NAME, { maxPages: 20 }))!;
 
     await row.getByRole("button", { name: "Edit" }).click();
-    await expect(adminPage.getByLabel("Cash only")).toBeVisible({ timeout: 10_000 });
-    await adminPage.getByLabel("Cash only").check();
+    // Scope to the checkbox role — the table's cash-only badges (role="img",
+    // aria-label="Cash only") and the filter select would otherwise collide.
+    const cashOnlyCheckbox = adminPage.getByRole("checkbox", { name: "Cash only", exact: true });
+    await expect(cashOnlyCheckbox).toBeVisible({ timeout: 10_000 });
+    await cashOnlyCheckbox.check();
     await adminPage.getByRole("button", { name: "Update" }).click();
 
     // The family is admin-locked (fully approved) — the edit-confirm dialog appears
