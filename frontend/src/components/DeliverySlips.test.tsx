@@ -34,7 +34,12 @@ describe("DeliverySlipsView", () => {
   // is always 0 in jsdom — mock it to simulate card content of a given width.
   const mockMeasuredWidth = (width: number) => vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
 
-  const gridStyle = (container: HTMLElement) => container.querySelector(".delivery-slip-list")?.getAttribute("style") ?? "";
+  // jsdom ≥31 serializes unitless zero lengths with units everywhere
+  // (minmax(0, …) → minmax(0px, …), margin: 0 → margin: 0px); strip the unit
+  // back off zeros so assertions match the authored form regardless of where
+  // the zero appears. Nonzero px values (none are asserted here) are untouched.
+  const gridStyle = (container: HTMLElement) =>
+    (container.querySelector(".delivery-slip-list")?.getAttribute("style") ?? "").replace(/\b0px\b/g, "0");
 
   it("uses three columns for narrow cards", () => {
     mockMeasuredWidth(100);

@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import type { Mock } from "vitest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../lib/routes";
 import type { User } from "../types";
 
@@ -37,20 +37,27 @@ const AUTH_KEY = ["auth"] as const;
 // ---------------------------------------------------------------------------
 let queryClient: QueryClient;
 
+// Module-level because biome's noComponentHookFactories forbids defining
+// components inside functions. Safe against stale clients only because the
+// afterEach cleanup() below unmounts every tree before the next wrap() runs;
+// without it, a lingering re-render could see a newer test's client here.
+function Wrapper({ children }: { children: React.ReactNode }) {
+  // wrap() assigns queryClient; fail loudly if a test renders without it.
+  if (!queryClient) throw new Error("wrap() must be called before rendering");
+  return (
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <AuthProvider>{children}</AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
 function wrap() {
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const qc = queryClient;
-  return function Wrapper({ children }: { children: React.ReactNode }) {
-    return (
-      <QueryClientProvider client={qc}>
-        <MemoryRouter>
-          <AuthProvider>{children}</AuthProvider>
-        </MemoryRouter>
-      </QueryClientProvider>
-    );
-  };
+  return Wrapper;
 }
 
 interface MakeUserOptions {
@@ -80,6 +87,12 @@ describe("AuthContext", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     if (queryClient) queryClient.clear();
+  });
+
+  // Some tests navigate via <Navigate> on failed refresh; RTL auto-cleanup is
+  // unreliable in this vitest config, so unmount explicitly.
+  afterEach(() => {
+    cleanup();
   });
 
   /* ── Initial state ──────────────────────────────────────── */

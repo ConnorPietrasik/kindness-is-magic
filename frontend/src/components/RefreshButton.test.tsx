@@ -22,6 +22,24 @@ function ProbeB({ queryFn }: { queryFn: () => Promise<number> }) {
   return <span data-testid="probe-b">{data ?? "loading"}</span>;
 }
 
+/** Mounts the root auth session query (the key the button must ignore). */
+function AuthProbe() {
+  useQuery({ queryKey: auth, queryFn: () => null, staleTime: Infinity });
+  return null;
+}
+
+/** Mounts the session key with a controllable queryFn. */
+function SessionProbe({ queryFn }: { queryFn: () => Promise<null> }) {
+  useQuery({ queryKey: auth, queryFn, staleTime: Infinity });
+  return null;
+}
+
+/** Mounts a sub-query of the session key. */
+function AuthSubProbe({ queryFn }: { queryFn: () => Promise<number> }) {
+  useQuery({ queryKey: [auth[0], "deadlines"], queryFn });
+  return null;
+}
+
 function makeClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
@@ -150,10 +168,6 @@ describe("RefreshButton", () => {
     // The auth session query stays mounted on every page (AuthProvider at the
     // app root) — a page whose only active query is auth has no data to
     // refetch, so the button must stay hidden.
-    function AuthProbe() {
-      useQuery({ queryKey: auth, queryFn: () => null, staleTime: Infinity });
-      return null;
-    }
     render(
       <ToastContainer>
         <QueryClientProvider client={makeClient()}>
@@ -171,20 +185,11 @@ describe("RefreshButton", () => {
     const subFn = vi.fn().mockResolvedValue(1);
     const queryClient = makeClient();
 
-    function SessionProbe() {
-      useQuery({ queryKey: auth, queryFn: sessionFn, staleTime: Infinity });
-      return null;
-    }
-    function AuthSubProbe() {
-      useQuery({ queryKey: [auth[0], "deadlines"], queryFn: subFn });
-      return null;
-    }
-
     render(
       <ToastContainer>
         <QueryClientProvider client={queryClient}>
-          <SessionProbe />
-          <AuthSubProbe />
+          <SessionProbe queryFn={sessionFn} />
+          <AuthSubProbe queryFn={subFn} />
           <RefreshButton />
         </QueryClientProvider>
       </ToastContainer>

@@ -10,6 +10,12 @@ function TestToastComponent({ action }: { action: (toast: ToastApi) => void }) {
   return <div>Test</div>;
 }
 
+// Rendered without a ToastContainer — must throw on useToast()
+function NoProvider() {
+  useToast();
+  return null;
+}
+
 describe("ToastContext", () => {
   it("shows an error toast", () => {
     const action = (t: ToastApi) => t.error("Something went wrong");
@@ -58,11 +64,6 @@ describe("ToastContext", () => {
   });
 
   it("throws when useToast is called outside provider", () => {
-    function NoProvider() {
-      useToast();
-      return null;
-    }
-
     expect(() => render(<NoProvider />)).toThrow("useToast must be used inside <ToastProvider>");
   });
 
