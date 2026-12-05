@@ -250,6 +250,28 @@ describe("AdminAssignedGifts", () => {
     });
   });
 
+  it("keeps bulk buttons in the bulk-actions bar and counts the selection", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
+
+    renderPage();
+    await screen.findByText("Coat");
+
+    // At 0 selected the buttons stay visible but disabled
+    expect(screen.getByText("Bulk actions")).toBeInTheDocument();
+    expect(screen.getByText("Nothing selected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark purchased (0)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print wish cards (0)" })).toBeDisabled();
+
+    await user.click(screen.getByLabelText("Select all wishes on this page"));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark purchased (2)" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(screen.getByText("Nothing selected")).toBeInTheDocument();
+    expect(screen.getByLabelText("Select all wishes on this page")).not.toBeChecked();
+  });
+
   it("batch marks selected wishes through the dialog", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
@@ -345,7 +367,7 @@ describe("AdminAssignedGifts", () => {
     renderPage();
 
     await screen.findByText("Coat");
-    await user.selectOptions(screen.getByLabelText("Wish type filter"), "family");
+    await user.selectOptions(screen.getByLabelText("Gift type filter"), "family");
 
     await waitFor(() => {
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ wish_type: "family" }));
@@ -382,7 +404,7 @@ describe("AdminAssignedGifts", () => {
       renderPage();
 
       await screen.findByText("Coat");
-      await user.type(screen.getByPlaceholderText("Search wishes…"), "coat");
+      await user.type(screen.getByPlaceholderText("Search every column…"), "coat");
 
       await waitFor(() => {
         expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ search: "coat" }));
@@ -492,9 +514,9 @@ describe("AdminAssignedGifts", () => {
     renderPage();
     await screen.findByText("Coat");
 
-    // The gear offers the same column set as Manage Wishes — every new
+    // Table settings offers the same column set as Manage Wishes — every new
     // column is toggleable, the verification-status column is not
-    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
     const newLabels = [
       "Role",
       "Age",
@@ -608,7 +630,7 @@ describe("AdminAssignedGifts", () => {
       await waitFor(() => expect(lastListParams()?.size).toBe("S"));
 
       // Hide the Size column via the ColumnToggle popover
-      await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+      await user.click(screen.getByRole("button", { name: "Table settings" }));
       await user.click(screen.getByLabelText("Size"));
       await user.click(screen.getByRole("button", { name: "Apply" }));
 
@@ -746,7 +768,7 @@ describe("AdminAssignedGifts", () => {
     await waitFor(() => expect(getEditTd()?.getAttribute("colspan")).toBe("10"));
 
     // Hide the Color column via the ColumnToggle popover
-    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
     await user.click(screen.getByLabelText("Color"));
     await user.click(screen.getByRole("button", { name: "Apply" }));
 

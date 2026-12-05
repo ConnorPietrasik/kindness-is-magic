@@ -22,11 +22,10 @@ import React, { Fragment, useCallback, useEffect, useMemo, useState } from "reac
 import { Link, useNavigate } from "react-router-dom";
 import { ActionsDropdown } from "../components/ActionsDropdown";
 import { ApprovalBadge } from "../components/ApprovalBadge";
+import { BulkActionsBar } from "../components/BulkActionsBar";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
-import { ClearViewButton } from "../components/ClearViewButton";
 import { ColumnHeader } from "../components/ColumnHeader";
-import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DatePicker } from "../components/DatePicker";
 import { DisplayId } from "../components/DisplayId";
@@ -41,11 +40,13 @@ import { OptionalLabel } from "../components/OptionalLabel";
 import { Pagination } from "../components/Pagination";
 import { PageSpinner, Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { WISH_APPROVAL_STATUS_LABELS, WishApprovalBadge } from "../components/WishApprovalBadge";
 import { WishTypeBadge } from "../components/WishTypeBadge";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { useColumnWidths } from "../hooks/useColumnWidths";
 import { useCrudManager } from "../hooks/useCrudManager";
 import { useDebouncedState } from "../hooks/useDebouncedState";
 import { useUsersDropdown } from "../hooks/useDropdowns";
@@ -87,12 +88,13 @@ import type { ColumnDef } from "../types/columns";
 /* ------------------------------------------------------------------ */
 
 const CASH_ONLY_FILTERS: FilterSelectOption[] = [
-  { value: "all", label: "All families" },
+  { value: "all", label: "Any" },
   { value: "true", label: "Cash only" },
   { value: "false", label: "Not cash only" },
 ];
 const WISH_APPROVAL_STATUS_FILTERS: FilterSelectOption[] = [
-  { value: "", label: "All approval statuses" },
+  // The caption above the select already says "Family approval"
+  { value: "", label: "All statuses" },
   ...(Object.keys(WISH_APPROVAL_STATUS_LABELS) as WishApprovalStatus[]).map((level) => ({
     value: level,
     label: WISH_APPROVAL_STATUS_LABELS[level],
@@ -263,7 +265,8 @@ export default function AdminWishes() {
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminWishes");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminWishes", visibleColumns);
-  const { widthClass } = useTableWidth("adminWishes");
+  const { widthFor, resizeProps } = useColumnWidths("adminWishes");
+  const { widthClass, fitColumns } = useTableWidth("adminWishes");
 
   // Visible columns in the user's custom order — that order is the sheet
   // layout, and the body cells render in it too.
@@ -512,105 +515,129 @@ export default function AdminWishes() {
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
         {/* Header */}
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6">
           <h2 className="text-xl font-bold text-violet-950">Manage Wishes</h2>
-          <div className="flex items-center gap-3">
-            <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-            {!isDefaultOrder && (
-              <Button variant="secondary" onClick={resetOrder}>
-                Reset order
-              </Button>
-            )}
-            <ColumnToggle resourceKey="adminWishes" />
-            <Button onClick={() => setBatchAssignOpen(true)} disabled={selectedIds.size === 0 || batchAssignMut.isPending}>
-              Batch assign ({selectedIds.size})
-            </Button>
-            <Button onClick={() => navigate(route.adminWishesWishCards(Array.from(selectedIds)))} disabled={selectedIds.size === 0}>
-              Print wish cards ({selectedIds.size})
-            </Button>
-          </div>
         </div>
 
-        {/* Filters */}
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <FilterSelect
-            ariaLabel="Assigned to filter"
-            value={view.assignedTo != null ? String(view.assignedTo) : ""}
-            onChange={(value) => {
-              setView((v) => ({ ...v, assignedTo: value ? parseInt(value, 10) : null }));
-              resetPage();
-            }}
-            options={[
-              { value: "", label: "All assignees" },
-              { value: "0", label: "Unassigned" },
-              ...users.map((u) => ({ value: String(u.id), label: u.display_name })),
-            ]}
-          />
+        {/* Filters + view controls */}
+        <TableToolbar
+          actions={
+            <ViewControls
+              isViewNonDefault={isViewNonDefault}
+              onClearView={handleClearView}
+              isDefaultOrder={isDefaultOrder}
+              onResetOrder={resetOrder}
+              resourceKey="adminWishes"
+            />
+          }
+        >
+          <FilterField label="Search every column" className="min-w-56 flex-1">
+            <FilterInput
+              className="w-full"
+              placeholder="Search every column…"
+              ariaLabel="Search every column"
+              value={view.search}
+              onChange={(search) => {
+                setView((v) => ({ ...v, search }));
+              }}
+            />
+          </FilterField>
 
-          <FilterSelect
-            ariaLabel="Purchased filter"
-            value={view.purchased}
-            onChange={(purchased) => {
-              setView((v) => ({ ...v, purchased }));
-              resetPage();
-            }}
-            options={PURCHASED_FILTERS}
-          />
-
-          <FilterSelect
-            ariaLabel="Wish type filter"
-            value={view.wishType}
-            onChange={(wishType) => {
-              setView((v) => ({ ...v, wishType }));
-              resetPage();
-            }}
-            options={WISH_TYPE_FILTERS}
-          />
-
-          <FilterSelect
-            ariaLabel="Family approval filter"
-            value={view.approvalStatus}
-            onChange={(approvalStatus) => {
-              setView((v) => ({ ...v, approvalStatus }));
-              resetPage();
-            }}
-            options={WISH_APPROVAL_STATUS_FILTERS}
-          />
-
-          <FilterSelect
-            ariaLabel="Cash only filter"
-            value={view.cashOnly}
-            onChange={(cashOnly) => {
-              setView((v) => ({ ...v, cashOnly }));
-              resetPage();
-            }}
-            options={CASH_ONLY_FILTERS}
-          />
-
-          {/* Sponsored families' wishes are hidden by default */}
-          <label className="flex cursor-pointer select-none items-center gap-2 whitespace-nowrap text-sm text-gray-700">
-            <input
-              type="checkbox"
-              checked={view.showSponsored}
-              onChange={(e) => {
-                setView((v) => ({ ...v, showSponsored: e.target.checked }));
+          <FilterField label="Assigned to">
+            <FilterSelect
+              ariaLabel="Assigned to filter"
+              value={view.assignedTo != null ? String(view.assignedTo) : ""}
+              onChange={(value) => {
+                setView((v) => ({ ...v, assignedTo: value ? parseInt(value, 10) : null }));
                 resetPage();
               }}
-              className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500"
+              options={[
+                { value: "", label: "All assignees" },
+                { value: "0", label: "Unassigned" },
+                ...users.map((u) => ({ value: String(u.id), label: u.display_name })),
+              ]}
             />
-            Show sponsored
-          </label>
+          </FilterField>
 
-          <FilterInput
-            className="flex-1"
-            placeholder="Search everything…"
-            ariaLabel="Search everything"
-            value={view.search}
-            onChange={(search) => {
-              setView((v) => ({ ...v, search }));
-            }}
-          />
-        </div>
+          <FilterField label="Purchased">
+            <FilterSelect
+              ariaLabel="Purchased filter"
+              value={view.purchased}
+              onChange={(purchased) => {
+                setView((v) => ({ ...v, purchased }));
+                resetPage();
+              }}
+              options={PURCHASED_FILTERS}
+            />
+          </FilterField>
+
+          <FilterField label="Gift type">
+            <FilterSelect
+              ariaLabel="Gift type filter"
+              value={view.wishType}
+              onChange={(wishType) => {
+                setView((v) => ({ ...v, wishType }));
+                resetPage();
+              }}
+              options={WISH_TYPE_FILTERS}
+            />
+          </FilterField>
+
+          <FilterField label="Family approval">
+            <FilterSelect
+              ariaLabel="Family approval filter"
+              value={view.approvalStatus}
+              onChange={(approvalStatus) => {
+                setView((v) => ({ ...v, approvalStatus }));
+                resetPage();
+              }}
+              options={WISH_APPROVAL_STATUS_FILTERS}
+            />
+          </FilterField>
+
+          <FilterField label="Cash-only families">
+            <FilterSelect
+              ariaLabel="Cash only filter"
+              value={view.cashOnly}
+              onChange={(cashOnly) => {
+                setView((v) => ({ ...v, cashOnly }));
+                resetPage();
+              }}
+              options={CASH_ONLY_FILTERS}
+            />
+          </FilterField>
+
+          {/* Sponsored families' wishes are hidden by default — the checkbox is its own
+              caption ("Show sponsored"), so it needs no FilterField label of its own */}
+          <div className="self-end pb-2">
+            <label className="flex cursor-pointer select-none items-center gap-2 whitespace-nowrap text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={view.showSponsored}
+                onChange={(e) => {
+                  setView((v) => ({ ...v, showSponsored: e.target.checked }));
+                  resetPage();
+                }}
+                className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500"
+              />
+              Show sponsored
+            </label>
+          </div>
+        </TableToolbar>
+
+        {/* Bulk actions */}
+        <BulkActionsBar count={selectedIds.size} onClear={() => setSelectedIds(new Set())}>
+          <Button onClick={() => setBatchAssignOpen(true)} disabled={selectedIds.size === 0 || batchAssignMut.isPending}>
+            Batch assign ({selectedIds.size})
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => navigate(route.adminWishesWishCards(Array.from(selectedIds)))}
+            disabled={selectedIds.size === 0}
+          >
+            Print wish cards ({selectedIds.size})
+          </Button>
+        </BulkActionsBar>
 
         {/* Table */}
         {wishes.length === 0 ? (
@@ -618,9 +645,9 @@ export default function AdminWishes() {
             <p className="py-8 text-center text-gray-400">No wishes found.</p>
           </Card>
         ) : (
-          <Table>
+          <Table columns={[34, ...displayColumns.map((key) => widthFor(key)), 255]} fit={fitColumns}>
             <TableHead>
-              <Th>
+              <Th bare>
                 <input
                   type="checkbox"
                   checked={wishes.length > 0 && wishes.every((w) => selectedIds.has(w.id))}
@@ -630,7 +657,7 @@ export default function AdminWishes() {
                 />
               </Th>
               {displayColumns.map((key) => (
-                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy}>
+                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, defByKey[key]?.label)}>
                   {key === "display_id" ? (
                     <span>ID</span>
                   ) : (
@@ -652,7 +679,7 @@ export default function AdminWishes() {
               {wishes.map((w) => {
                 const wishCells: Record<string, React.ReactNode> = {
                   display_id: (
-                    <Td className="whitespace-nowrap font-mono text-xs">
+                    <Td className="font-mono text-xs">
                       <DisplayId displayId={w.display_id} familyId={w.family_id} />
                     </Td>
                   ),
@@ -671,7 +698,7 @@ export default function AdminWishes() {
                   ),
                   person_role: <Td>{w.person_role ? personRoleLabel(w.person_role) : "—"}</Td>,
                   person_age: <Td>{w.person_age ?? "—"}</Td>,
-                  person_note: <Td className="max-w-xs text-xs truncate">{w.person_note || "—"}</Td>,
+                  person_note: <Td className="text-xs">{w.person_note || "—"}</Td>,
                   family_name: (
                     <Td>
                       <Link to={route.adminFamilyPeople(w.family_id)} className="text-btn-start hover:underline">
@@ -680,13 +707,13 @@ export default function AdminWishes() {
                     </Td>
                   ),
                   family_contact_name: <Td>{w.family_contact_name ?? "—"}</Td>,
-                  family_phone_number: <Td className="whitespace-nowrap">{w.family_phone_number ?? "—"}</Td>,
-                  family_address: <Td className="max-w-xs truncate">{w.family_address ?? "—"}</Td>,
+                  family_phone_number: <Td>{w.family_phone_number ?? "—"}</Td>,
+                  family_address: <Td>{w.family_address ?? "—"}</Td>,
                   family_verification_status: (
                     <Td>{w.family_verification_status ? <ApprovalBadge status={w.family_verification_status} /> : "—"}</Td>
                   ),
-                  family_bio: <Td className="max-w-xs truncate">{w.family_bio ?? "—"}</Td>,
-                  family_referrer_notes: <Td className="max-w-xs text-xs truncate">{w.family_referrer_notes || "—"}</Td>,
+                  family_bio: <Td>{w.family_bio ?? "—"}</Td>,
+                  family_referrer_notes: <Td className="text-xs">{w.family_referrer_notes || "—"}</Td>,
                   family_cash_only: (
                     <Td>
                       {w.family_cash_only ? (
@@ -713,18 +740,16 @@ export default function AdminWishes() {
                     <Td>{w.family_wish_approval_status ? <WishApprovalBadge status={w.family_wish_approval_status} /> : "—"}</Td>
                   ),
                   referrer_name: <Td>{w.referrer_name ?? "—"}</Td>,
-                  referrer_phone_number: <Td className="whitespace-nowrap">{w.referrer_phone_number ?? "—"}</Td>,
+                  referrer_phone_number: <Td>{w.referrer_phone_number ?? "—"}</Td>,
                   referrer_pickup_window: (
-                    <Td className="whitespace-nowrap text-xs">
-                      {w.referrer_pickup_window ? new Date(w.referrer_pickup_window).toLocaleDateString() : "—"}
-                    </Td>
+                    <Td className="text-xs">{w.referrer_pickup_window ? new Date(w.referrer_pickup_window).toLocaleDateString() : "—"}</Td>
                   ),
                   type: (
                     <Td>
                       <WishTypeBadge type={w.type} />
                     </Td>
                   ),
-                  description: <Td className="max-w-xs truncate">{w.description}</Td>,
+                  description: <Td>{w.description}</Td>,
                   size: <Td>{w.size ?? "—"}</Td>,
                   color: <Td>{w.color ?? "—"}</Td>,
                   assigned_to: <Td>{w.assigned_to_name ?? "—"}</Td>,
@@ -739,7 +764,7 @@ export default function AdminWishes() {
                       )}
                     </Td>
                   ),
-                  created_at: <Td className="whitespace-nowrap text-xs text-gray-500">{formatDateTime(w.created_at)}</Td>,
+                  created_at: <Td className="text-xs text-gray-500">{formatDateTime(w.created_at)}</Td>,
                   printed_at: (
                     <Td>
                       {w.printed_at ? (
@@ -751,11 +776,11 @@ export default function AdminWishes() {
                       )}
                     </Td>
                   ),
-                  purchased_where: <Td className="max-w-xs text-xs truncate">{w.purchased_where || "—"}</Td>,
+                  purchased_where: <Td className="text-xs">{w.purchased_where || "—"}</Td>,
                   received_at: (
                     <Td className="text-xs text-gray-500">{w.received_at ? new Date(w.received_at).toLocaleDateString() : "—"}</Td>
                   ),
-                  purchaser_note: <Td className="max-w-xs text-xs truncate">{w.purchaser_note || "—"}</Td>,
+                  purchaser_note: <Td className="text-xs">{w.purchaser_note || "—"}</Td>,
                 };
                 // The grouped default sort (no explicit sort field) places
                 // each family wish first in its family block — mark those
@@ -764,7 +789,7 @@ export default function AdminWishes() {
                 return (
                   <React.Fragment key={w.id}>
                     <Tr key={w.id} className={isFamilyStart ? "border-t-2 border-t-gray-800" : undefined}>
-                      <Td>
+                      <Td bare>
                         <input
                           type="checkbox"
                           checked={selectedIds.has(w.id)}
@@ -777,7 +802,7 @@ export default function AdminWishes() {
                         <Fragment key={key}>{wishCells[key]}</Fragment>
                       ))}
                       <Td>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <Button
                             variant="secondary"
                             size="sm"

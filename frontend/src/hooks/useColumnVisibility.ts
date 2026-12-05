@@ -70,8 +70,10 @@ export function useColumnVisibility(resourceKey: string) {
     }
     // "id" always needed for mutations — except resources keyed by email (no numeric id)
     if (!EMAIL_KEYED_RESOURCES.has(resourceKey)) resolved.add("id");
-    // "wishes" always sent for people — needed for wish cells AND detail/edit
-    if (resourceKey === "adminPeople") resolved.add("wishes");
+    // "wishes" always sent for people — needed for wish cells AND detail/edit.
+    // Both the flat people page and the family-scoped people page (its own
+    // view key, same people column set) rely on this.
+    if (resourceKey === "adminPeople" || resourceKey === "adminFamilyPeople") resolved.add("wishes");
     // "family_count" always sent for referrers — needed for "X / Y" display in family_limit column
     if (resourceKey === "adminReferrers") resolved.add("family_count");
     // adminWishes always sends "purchased_at" (the row's Mark/Unmark

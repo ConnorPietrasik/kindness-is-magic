@@ -4,14 +4,15 @@
  *
  * Verifies the full user loop: drag a header onto another column, confirm the
  * visible order changes, confirm it survives a reload (localStorage), and
- * confirm "Reset order" (plus the ColumnToggle gear reset) restores the
- * registry default. The referrer-families and family-people tests also
- * confirm the shared-order behavior: reordering on the main list page is
- * reflected on the referrer/family-scoped sub-table (same column registry).
+ * confirm "Reset order" (via the Table settings reset) restores the registry
+ * default. The referrer-families and family-people tables keep their own
+ * per-page order, separate from the main list pages' (an admin may use the
+ * two tables for different purposes); those tests confirm the independence in
+ * both directions, plus persistence and reset on the scoped table.
  *
- * Every admin test first restores default column preferences via the gear
- * reset (see resetColumnsViaGear) so its default-header assertions hold no
- * matter what localStorage the storageState file carries.
+ * Every admin test first restores default column preferences via the Table
+ * settings reset (see resetColumnsViaTableSettings) so its default-header
+ * assertions hold no matter what localStorage the storageState file carries.
  *
  * Data:
  * - Admin families / emails tests: no family data needed — the header row
@@ -22,7 +23,7 @@
  *   afterAll.
  */
 import { expect, test } from "@playwright/test";
-import { resetColumnsViaGear } from "../helpers/assertions";
+import { resetColumnsViaTableSettings } from "../helpers/assertions";
 import {
   approveWishChain,
   createDonorWithUser,
@@ -68,8 +69,8 @@ test.describe("Admin families — column order", () => {
     await page.goto("/admin/families");
     await page.waitForLoadState("networkidle");
 
-    // Normalize column preferences (see resetColumnsViaGear).
-    await resetColumnsViaGear(page);
+    // Normalize column preferences (see resetColumnsViaTableSettings).
+    await resetColumnsViaTableSettings(page);
 
     await expect(familyHeaders(page)).toHaveText(DEFAULT_FAMILY_HEADERS);
 
@@ -192,7 +193,7 @@ test.describe("Donor claim detail — wish table column order", () => {
   });
 });
 
-test.describe("Admin referrer families — column order (shared with main families page)", () => {
+test.describe("Admin referrer families — column order (per-page, independent of the main families page)", () => {
   const SUFFIX = Math.random().toString(36).slice(2, 8);
   const scenarioData: {
     scenario?: { referrerId: number; referrerUserId: number; familyId: number };
@@ -214,7 +215,7 @@ test.describe("Admin referrer families — column order (shared with main famili
     await authed.dispose();
   });
 
-  test("order set on the main families page is reflected here, persists, reset restores default", async ({ browser }) => {
+  test("keeps its own order independent of the main families page; persists, reset restores default", async ({ browser }) => {
     const scenario = scenarioData.scenario;
     if (!scenario) {
       test.skip(true, "scenario setup failed in beforeAll");
@@ -224,10 +225,11 @@ test.describe("Admin referrer families — column order (shared with main famili
     const context = await browser.newContext({ storageState: STORAGE_ADMIN });
     const page = await context.newPage();
 
-    // Reorder on the main families page.
+    // Reorder on the main families page (this order must not leak into the
+    // referrer-scoped table).
     await page.goto("/admin/families");
     await page.waitForLoadState("networkidle");
-    await resetColumnsViaGear(page);
+    await resetColumnsViaTableSettings(page);
     await expect(familyHeaders(page)).toHaveText(DEFAULT_FAMILY_HEADERS);
 
     const referrer = page.getByRole("columnheader", { name: "Referrer", exact: true });
@@ -235,29 +237,38 @@ test.describe("Admin referrer families — column order (shared with main famili
     await referrer.dragTo(familyWish, { targetPosition: { x: 4, y: 8 } });
     await expect(familyHeaders(page)).toHaveText(REORDERED_FAMILY_HEADERS);
 
-    // The referrer-scoped table shows the same custom order — same column
-    // registry, so one order applies to both tables.
+    // The referrer-scoped table keeps its own (default) order — per-page view.
     await page.goto(`/admin/referrers/${scenario.referrerId}/families`);
     await page.waitForLoadState("networkidle");
     const scopedHeaders = page.locator("thead").getByRole("columnheader");
+    await expect(scopedHeaders).toHaveText(DEFAULT_FAMILY_HEADERS);
+
+    // A reorder here applies to this table only.
+    const scopedReferrer = page.getByRole("columnheader", { name: "Referrer", exact: true });
+    await scopedReferrer.dragTo(familyWish, { targetPosition: { x: 4, y: 8 } });
     await expect(scopedHeaders).toHaveText(REORDERED_FAMILY_HEADERS);
 
-    // The shared order survives a reload.
+    // The per-page order survives a reload.
     await page.reload({ waitUntil: "networkidle" });
     await expect(scopedHeaders).toHaveText(REORDERED_FAMILY_HEADERS);
 
-    // "Reset order" (shown because the order is customized) restores the default.
+    // "Reset order" restores this page's default layout.
     const resetOrder = page.getByRole("button", { name: "Reset order" });
     await expect(resetOrder).toBeVisible();
     await resetOrder.click();
     await expect(scopedHeaders).toHaveText(DEFAULT_FAMILY_HEADERS);
     await expect(resetOrder).not.toBeVisible();
 
+    // The main families page's custom order is untouched by all of that.
+    await page.goto("/admin/families");
+    await page.waitForLoadState("networkidle");
+    await expect(familyHeaders(page)).toHaveText(REORDERED_FAMILY_HEADERS);
+
     await context.close();
   });
 });
 
-test.describe("Admin family people — column order (shared with main people page)", () => {
+test.describe("Admin family people — column order (per-page, independent of the main people page)", () => {
   const SUFFIX = Math.random().toString(36).slice(2, 8);
   const scenarioData: {
     scenario?: { referrerId: number; referrerUserId: number; familyId: number };
@@ -286,7 +297,7 @@ test.describe("Admin family people — column order (shared with main people pag
   const DEFAULT_PEOPLE_HEADERS = ["ID", "Name", "Age⇅", "Wishes (Practical + Fun)", "Family", "Actions"];
   const DEFAULT_FAMILY_PEOPLE_HEADERS = ["ID", "Name", "Age", "Practical Wish", "Fun Wish", "Actions"];
 
-  test("order set on the main people page is reflected here, wish pair moves as a unit, reset restores default", async ({
+  test("keeps its own order independent of the main people page; wish pair moves as a unit, reset restores default", async ({
     browser,
   }) => {
     const scenario = scenarioData.scenario;
@@ -298,10 +309,11 @@ test.describe("Admin family people — column order (shared with main people pag
     const context = await browser.newContext({ storageState: STORAGE_ADMIN });
     const page = await context.newPage();
 
-    // Reorder on the main people page (drag Age before Name).
+    // Reorder on the main people page (drag Age before Name) — this order
+    // must not leak into the family-scoped table.
     await page.goto("/admin/people");
     await page.waitForLoadState("networkidle");
-    await resetColumnsViaGear(page);
+    await resetColumnsViaTableSettings(page);
     const peopleHeaders = page.locator("thead").getByRole("columnheader");
     await expect(peopleHeaders).toHaveText(DEFAULT_PEOPLE_HEADERS);
 
@@ -310,40 +322,46 @@ test.describe("Admin family people — column order (shared with main people pag
     await age.dragTo(name, { targetPosition: { x: 4, y: 8 } });
     await expect(peopleHeaders).toHaveText(["ID", "Age⇅", "Name", "Wishes (Practical + Fun)", "Family", "Actions"]);
 
-    // The family-scoped people table shows the same custom order (the Family
-    // column is omitted there; the wish pair renders as two headers).
+    // The family-scoped people table keeps its own (default) order — per-page
+    // view (the Family column is omitted there; the wish pair renders as two
+    // headers).
     await page.goto(`/admin/families/${scenario.familyId}/people`);
     await page.waitForLoadState("networkidle");
     const familyPeopleHeaders = page.locator("thead").getByRole("columnheader");
-    await expect(familyPeopleHeaders).toHaveText(["ID", "Age", "Name", "Practical Wish", "Fun Wish", "Actions"]);
+    await expect(familyPeopleHeaders).toHaveText(DEFAULT_FAMILY_PEOPLE_HEADERS);
 
     // Drag the second wish header — the whole pair moves before Name, still
-    // adjacent.
+    // adjacent (Age stays where it is — this page's default order).
     const funWish = page.getByRole("columnheader", { name: "Fun Wish" });
     await funWish.dragTo(name, { targetPosition: { x: 4, y: 8 } });
     await expect(familyPeopleHeaders).toHaveText([
       "ID",
-      "Age",
       "Practical Wish",
       "Fun Wish",
       "Name",
+      "Age",
       "Actions",
     ]);
 
-    // Persists across reload.
+    // The per-page order persists across reload.
     await page.reload({ waitUntil: "networkidle" });
     await expect(familyPeopleHeaders).toHaveText([
       "ID",
-      "Age",
       "Practical Wish",
       "Fun Wish",
       "Name",
+      "Age",
       "Actions",
     ]);
 
-    // Reset restores the default layout.
+    // Reset restores this page's default layout.
     await page.getByRole("button", { name: "Reset order" }).click();
     await expect(familyPeopleHeaders).toHaveText(DEFAULT_FAMILY_PEOPLE_HEADERS);
+
+    // The main people page's custom order is untouched by all of that.
+    await page.goto("/admin/people");
+    await page.waitForLoadState("networkidle");
+    await expect(peopleHeaders).toHaveText(["ID", "Age⇅", "Name", "Wishes (Practical + Fun)", "Family", "Actions"]);
 
     await context.close();
   });
@@ -386,7 +404,7 @@ test.describe("Admin emails — column order", () => {
     const page = await context.newPage();
     await page.goto("/admin/emails");
     await page.waitForLoadState("networkidle");
-    await resetColumnsViaGear(page);
+    await resetColumnsViaTableSettings(page);
 
     const headers = page.locator("thead").getByRole("columnheader");
     /* "Actions" is the fixed, non-reorderable last column (View) */

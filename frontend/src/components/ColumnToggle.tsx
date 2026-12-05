@@ -1,14 +1,18 @@
 /**
- * ColumnToggle — gear icon button opening a popover with column checkboxes.
+ * ColumnToggle — the "Table settings" list-view control opening a popover with
+ * column checkboxes, table width mode, and column-width reset.
  *
  * Uses the useColumnVisibility hook internally so the caller only needs to
  * pass the resource key (e.g. "adminFamilies"). Changes are staged locally
  * and applied via the "Apply" button so the table refetches only once.
+ * Columns, order, table width and column widths are separate persisted
+ * preferences; the popover's Reset restores all of them.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { useColumnWidths } from "../hooks/useColumnWidths";
 import { useTableWidth } from "../hooks/useTableWidth";
 
 interface ColumnToggleProps {
@@ -18,6 +22,7 @@ interface ColumnToggleProps {
 export function ColumnToggle({ resourceKey }: ColumnToggleProps) {
   const { visibleColumns, setVisibleColumns, defs } = useColumnVisibility(resourceKey);
   const { resetOrder } = useColumnOrder(resourceKey);
+  const { resetWidths, customWidthCount } = useColumnWidths(resourceKey);
   const { widthMode, setWidthMode, widthModes, defaultMode } = useTableWidth(resourceKey);
   const [open, setOpen] = useState(false);
   const [pendingColumns, setPendingColumns] = useState(visibleColumns);
@@ -52,6 +57,7 @@ export function ColumnToggle({ resourceKey }: ColumnToggleProps) {
     const defaults = defs.filter((c) => c.visible).map((c) => c.key);
     setVisibleColumns(defaults);
     resetOrder();
+    resetWidths();
     setWidthMode(defaultMode);
     setOpen(false);
   };
@@ -61,14 +67,17 @@ export function ColumnToggle({ resourceKey }: ColumnToggleProps) {
       <button
         type="button"
         onClick={handleOpen}
-        className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50"
-        aria-label="Toggle columns"
-        title="Toggle columns"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50"
+        aria-expanded={open}
+        title="Columns, table width and column sizes"
       >
-        ⚙️
+        <svg viewBox="0 0 20 20" aria-hidden="true" className="h-4 w-4 text-gray-400">
+          <path fill="currentColor" d="M3 5h6v2H3V5zm8 0h6v2h-6V5zM3 9h14v2H3V9zm0 4h6v2H3v-2zm8 0h6v2h-6v-2z" />
+        </svg>
+        Table settings
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-1 w-56 rounded-xl bg-white p-3 shadow-2xl border border-gray-200">
+        <div className="absolute right-0 z-50 mt-1 w-60 rounded-xl bg-white p-3 shadow-2xl border border-gray-200">
           <p className="mb-2 text-xs font-semibold uppercase text-gray-500">Columns</p>
           <div className="max-h-48 overflow-y-auto space-y-1">
             {defs.map((col) => (
@@ -105,6 +114,13 @@ export function ColumnToggle({ resourceKey }: ColumnToggleProps) {
             ))}
           </div>
 
+          <p className="mb-1 mt-3 text-xs font-semibold uppercase text-gray-500">Column widths</p>
+          <p className="text-xs text-gray-500">
+            {customWidthCount > 0
+              ? `${customWidthCount} resized`
+              : "Drag a column edge to resize it; double-click a handle to reset one column."}
+          </p>
+
           <div className="mt-3 flex gap-2">
             <button
               type="button"
@@ -116,6 +132,7 @@ export function ColumnToggle({ resourceKey }: ColumnToggleProps) {
             <button
               type="button"
               onClick={handleReset}
+              title="Restore the default columns, order, width and column sizes"
               className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-200"
             >
               Reset

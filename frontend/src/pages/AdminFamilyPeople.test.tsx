@@ -288,12 +288,20 @@ describe("AdminFamilyPeople", () => {
       fireEvent.drop(target, { dataTransfer: {} });
     };
 
-    it("renders the columns in a persisted custom order (shared with the main people page)", async () => {
-      localStorage.setItem("kim:columnOrder:adminPeople", JSON.stringify(["age", "given_name", "wishes", "display_id"]));
+    it("renders the columns in this page's own persisted order, independent of the main people page", async () => {
+      // A custom order on the main people page does not apply to this page
+      localStorage.setItem(
+        "kim:columnOrder:adminPeople",
+        JSON.stringify(["age", "given_name", "wishes", "display_id", "family_id", "role", "note", "created_at"])
+      );
+      // This page's own order (no family_id — the registry omits it)
+      localStorage.setItem(
+        "kim:columnOrder:adminFamilyPeople",
+        JSON.stringify(["age", "given_name", "wishes", "display_id", "role", "note", "created_at"])
+      );
       renderPage();
       await screen.findByText("Sam");
 
-      // The Family column is omitted on this page even though it's in the order.
       expect(headerOrder()).toEqual(["Age", "Name", "Practical Wish", "Fun Wish", "ID", "Actions"]);
     });
 
@@ -308,12 +316,12 @@ describe("AdminFamilyPeople", () => {
       dragBefore(funWish, name);
 
       expect(headerOrder()).toEqual(["ID", "Practical Wish", "Fun Wish", "Name", "Age", "Actions"]);
-      expect(JSON.parse(localStorage.getItem("kim:columnOrder:adminPeople")!)).toEqual([
+      // Persisted under this page's own key (no family_id in the registry)
+      expect(JSON.parse(localStorage.getItem("kim:columnOrder:adminFamilyPeople")!)).toEqual([
         "display_id",
         "wishes",
         "given_name",
         "age",
-        "family_id",
         "role",
         "note",
         "created_at",
@@ -322,7 +330,7 @@ describe("AdminFamilyPeople", () => {
 
     it("reset order restores the registry order and hides the button", async () => {
       const user = userEvent.setup();
-      localStorage.setItem("kim:columnOrder:adminPeople", JSON.stringify(["age", "given_name", "wishes", "display_id"]));
+      localStorage.setItem("kim:columnOrder:adminFamilyPeople", JSON.stringify(["age", "given_name", "wishes", "display_id"]));
       renderPage();
       await screen.findByText("Sam");
 

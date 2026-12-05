@@ -300,7 +300,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
     await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
 
     // Filter to unpurchased
-    const statusSelect = page.locator("select").filter({ hasText: /All statuses/ });
+    const statusSelect = page.getByLabel("Purchased filter");
     await statusSelect.selectOption({ label: "Unpurchased" });
     await expect(page.getByRole("table")).toBeVisible();
 
@@ -419,8 +419,8 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
     await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
 
     // The Family column is hidden by default (a subset of the wish display_id)
-    // — reveal it via the gear to check the cell's link gating.
-    await page.getByRole("button", { name: "Toggle columns" }).click();
+    // — reveal it via Table settings to check the cell's link gating.
+    await page.getByRole("button", { name: "Table settings" }).click();
     await page.getByLabel("Family", { exact: true }).check();
     await page.getByRole("button", { name: "Apply" }).click();
     await expect(page.getByRole("columnheader", { name: "Family", exact: true })).toBeVisible({ timeout: 10_000 });
@@ -489,9 +489,9 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
     await page.goto("/purchaser/assigned-gifts");
     await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
 
-    // The gear offers the non-PII context columns…
+    // Table settings offers the non-PII context columns…
     const newLabels = ["Role", "Age", "Person Note", "Bio", "Cash Only", "Family Approval", "Pickup Window", "Created"];
-    await page.getByRole("button", { name: "Toggle columns" }).click();
+    await page.getByRole("button", { name: "Table settings" }).click();
     for (const label of newLabels) {
       await expect(page.getByLabel(label, { exact: true })).toBeVisible({ timeout: 10_000 });
     }
@@ -583,7 +583,7 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
     await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
 
     // No storageState here — a fresh context starts with empty localStorage,
-    // so the default layout holds without gear normalization (the Family
+    // so the default layout holds without a Table settings reset (the Family
     // column is hidden by default on the purchaser page). Sortable headers
     // carry the idle ⇅ arrow glyph in their text.
     const headers = page.locator("thead th[draggable]");
@@ -768,7 +768,7 @@ test.describe.serial("Role Downstream — delivery", () => {
     // The family list accumulates data from every test in the suite — narrow
     // it to ours with the page's search box (1s debounce) instead of
     // paginating through the whole table.
-    await page.getByLabel("Search all fields").fill(DELIVERY.familyName);
+    await page.getByLabel("Search every column").fill(DELIVERY.familyName);
     const row = page.getByRole("row").filter({ hasText: DELIVERY.familyName });
     await expect(row.first()).toBeVisible({ timeout: 15_000 });
     await row.first().getByRole("button", { name: "More actions" }).click();

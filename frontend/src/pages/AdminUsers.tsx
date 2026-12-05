@@ -14,7 +14,6 @@ import { ActionsDropdown } from "../components/ActionsDropdown";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { ClearViewButton } from "../components/ClearViewButton";
-import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
 import { DraggableTh } from "../components/DraggableTh";
@@ -27,9 +26,11 @@ import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
 import { PageSpinner, Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useCrudManager } from "../hooks/useCrudManager";
 import { useCrudTabs } from "../hooks/useCrudTabs";
 import { useDebouncedState } from "../hooks/useDebouncedState";
@@ -143,9 +144,10 @@ export default function AdminUsers() {
   const toast = useToast();
 
   // Column visibility + user column order
-  const { visibleColumns, apiColumns } = useColumnVisibility("adminUsers");
+  const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminUsers");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminUsers", visibleColumns);
-  const { widthClass } = useTableWidth("adminUsers");
+  const { widthFor, resizeProps } = useColumnWidths("adminUsers");
+  const { widthClass, fitColumns } = useTableWidth("adminUsers");
 
   // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
@@ -300,11 +302,12 @@ export default function AdminUsers() {
     email: "Email",
     display_name: "Display Name",
     role: "Role",
-    linked_to: "Linked to",
+    linked_to: "Linked To",
     created_at: "Created",
     referrer_id: "Referrer ID",
     family_id: "Family ID",
   };
+  const userLabels: Record<string, string> = columnLabels(defs);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -312,27 +315,41 @@ export default function AdminUsers() {
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
         {/* Header */}
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-violet-950">Manage Users</h2>
-          <div className="flex items-center gap-3">
-            <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-            {!isDeletedView && !isDefaultOrder && (
-              <Button variant="secondary" onClick={resetOrder}>
-                Reset order
-              </Button>
-            )}
-            {!isDeletedView && <ColumnToggle resourceKey="adminUsers" />}
-            {!isDeletedView && <Button onClick={openCreate}>+ Add user</Button>}
-          </div>
+          {!isDeletedView && <Button onClick={openCreate}>+ Add user</Button>}
         </div>
 
         {/* Tabs */}
         <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
 
-        {/* Tab panel content */}
-        <div role="tabpanel">
-          {/* Filters */}
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        {/* Filters + view controls */}
+        <TableToolbar
+          actions={
+            isDeletedView ? (
+              <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
+            ) : (
+              <ViewControls
+                isViewNonDefault={isViewNonDefault}
+                onClearView={handleClearView}
+                isDefaultOrder={isDefaultOrder}
+                onResetOrder={resetOrder}
+                resourceKey="adminUsers"
+              />
+            )
+          }
+        >
+          <FilterField label="Search email or name" className="min-w-56 flex-1">
+            <FilterInput
+              className="w-full"
+              placeholder="Search email or name…"
+              ariaLabel="Search email or name"
+              value={view.search}
+              onChange={(search) => setView((v) => ({ ...v, search }))}
+            />
+          </FilterField>
+
+          <FilterField label="Role">
             <FilterSelect
               ariaLabel="Role filter"
               value={view.role}
@@ -342,6 +359,10 @@ export default function AdminUsers() {
               }}
               options={ROLE_FILTERS}
             />
+          </FilterField>
+
+          {/* Sort is a select here, so it reads as a filter */}
+          <FilterField label="Sort by">
             <FilterSelect
               ariaLabel="Sort"
               value={view.sortField}
@@ -352,15 +373,11 @@ export default function AdminUsers() {
               }}
               options={SORT_FILTERS}
             />
-            <FilterInput
-              className="flex-1"
-              placeholder="Search email or name…"
-              ariaLabel="Search email or name"
-              value={view.search}
-              onChange={(search) => setView((v) => ({ ...v, search }))}
-            />
-          </div>
+          </FilterField>
+        </TableToolbar>
 
+        {/* Tab panel content */}
+        <div role="tabpanel">
           {/* Create form (active tab only) */}
           {showForm && (
             <UserForm
@@ -382,10 +399,10 @@ export default function AdminUsers() {
               <p className="py-8 text-center text-gray-400">{isDeletedView ? "No deleted users." : "No users found."}</p>
             </Card>
           ) : (
-            <Table>
+            <Table columns={[...displayColumns.map((key) => widthFor(key)), 200]} fit={fitColumns}>
               <TableHead>
                 {displayColumns.map((key) => (
-                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy}>
+                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, userLabels[key])}>
                     {userHeaders[key]}
                   </DraggableTh>
                 ))}
@@ -427,7 +444,7 @@ export default function AdminUsers() {
                           <Fragment key={key}>{userCells[key]}</Fragment>
                         ))}
                         <Td>
-                          <div className="flex gap-2">
+                          <div className="flex flex-wrap gap-2">
                             {!isDeletedView && u.deleted_at == null && (
                               <>
                                 <Button

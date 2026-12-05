@@ -26,7 +26,7 @@ import {
   listWishesViaApi,
   loginViaApi,
 } from "../helpers/api";
-import { giftHeaders, resetColumnsViaGear } from "../helpers/assertions";
+import { giftHeaders, resetColumnsViaTableSettings } from "../helpers/assertions";
 import { getAdminEmail } from "../helpers/env";
 
 const SUFFIX = Math.random().toString(36).slice(2, 8);
@@ -278,7 +278,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
 
     await page.goto("/admin/assigned-gifts");
     await page.waitForLoadState("networkidle");
-    await resetColumnsViaGear(page);
+    await resetColumnsViaTableSettings(page);
 
     const ourRow = page.getByRole("row").filter({ hasText: WISH_DESC });
     const funRow = page.getByRole("row").filter({ hasText: FUN_WISH_DESC });
@@ -306,11 +306,11 @@ test.describe.serial("Admin Assigned Gifts", () => {
 
     await page.goto("/admin/assigned-gifts");
     await page.waitForLoadState("networkidle");
-    await resetColumnsViaGear(page);
+    await resetColumnsViaTableSettings(page);
 
-    // Reveal new columns via the gear (they default to hidden)
+    // Reveal new columns via Table settings (they default to hidden)
     const newLabels = ["Role", "Age", "Referrer", "Pickup Window", "Created"];
-    await page.getByRole("button", { name: "Toggle columns" }).click();
+    await page.getByRole("button", { name: "Table settings" }).click();
     for (const label of newLabels) {
       await page.getByLabel(label, { exact: true }).check();
     }
@@ -361,7 +361,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
 
     await page.goto("/admin/assigned-gifts");
     await page.waitForLoadState("networkidle");
-    await resetColumnsViaGear(page);
+    await resetColumnsViaTableSettings(page);
 
     const dateRow = page.getByRole("row").filter({ hasText: DATE_WISH_DESC });
     const ourRow = page.getByRole("row").filter({ hasText: WISH_DESC });
@@ -402,7 +402,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
 
     await page.goto("/admin/assigned-gifts");
     await page.waitForLoadState("networkidle");
-    await resetColumnsViaGear(page);
+    await resetColumnsViaTableSettings(page);
 
     const sortBtn = page.getByRole("button", { name: "Sort by Description" });
     const yOf = (text: string) =>
@@ -438,8 +438,8 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await page.goto("/admin/assigned-gifts");
     await page.waitForLoadState("networkidle");
 
-    // Normalize column preferences (see resetColumnsViaGear).
-    await resetColumnsViaGear(page);
+    // Normalize column preferences (see resetColumnsViaTableSettings).
+    await resetColumnsViaTableSettings(page);
     await expect(giftHeaders(page)).toHaveText(DEFAULT_GIFT_HEADERS, { timeout: 10_000 });
 
     // Drag "Color" onto the left edge of "Size" → before it. The drag must

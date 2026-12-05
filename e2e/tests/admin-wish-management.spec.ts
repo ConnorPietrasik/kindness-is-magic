@@ -63,7 +63,7 @@ test.describe("Admin Wish Management — read-only", () => {
     await page.goto("/admin/wishes");
     await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
 
-    const statusSelect = page.locator("select").filter({ hasText: /All statuses/ });
+    const statusSelect = page.getByLabel("Purchased filter");
 
     // "Unpurchased" should show wishes
     await statusSelect.selectOption({ label: "Unpurchased" });
@@ -91,7 +91,7 @@ test.describe("Admin Wish Management — read-only", () => {
     await page.goto("/admin/wishes");
     await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
 
-    await page.getByLabel("Search everything").fill("backpack");
+    await page.getByLabel("Search every column").fill("backpack");
     // Wait for table to update
     await expect(page.getByRole("table")).toContainText("backpack", { timeout: 10_000 });
 
@@ -107,7 +107,7 @@ test.describe("Admin Wish Management — read-only", () => {
 
     // The Williams family's address is unique to that family — only the
     // everything-search (which covers family_address) can match it
-    await page.getByLabel("Search everything").fill("842 Elm Street Apt 3");
+    await page.getByLabel("Search every column").fill("842 Elm Street Apt 3");
     await expect(page.getByRole("table")).toContainText("The Williams Family", { timeout: 10_000 });
     await expect(page.getByRole("table")).not.toContainText("The Rodriguez Family");
 
@@ -253,7 +253,7 @@ test.describe.serial("Admin Wish Management — mutations", () => {
     await page.getByLabel("Filter by Family").fill(MUTATION_SUFFIX);
 
     // Filter to unpurchased wishes
-    const statusSelect = page.locator("select").filter({ hasText: /All statuses/ });
+    const statusSelect = page.getByLabel("Purchased filter");
     await statusSelect.selectOption({ label: "Unpurchased" });
     await expect(page.getByRole("table")).toBeVisible();
 

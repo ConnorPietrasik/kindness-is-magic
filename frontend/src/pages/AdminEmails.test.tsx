@@ -162,7 +162,7 @@ describe("AdminEmails", () => {
 
   it("shows the saved subject in its column when the Subject column is enabled", async () => {
     // Subject is hidden by default — seed the column visibility (an admin
-    // who turned it on via the gear)
+    // who turned it on via Table settings)
     localStorage.setItem(
       "kim:columns:adminSentEmails",
       JSON.stringify(["recipient_email", "subject", "kind", "status", "sender_name", "sent_at"])
@@ -285,7 +285,7 @@ describe("AdminEmails", () => {
       });
 
       // Search is debounced, then sent along with the other filters
-      await user.type(screen.getByLabelText("Search by recipient email"), "test");
+      await user.type(screen.getByLabelText("Recipient email"), "test");
       await waitFor(() => {
         expect(listSpy).toHaveBeenLastCalledWith(
           expect.objectContaining({ search: "test", kind: "family_invite", status: "failed", page: 1 })

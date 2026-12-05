@@ -40,13 +40,13 @@ let familyId: number | undefined;
 let familyUserId: number | undefined;
 
 /**
- * Enable the Subject column via the gear (it is hidden by default) so the
+ * Enable the Subject column via Table settings (it is hidden by default) so the
  * saved subject is visible in the table — which is also how the log rows
  * for the same recipient stay unambiguous across tests. Safe to call when
  * the column is already on — .check() on a checked box is a no-op.
  */
 async function enableSubjectColumn(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Toggle columns" }).click();
+  await page.getByRole("button", { name: "Table settings" }).click();
   await page.getByLabel("Subject", { exact: true }).check();
   await page.getByRole("button", { name: "Apply" }).click();
 }

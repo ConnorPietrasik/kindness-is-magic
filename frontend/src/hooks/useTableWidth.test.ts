@@ -43,15 +43,27 @@ describe("useTableWidth", () => {
   );
 
   it.each(["adminAssignedGifts", "adminThankYou", "adminFamilies", "adminWishes", "adminInvites", "adminReferrers"])(
-    "defaults to full for %s (full default)",
+    "defaults to fit for %s (fit default)",
     (resourceKey) => {
       const { result } = renderHook(() => useTableWidth(resourceKey));
 
-      expect(result.current.widthMode).toBe("full");
+      expect(result.current.widthMode).toBe("fit");
       expect(result.current.widthClass).toBe("");
-      expect(result.current.defaultMode).toBe("full");
+      expect(result.current.fitColumns).toBe(true);
+      expect(result.current.defaultMode).toBe("fit");
     }
   );
+
+  it("fitColumns is true only in fit mode", () => {
+    const { result } = renderHook(() => useTableWidth("adminUsers"));
+    expect(result.current.fitColumns).toBe(false);
+
+    act(() => result.current.setWidthMode("fit"));
+    expect(result.current.fitColumns).toBe(true);
+
+    act(() => result.current.setWidthMode("full"));
+    expect(result.current.fitColumns).toBe(false);
+  });
 
   it("falls back to the resource's default for invalid stored values", () => {
     localStorage.setItem("kim:tableWidth:purchaserAssignedGifts", "invalid");
@@ -71,7 +83,8 @@ describe("useTableWidth", () => {
     });
 
     expect(result.current.widthMode).toBe("fit");
-    expect(result.current.widthClass).toBe("max-w-fit");
+    // "fit" carries no container class — the table itself fits its columns
+    expect(result.current.widthClass).toBe("");
     expect(localStorage.getItem("kim:tableWidth:adminReferrers")).toBe("fit");
     expect(handler).toHaveBeenCalledTimes(1);
     const callArg = handler.mock.calls[0]![0] as CustomEvent<{ resourceKey: string; mode: string }>;
@@ -122,7 +135,7 @@ describe("useTableWidth", () => {
     const { result } = renderHook(() => useTableWidth("adminReferrers"));
 
     act(() => result.current.setWidthMode("fit"));
-    expect(result.current.widthClass).toBe("max-w-fit");
+    expect(result.current.widthClass).toBe("");
 
     act(() => result.current.setWidthMode("compact"));
     expect(result.current.widthClass).toBe("max-w-[960px]");

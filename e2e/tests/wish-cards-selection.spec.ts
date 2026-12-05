@@ -323,7 +323,7 @@ test.describe.serial("Wish-card selection print", () => {
     await loginAs(page, { email: testData.adminEmail, password: PASSWORD });
     await page.goto("/admin/wishes");
     /* Narrow the list to this run's wishes */
-    await page.getByLabel("Search everything").fill(SUFFIX);
+    await page.getByLabel("Search every column").fill(SUFFIX);
     await expect(wishRow(page, FAMILY_WISH_2)).toBeVisible({ timeout: 10_000 });
 
     /* FAMILY_WISH_2 is unassigned — it still prints */
@@ -342,7 +342,7 @@ test.describe.serial("Wish-card selection print", () => {
 
     await loginAs(page, { email: testData.adminEmail, password: PASSWORD });
     await page.goto("/admin/wishes");
-    await page.getByLabel("Search everything").fill(SUFFIX);
+    await page.getByLabel("Search every column").fill(SUFFIX);
     await expect(wishRow(page, FUN_2)).toBeVisible({ timeout: 10_000 });
 
     /* FUN_2 is unassigned; PRACTICAL_1 is assigned to the purchaser */

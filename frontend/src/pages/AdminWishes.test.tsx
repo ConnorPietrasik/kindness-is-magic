@@ -461,9 +461,11 @@ describe("AdminWishes", () => {
       expect(screen.getByText("Alice")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("All assignees")).toBeInTheDocument();
-    expect(screen.getByText("All statuses")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Search everything…")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Assigned to filter" })).toHaveDisplayValue("All assignees");
+    // "All statuses" is also the family-approval filter's blank option, so name
+    // the control rather than the text
+    expect(screen.getByRole("combobox", { name: "Purchased filter" })).toHaveDisplayValue("All statuses");
+    expect(screen.getByPlaceholderText("Search every column…")).toBeInTheDocument();
   });
 
   it("shows purchase status for purchased wishes", async () => {
@@ -890,7 +892,7 @@ describe("AdminWishes", () => {
       expect(screen.getByText("Batch assign (2)")).toBeInTheDocument();
 
       // Change search — debounce fires after 1000ms (accelerated by shouldAdvanceTime)
-      const searchInput = screen.getByPlaceholderText("Search everything…");
+      const searchInput = screen.getByPlaceholderText("Search every column…");
       await user.type(searchInput, "test");
 
       // Wait for debounce + refetch to settle
@@ -1098,7 +1100,7 @@ describe("AdminWishes", () => {
     expect(screen.queryByLabelText("Filter by Referrer Notes")).not.toBeInTheDocument();
 
     // …but available in the ColumnToggle popover
-    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
     expect(screen.getByLabelText("Role")).toBeInTheDocument();
     expect(screen.getByLabelText("Referrer")).toBeInTheDocument();
     expect(screen.getByLabelText("Created")).toBeInTheDocument();
@@ -1208,7 +1210,7 @@ describe("AdminWishes", () => {
       });
 
       // Hide the Size column via the ColumnToggle popover
-      await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+      await user.click(screen.getByRole("button", { name: "Table settings" }));
       await user.click(screen.getByLabelText("Size"));
       await user.click(screen.getByRole("button", { name: "Apply" }));
 
@@ -1351,7 +1353,7 @@ describe("AdminWishes", () => {
     expect(screen.queryByRole("button", { name: "Sort by Family Approval" })).not.toBeInTheDocument();
 
     // …but available in the ColumnToggle popover
-    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
     await user.click(screen.getByLabelText("Cash Only"));
     await user.click(screen.getByLabelText("Family Approval"));
     await user.click(screen.getByRole("button", { name: "Apply" }));
@@ -1444,7 +1446,7 @@ describe("AdminWishes", () => {
 
     // …but available in the ColumnToggle popover; enabling it renders the
     // marker on the sponsored row (Bob's) and a dash on the other
-    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
     await user.click(screen.getByLabelText("Sponsored"));
     await user.click(screen.getByRole("button", { name: "Apply" }));
 

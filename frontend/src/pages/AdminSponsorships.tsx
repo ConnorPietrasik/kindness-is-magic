@@ -16,8 +16,6 @@ import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
-import { ClearViewButton } from "../components/ClearViewButton";
-import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
@@ -28,9 +26,11 @@ import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
 import { PageSpinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
 import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
@@ -77,9 +77,10 @@ export default function AdminSponsorships() {
   const [view, setView] = usePersistentState(listViewKey("adminSponsorships", "filters"), DEFAULT_VIEW, sanitizeView);
 
   // Column visibility + user column order
-  const { visibleColumns, apiColumns } = useColumnVisibility("adminSponsorships");
+  const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminSponsorships");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminSponsorships", visibleColumns);
-  const { widthClass } = useTableWidth("adminSponsorships");
+  const { widthFor, resizeProps } = useColumnWidths("adminSponsorships");
+  const { widthClass, fitColumns } = useTableWidth("adminSponsorships");
 
   // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
@@ -152,6 +153,7 @@ export default function AdminSponsorships() {
     commitment: "Commitment",
     sponsorship_status: "Status",
   };
+  const sponsorshipLabels: Record<string, string> = columnLabels(defs);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -159,17 +161,33 @@ export default function AdminSponsorships() {
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
         {/* Header */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-6">
           <h2 className="text-xl font-bold text-violet-950">Sponsorships</h2>
-          <div className="flex flex-wrap items-center gap-3">
-            <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
+        </div>
+
+        {/* Filters + view controls */}
+        <TableToolbar
+          actions={
+            <ViewControls
+              isViewNonDefault={isViewNonDefault}
+              onClearView={handleClearView}
+              isDefaultOrder={isDefaultOrder}
+              onResetOrder={resetOrder}
+              resourceKey="adminSponsorships"
+            />
+          }
+        >
+          <FilterField label="Donor email or family name" className="min-w-56 flex-1">
             <FilterInput
-              className="w-72"
-              placeholder="Search by donor email or family name…"
-              ariaLabel="Search by donor email or family name"
+              className="w-full"
+              placeholder="Donor email or family name…"
+              ariaLabel="Donor email or family name"
               value={view.search}
               onChange={(search) => setView((v) => ({ ...v, search }))}
             />
+          </FilterField>
+
+          <FilterField label="Status">
             <FilterSelect
               ariaLabel="Sponsorship status filter"
               value={view.status}
@@ -179,14 +197,8 @@ export default function AdminSponsorships() {
               }}
               options={STATUS_FILTERS}
             />
-            {!isDefaultOrder && (
-              <Button variant="secondary" onClick={resetOrder}>
-                Reset order
-              </Button>
-            )}
-            <ColumnToggle resourceKey="adminSponsorships" />
-          </div>
-        </div>
+          </FilterField>
+        </TableToolbar>
 
         {/* Info note */}
         <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
@@ -201,10 +213,10 @@ export default function AdminSponsorships() {
             <p className="py-8 text-center text-gray-400">No sponsorships.</p>
           </Card>
         ) : (
-          <Table>
+          <Table columns={[...displayColumns.map((key) => widthFor(key)), 200]} fit={fitColumns}>
             <TableHead>
               {displayColumns.map((key) => (
-                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy}>
+                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, sponsorshipLabels[key])}>
                   {sponsorshipHeaders[key]}
                 </DraggableTh>
               ))}
@@ -242,7 +254,7 @@ export default function AdminSponsorships() {
                     </Td>
                   ),
                   sponsorship_status: (
-                    <Td className="whitespace-nowrap text-sm">
+                    <Td className="text-sm">
                       {claim.deleted_at != null ? (
                         <span className="text-gray-500">Cancelled {formatDateTime(claim.deleted_at)}</span>
                       ) : isPendingCash(claim) ? (

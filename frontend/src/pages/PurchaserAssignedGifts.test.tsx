@@ -159,8 +159,8 @@ describe("PurchaserAssignedGifts", () => {
     });
 
     // The Family column is hidden by default (a subset of the display_id) —
-    // reveal it via the gear to check the cell's link gating
-    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    // reveal it via Table settings to check the cell's link gating
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
     await user.click(screen.getByLabelText("Family"));
     await user.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(screen.getByRole("columnheader", { name: "Family" })).toBeInTheDocument());
@@ -285,7 +285,7 @@ describe("PurchaserAssignedGifts", () => {
     renderPage();
 
     await screen.findByText("Coat");
-    await user.selectOptions(screen.getByLabelText("Wish type filter"), "family");
+    await user.selectOptions(screen.getByLabelText("Gift type filter"), "family");
 
     await waitFor(() => {
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ wish_type: "family" }));
@@ -308,7 +308,7 @@ describe("PurchaserAssignedGifts", () => {
       renderPage();
 
       await screen.findByText("Coat");
-      await user.type(screen.getByPlaceholderText("Search wishes…"), "coat");
+      await user.type(screen.getByPlaceholderText("Search every column…"), "coat");
 
       await waitFor(() => {
         expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ search: "coat" }));
@@ -505,9 +505,9 @@ describe("PurchaserAssignedGifts", () => {
 
     // The family column is presentational only (no family PII) — hidden by
     // default, and a plain header with no filter input or sort button when
-    // revealed via the gear
+    // revealed via Table settings
     expect(screen.queryByRole("columnheader", { name: "Family" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
     await user.click(screen.getByLabelText("Family"));
     await user.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(screen.getByRole("columnheader", { name: "Family" })).toBeInTheDocument());
@@ -598,8 +598,8 @@ describe("PurchaserAssignedGifts", () => {
     renderPage();
     await screen.findByText("Coat");
 
-    // The gear offers the non-PII context columns…
-    await user.click(screen.getByRole("button", { name: "Toggle columns" }));
+    // Table settings offers the non-PII context columns…
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
     for (const label of ["Role", "Age", "Person Note", "Bio", "Cash Only", "Family Approval", "Pickup Window", "Created"]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }

@@ -17,47 +17,52 @@ const WIDTH_MODES: { key: TableWidthMode; label: string }[] = [
 
 /**
  * Per-resource default width mode — every resource defaults to "compact"
- * except where overridden here (the gear's Reset restores this default).
+ * except where overridden here (Reset in Table settings restores this default).
+ *
+ * "fit" is the default for the column-rich tables: with per-column widths the
+ * table is exactly as wide as its columns, so it neither dumps leftover
+ * container width into the last (Actions) column nor compresses when all
+ * columns are enabled — the wrapper scrolls instead.
  */
 const DEFAULT_WIDTH_MODES: Record<string, TableWidthMode> = {
   // The purchaser's family column is hidden by default, so its table has
   // fewer columns than the other list pages — wide gives it more room.
   purchaserAssignedGifts: "wide",
-  // Twenty-seven toggleable columns plus the select-all and action
-  // columns — with all columns enabled the table runs well past the wide
-  // width, so the default is full.
-  adminAssignedGifts: "full",
-  // Multi-line summary cells (counts, family lists, dates) plus a
-  // two-button action column — with all seven columns enabled the table
-  // runs past the wide width, so the default is full.
-  adminThankYou: "full",
-  // Sixteen toggleable columns plus a multi-button action column — with
-  // all columns enabled the table runs well past the wide width, so the
-  // default is full. Shared with the admin referrer-families page (same
-  // resource key).
-  adminFamilies: "full",
-  // Twenty-nine toggleable columns plus the select-all and action
-  // columns — with all columns enabled the table runs well past the wide
-  // width, so the default is full.
-  adminWishes: "full",
+  // Fit: twenty-seven toggleable columns plus the select-all and action
+  // columns.
+  adminAssignedGifts: "fit",
+  // Fit: multi-line summary cells (counts, family lists, dates) plus the
+  // two-button action column.
+  adminThankYou: "fit",
+  // Fit: sixteen toggleable columns plus a multi-button action column.
+  adminFamilies: "fit",
+  // The admin referrer-families page carries the same family column set, so
+  // it shares the default — as its own entry, since it keeps its own view.
+  adminReferrerFamilies: "fit",
+  // Fit: twenty-nine toggleable columns plus the select-all and action
+  // columns.
+  adminWishes: "fit",
   // Compact clips the Created column out of view, so the default is wide.
   adminEmailCampaigns: "wide",
   // Compact clips the action column out of view, so the default is wide.
   adminZeffyPayments: "wide",
-  // With all eight columns enabled (two nowrap date columns among them)
-  // the table runs past the wide width, so the default is full.
-  adminInvites: "full",
-  // Fixed ID and Actions columns (the action cell: Manage + Edit +
+  // Fit: eight toggleable columns plus the action column.
+  adminInvites: "fit",
+  // Fit: fixed ID and action columns (the action cell: Manage + Edit +
   // Approve/Reject on pending rows + a ⋮ menu on every active row) around
-  // nine toggleable columns — with all columns enabled the table runs past
-  // the wide width, so the default is full.
-  adminReferrers: "full",
+  // nine toggleable columns.
+  adminReferrers: "fit",
 };
 
 const FALLBACK_WIDTH_MODE: TableWidthMode = "compact";
 
 const WIDTH_CLASS_MAP: Record<TableWidthMode, string> = {
-  fit: "max-w-fit",
+  // "fit" needs no container class: the fit behavior lives in the table
+  // itself (Table's `fit` prop — width = sum of column widths, no slack).
+  // A `max-w-fit` here would feed the table's width back into the measured
+  // container width (fit-content loop), pinning whatever width the table
+  // last rendered — so mode switches would land on stale widths.
+  fit: "",
   compact: "max-w-[960px]",
   wide: "max-w-7xl",
   full: "",
@@ -102,5 +107,14 @@ export function useTableWidth(resourceKey: string) {
     setWidthModeState(mode);
   };
 
-  return { widthMode, widthClass: getWidthClass(widthMode), setWidthMode, widthModes: WIDTH_MODES, defaultMode };
+  return {
+    widthMode,
+    widthClass: getWidthClass(widthMode),
+    // Pass to the page's <Table> so "fit" mode sizes the table itself
+    // (width = sum of column widths) instead of via a container class.
+    fitColumns: widthMode === "fit",
+    setWidthMode,
+    widthModes: WIDTH_MODES,
+    defaultMode,
+  };
 }

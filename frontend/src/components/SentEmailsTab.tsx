@@ -14,20 +14,24 @@ import type React from "react";
 import { Fragment, useMemo, useState } from "react";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePagination } from "../hooks/usePagination";
+import { useTableWidth } from "../hooks/useTableWidth";
 import { adminListSentEmails } from "../lib/api";
 import { adminSentEmails } from "../lib/queryKeys";
 import { formatDateTime, formatEmailStatus, KIND_LABELS } from "../lib/utils";
 import type { AdminEmailsListParams, EmailKind, EmailStatus, SentEmailSummary } from "../types";
 import { Button } from "./Button";
 import { Card } from "./Card";
-import { ColumnToggle } from "./ColumnToggle";
 import { DraggableTh } from "./DraggableTh";
+import { FilterInput } from "./FilterInput";
+import { FilterSelect } from "./FilterSelect";
 import { Pagination } from "./Pagination";
 import { SentEmailViewDialog } from "./SentEmailViewDialog";
 import { PageSpinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "./Table";
+import { FilterField, TableToolbar, ViewControls } from "./TableToolbar";
 
 const STATUS_OPTIONS: EmailStatus[] = ["sent", "failed", "reset"];
 
@@ -44,8 +48,11 @@ export function SentEmailsTab() {
   const [viewingEmail, setViewingEmail] = useState<SentEmailSummary | null>(null);
 
   // Column visibility + user column order
-  const { visibleColumns, apiColumns } = useColumnVisibility("adminSentEmails");
+  const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminSentEmails");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminSentEmails", visibleColumns);
+  const { widthFor, resizeProps } = useColumnWidths("adminSentEmails");
+  const { fitColumns } = useTableWidth("adminSentEmails");
+  const emailLabels = columnLabels(defs);
 
   // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
@@ -90,65 +97,50 @@ export function SentEmailsTab() {
 
   return (
     <>
-      {/* Table controls (Compose lives in the page header, for all tabs) */}
-      <div className="mb-4 flex items-center justify-end gap-3">
-        {!isDefaultOrder && (
-          <Button variant="secondary" onClick={resetOrder}>
-            Reset order
-          </Button>
-        )}
-        <ColumnToggle resourceKey="adminSentEmails" />
-      </div>
-
       {/* Info note */}
       <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
         Every email send attempt the app has made. “Reset” rows were cleared by an admin and no longer count toward invite limits.
       </div>
 
-      {/* Filters */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <input
-          type="text"
-          placeholder="Search by recipient email…"
-          aria-label="Search by recipient email"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-          autoComplete="off"
-        />
-        <select
-          aria-label="Kind filter"
-          value={kindFilter}
-          onChange={(e) => {
-            setKindFilter(e.target.value as EmailKind | "");
-            pagination.goToPage(1);
-          }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-        >
-          <option value="">All kinds</option>
-          {Object.entries(KIND_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Status filter"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value as EmailStatus | "");
-            pagination.goToPage(1);
-          }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-        >
-          <option value="">All statuses</option>
-          {STATUS_OPTIONS.map((s) => (
-            <option key={s} value={s}>
-              {formatEmailStatus(s, null)}
-            </option>
-          ))}
-        </select>
-      </div>
+      {/* Filters + view controls (Compose lives in the page header, for all tabs) */}
+      <TableToolbar actions={<ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminSentEmails" />}>
+        <FilterField label="Recipient email" className="min-w-56 flex-1">
+          <FilterInput
+            className="w-full"
+            placeholder="Recipient email…"
+            ariaLabel="Recipient email"
+            value={searchQuery}
+            onChange={setSearchQuery}
+          />
+        </FilterField>
+
+        <FilterField label="Kind">
+          <FilterSelect
+            ariaLabel="Kind filter"
+            value={kindFilter}
+            onChange={(value) => {
+              setKindFilter(value as EmailKind | "");
+              pagination.goToPage(1);
+            }}
+            options={[{ value: "", label: "All kinds" }, ...Object.entries(KIND_LABELS).map(([value, label]) => ({ value, label }))]}
+          />
+        </FilterField>
+
+        <FilterField label="Status">
+          <FilterSelect
+            ariaLabel="Status filter"
+            value={statusFilter}
+            onChange={(value) => {
+              setStatusFilter(value as EmailStatus | "");
+              pagination.goToPage(1);
+            }}
+            options={[
+              { value: "", label: "All statuses" },
+              ...STATUS_OPTIONS.map((s) => ({ value: s, label: formatEmailStatus(s, null) })),
+            ]}
+          />
+        </FilterField>
+      </TableToolbar>
 
       {/* Table */}
       {emails.length === 0 ? (
@@ -156,10 +148,10 @@ export function SentEmailsTab() {
           <p className="py-8 text-center text-gray-400">No sent emails found.</p>
         </Card>
       ) : (
-        <Table>
+        <Table columns={[...displayColumns.map((key) => widthFor(key)), 150]} fit={fitColumns}>
           <TableHead>
             {displayColumns.map((key) => (
-              <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy}>
+              <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, emailLabels[key])}>
                 {emailHeaders[key]}
               </DraggableTh>
             ))}
@@ -173,7 +165,7 @@ export function SentEmailsTab() {
                 kind: <Td>{KIND_LABELS[email.kind]}</Td>,
                 status: <Td>{formatEmailStatus(email.status, email.failure_reason)}</Td>,
                 sender_name: <Td>{email.sender_name ?? <span className="text-gray-400">—</span>}</Td>,
-                sent_at: <Td className="whitespace-nowrap text-sm text-gray-500">{formatDateTime(email.sent_at)}</Td>,
+                sent_at: <Td className="text-sm text-gray-500">{formatDateTime(email.sent_at)}</Td>,
               };
               return (
                 <Tr key={email.id}>

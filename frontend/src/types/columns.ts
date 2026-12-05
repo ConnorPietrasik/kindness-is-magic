@@ -6,6 +6,118 @@ export interface ColumnDef {
   visible: boolean; // default visibility (true = currently shown)
 }
 
+/**
+ * Default column widths (px), keyed by column key so a field has the same width
+ * wherever it appears. Keys not listed fall back to `DEFAULT_COLUMN_WIDTH`
+ * (see `useColumnWidths`).
+ */
+export const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {
+  // Presentational ids and codes ("3-2-1A")
+  display_id: 84,
+  code: 128,
+  family_invite_code: 128,
+  referrer_id: 110,
+  family_id: 110,
+  // Short numeric
+  age: 72,
+  person_age: 80,
+  person_count: 96,
+  family_limit: 96,
+  amount_cents: 110,
+  currency: 96,
+  // Flags / badges
+  cash_only: 96,
+  family_cash_only: 104,
+  family_sponsored: 104,
+  matched: 96,
+  redeemed: 160,
+  role: 112,
+  person_role: 112,
+  type: 100,
+  verification_status: 128,
+  family_verification_status: 136,
+  approval_status: 190,
+  referrer_approval_status: 136,
+  wish_approval_status: 148,
+  family_wish_approval_status: 156,
+  status: 140,
+  sponsorship_status: 140,
+  source: 124,
+  kind: 160,
+  // Wide enough for the header's "Filter…" input at the default text size
+  size: 96,
+  color: 96,
+  // Names and contact
+  name: 160,
+  given_name: 130,
+  display_name: 140,
+  contact_name: 150,
+  family_contact_name: 150,
+  family_name: 150,
+  person_given_name: 120,
+  buyer_name: 160,
+  referrer_name: 160,
+  sender_name: 140,
+  approved_by_admin_name: 140,
+  created_by_admin_name: 120,
+  family_display_id: 100,
+  linked_to: 110,
+  delivery: 150,
+  claim: 190,
+  assigned_to: 148,
+  recipient_email: 200,
+  locked_email: 170,
+  email: 190,
+  donor_email: 200,
+  buyer_email: 200,
+  phone_number: 132,
+  family_phone_number: 132,
+  referrer_phone_number: 132,
+  // Dates
+  created_at: 150,
+  sent_at: 150,
+  scheduled_for: 150,
+  unsubscribed_at: 150,
+  wish_review_requested_at: 150,
+  expires_at: 160,
+  approved_at: 120,
+  pickup_window: 120,
+  referrer_pickup_window: 120,
+  received_at: 112,
+  purchased_at: 170,
+  printed_at: 170,
+  latest_activity: 150,
+  thanked: 200,
+  // Free text
+  description: 230,
+  family_wish: 220,
+  bio: 220,
+  family_bio: 220,
+  note: 180,
+  person_note: 180,
+  purchaser_note: 180,
+  referrer_notes: 200,
+  family_referrer_notes: 200,
+  wish_rejection_reason: 200,
+  family_address: 200,
+  purchased_where: 160,
+  subject: 230,
+  receipt_url: 100,
+  // Wish sub-columns (donor wish tables) — the composite `wishes` cell splits
+  // its width evenly across the two
+  practical_wish: 150,
+  fun_wish: 150,
+  // Composite summary cells
+  wishes: 300,
+  sponsorships: 200,
+  general_donations: 180,
+  roles: 160,
+  state_groups: 160,
+  progress: 140,
+  commitment: 190,
+  family: 170,
+};
+
 export const COLUMNS: Record<string, ColumnDef[]> = {
   adminReferrers: [
     { key: "name", label: "Name", visible: true },
@@ -38,12 +150,46 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "wish_review_requested_at", label: "Review Requested", visible: false },
     { key: "wish_rejection_reason", label: "Rejection Reason", visible: false },
   ],
+  // Admin "Referrer & Families" page — the same family columns as
+  // adminFamilies, but this page's own view (visibility/order/width are
+  // persisted separately; an admin may use the two tables for different
+  // purposes).
+  adminReferrerFamilies: [
+    { key: "display_id", label: "ID", visible: true },
+    { key: "family_name", label: "Family Name", visible: true },
+    { key: "family_wish", label: "Family Wish", visible: true },
+    { key: "bio", label: "Bio", visible: false },
+    { key: "contact_name", label: "Contact", visible: true },
+    { key: "referrer_id", label: "Referrer", visible: true },
+    { key: "delivery", label: "Delivery", visible: false },
+    { key: "claim", label: "Sponsorship", visible: false },
+    { key: "cash_only", label: "Cash Only", visible: true },
+    { key: "referrer_notes", label: "Referrer Notes", visible: true },
+    { key: "phone_number", label: "Phone", visible: false },
+    { key: "person_count", label: "Person Count", visible: false },
+    { key: "verification_status", label: "Verification", visible: false },
+    { key: "wish_approval_status", label: "Wish Approval", visible: false },
+    { key: "wish_review_requested_at", label: "Review Requested", visible: false },
+    { key: "wish_rejection_reason", label: "Rejection Reason", visible: false },
+  ],
   adminPeople: [
     { key: "display_id", label: "ID", visible: true },
     { key: "given_name", label: "Name", visible: true },
     { key: "age", label: "Age", visible: true },
     { key: "wishes", label: "Wishes", visible: true },
     { key: "family_id", label: "Family", visible: true },
+    { key: "role", label: "Role", visible: false },
+    { key: "note", label: "Note", visible: false },
+    { key: "created_at", label: "Created", visible: false },
+  ],
+  // Admin "Family & People" page — the same person columns as adminPeople
+  // minus the Family column (the page is already about one family), as this
+  // page's own view (see adminReferrerFamilies).
+  adminFamilyPeople: [
+    { key: "display_id", label: "ID", visible: true },
+    { key: "given_name", label: "Name", visible: true },
+    { key: "age", label: "Age", visible: true },
+    { key: "wishes", label: "Wishes", visible: true },
     { key: "role", label: "Role", visible: false },
     { key: "note", label: "Note", visible: false },
     { key: "created_at", label: "Created", visible: false },
@@ -172,7 +318,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "family_limit", label: "Family Limit", visible: true },
     { key: "locked_email", label: "Locked Email", visible: true },
     // Hidden by default — the least essential of the eight (which admin
-    // created it), so it stays available in the gear menu.
+    // created it), so it stays available in the Table settings menu.
     { key: "created_by_admin_name", label: "Created By", visible: false },
     { key: "created_at", label: "Created", visible: true },
     { key: "expires_at", label: "Expires", visible: true },

@@ -15,21 +15,24 @@ import { Fragment, useMemo, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePagination } from "../hooks/usePagination";
+import { useTableWidth } from "../hooks/useTableWidth";
 import { adminListEmailUnsubscribes, adminResubscribeEmail } from "../lib/api";
 import { adminEmailUnsubscribes } from "../lib/queryKeys";
 import { formatDateTime } from "../lib/utils";
 import type { EmailUnsubscribesListParams } from "../types";
 import { Button } from "./Button";
 import { Card } from "./Card";
-import { ColumnToggle } from "./ColumnToggle";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DraggableTh } from "./DraggableTh";
+import { FilterInput } from "./FilterInput";
 import { MutationErrors } from "./MutationErrors";
 import { Pagination } from "./Pagination";
 import { PageSpinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "./Table";
+import { FilterField, TableToolbar, ViewControls } from "./TableToolbar";
 
 /* ------------------------------------------------------------------ */
 /* Tab                                                                 */
@@ -44,8 +47,11 @@ export function EmailUnsubscribesTab() {
   const [resubscribeConfirm, setResubscribeConfirm] = useState<string | null>(null);
 
   // Column visibility + user column order
-  const { visibleColumns, apiColumns } = useColumnVisibility("adminEmailUnsubscribes");
+  const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminEmailUnsubscribes");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminEmailUnsubscribes", visibleColumns);
+  const { widthFor, resizeProps } = useColumnWidths("adminEmailUnsubscribes");
+  const { fitColumns } = useTableWidth("adminEmailUnsubscribes");
+  const unsubscribeLabels = columnLabels(defs);
 
   // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
@@ -92,34 +98,20 @@ export function EmailUnsubscribesTab() {
 
   return (
     <>
-      {/* Table controls */}
-      <div className="mb-4 flex items-center justify-end gap-3">
-        {!isDefaultOrder && (
-          <Button variant="secondary" onClick={resetOrder}>
-            Reset order
-          </Button>
-        )}
-        <ColumnToggle resourceKey="adminEmailUnsubscribes" />
-      </div>
-
       {/* Info note */}
       <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
         People who clicked an unsubscribe link on an app email — no emails go to these addresses until re-subscribed. Useful for mistaken
         clicks and people who changed their mind. If someone unsubscribes again, they reappear here.
       </div>
 
-      {/* Search */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <input
-          type="text"
-          placeholder="Search by email…"
-          aria-label="Search by email"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-          autoComplete="off"
-        />
-      </div>
+      {/* Search + view controls */}
+      <TableToolbar
+        actions={<ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminEmailUnsubscribes" />}
+      >
+        <FilterField label="Email" className="min-w-56 flex-1">
+          <FilterInput className="w-full" placeholder="Email…" ariaLabel="Email" value={searchQuery} onChange={setSearchQuery} />
+        </FilterField>
+      </TableToolbar>
 
       {/* Table */}
       {preferences.length === 0 ? (
@@ -127,10 +119,10 @@ export function EmailUnsubscribesTab() {
           <p className="py-8 text-center text-gray-400">No unsubscribed emails.</p>
         </Card>
       ) : (
-        <Table>
+        <Table columns={[...displayColumns.map((key) => widthFor(key)), 170]} fit={fitColumns}>
           <TableHead>
             {displayColumns.map((key) => (
-              <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy}>
+              <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, unsubscribeLabels[key])}>
                 {unsubscribeHeaders[key]}
               </DraggableTh>
             ))}
@@ -140,7 +132,7 @@ export function EmailUnsubscribesTab() {
             {preferences.map((pref) => {
               const prefCells: Record<string, React.ReactNode> = {
                 email: <Td className="font-medium text-gray-900">{pref.email}</Td>,
-                unsubscribed_at: <Td className="whitespace-nowrap text-sm text-gray-500">{formatDateTime(pref.unsubscribed_at)}</Td>,
+                unsubscribed_at: <Td className="text-sm text-gray-500">{formatDateTime(pref.unsubscribed_at)}</Td>,
               };
               return (
                 <Tr key={pref.email}>

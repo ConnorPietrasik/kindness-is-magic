@@ -98,7 +98,7 @@ describe("EmailUnsubscribesTab", () => {
       // whitelist would 400 on it (and the mutation needs no id either).
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined, columns: ["email", "unsubscribed_at"] }));
 
-      await user.type(screen.getByLabelText("Search by email"), "test");
+      await user.type(screen.getByLabelText("Email"), "test");
       await waitFor(() => {
         expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ search: "test", page: 1 }));
       });

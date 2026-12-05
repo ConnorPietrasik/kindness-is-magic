@@ -164,7 +164,7 @@ describe("AdminSponsorships", () => {
       });
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined, page: 1 }));
 
-      await user.type(screen.getByLabelText("Search by donor email or family name"), "test");
+      await user.type(screen.getByLabelText("Donor email or family name"), "test");
       await waitFor(() => {
         expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ search: "test", page: 1 }));
       });

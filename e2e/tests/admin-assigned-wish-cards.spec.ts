@@ -15,7 +15,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { loginAs } from "../helpers/auth";
-import { cellUnder, giftHeaders, resetColumnsViaGear, triggerAfterPrintPopup } from "../helpers/assertions";
+import { cellUnder, giftHeaders, resetColumnsViaTableSettings, triggerAfterPrintPopup } from "../helpers/assertions";
 import {
   batchAssignWishesViaApi,
   createFamilyViaApi,
@@ -217,8 +217,8 @@ test.describe.serial("Admin Assigned Wish Cards", () => {
     /* The list shows the stamp in the (hidden-by-default) Printed column */
     await page.goto("/admin/assigned-gifts");
     await page.waitForLoadState("networkidle");
-    await resetColumnsViaGear(page);
-    await page.getByRole("button", { name: "Toggle columns" }).click();
+    await resetColumnsViaTableSettings(page);
+    await page.getByRole("button", { name: "Table settings" }).click();
     await page.getByLabel("Printed", { exact: true }).check();
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(giftHeaders(page).filter({ hasText: /^Printed/ })).toBeVisible({ timeout: 10_000 });

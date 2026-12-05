@@ -234,8 +234,8 @@ export default function HelpAdmin() {
                 wish's card was last marked printed — sortable, with a date-range filter in the header), <strong>Cash Only</strong>{" "}
                 (shopping has started, so the family accepts cash sponsorships only), <strong>Sponsored</strong> (the family has an active
                 sponsorship), and <strong>Family Approval</strong> (where the family is in the approval flow: entering wishes, waiting on
-                the referrer, waiting on the admin, or fully approved). Toggle them on from the column menu, and use the matching filters
-                above the table to narrow the list.
+                the referrer, waiting on the admin, or fully approved). Toggle them on from the Table settings menu, and use the matching
+                filters above the table to narrow the list.
               </p>
               <h3>Batch assign</h3>
               <p>
@@ -282,11 +282,12 @@ export default function HelpAdmin() {
               />
               <p>
                 This page lists the wishes assigned to you personally: for when you shop for a family yourself. Mark a gift purchased from
-                its row, or select several rows and use the <strong>Mark purchased</strong> button at the top. Marked the wrong one? The
-                row's button becomes <strong>Unmark purchased</strong> — confirm, and the purchase details are cleared (your note is kept).
-                To hand wishes to a purchaser instead, use the Manage Wishes page: assign one wish from its row, or check several and use{" "}
-                <strong>Batch assign</strong> at the top. As gifts get bought, the Purchased column fills in with the date; the
-                where-it-was-bought detail lives in the Purchased Where column, which is hidden by default.
+                its row, or select several rows and use the <strong>Mark purchased</strong> button in the bulk actions bar above the list.
+                Marked the wrong one? The row's button becomes <strong>Unmark purchased</strong> — confirm, and the purchase details are
+                cleared (your note is kept). To hand wishes to a purchaser instead, use the Manage Wishes page: assign one wish from its
+                row, or check several and use <strong>Batch assign</strong> in the bulk actions bar above the list. As gifts get bought, the
+                Purchased column fills in with the date; the where-it-was-bought detail lives in the Purchased Where column, which is hidden
+                by default.
               </p>
               <h3>Wish cards</h3>
               <HelpImage
@@ -298,13 +299,13 @@ export default function HelpAdmin() {
                 When you buy the gifts on this list, print your <strong>Wish Cards</strong> sheet — the <strong>Print all assigned</strong>{" "}
                 button at the top of the page, or the card on your dashboard. It has one card per gift you are assigned, grouped by family
                 in the list's default order. Print only a few instead: the row's ⋮ menu has <strong>Print wish card</strong> for a single
-                gift, and the
-                <strong>Print wish cards</strong> button at the top prints just the checked rows. Print the sheet and attach each card to
-                the gift you buy for it. The big number on the card is the wish's ID — the person's ID plus a letter for the wish type
-                (family wishes end in -F). The <strong>Print layout</strong> dropdown next to the Print button chooses the sheet's density:
-                Standard fits 4 full-size cards per page, Compact shrinks the cards to fit 9 per page, and Dense fits 12 smaller ones. Check{" "}
-                <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line to every card — filled in where the
-                wish already has them, blank otherwise so you can write them in while shopping and enter them on the site later.
+                gift, and the <strong>Print wish cards</strong> button in the bulk actions bar above the list prints just the checked rows.
+                Print the sheet and attach each card to the gift you buy for it. The big number on the card is the wish's ID — the person's
+                ID plus a letter for the wish type (family wishes end in -F). The <strong>Print layout</strong> dropdown next to the Print
+                button chooses the sheet's density: Standard fits 4 full-size cards per page, Compact shrinks the cards to fit 9 per page,
+                and Dense fits 12 smaller ones. Check <strong>Include purchase info</strong> to add a purchased-where and purchaser-note
+                line to every card — filled in where the wish already has them, blank otherwise so you can write them in while shopping and
+                enter them on the site later.
               </p>
               <p>
                 The sheet tracks when its cards were printed. After the print dialog closes — the Print button, or Ctrl+P — a popup asks
@@ -312,8 +313,8 @@ export default function HelpAdmin() {
                 to the newer date). Cancel the popup if you didn't print, and clear a stamp any time with <strong>Mark unprinted</strong> on
                 the sheet (shown when a card is marked), <strong>Mark printed</strong> / <strong>Mark unprinted</strong> in a row's ⋮ menu,
                 or the <strong>Mark printed</strong> / <strong>Mark unprinted</strong> buttons over a checked selection. The list's
-                <strong>Printed</strong> column (hidden by default — the gear menu shows it) carries the date, and you can sort by it and
-                filter a date range in its header.
+                <strong>Printed</strong> column (hidden by default — the Table settings menu shows it) carries the date, and you can sort by
+                it and filter a date range in its header.
               </p>
               <h3>Packing slips</h3>
               <HelpImage
@@ -405,8 +406,8 @@ export default function HelpAdmin() {
                   with no email on the payment can't be listed — check the campaigns in the Zeffy dashboard for those.)
                 </li>
                 <li>
-                  <strong>Latest Activity</strong> (hidden by default — toggle it on from the column menu) shows the donor's most recent
-                  gift or fulfillment across both sides. The list is newest-first by default, so the donors you most recently owe a
+                  <strong>Latest Activity</strong> (hidden by default — toggle it on from the Table settings menu) shows the donor's most
+                  recent gift or fulfillment across both sides. The list is newest-first by default, so the donors you most recently owe a
                   thank-you lead.
                 </li>
                 <li>

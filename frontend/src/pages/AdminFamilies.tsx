@@ -12,7 +12,6 @@ import { AdminEmailComposer } from "../components/AdminEmailComposer";
 import { Button } from "../components/Button";
 import { ClearViewButton } from "../components/ClearViewButton";
 import { ColumnHeader } from "../components/ColumnHeader";
-import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
 import { DraggableTh } from "../components/DraggableTh";
@@ -26,8 +25,10 @@ import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
 import { PageSpinner, Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { FilterField, FilterGroup, FilterHint, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useCrudManager } from "../hooks/useCrudManager";
 import { useCrudTabs } from "../hooks/useCrudTabs";
 import { useDebouncedState } from "../hooks/useDebouncedState";
@@ -108,7 +109,8 @@ const VERIFICATION_STATUS_FILTERS: FilterSelectOption[] = [
   { value: "rejected", label: "Rejected" },
 ];
 const APPROVAL_STATUS_FILTERS: FilterSelectOption[] = [
-  { value: "", label: "All approval statuses" },
+  // The caption above the select already says "Wish approval"
+  { value: "", label: "All statuses" },
   { value: "entering_wishes", label: "Entering wishes" },
   { value: "waiting_referrer", label: "Waiting referrer" },
   { value: "waiting_admin", label: "Waiting admin" },
@@ -153,9 +155,10 @@ export default function AdminFamilies() {
   const pendingPayload = useRef<FamilyPayload | null>(null);
 
   // Column visibility + user column order
-  const { visibleColumns, apiColumns } = useColumnVisibility("adminFamilies");
+  const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminFamilies");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminFamilies", visibleColumns);
-  const { widthClass } = useTableWidth("adminFamilies");
+  const { widthFor, resizeProps } = useColumnWidths("adminFamilies");
+  const { widthClass, fitColumns } = useTableWidth("adminFamilies");
 
   // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
@@ -345,51 +348,51 @@ export default function AdminFamilies() {
 
   if (listLoading) return <PageSpinner />;
 
-  // Header cells per column key (filter inputs / sort button stay inline).
+  // Header cells per column key; unsortable columns render plain text (`sortable={false}`).
+  const columnSearch = {
+    family_name: view.searchName,
+    family_wish: view.searchWish,
+    contact_name: view.searchContact,
+    phone_number: view.searchPhone,
+  };
+  const setColumnSearch = (key: string, value: string) => {
+    if (key === "family_name") setView((v) => ({ ...v, searchName: value }));
+    else if (key === "family_wish") setView((v) => ({ ...v, searchWish: value }));
+    else if (key === "contact_name") setView((v) => ({ ...v, searchContact: value }));
+    else if (key === "phone_number") setView((v) => ({ ...v, searchPhone: value }));
+  };
   const familyHeaders: Record<string, React.ReactNode> = {
     display_id: "ID",
     family_name: (
-      <div className="flex flex-col gap-1">
-        <span>Family Name</span>
-        <input
-          type="text"
-          placeholder="Filter…"
-          aria-label="Filter by family name"
-          value={view.searchName}
-          onChange={(e) => setView((v) => ({ ...v, searchName: e.target.value }))}
-          className="w-full rounded border border-gray-200 px-1.5 py-0.5 text-xs outline-none transition-colors focus:border-btn-start focus:ring-1 focus:ring-btn-start/20"
-          autoComplete="off"
-        />
-      </div>
+      <ColumnHeader
+        label="Family Name"
+        field="family_name"
+        searchKind="text"
+        sortable={false}
+        columnSearch={columnSearch}
+        onSearchChange={setColumnSearch}
+      />
     ),
     family_wish: (
-      <div className="flex flex-col gap-1">
-        <span>Family Wish</span>
-        <input
-          type="text"
-          placeholder="Filter…"
-          aria-label="Filter by family wish"
-          value={view.searchWish}
-          onChange={(e) => setView((v) => ({ ...v, searchWish: e.target.value }))}
-          className="w-full rounded border border-gray-200 px-1.5 py-0.5 text-xs outline-none transition-colors focus:border-btn-start focus:ring-1 focus:ring-btn-start/20"
-          autoComplete="off"
-        />
-      </div>
+      <ColumnHeader
+        label="Family Wish"
+        field="family_wish"
+        searchKind="text"
+        sortable={false}
+        columnSearch={columnSearch}
+        onSearchChange={setColumnSearch}
+      />
     ),
     bio: "Bio",
     contact_name: (
-      <div className="flex flex-col gap-1">
-        <span>Contact</span>
-        <input
-          type="text"
-          placeholder="Filter…"
-          aria-label="Filter by contact name"
-          value={view.searchContact}
-          onChange={(e) => setView((v) => ({ ...v, searchContact: e.target.value }))}
-          className="w-full rounded border border-gray-200 px-1.5 py-0.5 text-xs outline-none transition-colors focus:border-btn-start focus:ring-1 focus:ring-btn-start/20"
-          autoComplete="off"
-        />
-      </div>
+      <ColumnHeader
+        label="Contact"
+        field="contact_name"
+        searchKind="text"
+        sortable={false}
+        columnSearch={columnSearch}
+        onSearchChange={setColumnSearch}
+      />
     ),
     referrer_id: "Referrer",
     delivery: "Delivery",
@@ -397,18 +400,14 @@ export default function AdminFamilies() {
     cash_only: "Cash Only",
     referrer_notes: "Referrer Notes",
     phone_number: (
-      <div className="flex flex-col gap-1">
-        <span>Phone</span>
-        <input
-          type="text"
-          placeholder="Filter…"
-          aria-label="Filter by phone number"
-          value={view.searchPhone}
-          onChange={(e) => setView((v) => ({ ...v, searchPhone: e.target.value }))}
-          className="w-full rounded border border-gray-200 px-1.5 py-0.5 text-xs outline-none transition-colors focus:border-btn-start focus:ring-1 focus:ring-btn-start/20"
-          autoComplete="off"
-        />
-      </div>
+      <ColumnHeader
+        label="Phone"
+        field="phone_number"
+        searchKind="text"
+        sortable={false}
+        columnSearch={columnSearch}
+        onSearchChange={setColumnSearch}
+      />
     ),
     person_count: (
       <ColumnHeader
@@ -425,6 +424,7 @@ export default function AdminFamilies() {
     wish_review_requested_at: "Review Requested",
     wish_rejection_reason: "Rejection Reason",
   };
+  const familyLabels: Record<string, string> = columnLabels(defs);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -434,83 +434,101 @@ export default function AdminFamilies() {
         {/* Header */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-violet-950">Manage Families</h2>
-          <div className="flex items-center gap-3">
-            <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-            {!isDeletedView && !isDefaultOrder && (
-              <Button variant="secondary" onClick={resetOrder}>
-                Reset order
-              </Button>
-            )}
-            {!isDeletedView && <ColumnToggle resourceKey="adminFamilies" />}
-            {!isDeletedView && <Button onClick={openCreate}>+ Add family</Button>}
-          </div>
+          {!isDeletedView && <Button onClick={openCreate}>+ Add family</Button>}
         </div>
 
         {/* Tabs */}
         <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
 
-        {/* Filters */}
-        {!isDeletedView && (
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Button
-              type="button"
-              variant={view.newestFirst ? "primary" : "secondary"}
-              aria-pressed={view.newestFirst}
-              onClick={handleNewestToggle}
-            >
-              Newest first
-            </Button>
-            <FilterSelect
-              ariaLabel="Verification status filter"
-              value={view.verificationStatus}
-              options={VERIFICATION_STATUS_FILTERS}
-              onChange={(verificationStatus) => {
-                setView((v) => ({ ...v, verificationStatus }));
-                pagination.goToPage(1);
-              }}
-            />
-            <FilterSelect
-              ariaLabel="Wish approval status filter"
-              value={view.approvalStatus}
-              onChange={(approvalStatus) => {
-                setView((v) => ({ ...v, approvalStatus }));
-                pagination.goToPage(1);
-              }}
-              options={APPROVAL_STATUS_FILTERS}
-            />
-            <div className="flex items-center gap-1.5">
-              <FilterInput
-                className="w-16"
-                type="number"
-                min={0}
-                compact
-                placeholder="Min"
-                ariaLabel="Minimum people"
-                value={view.minPersonCount}
-                onChange={(minPersonCount) => setView((v) => ({ ...v, minPersonCount }))}
-              />
-              <span className="text-xs text-gray-400">—</span>
-              <FilterInput
-                className="w-16"
-                type="number"
-                min={0}
-                compact
-                placeholder="Max"
-                ariaLabel="Maximum people"
-                value={view.maxPersonCount}
-                onChange={(maxPersonCount) => setView((v) => ({ ...v, maxPersonCount }))}
-              />
-              <span className="text-xs text-gray-500">people</span>
-            </div>
-            <FilterInput
-              className="flex-1"
-              placeholder="Search all fields…"
-              ariaLabel="Search all fields"
-              value={view.search}
-              onChange={(search) => setView((v) => ({ ...v, search }))}
-            />
-          </div>
-        )}
+        {/* Filters + view controls (deleted tab: escape hatch only) */}
+        <TableToolbar
+          actions={
+            isDeletedView ? (
+              <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
+            ) : (
+              <ViewControls
+                isViewNonDefault={isViewNonDefault}
+                onClearView={handleClearView}
+                isDefaultOrder={isDefaultOrder}
+                onResetOrder={resetOrder}
+                resourceKey="adminFamilies"
+              >
+                <Button
+                  type="button"
+                  variant={view.newestFirst ? "primary" : "secondary"}
+                  aria-pressed={view.newestFirst}
+                  onClick={handleNewestToggle}
+                >
+                  Newest first
+                </Button>
+              </ViewControls>
+            )
+          }
+        >
+          {!isDeletedView && (
+            <>
+              <FilterField label="Search every column" className="min-w-56 flex-1">
+                <FilterInput
+                  className="w-full"
+                  placeholder="Search every column…"
+                  ariaLabel="Search every column"
+                  value={view.search}
+                  onChange={(search) => setView((v) => ({ ...v, search }))}
+                />
+              </FilterField>
+
+              <FilterField label="Verification">
+                <FilterSelect
+                  ariaLabel="Verification status filter"
+                  value={view.verificationStatus}
+                  options={VERIFICATION_STATUS_FILTERS}
+                  onChange={(verificationStatus) => {
+                    setView((v) => ({ ...v, verificationStatus }));
+                    pagination.goToPage(1);
+                  }}
+                />
+              </FilterField>
+
+              <FilterField label="Wish approval">
+                <FilterSelect
+                  ariaLabel="Wish approval status filter"
+                  value={view.approvalStatus}
+                  onChange={(approvalStatus) => {
+                    setView((v) => ({ ...v, approvalStatus }));
+                    pagination.goToPage(1);
+                  }}
+                  options={APPROVAL_STATUS_FILTERS}
+                />
+              </FilterField>
+
+              <FilterField label="People" hint="min — max">
+                <FilterGroup>
+                  <FilterInput
+                    className="w-16"
+                    type="number"
+                    min={0}
+                    compact
+                    placeholder="Min"
+                    ariaLabel="Minimum people"
+                    value={view.minPersonCount}
+                    onChange={(minPersonCount) => setView((v) => ({ ...v, minPersonCount }))}
+                  />
+                  <FilterHint>—</FilterHint>
+                  <FilterInput
+                    className="w-16"
+                    type="number"
+                    min={0}
+                    compact
+                    placeholder="Max"
+                    ariaLabel="Maximum people"
+                    value={view.maxPersonCount}
+                    onChange={(maxPersonCount) => setView((v) => ({ ...v, maxPersonCount }))}
+                  />
+                </FilterGroup>
+              </FilterField>
+            </>
+          )}
+        </TableToolbar>
 
         {/* Tab panel content */}
         <div role="tabpanel">
@@ -533,10 +551,10 @@ export default function AdminFamilies() {
           )}
 
           {/* Table — always rendered so column headers / filters stay visible */}
-          <Table>
+          <Table columns={displayColumns.map((key) => widthFor(key)).concat(230)} fit={fitColumns}>
             <TableHead>
               {displayColumns.map((key) => (
-                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy}>
+                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, familyLabels[key])}>
                   {familyHeaders[key]}
                 </DraggableTh>
               ))}

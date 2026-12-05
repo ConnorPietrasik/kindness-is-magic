@@ -15,7 +15,6 @@ import { ApprovalBadge } from "../components/ApprovalBadge";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { ClearViewButton } from "../components/ClearViewButton";
-import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
 import { DraggableTh } from "../components/DraggableTh";
@@ -30,8 +29,10 @@ import { PendingInvitesSection } from "../components/PendingInvitesSection";
 import { ReferrerForm } from "../components/ReferrerForm";
 import { PageSpinner, Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, defaultColumnWidth, useColumnWidths } from "../hooks/useColumnWidths";
 import { useCrudManager } from "../hooks/useCrudManager";
 import { useCrudTabs } from "../hooks/useCrudTabs";
 import { useDebouncedState } from "../hooks/useDebouncedState";
@@ -139,9 +140,10 @@ export default function AdminReferrers() {
   });
 
   // Column visibility + user column order
-  const { visibleColumns, apiColumns } = useColumnVisibility("adminReferrers");
+  const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminReferrers");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminReferrers", visibleColumns);
-  const { widthClass } = useTableWidth("adminReferrers");
+  const { widthFor, resizeProps } = useColumnWidths("adminReferrers");
+  const { widthClass, fitColumns } = useTableWidth("adminReferrers");
 
   // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
@@ -256,6 +258,7 @@ export default function AdminReferrers() {
     approved_at: "Approved At",
     created_at: "Created",
   };
+  const referrerLabels: Record<string, string> = columnLabels(defs);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -266,14 +269,7 @@ export default function AdminReferrers() {
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-violet-950">Manage Referrers</h2>
           <div className="flex items-center gap-3">
-            <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
             <Button onClick={() => setShowGenerator(!showGenerator)}>{showGenerator ? "Hide generator" : "Invite referrers"}</Button>
-            {!isDeletedView && !isDefaultOrder && (
-              <Button variant="secondary" onClick={resetOrder}>
-                Reset order
-              </Button>
-            )}
-            {!isDeletedView && <ColumnToggle resourceKey="adminReferrers" />}
             {!isDeletedView && (
               <Button onClick={() => (showForm && editingId == null ? cancelForm() : openCreate())}>
                 {showForm && editingId == null ? "Hide form" : "+ Add referrer"}
@@ -285,27 +281,48 @@ export default function AdminReferrers() {
         {/* Tabs */}
         <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
 
-        {/* Filters */}
-        {!isDeletedView && (
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <FilterSelect
-              ariaLabel="Approval status filter"
-              value={view.approvalStatus}
-              onChange={(approvalStatus) => {
-                setView((v) => ({ ...v, approvalStatus }));
-                pagination.goToPage(1);
-              }}
-              options={APPROVAL_STATUS_FILTERS}
-            />
-            <FilterInput
-              className="flex-1"
-              placeholder="Search by name…"
-              ariaLabel="Search by name"
-              value={view.search}
-              onChange={(search) => setView((v) => ({ ...v, search }))}
-            />
-          </div>
-        )}
+        {/* Filters + view controls */}
+        <TableToolbar
+          actions={
+            isDeletedView ? (
+              <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
+            ) : (
+              <ViewControls
+                isViewNonDefault={isViewNonDefault}
+                onClearView={handleClearView}
+                isDefaultOrder={isDefaultOrder}
+                onResetOrder={resetOrder}
+                resourceKey="adminReferrers"
+              />
+            )
+          }
+        >
+          {!isDeletedView && (
+            <>
+              <FilterField label="Search by name" className="min-w-56 flex-1">
+                <FilterInput
+                  className="w-full"
+                  placeholder="Search by name…"
+                  ariaLabel="Search by name"
+                  value={view.search}
+                  onChange={(search) => setView((v) => ({ ...v, search }))}
+                />
+              </FilterField>
+
+              <FilterField label="Approval">
+                <FilterSelect
+                  ariaLabel="Approval status filter"
+                  value={view.approvalStatus}
+                  onChange={(approvalStatus) => {
+                    setView((v) => ({ ...v, approvalStatus }));
+                    pagination.goToPage(1);
+                  }}
+                  options={APPROVAL_STATUS_FILTERS}
+                />
+              </FilterField>
+            </>
+          )}
+        </TableToolbar>
 
         {/* Tab panel content */}
         <div role="tabpanel">
@@ -330,11 +347,13 @@ export default function AdminReferrers() {
               <p className="py-8 text-center text-gray-400">{isDeletedView ? "No deleted referrers." : "No referrers yet."}</p>
             </Card>
           ) : (
-            <Table>
+            // Static ID column (not in the registry): match the display_id registry
+            // default so it lines up with the other tables' ID columns.
+            <Table columns={[defaultColumnWidth("display_id"), ...displayColumns.map((key) => widthFor(key)), 240]} fit={fitColumns}>
               <TableHead>
                 <Th>ID</Th>
                 {displayColumns.map((key) => (
-                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy}>
+                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, referrerLabels[key])}>
                     {referrerHeaders[key]}
                   </DraggableTh>
                 ))}
@@ -354,7 +373,7 @@ export default function AdminReferrers() {
                     family_invite_code: <Td className="font-mono text-xs">{r.family_invite_code}</Td>,
                     approval_status: (
                       <Td>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <ApprovalBadge status={r.approval_status} />
                           {!isDeletedView && !r.deleted_at && r.approval_status === "pending" && (
                             <>

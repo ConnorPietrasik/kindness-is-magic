@@ -15,7 +15,7 @@
  *
  * Rendered by AdminEmails (the page owns the shell, the tabs, and the
  * per-tab table width); the list's columns are registry-driven (toggle +
- * drag-reorder via the gear, like the other admin tables).
+ * drag-reorder via the Table settings menu, like the other admin tables).
  * The detail view is an in-tab sub-view (not a separate route).
  */
 
@@ -24,8 +24,10 @@ import type React from "react";
 import { Fragment, useMemo, useState } from "react";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePagination } from "../hooks/usePagination";
+import { useTableWidth } from "../hooks/useTableWidth";
 import {
   adminCancelEmailCampaign,
   adminDeleteEmailCampaign,
@@ -41,13 +43,13 @@ import type { EmailCampaignRecipientSummary, EmailCampaignStatus, EmailCampaignS
 import { AdminCampaignDialog, SEGMENT_OPTIONS } from "./AdminCampaignDialog";
 import { Button } from "./Button";
 import { Card } from "./Card";
-import { ColumnToggle } from "./ColumnToggle";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DraggableTh } from "./DraggableTh";
 import { MutationErrors } from "./MutationErrors";
 import { Pagination } from "./Pagination";
 import { PageSpinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Tr } from "./Table";
+import { TableToolbar, ViewControls } from "./TableToolbar";
 
 /** status → badge (label + pill classes). "Sending" rows tick over time. */
 const STATUS_BADGES = {
@@ -415,8 +417,11 @@ export function EmailCampaignsTab() {
   // Column visibility + user column order (client-side rendering only — the
   // campaign list takes no `columns` param: a handful-of-rows table, see the
   // module doc's deliberate deviation from the admin list-endpoint convention).
-  const { visibleColumns } = useColumnVisibility("adminEmailCampaigns");
+  const { visibleColumns, defs } = useColumnVisibility("adminEmailCampaigns");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminEmailCampaigns", visibleColumns);
+  const { widthFor, resizeProps } = useColumnWidths("adminEmailCampaigns");
+  const { fitColumns } = useTableWidth("adminEmailCampaigns");
+  const campaignLabels = columnLabels(defs);
 
   // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
@@ -442,16 +447,14 @@ export function EmailCampaignsTab() {
 
   return (
     <>
-      {/* Create + table controls (Compose lives in the page header, for all tabs) */}
-      <div className="mb-4 flex items-center justify-end gap-3">
-        {!isDefaultOrder && (
-          <Button variant="secondary" onClick={resetOrder}>
-            Reset order
-          </Button>
-        )}
-        <ColumnToggle resourceKey="adminEmailCampaigns" />
-        <Button onClick={() => setDialogOpen(true)}>+ New campaign</Button>
-      </div>
+      {/* Create + view controls (Compose lives in the page header, for all tabs) */}
+      <TableToolbar
+        actions={
+          <ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminEmailCampaigns">
+            <Button onClick={() => setDialogOpen(true)}>+ New campaign</Button>
+          </ViewControls>
+        }
+      />
 
       {/* Info note */}
       <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
@@ -468,10 +471,12 @@ export function EmailCampaignsTab() {
           </p>
         </Card>
       ) : (
-        <Table>
+        // No Actions column: spread the leftover width across all columns
+        // instead of dumping it into the last data column.
+        <Table columns={displayColumns.map((key) => widthFor(key))} slackMode="spread" fit={fitColumns}>
           <TableHead>
             {displayColumns.map((key) => (
-              <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy}>
+              <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, campaignLabels[key])}>
                 {CAMPAIGN_HEADERS[key]}
               </DraggableTh>
             ))}
@@ -481,12 +486,12 @@ export function EmailCampaignsTab() {
               const badge = statusBadge(campaign);
               const cells: Record<string, React.ReactNode> = {
                 subject: (
-                  <Td className="max-w-[220px]">
+                  <Td>
                     {/* Text button (not just a row click) so the detail is reachable by keyboard */}
                     <button
                       type="button"
                       onClick={() => setSelectedId(campaign.id)}
-                      className="block w-full truncate text-left font-medium text-gray-900 hover:underline"
+                      className="block w-full text-left font-medium text-gray-900 hover:underline"
                     >
                       {campaign.subject}
                     </button>
@@ -522,11 +527,9 @@ export function EmailCampaignsTab() {
                   </Td>
                 ),
                 scheduled_for: (
-                  <Td className="whitespace-nowrap text-sm text-gray-500">
-                    {campaign.scheduled_for ? formatDateTime(campaign.scheduled_for) : "—"}
-                  </Td>
+                  <Td className="text-sm text-gray-500">{campaign.scheduled_for ? formatDateTime(campaign.scheduled_for) : "—"}</Td>
                 ),
-                created_at: <Td className="whitespace-nowrap text-sm text-gray-500">{formatDateTime(campaign.created_at)}</Td>,
+                created_at: <Td className="text-sm text-gray-500">{formatDateTime(campaign.created_at)}</Td>,
               };
               return (
                 <Tr key={campaign.id} className="cursor-pointer" onClick={() => setSelectedId(campaign.id)}>

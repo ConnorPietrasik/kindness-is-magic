@@ -317,7 +317,7 @@ test.describe.serial("Admin — Sponsorships", () => {
       // families were deleted in afterAll — unrestorable (see the hygiene
       // loop in beforeAll), so they linger in the list as audit rows.
       await page.getByLabel("Sponsorship status filter").selectOption("cancelled");
-      await page.getByLabel("Search by donor email or family name").fill(`E2E Family ${SUFFIX}`);
+      await page.getByLabel("Donor email or family name").fill(`E2E Family ${SUFFIX}`);
 
       // The cancelled claim is visible — the list is keyed by donor email.
       // The search input debounces 1s before refetching, and toBeVisible
@@ -438,7 +438,7 @@ test.describe.serial("Admin — Sponsorships", () => {
       // The sponsorships row stays identifiable by the (now deleted)
       // family's name — the name, not the positional display ID, is stable.
       await page.goto("/admin/sponsorships");
-      await page.getByLabel("Search by donor email or family name").fill(FIXTURE_REFERRER_EMAIL);
+      await page.getByLabel("Donor email or family name").fill(FIXTURE_REFERRER_EMAIL);
       const row = page.getByRole("row").filter({ hasText: FIXTURE_REFERRER_EMAIL });
       await expect(row).toHaveCount(1);
       await expect(row).toContainText(FIXTURE_FAMILY_NAME);

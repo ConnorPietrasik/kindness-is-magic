@@ -40,7 +40,7 @@ export default function AdminEmails() {
 
   const tab = parseTab(searchParams.get("tab"));
 
-  // Per-tab table width: each tab honors its gear's width preference
+  // Per-tab table width: each tab honors its Table settings menu's width preference
   // (three resources, all hooked here so the page can size its wrapper).
   const { widthClass: campaignWidthClass } = useTableWidth("adminEmailCampaigns");
   const { widthClass: sentWidthClass } = useTableWidth("adminSentEmails");

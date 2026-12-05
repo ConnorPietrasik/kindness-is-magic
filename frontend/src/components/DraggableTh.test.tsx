@@ -3,10 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DraggableTh } from "./DraggableTh";
 
+/** `dragleave` at a pointer position — a MouseEvent, since jsdom's DragEvent drops `clientX` from its init. */
+const dragLeaveTo = (el: HTMLElement, clientX: number) => fireEvent(el, new MouseEvent("dragleave", { bubbles: true, clientX }));
+
 const rect = (left: number, width: number) =>
   ({ left, width, top: 0, bottom: 0, right: left + width, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
 
-/** Table with two independent columns; returns the reorder/moveBy spies. */
 const renderTwoColumns = () => {
   const onReorder = vi.fn();
   const onMoveBy = vi.fn();
@@ -89,6 +91,83 @@ describe("DraggableTh", () => {
     expect(beta.className).toContain("bg-violet-50/60");
 
     fireEvent.drop(beta, { dataTransfer: {} });
+    expect(beta.className).not.toContain("bg-violet-50/60");
+  });
+
+  it("moves the indicator to the column under the cursor instead of leaving a trail", () => {
+    render(
+      <table>
+        <thead>
+          <tr>
+            <DraggableTh unit={["alpha"]} onReorder={vi.fn()} onMoveBy={vi.fn()}>
+              Alpha
+            </DraggableTh>
+            <DraggableTh unit={["beta"]} onReorder={vi.fn()} onMoveBy={vi.fn()}>
+              Beta
+            </DraggableTh>
+            <DraggableTh unit={["gamma"]} onReorder={vi.fn()} onMoveBy={vi.fn()}>
+              Gamma
+            </DraggableTh>
+          </tr>
+        </thead>
+      </table>
+    );
+    const alpha = screen.getByRole("columnheader", { name: "Alpha" });
+    const beta = screen.getByRole("columnheader", { name: "Beta" });
+    const gamma = screen.getByRole("columnheader", { name: "Gamma" });
+
+    fireEvent.dragStart(alpha, { dataTransfer: {} });
+    fireEvent.dragOver(beta, { dataTransfer: {} });
+    expect(beta.className).toContain("bg-violet-50/60");
+
+    // Moving on: the previous column stops showing the indicator
+    fireEvent.dragOver(gamma, { dataTransfer: {} });
+    expect(gamma.className).toContain("bg-violet-50/60");
+    expect(beta.className).not.toContain("bg-violet-50/60");
+    expect(alpha.className).not.toContain("bg-violet-50/60");
+
+    // A cancelled drag (Esc fires dragend on the source) clears the last one
+    fireEvent.dragEnd(alpha);
+    expect(gamma.className).not.toContain("bg-violet-50/60");
+  });
+
+  it("moves the indicator back to the source column when the drag hovers it again", () => {
+    renderTwoColumns();
+    const alpha = screen.getByRole("columnheader", { name: "Alpha" });
+    const beta = screen.getByRole("columnheader", { name: "Beta" });
+    beta.getBoundingClientRect = () => rect(0, 200);
+
+    fireEvent.dragStart(alpha, { dataTransfer: {} });
+    fireEvent.dragOver(beta, { dataTransfer: {} });
+    expect(beta.className).toContain("bg-violet-50/60");
+
+    // Hovering the dragged column's own header again: the indicator follows
+    // the cursor even though a drop there would be a no-op
+    fireEvent.dragOver(alpha, { dataTransfer: {} });
+    expect(alpha.className).toContain("bg-violet-50/60");
+    expect(beta.className).not.toContain("bg-violet-50/60");
+
+    // Dropping on the source column still does nothing
+    fireEvent.drop(alpha, { dataTransfer: {} });
+  });
+
+  it("hides the indicator when the cursor leaves the header", () => {
+    renderTwoColumns();
+    const alpha = screen.getByRole("columnheader", { name: "Alpha" });
+    const beta = screen.getByRole("columnheader", { name: "Beta" });
+    // Beta spans x 0–200
+    beta.getBoundingClientRect = () => rect(0, 200);
+
+    fireEvent.dragStart(alpha, { dataTransfer: {} });
+    fireEvent.dragOver(beta, { clientX: 50 });
+    expect(beta.className).toContain("bg-violet-50/60");
+
+    // Moving onto a child of the cell fires dragleave too — the pointer is still over the column.
+    dragLeaveTo(beta, 100);
+    expect(beta.className).toContain("bg-violet-50/60");
+
+    // Leaving the cell clears it
+    dragLeaveTo(beta, 640);
     expect(beta.className).not.toContain("bg-violet-50/60");
   });
 
@@ -214,5 +293,167 @@ describe("DraggableTh", () => {
       </table>
     );
     expect(screen.getByRole("columnheader", { name: "Wide" })).toHaveAttribute("colspan", "2");
+  });
+
+  describe("resize handle", () => {
+    /** Two resizable columns; the handle lives on the header's right edge. */
+    const renderResizable = (onResize = vi.fn(), onResizeReset = vi.fn(), onResizeCommit = vi.fn()) => {
+      const view = render(
+        <table>
+          <thead>
+            <tr>
+              <DraggableTh
+                unit={["alpha"]}
+                onReorder={vi.fn()}
+                onMoveBy={vi.fn()}
+                resizeKey="alpha"
+                resizeWidth={200}
+                resizeLabel="Alpha"
+                onResize={onResize}
+                onResizeReset={onResizeReset}
+                onResizeCommit={onResizeCommit}
+              >
+                Alpha
+              </DraggableTh>
+              <DraggableTh unit={["beta"]} onReorder={vi.fn()} onMoveBy={vi.fn()}>
+                Beta
+              </DraggableTh>
+            </tr>
+          </thead>
+        </table>
+      );
+      const handle = view.container.querySelector('[data-resize-column="alpha"]') as HTMLElement;
+      return { ...view, handle, onResize, onResizeReset, onResizeCommit };
+    };
+
+    it("only appears on a sized column", () => {
+      const { container } = render(
+        <table>
+          <thead>
+            <tr>
+              <DraggableTh unit={["alpha"]} onReorder={vi.fn()} onMoveBy={vi.fn()}>
+                Alpha
+              </DraggableTh>
+            </tr>
+          </thead>
+        </table>
+      );
+
+      expect(container.querySelector("[data-resize-handle]")).toBeNull();
+    });
+
+    it("keeps the column's accessible name to its own label", () => {
+      renderResizable();
+
+      // The handle is a pointer affordance (aria-hidden) so the header still
+      // announces as just "Alpha".
+      expect(screen.getByRole("columnheader", { name: "Alpha" })).toBeInTheDocument();
+    });
+
+    it("reports the dragged width", () => {
+      const { handle, onResize } = renderResizable();
+
+      fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1 });
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+
+      expect(onResize).toHaveBeenCalledWith("alpha", 260);
+    });
+
+    it("ignores non-primary pointer buttons", () => {
+      const { handle, onResize } = renderResizable();
+
+      // A right-button press must not start a resize gesture.
+      fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1, button: 2 });
+      fireEvent.pointerMove(handle, { clientX: 620, pointerId: 1, button: 2 });
+      fireEvent.pointerUp(handle, { pointerId: 1, button: 2 });
+
+      expect(onResize).not.toHaveBeenCalled();
+    });
+
+    it("commits the debounced persistence when the gesture ends", () => {
+      const { handle, onResizeCommit } = renderResizable();
+
+      fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1 });
+      expect(onResizeCommit).not.toHaveBeenCalled();
+
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+      expect(onResizeCommit).toHaveBeenCalledOnce();
+
+      // A cancelled gesture commits too — the frames already moved the column.
+      fireEvent.pointerDown(handle, { clientX: 500, pointerId: 2 });
+      fireEvent.pointerCancel(handle, { pointerId: 2 });
+      expect(onResizeCommit).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops reporting once the pointer is released", () => {
+      const { handle, onResize } = renderResizable();
+
+      fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 700, pointerId: 1 });
+
+      expect(onResize).not.toHaveBeenCalledWith("alpha", 700);
+    });
+
+    it("resets the column on double-click", () => {
+      const { handle, onResizeReset } = renderResizable();
+
+      fireEvent.doubleClick(handle);
+
+      expect(onResizeReset).toHaveBeenCalledWith("alpha");
+    });
+
+    it("resizes with Alt+arrows on the focused header, and leaves reorder alone", () => {
+      const { onResize, onResizeReset } = renderResizable();
+      const alpha = screen.getByRole("columnheader", { name: "Alpha" });
+
+      fireEvent.keyDown(alpha, { key: "ArrowRight", altKey: true });
+      expect(onResize).toHaveBeenCalledWith("alpha", 220);
+
+      fireEvent.keyDown(alpha, { key: "ArrowLeft", altKey: true });
+      expect(onResize).toHaveBeenCalledWith("alpha", 180);
+
+      // Plain arrows still reorder
+      fireEvent.keyDown(alpha, { key: "ArrowLeft" });
+      expect(onResize).toHaveBeenCalledTimes(2);
+      expect(onResizeReset).not.toHaveBeenCalled();
+    });
+
+    it("never starts a column drag from the handle", () => {
+      const onReorder = vi.fn();
+      const view = render(
+        <table>
+          <thead>
+            <tr>
+              <DraggableTh
+                unit={["alpha"]}
+                onReorder={onReorder}
+                onMoveBy={vi.fn()}
+                resizeKey="alpha"
+                resizeWidth={200}
+                onResize={vi.fn()}
+                onResizeReset={vi.fn()}
+              >
+                Alpha
+              </DraggableTh>
+              <DraggableTh unit={["beta"]} onReorder={onReorder} onMoveBy={vi.fn()}>
+                Beta
+              </DraggableTh>
+            </tr>
+          </thead>
+        </table>
+      );
+      const handle = view.container.querySelector('[data-resize-column="alpha"]') as HTMLElement;
+      const beta = screen.getByRole("columnheader", { name: "Beta" });
+
+      // A drag starting on the handle must not arm a reorder.
+      fireEvent.dragStart(handle, { dataTransfer: {} });
+      beta.getBoundingClientRect = () => rect(0, 200);
+      fireEvent.drop(beta, { dataTransfer: {} });
+
+      expect(onReorder).not.toHaveBeenCalled();
+    });
   });
 });

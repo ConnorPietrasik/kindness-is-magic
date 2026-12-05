@@ -22,7 +22,7 @@
  *   (a unique, no-match string) is set afterwards so it can be asserted on
  *   its own round trip. The storageState context may carry a saved view, so
  *   the test normalizes it via "Clear filters" first (same pattern as
- *   column-order.spec.ts's gear reset).
+ *   column-order.spec.ts's Table settings reset).
  * - Donor test: isolated family scenario (same pattern as
  *   column-order.spec.ts), sponsored through the UI so the claim list has a
  *   row; cleaned up in afterAll.
@@ -114,7 +114,7 @@ test.describe("Admin families — persisted view state", () => {
 
     // --- Search text: set it, then prove it survives its own round trip ---
     // (Unique string — the list empties, but the persisted input rehydrates.)
-    const search = page.getByLabel("Search all fields");
+    const search = page.getByLabel("Search every column");
     await search.fill("e2e-views-no-match");
 
     await page.getByLabel("Home").click();

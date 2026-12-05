@@ -191,7 +191,7 @@ describe("EmailCampaignsTab list", () => {
     expect(within(unresolvedRow).getByText("At send time")).toBeInTheDocument();
   });
 
-  it("the gear toggles column visibility on the list", async () => {
+  it("Table settings toggles column visibility on the list", async () => {
     vi.spyOn(api, "adminListEmailCampaigns").mockResolvedValue(listResponse);
     const user = userEvent.setup();
     renderTab();
@@ -202,8 +202,8 @@ describe("EmailCampaignsTab list", () => {
       expect(screen.getByRole("columnheader", { name: label })).toBeInTheDocument();
     }
 
-    // Uncheck a column via the gear and apply — its header disappears.
-    await user.click(screen.getByLabelText("Toggle columns"));
+    // Uncheck a column via Table settings and apply — its header disappears.
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
     await user.click(screen.getByLabelText("Scheduled"));
     await user.click(screen.getByRole("button", { name: "Apply" }));
 

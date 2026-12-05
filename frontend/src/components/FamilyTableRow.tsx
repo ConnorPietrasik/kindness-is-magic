@@ -77,7 +77,7 @@ export function FamilyTableRow({
   // Shared cell map — pages render these in the order they choose.
   const cells: Record<string, React.ReactNode> = {
     display_id: (
-      <Td className="whitespace-nowrap text-xs text-gray-400">
+      <Td className="text-xs text-gray-400">
         <DisplayId displayId={f.display_id} familyId={f.id} referrerId={f.referrer_id} />
       </Td>
     ),
@@ -98,8 +98,8 @@ export function FamilyTableRow({
         )}
       </Td>
     ),
-    family_wish: <Td className="max-w-xs truncate">{f.family_wish ?? ""}</Td>,
-    bio: <Td className="max-w-xs truncate text-xs text-gray-500">{f.bio ? <span title={f.bio}>{f.bio}</span> : "—"}</Td>,
+    family_wish: <Td>{f.family_wish ?? ""}</Td>,
+    bio: <Td className="text-xs text-gray-500">{f.bio ? <span title={f.bio}>{f.bio}</span> : "—"}</Td>,
     contact_name: <Td>{f.contact_name}</Td>,
     referrer_id: (
       <Td>
@@ -139,12 +139,10 @@ export function FamilyTableRow({
       </Td>
     ),
     referrer_notes: (
-      <Td className="max-w-xs truncate text-xs text-gray-500">
-        {f.referrer_notes ? <span title={f.referrer_notes}>{f.referrer_notes}</span> : "—"}
-      </Td>
+      <Td className="text-xs text-gray-500">{f.referrer_notes ? <span title={f.referrer_notes}>{f.referrer_notes}</span> : "—"}</Td>
     ),
     phone_number: <Td>{f.phone_number || "—"}</Td>,
-    person_count: <Td className="whitespace-nowrap">{f.person_count ?? 0}</Td>,
+    person_count: <Td>{f.person_count ?? 0}</Td>,
     verification_status: (
       <Td>
         <ApprovalBadge status={f.verification_status} />
@@ -160,7 +158,7 @@ export function FamilyTableRow({
         {f.wish_review_requested_at ? new Date(f.wish_review_requested_at).toLocaleDateString() : "—"}
       </Td>
     ),
-    wish_rejection_reason: <Td className="max-w-xs text-xs text-gray-500 truncate">{f.wish_rejection_reason || "—"}</Td>,
+    wish_rejection_reason: <Td className="text-xs text-gray-500">{f.wish_rejection_reason || "—"}</Td>,
   };
 
   return (
@@ -169,7 +167,7 @@ export function FamilyTableRow({
         <Fragment key={key}>{cells[key]}</Fragment>
       ))}
       <Td>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {!isDeletedView && f.deleted_at == null && (
             <Link
               to={fromReferrer ? `${route.adminFamilyPeople(f.id)}?from=referrer` : route.adminFamilyPeople(f.id)}

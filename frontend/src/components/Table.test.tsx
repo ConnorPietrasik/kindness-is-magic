@@ -1,0 +1,129 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Table } from "./Table";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const colWidths = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll("col")).map((col) => Number((col as HTMLElement).style.width.replace("px", "")));
+
+const rows = (
+  <>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Ada</td>
+        <td>Edit</td>
+      </tr>
+    </tbody>
+  </>
+);
+
+const stubWidth = (width: number) =>
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private cb: ResizeObserverCallback) {}
+      observe() {
+        this.cb([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      disconnect() {}
+    }
+  );
+
+describe("Table", () => {
+  it("leaves layout automatic when no widths are given", () => {
+    const { container } = render(<Table>{rows}</Table>);
+
+    expect(container.querySelector("colgroup")).toBeNull();
+    expect(container.querySelector("table")?.className).toContain("w-full");
+    expect(container.querySelector("table")?.style.width).toBe("");
+  });
+
+  it("fixes layout and sizes each column when widths are given", () => {
+    // jsdom reports no container width, so there is no slack to distribute.
+    const { container } = render(<Table columns={[180, 200]}>{rows}</Table>);
+
+    expect(container.querySelector("table")?.className).toContain("table-fixed");
+    expect(colWidths(container)).toEqual([180, 200]);
+    expect(container.querySelector("table")?.style.width).toBe("380px");
+    expect(container.querySelector("table")?.style.minWidth).toBe("380px");
+  });
+
+  it("gives leftover width to the last column so the table fills its container", () => {
+    stubWidth(600);
+
+    const { container } = render(<Table columns={[180, 200]}>{rows}</Table>);
+
+    expect(colWidths(container)).toEqual([180, 420]);
+    expect(container.querySelector("table")?.style.width).toBe("600px");
+  });
+
+  it("spreads leftover width evenly across the columns in spread mode", () => {
+    stubWidth(600);
+
+    const { container } = render(
+      <Table columns={[180, 200]} slackMode="spread">
+        {rows}
+      </Table>
+    );
+
+    // 220px of slack → 110 each; the rounding remainder lands on the last column
+    expect(colWidths(container)).toEqual([290, 310]);
+    expect(container.querySelector("table")?.style.width).toBe("600px");
+  });
+
+  it("in fit mode the table is exactly the sum of the column widths", () => {
+    // A wide container must not stretch the columns — fit ignores slack.
+    stubWidth(600);
+
+    const { container } = render(
+      <Table columns={[180, 200]} fit>
+        {rows}
+      </Table>
+    );
+
+    expect(colWidths(container)).toEqual([180, 200]);
+    expect(container.querySelector("table")?.style.width).toBe("380px");
+  });
+
+  it("hugs and centers the wrapper in fit mode so no blank card sits beside the table", () => {
+    const { container } = render(
+      <Table columns={[180, 200]} fit>
+        {rows}
+      </Table>
+    );
+
+    const wrapper = container.querySelector("div") as HTMLElement;
+    expect(wrapper.className).toContain("w-fit");
+    expect(wrapper.className).toContain("mx-auto");
+    expect(wrapper.className).toContain("max-w-full");
+  });
+
+  it("leaves the wrapper full-width outside fit mode", () => {
+    const { container } = render(<Table columns={[180, 200]}>{rows}</Table>);
+
+    const wrapper = container.querySelector("div") as HTMLElement;
+    expect(wrapper.className).not.toContain("w-fit");
+    expect(wrapper.className).not.toContain("mx-auto");
+  });
+
+  it("keeps its full width (and scrolls) when the columns don't fit", () => {
+    stubWidth(300);
+
+    const { container } = render(<Table columns={[400, 300]}>{rows}</Table>);
+
+    expect(colWidths(container)).toEqual([400, 300]);
+    expect(container.querySelector("table")?.style.width).toBe("700px");
+    expect(container.querySelector("table")?.style.minWidth).toBe("700px");
+    expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+});

@@ -343,7 +343,7 @@ describe("AdminThankYou", () => {
       });
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined, page: 1 }));
 
-      await user.type(screen.getByLabelText("Search by email, name, or family"), "test");
+      await user.type(screen.getByLabelText("Email, name, or family"), "test");
       await waitFor(() => {
         expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ search: "test", page: 1 }));
       });

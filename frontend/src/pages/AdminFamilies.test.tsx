@@ -683,7 +683,7 @@ describe("AdminFamilies — persisted view state", () => {
 
     // Filter + sort controls rehydrate
     expect(screen.getByLabelText("Verification status filter")).toHaveValue("rejected");
-    expect(screen.getByLabelText("Filter by family name")).toHaveValue("Johnson");
+    expect(screen.getByLabelText("Filter by Family Name")).toHaveValue("Johnson");
 
     // And the hydrated view drives the list request
     await waitFor(() => {
@@ -714,7 +714,7 @@ describe("AdminFamilies — persisted view state", () => {
     });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Search all fields"), "bed");
+    await user.type(screen.getByLabelText("Search every column"), "bed");
 
     expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilies:filters")!)).toEqual(expect.objectContaining({ search: "bed" }));
   });

@@ -16,7 +16,7 @@
  * Spreadsheet columns mirror the admin Manage Wishes pattern: per-column
  * filter inputs in the headers, click-to-sort (asc → desc → clear),
  * drag/arrow-key column rearranging with per-user persistence, and the
- * column-visibility gear. Each page persists under its own resource key.
+ * column-visibility menu in Table settings. Each page persists under its own resource key.
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -24,10 +24,12 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { useColumnWidths } from "../hooks/useColumnWidths";
 import { useCrudManager } from "../hooks/useCrudManager";
 import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
 import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
+import { useTableWidth } from "../hooks/useTableWidth";
 import { formatDateTime, normalizeUpdatePayload } from "../lib/utils";
 import {
   type PersonRole,
@@ -44,11 +46,10 @@ import {
 import type { ColumnDef } from "../types/columns";
 import { ActionsDropdown } from "./ActionsDropdown";
 import { BatchMarkPurchasedDialog } from "./BatchMarkPurchasedDialog";
+import { BulkActionsBar } from "./BulkActionsBar";
 import { Button } from "./Button";
 import { Card } from "./Card";
-import { ClearViewButton } from "./ClearViewButton";
 import { ColumnHeader } from "./ColumnHeader";
-import { ColumnToggle } from "./ColumnToggle";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DatePicker } from "./DatePicker";
 import { DisplayId } from "./DisplayId";
@@ -61,6 +62,7 @@ import { OptionalLabel } from "./OptionalLabel";
 import { Pagination } from "./Pagination";
 import { PageSpinner, Spinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "./Table";
+import { FilterField, TableToolbar, ViewControls } from "./TableToolbar";
 import { WishApprovalBadge } from "./WishApprovalBadge";
 import { WishTypeBadge } from "./WishTypeBadge";
 
@@ -517,6 +519,8 @@ export function AssignedGiftsView<
   // mark-purchased dialog's prefill fields) — see useColumnVisibility.
   const { visibleColumns, defs, apiColumns } = useColumnVisibility(columnResourceKey);
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder(columnResourceKey, visibleColumns);
+  const { widthFor, resizeProps } = useColumnWidths(columnResourceKey);
+  const { fitColumns } = useTableWidth(columnResourceKey);
 
   // Visible columns in the user's custom order — that order is the sheet
   // layout, and the body cells render in it too.
@@ -727,70 +731,83 @@ export function AssignedGiftsView<
   return (
     <>
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-violet-950">{title}</h2>
-        <div className="flex flex-wrap items-center gap-3">
-          <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-          {!isDefaultOrder && (
-            <Button variant="secondary" onClick={resetOrder}>
-              Reset order
-            </Button>
-          )}
-          <ColumnToggle resourceKey={columnResourceKey} />
-          <Button onClick={() => setBatchMarkOpen(true)} disabled={selectedIds.size === 0 || batchMarkMut.isPending}>
-            Mark purchased ({selectedIds.size})
-          </Button>
-          <Button
-            onClick={() => batchMarkPrintedMut.mutate(Array.from(selectedIds))}
-            disabled={selectedIds.size === 0 || batchMarkPrintedMut.isPending}
-          >
-            Mark printed ({selectedIds.size})
-          </Button>
-          <Button
-            onClick={() => batchUnmarkPrintedMut.mutate(Array.from(selectedIds))}
-            disabled={selectedIds.size === 0 || batchUnmarkPrintedMut.isPending}
-          >
-            Mark unprinted ({selectedIds.size})
-          </Button>
-          <Button onClick={() => onPrintWishCards(Array.from(selectedIds))} disabled={selectedIds.size === 0}>
-            Print wish cards ({selectedIds.size})
-          </Button>
-          <Button onClick={onPrintAllWishCards}>Print all assigned</Button>
-        </div>
+        <Button onClick={onPrintAllWishCards}>Print all assigned</Button>
       </div>
 
-      {/* Filters */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <FilterSelect
-          ariaLabel="Purchased filter"
-          value={view.purchased}
-          onChange={(purchased) => {
-            setView((v) => ({ ...v, purchased }));
-            resetPage();
-          }}
-          options={PURCHASED_FILTERS}
-        />
+      {/* Filters + view controls */}
+      <TableToolbar
+        actions={
+          <ViewControls
+            isViewNonDefault={isViewNonDefault}
+            onClearView={handleClearView}
+            isDefaultOrder={isDefaultOrder}
+            onResetOrder={resetOrder}
+            resourceKey={columnResourceKey}
+          />
+        }
+      >
+        <FilterField label="Purchased">
+          <FilterSelect
+            ariaLabel="Purchased filter"
+            value={view.purchased}
+            onChange={(purchased) => {
+              setView((v) => ({ ...v, purchased }));
+              resetPage();
+            }}
+            options={PURCHASED_FILTERS}
+          />
+        </FilterField>
 
-        <FilterSelect
-          ariaLabel="Wish type filter"
-          value={view.wishType}
-          onChange={(wishType) => {
-            setView((v) => ({ ...v, wishType }));
-            resetPage();
-          }}
-          options={WISH_TYPE_FILTERS}
-        />
+        <FilterField label="Gift type">
+          <FilterSelect
+            ariaLabel="Gift type filter"
+            value={view.wishType}
+            onChange={(wishType) => {
+              setView((v) => ({ ...v, wishType }));
+              resetPage();
+            }}
+            options={WISH_TYPE_FILTERS}
+          />
+        </FilterField>
 
-        <FilterInput
-          className="flex-1"
-          placeholder="Search wishes…"
-          ariaLabel="Search wishes"
-          value={view.search}
-          onChange={(search) => {
-            setView((v) => ({ ...v, search }));
-          }}
-        />
-      </div>
+        <FilterField label="Search every column" className="min-w-56 flex-1">
+          <FilterInput
+            className="w-full"
+            placeholder="Search every column…"
+            ariaLabel="Search every column"
+            value={view.search}
+            onChange={(search) => {
+              setView((v) => ({ ...v, search }));
+            }}
+          />
+        </FilterField>
+      </TableToolbar>
+
+      {/* Bulk actions */}
+      <BulkActionsBar count={selectedIds.size} onClear={() => setSelectedIds(new Set())}>
+        <Button onClick={() => setBatchMarkOpen(true)} disabled={selectedIds.size === 0 || batchMarkMut.isPending}>
+          Mark purchased ({selectedIds.size})
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => batchMarkPrintedMut.mutate(Array.from(selectedIds))}
+          disabled={selectedIds.size === 0 || batchMarkPrintedMut.isPending}
+        >
+          Mark printed ({selectedIds.size})
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => batchUnmarkPrintedMut.mutate(Array.from(selectedIds))}
+          disabled={selectedIds.size === 0 || batchUnmarkPrintedMut.isPending}
+        >
+          Mark unprinted ({selectedIds.size})
+        </Button>
+        <Button variant="secondary" onClick={() => onPrintWishCards(Array.from(selectedIds))} disabled={selectedIds.size === 0}>
+          Print wish cards ({selectedIds.size})
+        </Button>
+      </BulkActionsBar>
 
       {/* Table */}
       {wishes.length === 0 ? (
@@ -798,9 +815,9 @@ export function AssignedGiftsView<
           <p className="py-8 text-center text-gray-400">{emptyMessage}</p>
         </Card>
       ) : (
-        <Table>
+        <Table columns={[34, ...displayColumns.map((key) => widthFor(key)), 255]} fit={fitColumns}>
           <TableHead>
-            <Th>
+            <Th bare>
               <input
                 type="checkbox"
                 checked={wishes.length > 0 && wishes.every((w) => selectedIds.has(w.id))}
@@ -810,7 +827,7 @@ export function AssignedGiftsView<
               />
             </Th>
             {displayColumns.map((key) => (
-              <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy}>
+              <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, defByKey[key]?.label)}>
                 {key === "display_id" ? (
                   <span>ID</span>
                 ) : key === familyColumn.key && !familyColumn.sortable ? (
@@ -839,20 +856,20 @@ export function AssignedGiftsView<
               const approvalStatus = w.family_wish_approval_status ?? w.wish_approval_status;
               const wishCells: Record<string, React.ReactNode> = {
                 display_id: (
-                  <Td className="whitespace-nowrap font-mono text-xs">
+                  <Td className="font-mono text-xs">
                     {linkDisplayIds ? <DisplayId displayId={w.display_id} familyId={w.family_id ?? 0} /> : (w.display_id ?? "—")}
                   </Td>
                 ),
                 person_given_name: <Td>{w.person_given_name ?? "Family"}</Td>,
                 person_role: <Td>{w.person_role ? personRoleLabel(w.person_role) : "—"}</Td>,
                 person_age: <Td>{w.person_age ?? "—"}</Td>,
-                person_note: <Td className="max-w-xs text-xs truncate">{w.person_note || "—"}</Td>,
+                person_note: <Td className="text-xs">{w.person_note || "—"}</Td>,
                 [familyColumn.key]: <Td>{renderFamilyCell(w)}</Td>,
                 family_contact_name: <Td>{w.family_contact_name ?? "—"}</Td>,
-                family_phone_number: <Td className="whitespace-nowrap">{w.family_phone_number ?? "—"}</Td>,
-                family_address: <Td className="max-w-xs truncate">{w.family_address ?? "—"}</Td>,
-                family_bio: <Td className="max-w-xs truncate">{w.family_bio ?? "—"}</Td>,
-                family_referrer_notes: <Td className="max-w-xs text-xs truncate">{w.family_referrer_notes || "—"}</Td>,
+                family_phone_number: <Td>{w.family_phone_number ?? "—"}</Td>,
+                family_address: <Td>{w.family_address ?? "—"}</Td>,
+                family_bio: <Td>{w.family_bio ?? "—"}</Td>,
+                family_referrer_notes: <Td className="text-xs">{w.family_referrer_notes || "—"}</Td>,
                 family_cash_only: (
                   <Td>
                     {w.family_cash_only ? (
@@ -866,18 +883,16 @@ export function AssignedGiftsView<
                 ),
                 family_wish_approval_status: <Td>{approvalStatus ? <WishApprovalBadge status={approvalStatus} /> : "—"}</Td>,
                 referrer_name: <Td>{w.referrer_name ?? "—"}</Td>,
-                referrer_phone_number: <Td className="whitespace-nowrap">{w.referrer_phone_number ?? "—"}</Td>,
+                referrer_phone_number: <Td>{w.referrer_phone_number ?? "—"}</Td>,
                 referrer_pickup_window: (
-                  <Td className="whitespace-nowrap text-xs">
-                    {w.referrer_pickup_window ? new Date(w.referrer_pickup_window).toLocaleDateString() : "—"}
-                  </Td>
+                  <Td className="text-xs">{w.referrer_pickup_window ? new Date(w.referrer_pickup_window).toLocaleDateString() : "—"}</Td>
                 ),
                 type: (
                   <Td>
                     <WishTypeBadge type={w.type} />
                   </Td>
                 ),
-                description: <Td className="max-w-xs truncate">{w.description}</Td>,
+                description: <Td>{w.description}</Td>,
                 size: <Td>{w.size ?? "—"}</Td>,
                 color: <Td>{w.color ?? "—"}</Td>,
                 assigned_to: <Td>{w.assigned_to_name ?? "—"}</Td>,
@@ -903,19 +918,17 @@ export function AssignedGiftsView<
                     )}
                   </Td>
                 ),
-                created_at: (
-                  <Td className="whitespace-nowrap text-xs text-gray-500">{w.created_at ? formatDateTime(w.created_at) : "—"}</Td>
-                ),
-                purchased_where: <Td className="max-w-xs text-xs truncate">{w.purchased_where || "—"}</Td>,
+                created_at: <Td className="text-xs text-gray-500">{w.created_at ? formatDateTime(w.created_at) : "—"}</Td>,
+                purchased_where: <Td className="text-xs">{w.purchased_where || "—"}</Td>,
                 received_at: (
                   <Td className="text-xs text-gray-500">{w.received_at ? new Date(w.received_at).toLocaleDateString() : "—"}</Td>
                 ),
-                purchaser_note: <Td className="max-w-xs text-xs truncate">{w.purchaser_note || "—"}</Td>,
+                purchaser_note: <Td className="text-xs">{w.purchaser_note || "—"}</Td>,
               };
               return (
                 <React.Fragment key={w.id}>
                   <Tr>
-                    <Td>
+                    <Td bare>
                       <input
                         type="checkbox"
                         checked={selectedIds.has(w.id)}
@@ -928,7 +941,7 @@ export function AssignedGiftsView<
                       <React.Fragment key={key}>{wishCells[key]}</React.Fragment>
                     ))}
                     <Td>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <Button
                           variant="secondary"
                           size="sm"

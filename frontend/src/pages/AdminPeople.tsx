@@ -13,7 +13,6 @@ import { ActionsDropdown } from "../components/ActionsDropdown";
 import { Button } from "../components/Button";
 import { ClearViewButton } from "../components/ClearViewButton";
 import { ColumnHeader } from "../components/ColumnHeader";
-import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
 import { DisplayId } from "../components/DisplayId";
@@ -27,10 +26,12 @@ import { Pagination } from "../components/Pagination";
 import { PersonForm } from "../components/PersonForm";
 import { PageSpinner, Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { FilterField, FilterGroup, FilterHint, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { WishCellAdult, WishCellType } from "../components/WishCell";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useCrudManager } from "../hooks/useCrudManager";
 import { useCrudTabs } from "../hooks/useCrudTabs";
 import { useDebouncedState } from "../hooks/useDebouncedState";
@@ -143,9 +144,10 @@ export default function AdminPeople() {
   const [pendingFamilyRestore, setPendingFamilyRestore] = useState<{ personId: number; familyId: number } | null>(null);
 
   // Column visibility + user column order
-  const { visibleColumns, apiColumns } = useColumnVisibility("adminPeople");
+  const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminPeople");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminPeople", visibleColumns);
-  const { widthClass } = useTableWidth("adminPeople");
+  const { widthFor, resizeProps } = useColumnWidths("adminPeople");
+  const { widthClass, fitColumns } = useTableWidth("adminPeople");
 
   // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
@@ -364,22 +366,25 @@ export default function AdminPeople() {
 
   const people = listData?.people ?? [];
 
-  // Header cells per column key (filter inputs / sort button stay inline).
+  // Header cells per column key; unsortable columns render plain text (`sortable={false}`).
+  const columnSearch = { given_name: view.searchName, wishes: view.searchWish, role: view.searchRole, note: view.searchNote };
+  const setColumnSearch = (key: string, value: string) => {
+    if (key === "given_name") setView((v) => ({ ...v, searchName: value }));
+    else if (key === "wishes") setView((v) => ({ ...v, searchWish: value }));
+    else if (key === "role") setView((v) => ({ ...v, searchRole: value }));
+    else if (key === "note") setView((v) => ({ ...v, searchNote: value }));
+  };
   const peopleHeaders: Record<string, React.ReactNode> = {
     display_id: "ID",
     given_name: (
-      <div className="flex flex-col gap-1">
-        <span>Name</span>
-        <input
-          type="text"
-          placeholder="Filter…"
-          aria-label="Filter by name"
-          value={view.searchName}
-          onChange={(e) => setView((v) => ({ ...v, searchName: e.target.value }))}
-          className="w-full rounded border border-gray-200 px-1.5 py-0.5 text-xs outline-none transition-colors focus:border-btn-start focus:ring-1 focus:ring-btn-start/20"
-          autoComplete="off"
-        />
-      </div>
+      <ColumnHeader
+        label="Name"
+        field="given_name"
+        searchKind="text"
+        sortable={false}
+        columnSearch={columnSearch}
+        onSearchChange={setColumnSearch}
+      />
     ),
     age: (
       <ColumnHeader
@@ -392,50 +397,39 @@ export default function AdminPeople() {
       />
     ),
     wishes: (
-      <div className="flex flex-col gap-1">
-        <span>Wishes (Practical + Fun)</span>
-        <input
-          type="text"
-          placeholder="Filter wishes…"
-          aria-label="Filter by wishes"
-          value={view.searchWish}
-          onChange={(e) => setView((v) => ({ ...v, searchWish: e.target.value }))}
-          className="w-full rounded border border-gray-200 px-1.5 py-0.5 text-xs outline-none transition-colors focus:border-btn-start focus:ring-1 focus:ring-btn-start/20"
-          autoComplete="off"
-        />
-      </div>
+      <ColumnHeader
+        label="Wishes (Practical + Fun)"
+        field="wishes"
+        searchKind="text"
+        sortable={false}
+        columnSearch={columnSearch}
+        onSearchChange={setColumnSearch}
+      />
     ),
     family_id: "Family",
     role: (
-      <div className="flex flex-col gap-1">
-        <span>Role</span>
-        <input
-          type="text"
-          placeholder="Filter…"
-          aria-label="Filter by role"
-          value={view.searchRole}
-          onChange={(e) => setView((v) => ({ ...v, searchRole: e.target.value }))}
-          className="w-full rounded border border-gray-200 px-1.5 py-0.5 text-xs outline-none transition-colors focus:border-btn-start focus:ring-1 focus:ring-btn-start/20"
-          autoComplete="off"
-        />
-      </div>
+      <ColumnHeader
+        label="Role"
+        field="role"
+        searchKind="text"
+        sortable={false}
+        columnSearch={columnSearch}
+        onSearchChange={setColumnSearch}
+      />
     ),
     note: (
-      <div className="flex flex-col gap-1">
-        <span>Note</span>
-        <input
-          type="text"
-          placeholder="Filter…"
-          aria-label="Filter by note"
-          value={view.searchNote}
-          onChange={(e) => setView((v) => ({ ...v, searchNote: e.target.value }))}
-          className="w-full rounded border border-gray-200 px-1.5 py-0.5 text-xs outline-none transition-colors focus:border-btn-start focus:ring-1 focus:ring-btn-start/20"
-          autoComplete="off"
-        />
-      </div>
+      <ColumnHeader
+        label="Note"
+        field="note"
+        searchKind="text"
+        sortable={false}
+        columnSearch={columnSearch}
+        onSearchChange={setColumnSearch}
+      />
     ),
     created_at: "Created",
   };
+  const personLabels: Record<string, string> = columnLabels(defs);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -443,70 +437,91 @@ export default function AdminPeople() {
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
         {/* Header */}
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-violet-950">Manage People</h2>
-          <div className="flex items-center gap-3">
-            <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-            {!isDeletedView && !isDefaultOrder && (
-              <Button variant="secondary" onClick={resetOrder}>
-                Reset order
-              </Button>
-            )}
-            {!isDeletedView && <ColumnToggle resourceKey="adminPeople" />}
-            {!isDeletedView && <Button onClick={openCreate}>+ Add person</Button>}
-          </div>
+          {!isDeletedView && <Button onClick={openCreate}>+ Add person</Button>}
         </div>
 
         {/* Tabs */}
         <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
 
-        {/* Filters */}
-        {!isDeletedView && (
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Button
-              type="button"
-              variant={view.newestFirst ? "primary" : "secondary"}
-              aria-pressed={view.newestFirst}
-              onClick={handleNewestToggle}
-            >
-              Newest first
-            </Button>
-            <FilterSelect
-              ariaLabel="Family filter"
-              value={view.familyId != null ? String(view.familyId) : ""}
-              onChange={(value) => {
-                setView((v) => ({ ...v, familyId: value ? parseInt(value, 10) : null }));
-                pagination.goToPage(1);
-              }}
-              options={[{ value: "", label: "All families" }, ...families.map((f) => ({ value: String(f.id), label: f.family_name }))]}
-            />
-            <FilterInput
-              className="flex-1"
-              placeholder="Search all fields…"
-              ariaLabel="Search all fields"
-              value={view.search}
-              onChange={(search) => setView((v) => ({ ...v, search }))}
-            />
-            <FilterInput
-              className="w-24"
-              type="number"
-              min={0}
-              placeholder="Min age"
-              ariaLabel="Minimum age"
-              value={view.minAge}
-              onChange={(minAge) => setView((v) => ({ ...v, minAge }))}
-            />
-            <FilterInput
-              className="w-24"
-              type="number"
-              min={0}
-              placeholder="Max age"
-              ariaLabel="Maximum age"
-              value={view.maxAge}
-              onChange={(maxAge) => setView((v) => ({ ...v, maxAge }))}
-            />
-          </div>
-        )}
+        {/* Filters + view controls (deleted tab: escape hatch only) */}
+        <TableToolbar
+          actions={
+            isDeletedView ? (
+              <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
+            ) : (
+              <ViewControls
+                isViewNonDefault={isViewNonDefault}
+                onClearView={handleClearView}
+                isDefaultOrder={isDefaultOrder}
+                onResetOrder={resetOrder}
+                resourceKey="adminPeople"
+              >
+                <Button
+                  type="button"
+                  variant={view.newestFirst ? "primary" : "secondary"}
+                  aria-pressed={view.newestFirst}
+                  onClick={handleNewestToggle}
+                >
+                  Newest first
+                </Button>
+              </ViewControls>
+            )
+          }
+        >
+          {!isDeletedView && (
+            <>
+              <FilterField label="Search every column" className="min-w-56 flex-1">
+                <FilterInput
+                  className="w-full"
+                  placeholder="Search every column…"
+                  ariaLabel="Search every column"
+                  value={view.search}
+                  onChange={(search) => setView((v) => ({ ...v, search }))}
+                />
+              </FilterField>
+
+              <FilterField label="Family">
+                <FilterSelect
+                  ariaLabel="Family filter"
+                  value={view.familyId != null ? String(view.familyId) : ""}
+                  onChange={(value) => {
+                    setView((v) => ({ ...v, familyId: value ? parseInt(value, 10) : null }));
+                    pagination.goToPage(1);
+                  }}
+                  options={[{ value: "", label: "All families" }, ...families.map((f) => ({ value: String(f.id), label: f.family_name }))]}
+                />
+              </FilterField>
+
+              <FilterField label="Age" hint="min — max">
+                <FilterGroup>
+                  <FilterInput
+                    className="w-20"
+                    type="number"
+                    min={0}
+                    compact
+                    placeholder="Min"
+                    ariaLabel="Minimum age"
+                    value={view.minAge}
+                    onChange={(minAge) => setView((v) => ({ ...v, minAge }))}
+                  />
+                  <FilterHint>—</FilterHint>
+                  <FilterInput
+                    className="w-20"
+                    type="number"
+                    min={0}
+                    compact
+                    placeholder="Max"
+                    ariaLabel="Maximum age"
+                    value={view.maxAge}
+                    onChange={(maxAge) => setView((v) => ({ ...v, maxAge }))}
+                  />
+                </FilterGroup>
+              </FilterField>
+            </>
+          )}
+        </TableToolbar>
 
         {/* Tab panel content */}
         <div role="tabpanel">
@@ -525,10 +540,26 @@ export default function AdminPeople() {
           )}
 
           {/* Table — always rendered so column headers / filters stay visible */}
-          <Table>
+          <Table
+            columns={[
+              ...displayColumns.flatMap((key) =>
+                // "wishes" spans two sub-columns, so it owns two <col> entries
+                key === "wishes" ? [Math.round(widthFor(key) / 2), Math.round(widthFor(key) / 2)] : [widthFor(key)]
+              ),
+              200,
+            ]}
+            fit={fitColumns}
+          >
             <TableHead>
               {displayColumns.map((key) => (
-                <DraggableTh key={key} unit={[key]} colSpan={key === "wishes" ? 2 : undefined} onReorder={reorder} onMoveBy={moveBy}>
+                <DraggableTh
+                  key={key}
+                  unit={[key]}
+                  colSpan={key === "wishes" ? 2 : undefined}
+                  onReorder={reorder}
+                  onMoveBy={moveBy}
+                  {...resizeProps(key, personLabels[key])}
+                >
                   {peopleHeaders[key]}
                 </DraggableTh>
               ))}
@@ -548,7 +579,7 @@ export default function AdminPeople() {
                 people.map((p) => {
                   const personCells: Record<string, React.ReactNode> = {
                     display_id: (
-                      <Td className="whitespace-nowrap text-xs text-gray-400">
+                      <Td className="text-xs text-gray-400">
                         <DisplayId displayId={p.display_id} familyId={p.family_id} />
                       </Td>
                     ),
@@ -576,7 +607,7 @@ export default function AdminPeople() {
                       </Td>
                     ),
                     role: <Td>{personRoleLabel(p.role)}</Td>,
-                    note: <Td className="max-w-xs text-xs truncate">{p.note || "—"}</Td>,
+                    note: <Td className="text-xs">{p.note || "—"}</Td>,
                     created_at: <Td className="text-xs text-gray-500">{new Date(p.created_at).toLocaleDateString()}</Td>,
                   };
                   return (
@@ -586,7 +617,7 @@ export default function AdminPeople() {
                           <Fragment key={key}>{personCells[key]}</Fragment>
                         ))}
                         <Td>
-                          <div className="flex gap-2">
+                          <div className="flex flex-wrap gap-2">
                             {!isDeletedView && p.deleted_at == null && (
                               <>
                                 <Button

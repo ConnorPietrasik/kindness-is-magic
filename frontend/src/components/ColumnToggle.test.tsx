@@ -12,11 +12,11 @@ afterEach(() => {
 describe("ColumnToggle", () => {
   it("opens popover on button click", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ColumnToggle resourceKey="adminReferrers" />);
+    render(<ColumnToggle resourceKey="adminReferrers" />);
 
-    const button = container.querySelector("button[aria-label='Toggle columns']");
+    const button = screen.getByRole("button", { name: "Table settings" });
     expect(button).toBeInTheDocument();
-    await user.click(button!);
+    await user.click(button);
 
     expect(screen.getByText("Columns")).toBeInTheDocument();
     expect(screen.getByText("Name")).toBeInTheDocument();
@@ -27,7 +27,7 @@ describe("ColumnToggle", () => {
     const user = userEvent.setup();
     render(<ColumnToggle resourceKey="adminReferrers" />);
 
-    const button = screen.getByLabelText("Toggle columns");
+    const button = screen.getByRole("button", { name: "Table settings" });
     await user.click(button);
 
     const phoneCheckbox = screen.getByLabelText("Phone");
@@ -44,7 +44,7 @@ describe("ColumnToggle", () => {
     const user = userEvent.setup();
     render(<ColumnToggle resourceKey="adminReferrers" />);
 
-    const button = screen.getByLabelText("Toggle columns");
+    const button = screen.getByRole("button", { name: "Table settings" });
     await user.click(button);
 
     const phoneCheckbox = screen.getByLabelText("Phone");
@@ -61,7 +61,7 @@ describe("ColumnToggle", () => {
     const user = userEvent.setup();
     render(<ColumnToggle resourceKey="adminReferrers" />);
 
-    const button = screen.getByLabelText("Toggle columns");
+    const button = screen.getByRole("button", { name: "Table settings" });
     await user.click(button);
     expect(screen.getByText("Columns")).toBeInTheDocument();
 
@@ -91,7 +91,7 @@ describe("ColumnToggle", () => {
 
     render(<ColumnToggle resourceKey="adminReferrers" />);
 
-    const button = screen.getByLabelText("Toggle columns");
+    const button = screen.getByRole("button", { name: "Table settings" });
     await user.click(button);
 
     const resetButton = screen.getByRole("button", { name: "Reset" });
@@ -124,7 +124,7 @@ describe("ColumnToggle", () => {
 
     render(<ColumnToggle resourceKey="adminReferrers" />);
 
-    const button = screen.getByLabelText("Toggle columns");
+    const button = screen.getByRole("button", { name: "Table settings" });
     await user.click(button);
 
     const phoneCheckbox = screen.getByLabelText("Phone");
@@ -146,7 +146,7 @@ describe("ColumnToggle", () => {
     const user = userEvent.setup();
     render(<ColumnToggle resourceKey="adminReferrers" />);
 
-    const button = screen.getByLabelText("Toggle columns");
+    const button = screen.getByRole("button", { name: "Table settings" });
     await user.click(button);
 
     expect(screen.getByText("Width")).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe("ColumnToggle", () => {
     const user = userEvent.setup();
     render(<ColumnToggle resourceKey="adminReferrers" />);
 
-    const button = screen.getByLabelText("Toggle columns");
+    const button = screen.getByRole("button", { name: "Table settings" });
     await user.click(button);
 
     // Select "Wide" width
@@ -183,7 +183,7 @@ describe("ColumnToggle", () => {
     localStorage.setItem("kim:tableWidth:purchaserAssignedGifts", "fit");
     render(<ColumnToggle resourceKey="purchaserAssignedGifts" />);
 
-    const button = screen.getByLabelText("Toggle columns");
+    const button = screen.getByRole("button", { name: "Table settings" });
     await user.click(button);
     await user.click(screen.getByRole("button", { name: "Reset" }));
 
@@ -197,7 +197,7 @@ describe("ColumnToggle", () => {
 
     render(<ColumnToggle resourceKey="adminReferrers" />);
 
-    const button = screen.getByLabelText("Toggle columns");
+    const button = screen.getByRole("button", { name: "Table settings" });
     await user.click(button);
 
     const fitButton = screen.getByText("Fit");
@@ -212,5 +212,44 @@ describe("ColumnToggle", () => {
     expect(callArg.detail.mode).toBe("fit");
 
     window.removeEventListener("kim:table-width-change", handler);
+  });
+
+  it("is labelled by its visible Table settings text", async () => {
+    const user = userEvent.setup();
+    render(<ColumnToggle resourceKey="adminReferrers" />);
+
+    // The visible label IS the accessible name (no aria-label override)
+    const button = screen.getByRole("button", { name: "Table settings" });
+    expect(button).toHaveTextContent("Table settings");
+
+    await user.click(button);
+    expect(screen.getByRole("button", { name: "Apply" })).toBeInTheDocument();
+  });
+
+  it("counts resized columns and explains the drag when there are none", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("kim:columnWidths:adminReferrers", JSON.stringify({ name: 240 }));
+    render(<ColumnToggle resourceKey="adminReferrers" />);
+
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
+    expect(screen.getByText("1 resized")).toBeInTheDocument();
+
+    cleanup();
+    localStorage.removeItem("kim:columnWidths:adminReferrers");
+    render(<ColumnToggle resourceKey="adminReferrers" />);
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
+    expect(screen.getByText(/Drag a column edge to resize it/)).toBeInTheDocument();
+  });
+
+  it("Reset restores column widths too", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("kim:columnWidths:adminReferrers", JSON.stringify({ name: 240 }));
+    render(<ColumnToggle resourceKey="adminReferrers" />);
+
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+
+    // No overrides left → the entry is removed, not written back as "{}"
+    expect(localStorage.getItem("kim:columnWidths:adminReferrers")).toBeNull();
   });
 });

@@ -12,7 +12,6 @@ import { useParams } from "react-router-dom";
 import { AdminEmailComposer, type EmailRecipientOption } from "../components/AdminEmailComposer";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
-import { ColumnToggle } from "../components/ColumnToggle";
 import { DraggableTh } from "../components/DraggableTh";
 import { defaultFamilyForm, defaultReferrerForm } from "../components/defaults";
 import { FamilyForm } from "../components/FamilyForm";
@@ -28,8 +27,10 @@ import { MutationErrors } from "../components/MutationErrors";
 import { ReferrerForm } from "../components/ReferrerForm";
 import { Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useDeliveryUsers } from "../hooks/useDeliveryUsers";
 import { useTableWidth } from "../hooks/useTableWidth";
 import { useWishLockActions } from "../hooks/useWishLockActions";
@@ -121,11 +122,12 @@ function ReferrerFamiliesPage({ refIdNum }: { refIdNum: number }) {
   // Delivery users lookup (for dropdown)
   const { deliveryUserMap, deliveryUsersLoading } = useDeliveryUsers();
 
-  // Column visibility + user column order (shared with the main families
-  // page — same column registry, so one order applies to both tables).
-  const { visibleColumns, apiColumns } = useColumnVisibility("adminFamilies");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminFamilies", visibleColumns);
-  const { widthClass } = useTableWidth("adminFamilies");
+  // Column visibility + user column order — this page's own view of the
+  // families column set (separate from the main families page's; an admin
+  // may use the two tables for different purposes).
+  const { visibleColumns, apiColumns } = useColumnVisibility("adminReferrerFamilies");
+  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminReferrerFamilies", visibleColumns);
+  const { widthClass } = useTableWidth("adminReferrerFamilies");
 
   // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
@@ -135,20 +137,21 @@ function ReferrerFamiliesPage({ refIdNum }: { refIdNum: number }) {
       <HeaderBar left={<BackLink to={ROUTES.ADMIN_REFERRERS} label="Referrers" />} />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-6">
           <h2 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Referrer &amp; Families</h2>
-          <div className="flex items-center gap-3">
-            {!isDefaultOrder && (
-              <Button variant="secondary" onClick={resetOrder}>
-                Reset order
-              </Button>
-            )}
-            <ColumnToggle resourceKey="adminFamilies" />
-            <Button variant="secondary" onClick={() => setSendEmailTarget({ type: "referrer" })}>
-              Send email
-            </Button>
-          </div>
         </div>
+
+        {/* View controls (no filters on this page — the families table lives
+            inside the hierarchical view below the referrer card) */}
+        <TableToolbar
+          actions={
+            <ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminReferrerFamilies">
+              <Button variant="secondary" onClick={() => setSendEmailTarget({ type: "referrer" })}>
+                Send email
+              </Button>
+            </ViewControls>
+          }
+        />
 
         <HierarchicalManage
           parent={{
@@ -368,6 +371,10 @@ function FamiliesTable({
   onSendEmail: (id: number) => void;
   isLockActionPending: boolean;
 }) {
+  // This page's own width preference (separate view of the families column set).
+  const { widthFor, resizeProps, defs } = useColumnWidths("adminReferrerFamilies");
+  const { fitColumns } = useTableWidth("adminReferrerFamilies");
+  const labels = columnLabels(defs);
   if (rows.length === 0) {
     return (
       <Card>
@@ -379,11 +386,11 @@ function FamiliesTable({
   }
 
   return (
-    <Table>
-      {/* Columns render in the shared "adminFamilies" user order (same registry as the main families page). */}
+    <Table columns={[...displayColumns.map((key) => widthFor(key)), 220]} fit={fitColumns}>
+      {/* Columns render in this page's own user order (same column set as the main families page). */}
       <TableHead>
         {displayColumns.map((key) => (
-          <DraggableTh key={key} unit={[key]} onReorder={onReorder} onMoveBy={onMoveBy}>
+          <DraggableTh key={key} unit={[key]} onReorder={onReorder} onMoveBy={onMoveBy} {...resizeProps(key, labels[key])}>
             {familyHeaders[key]}
           </DraggableTh>
         ))}

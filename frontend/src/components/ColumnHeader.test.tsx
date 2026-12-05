@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ColumnHeader } from "./ColumnHeader";
 
@@ -56,5 +57,46 @@ describe("ColumnHeader", () => {
     const descArrow = screen.getByRole("button", { name: "Sort by Purchased, descending" }).querySelector("span");
     expect(descArrow).toHaveTextContent("↓");
     expect(descArrow).toHaveClass("text-gray-800");
+  });
+
+  it("renders the label as plain text with no sort affordance when sortable is false", () => {
+    const { container } = render(
+      <ColumnHeader
+        label="Family Name"
+        field="family_name"
+        searchKind="text"
+        sortable={false}
+        columnSearch={{ family_name: "" }}
+        onSearchChange={vi.fn()}
+      />
+    );
+
+    // No sort button and no arrow — the caption is inert text
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(container).toHaveTextContent("Family Name");
+    expect(container).not.toHaveTextContent("⇅");
+
+    // The per-column filter still renders and works
+    const input = screen.getByLabelText("Filter by Family Name");
+    expect(input).toHaveValue("");
+  });
+
+  it("wires the unsortable header's filter input to onSearchChange", async () => {
+    const onSearchChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ColumnHeader
+        label="Phone"
+        field="phone_number"
+        searchKind="text"
+        sortable={false}
+        columnSearch={{ phone_number: "555" }}
+        onSearchChange={onSearchChange}
+      />
+    );
+
+    await user.type(screen.getByLabelText("Filter by Phone"), "1");
+
+    expect(onSearchChange).toHaveBeenCalledWith("phone_number", "5551");
   });
 });

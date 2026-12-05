@@ -218,7 +218,7 @@ test.describe("Invite and self-registration", () => {
           assertion waits on the row rather than on the keystroke) ── */
     await adminPage.goto("/admin/invite-codes");
     await expect(adminPage.getByRole("heading", { name: "Invite Codes" })).toBeVisible();
-    await adminPage.getByLabel("Search by code or email").fill(inviteCode);
+    await adminPage.getByLabel("Code or email").fill(inviteCode);
 
     const row = adminPage.getByRole("row").filter({ hasText: inviteCode });
     await expect(row).toBeVisible({ timeout: 15_000 });
@@ -310,7 +310,7 @@ test.describe("Invite and self-registration", () => {
 
     /* ── Invite Codes page (search is debounced ~1s, so wait on the row) ── */
     await adminPage.goto("/admin/invite-codes");
-    await adminPage.getByLabel("Search by code or email").fill(inviteCode);
+    await adminPage.getByLabel("Code or email").fill(inviteCode);
 
     const row = adminPage.getByRole("row").filter({ hasText: inviteCode });
     await expect(row).toBeVisible({ timeout: 15_000 });
@@ -345,7 +345,7 @@ test.describe("Invite and self-registration", () => {
        The original invite email shares the recipient, so narrow to the
        reminder kind (its label is unique to this row in the search). */
     await adminPage.goto("/admin/emails");
-    await adminPage.getByLabel("Search by recipient email").fill(`e2e-remind-${SUFFIX}@example.com`);
+    await adminPage.getByLabel("Recipient email").fill(`e2e-remind-${SUFFIX}@example.com`);
     const logRow = adminPage
       .getByRole("row")
       .filter({ hasText: `e2e-remind-${SUFFIX}@example.com` })
@@ -424,7 +424,7 @@ test.describe.serial("Referrer family invites + sent email log", () => {
     await expect(adminPage.getByRole("heading", { name: "Emails" })).toBeVisible();
 
     /* Search narrows the log down to this row (parallel tests add other rows) */
-    await adminPage.getByLabel("Search by recipient email").fill(inviteeEmail);
+    await adminPage.getByLabel("Recipient email").fill(inviteeEmail);
     const adminRow = adminPage.getByRole("row").filter({ hasText: inviteeEmail });
     await expect(adminRow).toBeVisible({ timeout: 10_000 });
     await expect(adminRow).toContainText("Family Invite");
@@ -494,7 +494,7 @@ test.describe.serial("Referrer family invites + sent email log", () => {
     await adminPage2.goto("/admin/emails");
     await expect(adminPage2.getByRole("heading", { name: "Emails" })).toBeVisible();
 
-    await adminPage2.getByLabel("Search by recipient email").fill(inviteeEmail);
+    await adminPage2.getByLabel("Recipient email").fill(inviteeEmail);
     const adminRow = adminPage2.getByRole("row").filter({ hasText: inviteeEmail });
     await expect(adminRow).toBeVisible({ timeout: 10_000 });
     await expect(adminRow).toContainText("Family Invite");

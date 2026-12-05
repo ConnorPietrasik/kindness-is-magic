@@ -12,7 +12,6 @@ import { ActionsDropdown } from "../components/ActionsDropdown";
 import { AdminEmailComposer, type EmailRecipientOption } from "../components/AdminEmailComposer";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
-import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
@@ -30,10 +29,12 @@ import { MutationErrors } from "../components/MutationErrors";
 import { PersonForm } from "../components/PersonForm";
 import { Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { TableToolbar, ViewControls } from "../components/TableToolbar";
 import { WishCellAdult, WishCellType, wishText } from "../components/WishCell";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useDeliveryUsers } from "../hooks/useDeliveryUsers";
 import { useReferrersDropdown } from "../hooks/useDropdowns";
 import { useTableWidth } from "../hooks/useTableWidth";
@@ -153,22 +154,16 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
     enabled: sendEmailOpen && familyReferrerId != null,
   });
 
-  // Column visibility + user column order (shared with the main people
-  // page — same column registry, so one order applies to both tables).
-  // This per-family sub-table omits the Family column (context already
-  // implies it), so both render order and keyboard stepping skip it.
-  const { visibleColumns, apiColumns } = useColumnVisibility("adminPeople");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder(
-    "adminPeople",
-    visibleColumns.filter((k) => k !== "family_id")
-  );
-  const { widthClass } = useTableWidth("adminPeople");
+  // Column visibility + user column order — this page's own view of the
+  // people column set (separate from the main people page's; an admin may
+  // use the two tables for different purposes). The registry omits the
+  // Family column — the page is already about one family.
+  const { visibleColumns, apiColumns } = useColumnVisibility("adminFamilyPeople");
+  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminFamilyPeople", visibleColumns);
+  const { widthClass } = useTableWidth("adminFamilyPeople");
 
   // Visible columns in the user's custom order (drives header + row render).
-  const displayColumns = useMemo(
-    () => orderedKeys.filter((k) => visibleColumns.includes(k) && k !== "family_id"),
-    [orderedKeys, visibleColumns]
-  );
+  const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
 
   // Back link: go to referrer's families page only if that's where we came from
   const backLinkTo =
@@ -222,20 +217,21 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
       />
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-6">
           <h2 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Family &amp; People</h2>
-          <div className="flex items-center gap-3">
-            {!isDefaultOrder && (
-              <Button variant="secondary" onClick={resetOrder}>
-                Reset order
-              </Button>
-            )}
-            <ColumnToggle resourceKey="adminPeople" />
-            <Button variant="secondary" onClick={() => setSendEmailOpen(true)}>
-              Send email
-            </Button>
-          </div>
         </div>
+
+        {/* View controls (no filters on this page — the people table lives
+            inside the hierarchical view below the family card) */}
+        <TableToolbar
+          actions={
+            <ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminFamilyPeople">
+              <Button variant="secondary" onClick={() => setSendEmailOpen(true)}>
+                Send email
+              </Button>
+            </ViewControls>
+          }
+        />
 
         <HierarchicalManage
           parent={{
@@ -558,8 +554,22 @@ function PeopleTable({
   onMoveBy: (unit: string[], delta: -1 | 1) => void;
 }) {
   const actionColSpan = displayColumns.length + 1 + (displayColumns.includes("wishes") ? 1 : 0);
+  // This page's own width preference (separate view of the people column set).
+  const { widthFor, resizeProps, defs } = useColumnWidths("adminFamilyPeople");
+  const { fitColumns } = useTableWidth("adminFamilyPeople");
+  const labels = columnLabels(defs);
   return (
-    <Table className="mb-6">
+    <Table
+      className="mb-6"
+      fit={fitColumns}
+      columns={[
+        ...displayColumns.flatMap((key) =>
+          // "wishes" is two table columns (one header each) under one unit
+          key === "wishes" ? [Math.round(widthFor(key) / 2), Math.round(widthFor(key) / 2)] : [widthFor(key)]
+        ),
+        200,
+      ]}
+    >
       {rows.length === 0 ? (
         <TableBody>
           <Tr>
@@ -575,16 +585,21 @@ function PeopleTable({
               key === "wishes" ? (
                 // The two wish headers share one unit so they always move
                 // together (adult rows span both with one colSpan=2 cell).
+                // Only the pair's right edge ("Fun Wish") carries the resize
+                // handle: the pair has one stored width, so a handle at the
+                // midpoint would drag at half the cursor speed, and a
+                // per-side handle isn't representable — the right-edge handle
+                // tracks 1:1 and resizes the whole pair.
                 <React.Fragment key={key}>
                   <DraggableTh unit={["wishes"]} onReorder={onReorder} onMoveBy={onMoveBy}>
                     Practical Wish
                   </DraggableTh>
-                  <DraggableTh unit={["wishes"]} onReorder={onReorder} onMoveBy={onMoveBy}>
+                  <DraggableTh unit={["wishes"]} onReorder={onReorder} onMoveBy={onMoveBy} {...resizeProps("wishes", "Wishes")}>
                     Fun Wish
                   </DraggableTh>
                 </React.Fragment>
               ) : (
-                <DraggableTh key={key} unit={[key]} onReorder={onReorder} onMoveBy={onMoveBy}>
+                <DraggableTh key={key} unit={[key]} onReorder={onReorder} onMoveBy={onMoveBy} {...resizeProps(key, labels[key])}>
                   {personHeaders[key]}
                 </DraggableTh>
               )
@@ -597,7 +612,7 @@ function PeopleTable({
               // colSpan=2 cell, children get one cell per wish type.
               const personCells: Record<string, React.ReactNode> = {
                 display_id: (
-                  <Td className="whitespace-nowrap text-xs text-gray-400">
+                  <Td className="text-xs text-gray-400">
                     <DisplayId displayId={p.display_id} familyId={p.family_id} />
                   </Td>
                 ),
@@ -613,7 +628,7 @@ function PeopleTable({
                     </>
                   ),
                 role: <Td>{personRoleLabel(p.role)}</Td>,
-                note: <Td className="max-w-xs text-xs truncate">{p.note || "—"}</Td>,
+                note: <Td className="text-xs">{p.note || "—"}</Td>,
                 created_at: <Td className="text-xs text-gray-500">{new Date(p.created_at).toLocaleDateString()}</Td>,
               };
               return (

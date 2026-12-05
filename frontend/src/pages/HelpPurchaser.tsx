@@ -65,9 +65,9 @@ export default function HelpPurchaser() {
               </p>
               <h3>Bulk actions and edits</h3>
               <p>
-                Bought a whole family's list in one trip? Check several rows and click the <strong>Mark purchased</strong> button at the top
-                right to mark them together. Use <strong>Edit</strong> on a row to update the received date or your note, and the filters at
-                the top (status, type, search, purchased date range) keep the list manageable.
+                Bought a whole family's list in one trip? Check several rows and click <strong>Mark purchased</strong> in the bulk actions
+                bar above the list to mark them together. Use <strong>Edit</strong> on a row to update the received date or your note, and
+                the filters at the top (status, type, search, purchased date range) keep the list manageable.
               </p>
             </>
           ),
@@ -81,8 +81,7 @@ export default function HelpPurchaser() {
                 When you buy the gifts, print your <strong>Wish Cards</strong> sheet — the <strong>Print all assigned</strong> button at the
                 top of your assigned gifts list, or the card on your dashboard. It has one card per gift you are assigned, grouped by family
                 in your list's default order. Print only a few instead: the row's ⋮ menu has <strong>Print wish card</strong> for a single
-                gift, and the
-                <strong>Print wish cards</strong> button at the top prints just the checked rows.
+                gift, and the <strong>Print wish cards</strong> button in the bulk actions bar above the list prints just the checked rows.
               </p>
               <HelpImage
                 src={purchaserWishCards}
@@ -107,8 +106,8 @@ export default function HelpPurchaser() {
                 to the newer date). Cancel the popup if you didn't print, and clear a stamp any time with <strong>Mark unprinted</strong> on
                 the sheet (shown when a card is marked), <strong>Mark printed</strong> / <strong>Mark unprinted</strong> in a row's ⋮ menu,
                 or the <strong>Mark printed</strong> / <strong>Mark unprinted</strong> buttons over a checked selection on the assigned
-                gifts list. The list's <strong>Printed</strong> column (hidden by default — the gear menu shows it) carries the date, and
-                you can sort by it and filter a date range in its header.
+                gifts list. The list's <strong>Printed</strong> column (hidden by default — the Table settings menu shows it) carries the
+                date, and you can sort by it and filter a date range in its header.
               </p>
             </>
           ),

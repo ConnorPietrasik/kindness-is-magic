@@ -247,11 +247,11 @@ export const giftHeaders = (page: Page) => page.locator("thead th[draggable]");
  * Column order/visibility preferences persist in the page's localStorage,
  * which a storageState file may carry over (e.g. if storage/admin.json is
  * ever re-captured from a browser with a customized layout). Header-touching
- * tests restore defaults via the gear reset before asserting, instead of
+ * tests restore defaults via the Table settings reset before asserting, instead of
  * trusting a clean slate.
  */
-export async function resetColumnsViaGear(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Toggle columns" }).click();
+export async function resetColumnsViaTableSettings(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Table settings" }).click();
   await page.getByRole("button", { name: "Reset", exact: true }).click();
 }
 

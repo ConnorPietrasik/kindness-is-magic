@@ -19,8 +19,6 @@ import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
-import { ClearViewButton } from "../components/ClearViewButton";
-import { ColumnToggle } from "../components/ColumnToggle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
@@ -30,9 +28,11 @@ import { PageError } from "../components/PageError";
 import { Pagination } from "../components/Pagination";
 import { PageSpinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
+import { FilterGroup, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
 import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { useTableWidth } from "../hooks/useTableWidth";
@@ -81,9 +81,10 @@ export default function AdminZeffyPayments() {
   const [unmatchTarget, setUnmatchTarget] = useState<ZeffyPayment | null>(null);
 
   // Column visibility + user column order
-  const { visibleColumns, apiColumns } = useColumnVisibility("adminZeffyPayments");
+  const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminZeffyPayments");
   const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminZeffyPayments", visibleColumns);
-  const { widthClass } = useTableWidth("adminZeffyPayments");
+  const { widthFor, resizeProps } = useColumnWidths("adminZeffyPayments");
+  const { widthClass, fitColumns } = useTableWidth("adminZeffyPayments");
 
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
 
@@ -193,6 +194,7 @@ export default function AdminZeffyPayments() {
     receipt_url: "Receipt",
     matched: "Matched",
   };
+  const paymentLabels = columnLabels(defs);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -200,20 +202,11 @@ export default function AdminZeffyPayments() {
 
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
         {/* Header */}
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-violet-950">Zeffy Payments</h2>
-          <div className="flex items-center gap-3">
-            <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-            <Button variant="secondary" onClick={() => syncMut.mutate()} loading={syncMut.isPending}>
-              Sync with Zeffy
-            </Button>
-            {!isDefaultOrder && (
-              <Button variant="secondary" onClick={resetOrder}>
-                Reset order
-              </Button>
-            )}
-            <ColumnToggle resourceKey="adminZeffyPayments" />
-          </div>
+          <Button variant="secondary" onClick={() => syncMut.mutate()} loading={syncMut.isPending}>
+            Sync with Zeffy
+          </Button>
         </div>
 
         {/* Info note */}
@@ -223,22 +216,34 @@ export default function AdminZeffyPayments() {
           immediately (a background sync also runs hourly).
         </div>
 
-        {/* Filters */}
-        <div className="mb-4 flex items-center gap-2">
-          <label htmlFor="show-matched" className="flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-700">
-            <input
-              id="show-matched"
-              type="checkbox"
-              checked={view.showMatched}
-              onChange={(e) => {
-                setView((v) => ({ ...v, showMatched: e.target.checked }));
-                pagination.goToPage(1);
-              }}
-              className="h-4 w-4 rounded border-gray-300"
+        {/* Filters + view controls */}
+        <TableToolbar
+          actions={
+            <ViewControls
+              isViewNonDefault={isViewNonDefault}
+              onClearView={handleClearView}
+              isDefaultOrder={isDefaultOrder}
+              onResetOrder={resetOrder}
+              resourceKey="adminZeffyPayments"
             />
-            Show matched
-          </label>
-        </div>
+          }
+        >
+          <FilterGroup label="Show">
+            <label htmlFor="show-matched" className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+              <input
+                id="show-matched"
+                type="checkbox"
+                checked={view.showMatched}
+                onChange={(e) => {
+                  setView((v) => ({ ...v, showMatched: e.target.checked }));
+                  pagination.goToPage(1);
+                }}
+                className="h-4 w-4 rounded border-gray-300"
+              />
+              Show matched
+            </label>
+          </FilterGroup>
+        </TableToolbar>
 
         {/* Table */}
         {payments.length === 0 ? (
@@ -246,10 +251,10 @@ export default function AdminZeffyPayments() {
             <p className="py-8 text-center text-gray-400">{view.showMatched ? "No payments found." : "No unmatched payments."}</p>
           </Card>
         ) : (
-          <Table>
+          <Table columns={[...displayColumns.map((key) => widthFor(key)), 180]} fit={fitColumns}>
             <TableHead>
               {displayColumns.map((key) => (
-                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy}>
+                <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, paymentLabels[key])}>
                   {paymentHeaders[key]}
                 </DraggableTh>
               ))}
@@ -258,12 +263,12 @@ export default function AdminZeffyPayments() {
             <TableBody>
               {payments.map((payment) => {
                 const paymentCells: Record<string, React.ReactNode> = {
-                  created_at: <Td className="whitespace-nowrap text-sm text-gray-500">{formatDateTime(payment.created_at)}</Td>,
+                  created_at: <Td className="text-sm text-gray-500">{formatDateTime(payment.created_at)}</Td>,
                   buyer_name: (
                     <Td className="font-medium text-gray-900">{payment.buyer_name ?? <span className="text-gray-400">—</span>}</Td>
                   ),
                   buyer_email: <Td>{payment.buyer_email ?? <span className="text-gray-400">—</span>}</Td>,
-                  amount_cents: <Td className="whitespace-nowrap font-semibold text-gray-900">{formatUsd(payment.amount_cents)}</Td>,
+                  amount_cents: <Td className="font-semibold text-gray-900">{formatUsd(payment.amount_cents)}</Td>,
                   currency: <Td className="uppercase text-gray-500">{payment.currency}</Td>,
                   receipt_url: payment.receipt_url ? (
                     <Td>
