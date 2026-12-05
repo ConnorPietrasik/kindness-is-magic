@@ -650,7 +650,7 @@ describe("AdminWishes", () => {
     const bobRow = screen.getAllByRole("row").find((row) => row.textContent?.includes("Bob"));
     expect(bobRow).toBeDefined();
     await user.click(within(bobRow!).getByRole("button", { name: "More actions" }));
-    await user.click(within(bobRow!).getByRole("menuitem", { name: "Unassign" }));
+    await user.click(screen.getByRole("menuitem", { name: "Unassign" }));
 
     // 0 is the backend's clear-FK sentinel — the batch endpoint unassigns
     await waitFor(() => {
@@ -752,15 +752,15 @@ describe("AdminWishes", () => {
     if (!jacketRow || !legoRow) throw new Error("rows not found");
 
     await user.click(within(jacketRow).getByRole("button", { name: "More actions" }));
-    expect(within(jacketRow).getByRole("menuitem", { name: "Mark printed" })).toBeInTheDocument();
-    expect(within(jacketRow).queryByRole("menuitem", { name: "Mark unprinted" })).not.toBeInTheDocument();
-    await user.click(within(jacketRow).getByRole("menuitem", { name: "Mark printed" }));
+    expect(screen.getByRole("menuitem", { name: "Mark printed" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark unprinted" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Mark printed" }));
     await waitFor(() => expect(markSpy).toHaveBeenCalledWith(1));
 
     await user.click(within(legoRow).getByRole("button", { name: "More actions" }));
-    expect(within(legoRow).getByRole("menuitem", { name: "Mark unprinted" })).toBeInTheDocument();
-    expect(within(legoRow).queryByRole("menuitem", { name: "Mark printed" })).not.toBeInTheDocument();
-    await user.click(within(legoRow).getByRole("menuitem", { name: "Mark unprinted" }));
+    expect(screen.getByRole("menuitem", { name: "Mark unprinted" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark printed" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Mark unprinted" }));
     await waitFor(() => expect(unmarkSpy).toHaveBeenCalledWith(2));
   });
 

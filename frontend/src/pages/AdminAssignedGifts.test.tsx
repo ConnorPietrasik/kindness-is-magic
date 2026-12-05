@@ -349,15 +349,15 @@ describe("AdminAssignedGifts", () => {
 
     // Unmarked row: Mark printed only
     await user.click(within(coatRow).getByRole("button", { name: "More actions" }));
-    expect(within(coatRow).getByRole("menuitem", { name: "Mark printed" })).toBeInTheDocument();
-    expect(within(coatRow).queryByRole("menuitem", { name: "Mark unprinted" })).not.toBeInTheDocument();
-    await user.click(within(coatRow).getByRole("menuitem", { name: "Mark printed" }));
+    expect(screen.getByRole("menuitem", { name: "Mark printed" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark unprinted" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Mark printed" }));
     await waitFor(() => expect(markSpy).toHaveBeenCalledWith(1));
 
     // Marked row: Mark unprinted only
     await user.click(within(legoRow).getByRole("button", { name: "More actions" }));
-    expect(within(legoRow).getByRole("menuitem", { name: "Mark unprinted" })).toBeInTheDocument();
-    expect(within(legoRow).queryByRole("menuitem", { name: "Mark printed" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Mark unprinted" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark printed" })).not.toBeInTheDocument();
   });
 
   it("refetches with the wish type filter when changed", async () => {

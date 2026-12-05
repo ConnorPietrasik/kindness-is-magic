@@ -5,14 +5,14 @@
  * Creates and cleans up its own person records.
  */
 import { test, expect } from "@playwright/test";
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { deletePersonViaApi, loginViaApi } from "../helpers/api";
 import { findRowInTable } from "../helpers/assertions";
 
 /** Open the kebab-menu dropdown and click a menu item by label. */
-async function clickAction(row: Locator, actionLabel: string) {
+async function clickAction(page: Page, row: Locator, actionLabel: string) {
   await row.getByRole("button", { name: "More actions" }).click();
-  await row.getByRole("menuitem", { name: actionLabel }).click();
+  await page.getByRole("menuitem", { name: actionLabel }).click();
 }
 
 const TEST_PERSON = `E2E Test ${Math.random().toString(36).slice(2, 8)}`;
@@ -123,7 +123,7 @@ test.describe.serial("Admin Person Lifecycle", () => {
 
     /* Find the test person row and click Delete (inside actions dropdown) */
     const row = page.getByRole("row").filter({ hasText: TEST_PERSON });
-    await clickAction(row, "Delete");
+    await clickAction(page, row, "Delete");
 
     /* Confirm the deletion in the dialog */
     await page.getByRole("button", { name: "Yes, delete" }).click();

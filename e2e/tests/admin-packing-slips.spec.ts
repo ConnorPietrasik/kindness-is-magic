@@ -108,7 +108,7 @@ test.describe.serial("Admin Packing Slips", () => {
     const row = page.getByRole("row").filter({ hasText: testData.familyName! });
     await expect(row.first()).toBeVisible({ timeout: 15_000 });
     await row.first().getByRole("button", { name: "More actions" }).click();
-    await row.first().getByRole("menuitem", { name: "View packing slip" }).click();
+    await page.getByRole("menuitem", { name: "View packing slip" }).click();
 
     await page.waitForURL(/\/admin\/packing-slips\?family_ids=\d+/, { timeout: 10_000 });
 

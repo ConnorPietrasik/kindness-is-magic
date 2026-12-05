@@ -229,7 +229,7 @@ test.describe.serial("Admin Assigned Wish Cards", () => {
 
     /* Kebab → Mark unprinted clears the stamp */
     await row.getByRole("button", { name: "More actions" }).click();
-    await row.getByRole("menuitem", { name: "Mark unprinted" }).click();
+    await page.getByRole("menuitem", { name: "Mark unprinted" }).click();
     await expect(page.getByText("Wish marked unprinted")).toBeVisible({ timeout: 10_000 });
     await expect(printedCell).not.toContainText("✓");
 

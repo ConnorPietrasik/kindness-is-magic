@@ -50,6 +50,14 @@ describe("ActionsDropdown", () => {
     expect(getMenu()).toBeInTheDocument();
   });
 
+  it("portals the menu to document.body so it escapes overflow clipping", async () => {
+    const user = userEvent.setup();
+    render(<ActionsDropdown items={defaultItems} />);
+
+    await user.click(getTrigger());
+    expect(getMenu().parentElement).toBe(document.body);
+  });
+
   it("closes menu when trigger is clicked again", async () => {
     const user = userEvent.setup();
     render(<ActionsDropdown items={defaultItems} />);

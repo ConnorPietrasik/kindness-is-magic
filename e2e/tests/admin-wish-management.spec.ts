@@ -383,12 +383,12 @@ test.describe.serial("Admin Wish Management — mutations", () => {
 
     // The quick unassign lives in the row's kebab menu
     await ourRow.getByRole("button", { name: "More actions" }).click();
-    await ourRow.getByRole("menuitem", { name: "Unassign" }).click();
+    await page.getByRole("menuitem", { name: "Unassign" }).click();
 
     // Success toast; the menu item is gone once the row is unassigned
     await expect(page.getByText("1 wish unassigned")).toBeVisible({ timeout: 10_000 });
     await ourRow.getByRole("button", { name: "More actions" }).click();
-    await expect(ourRow.getByRole("menuitem", { name: "Unassign" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Unassign" })).toHaveCount(0);
 
     await context.close();
   });

@@ -367,8 +367,8 @@ describe("PurchaserAssignedGifts", () => {
     const legoRow = screen.getByText("LEGO").closest("tr");
     if (!coatRow || !legoRow) throw new Error("rows not found");
     await user.click(within(coatRow).getByRole("button", { name: "More actions" }));
-    expect(within(coatRow).getByRole("menuitem", { name: "Mark printed" })).toBeInTheDocument();
-    expect(within(coatRow).queryByRole("menuitem", { name: "Mark unprinted" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Mark printed" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark unprinted" })).not.toBeInTheDocument();
 
     // Batch button over the selection
     await user.click(await screen.findByLabelText("Select all wishes on this page"));

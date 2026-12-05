@@ -772,7 +772,7 @@ test.describe.serial("Role Downstream — delivery", () => {
     const row = page.getByRole("row").filter({ hasText: DELIVERY.familyName });
     await expect(row.first()).toBeVisible({ timeout: 15_000 });
     await row.first().getByRole("button", { name: "More actions" }).click();
-    await row.first().getByRole("menuitem", { name: "View delivery slip" }).click();
+    await page.getByRole("menuitem", { name: "View delivery slip" }).click();
 
     await page.waitForURL(/\/admin\/delivery-slips\?family_ids=\d+/, { timeout: 10_000 });
     const card = page.locator(".delivery-slip-card").filter({ hasText: DELIVERY.familyName });

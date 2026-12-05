@@ -9,14 +9,14 @@
  * records off the first page.
  */
 import { test, expect } from "@playwright/test";
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { deleteFamilyViaApi, loginViaApi } from "../helpers/api";
 import { findRowInTable } from "../helpers/assertions";
 
 /** Open the kebab-menu dropdown and click a menu item by label. */
-async function clickAction(row: Locator, actionLabel: string) {
+async function clickAction(page: Page, row: Locator, actionLabel: string) {
   await row.getByRole("button", { name: "More actions" }).click();
-  await row.getByRole("menuitem", { name: actionLabel }).click();
+  await page.getByRole("menuitem", { name: actionLabel }).click();
 }
 
 // ── Delete / Restore test ──────────────────────────────────────────────────
@@ -60,7 +60,7 @@ test.describe.serial("Admin Family Lifecycle — delete/restore", () => {
     if (rawId) drFamilyId = parseInt(rawId, 10);
 
     /* Delete the family via UI */
-    await clickAction(familyRow, "Delete");
+    await clickAction(page, familyRow, "Delete");
     await page.getByRole("button", { name: "Yes, delete" }).click();
 
     /* Verify it's gone from the Active view */
@@ -163,7 +163,7 @@ test.describe.serial("Admin Family Lifecycle — cascade delete", () => {
 
     const familyRowActive = (await findRowInTable(page, familyName))!;
     expect(familyRowActive).not.toBeNull();
-    await clickAction(familyRowActive as Locator, "Delete");
+    await clickAction(page, familyRowActive as Locator, "Delete");
     await page.getByRole("button", { name: "Yes, delete" }).click();
 
     /* Navigate to the people page and check the Deleted tab */
@@ -253,11 +253,11 @@ test.describe.serial("Admin Family Lifecycle — fully approve", () => {
 
     /* Verify "Fully approve" is in the kebab menu */
     await row.getByRole("button", { name: "More actions" }).click();
-    await expect(row.getByRole("menuitem", { name: "Fully approve" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Fully approve" })).toBeVisible();
     await page.keyboard.press("Escape");
 
     /* Click "Fully approve" */
-    await clickAction(row, "Fully approve");
+    await clickAction(page, row, "Fully approve");
 
     /* Confirm in the dialog */
     await expect(page.getByText("Fully approve family")).toBeVisible();
@@ -275,9 +275,9 @@ test.describe.serial("Admin Family Lifecycle — fully approve", () => {
 
     /* Verify "Fully approve" is no longer in the menu (already at admin lock) */
     await approvedRow.getByRole("button", { name: "More actions" }).click();
-    await expect(approvedRow.getByRole("menuitem", { name: "Fully approve" })).not.toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Fully approve" })).not.toBeVisible();
     /* "Unapprove" should appear instead (lock !== family) */
-    await expect(approvedRow.getByRole("menuitem", { name: "Unapprove" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Unapprove" })).toBeVisible();
     await page.keyboard.press("Escape");
 
     await context.close();
