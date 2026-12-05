@@ -23,6 +23,10 @@ interface MenuPosition {
   right: number;
 }
 
+/** Gap between the trigger and the menu, and the minimum viewport margin. */
+const MENU_GAP = 4;
+const VIEWPORT_MARGIN = 8;
+
 /**
  * Kebab-menu dropdown for secondary row actions.
  *
@@ -31,9 +35,12 @@ interface MenuPosition {
  * three-dot menu.
  *
  * The menu is portaled to `document.body` and fixed-positioned so it
- * escapes `overflow` clipping from table/scroll wrappers. It always
- * opens below the trigger (the footer area has room, so no flip logic)
- * and `ResizeObserver` + capture-phase `scroll` listeners keep it glued
+ * escapes `overflow` clipping from table/scroll wrappers. It opens below
+ * the trigger, but a `position: fixed` element can't be scrolled into
+ * view, so when the viewport has no room below it (the page is already
+ * at its max scroll and the trigger sits near the fold) the menu flips
+ * above the trigger, or is clamped inside the viewport when neither side
+ * fits. `ResizeObserver` + capture-phase `scroll` listeners keep it glued
  * to the trigger through scrolling. At a z-index
  * below the sticky header, it tucks under it rather than covering it.
  */
@@ -47,12 +54,31 @@ export function ActionsDropdown({ items, disabled: propDisabled, triggerTitle = 
   const visibleItems = items.filter((item) => !item.disabled);
   const itemCount = visibleItems.length;
 
-  /** Fixed viewport coordinates anchoring the menu just below the trigger. */
+  /**
+   * Fixed viewport coordinates for the menu: below the trigger when there
+   * is room, flipped above it when there isn't, clamped into the viewport
+   * when neither side fits. The first pass runs before the menu mounts
+   * (no height to measure yet) and lands at the tentative below-the-trigger
+   * spot; the layout effect re-runs once the menu is mounted, measures its
+   * real height, and clamps — all before the browser paints, so the
+   * tentative position never flashes.
+   */
   const computePosition = useCallback((): MenuPosition | null => {
     const node = containerRef.current;
     if (!node) return null;
     const rect = node.getBoundingClientRect();
-    return { top: rect.bottom + 4, right: window.innerWidth - rect.right };
+    const right = window.innerWidth - rect.right;
+    const menuHeight = menuRef.current?.offsetHeight ?? 0;
+    if (menuHeight === 0) {
+      // Menu not mounted (or no layout engine, e.g. jsdom) — nothing to clamp.
+      return { top: rect.bottom + MENU_GAP, right };
+    }
+    let top = rect.bottom + MENU_GAP;
+    if (top + menuHeight > window.innerHeight - VIEWPORT_MARGIN) {
+      const above = rect.top - MENU_GAP - menuHeight;
+      top = Math.max(above, VIEWPORT_MARGIN);
+    }
+    return { top, right };
   }, []);
 
   // Close on click outside (menu lives in a portal, so check both nodes)
@@ -111,14 +137,20 @@ export function ActionsDropdown({ items, disabled: propDisabled, triggerTitle = 
   }, [open, computePosition]);
 
   // Measure before the first paint once opened, so the menu never
-  // renders one frame at the trigger's pre-open position.
+  // renders one frame at a stale position. Re-runs whenever `position`
+  // changes: the first run lands the tentative below-the-trigger spot and
+  // mounts the menu, the next run measures the mounted menu's height and
+  // clamps — React flushes layout-effect state updates synchronously,
+  // before the browser paints, and the comparison below halts the loop
+  // once the position settles.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `position` must be a dep — it's what re-runs this effect after the first pass mounts the menu, so the second pass can measure the menu's real height and clamp. It's also how scroll/resize repositions re-converge.
   useLayoutEffect(() => {
     if (!open) return;
     const pos = computePosition();
     if (pos) {
       setPosition((prev) => (prev && prev.top === pos.top && prev.right === pos.right ? prev : pos));
     }
-  }, [open, computePosition]);
+  }, [open, position, computePosition]);
 
   if (itemCount === 0) {
     return <>{children}</>;

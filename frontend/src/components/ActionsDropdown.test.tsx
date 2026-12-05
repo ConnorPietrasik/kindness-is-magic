@@ -177,4 +177,65 @@ describe("ActionsDropdown", () => {
     const dangerItem = within(menu).getByText("Danger action").closest("button");
     expect(dangerItem).toHaveClass("text-red-600");
   });
+
+  describe("viewport clamping", () => {
+    // jsdom has no layout engine: stub the trigger's viewport rect and the
+    // mounted menu's height so computePosition's clamp/flip pass runs.
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    const originalInnerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight");
+
+    function stubGeometry(triggerTop: number, triggerBottom: number, menuHeight: number, innerHeight = 768) {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        top: triggerTop,
+        bottom: triggerBottom,
+        left: 100,
+        right: 200,
+        width: 100,
+        height: triggerBottom - triggerTop,
+        x: 100,
+        y: triggerTop,
+        toJSON: () => ({}),
+      } as DOMRect);
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", { value: menuHeight, configurable: true });
+      Object.defineProperty(window, "innerHeight", { value: innerHeight, configurable: true });
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      if (originalOffsetHeight) Object.defineProperty(HTMLElement.prototype, "offsetHeight", originalOffsetHeight);
+      if (originalInnerHeight) Object.defineProperty(window, "innerHeight", originalInnerHeight);
+    });
+
+    it("opens below the trigger when there is room", async () => {
+      const user = userEvent.setup();
+      stubGeometry(100, 130, 120);
+      render(<ActionsDropdown items={defaultItems} />);
+
+      await user.click(getTrigger());
+      expect(getMenu().style.top).toBe("134px"); // trigger bottom + 4
+    });
+
+    it("flips above the trigger when the viewport has no room below", async () => {
+      const user = userEvent.setup();
+      // Menu (120px) below the trigger would run past the jsdom viewport
+      // (768px): 700 + 4 + 120 = 824 > 760. Above fits: 670 - 4 - 120 = 546.
+      stubGeometry(670, 700, 120);
+      render(<ActionsDropdown items={defaultItems} />);
+
+      await user.click(getTrigger());
+      expect(getMenu().style.top).toBe("546px");
+    });
+
+    it("clamps into the viewport when neither side fits", async () => {
+      const user = userEvent.setup();
+      // Short viewport (200px), 150px menu near the top: below runs past
+      // 200 - 8, above needs 154px of a 26px headroom — the menu pins to the
+      // top margin instead of hanging off-screen.
+      stubGeometry(30, 60, 150, 200);
+      render(<ActionsDropdown items={defaultItems} />);
+
+      await user.click(getTrigger());
+      expect(getMenu().style.top).toBe("8px");
+    });
+  });
 });
