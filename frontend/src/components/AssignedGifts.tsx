@@ -31,7 +31,7 @@ import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
 import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { useTableWidth } from "../hooks/useTableWidth";
-import { formatDateTime, normalizeUpdatePayload } from "../lib/utils";
+import { formatDateTime, formatDay, normalizeUpdatePayload } from "../lib/utils";
 import {
   type PersonRole,
   PURCHASED_FILTERS,
@@ -52,7 +52,7 @@ import { Button } from "./Button";
 import { Card } from "./Card";
 import { ColumnHeader } from "./ColumnHeader";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { DatePicker } from "./DatePicker";
+import { DateField } from "./DateField";
 import { DisplayId } from "./DisplayId";
 import { DraggableTh } from "./DraggableTh";
 import { FilterInput } from "./FilterInput";
@@ -147,7 +147,9 @@ export interface AssignedGiftsListParams {
   assigned_to_name?: string;
   purchased_where?: string;
   purchaser_note?: string;
-  // Per-column date ranges (YYYY-MM-DD; inclusive boundaries on Pacific days at fixed UTC-8)
+  // Per-column date ranges (YYYY-MM-DD). purchased_at / received_at are
+  // pure dates — inclusive calendar-day comparison; the datetime columns use
+  // inclusive Pacific-day boundaries (fixed UTC-8).
   purchased_at_from?: string;
   purchased_at_to?: string;
   received_at_from?: string;
@@ -908,9 +910,7 @@ export function AssignedGiftsView<
                 purchased_at: (
                   <Td>
                     {w.purchased_at ? (
-                      <span className="text-xs text-green-700" title={formatDateTime(w.purchased_at)}>
-                        ✓ {formatDateTime(w.purchased_at)}
-                      </span>
+                      <span className="text-xs text-green-700">✓ {formatDay(w.purchased_at)}</span>
                     ) : (
                       <span className="text-xs text-gray-400">—</span>
                     )}
@@ -929,9 +929,7 @@ export function AssignedGiftsView<
                 ),
                 created_at: <Td className="text-xs text-gray-500">{w.created_at ? formatDateTime(w.created_at) : "—"}</Td>,
                 purchased_where: <Td className="text-xs">{w.purchased_where || "—"}</Td>,
-                received_at: (
-                  <Td className="text-xs text-gray-500">{w.received_at ? new Date(w.received_at).toLocaleDateString() : "—"}</Td>
-                ),
+                received_at: <Td className="text-xs text-gray-500">{w.received_at ? formatDay(w.received_at) : "—"}</Td>,
                 purchaser_note: <Td className="text-xs">{w.purchaser_note || "—"}</Td>,
               };
               return (
@@ -1122,7 +1120,7 @@ function AssignedGiftsEditForm({ wish, onSave, onCancel, loading }: AssignedGift
         }}
       >
         <div className="space-y-4">
-          <DatePicker label="Received At" isOptional value={form.received_at} onChange={(val) => update("received_at", val)} />
+          <DateField label="Received At" isOptional value={form.received_at} onChange={(val) => update("received_at", val)} />
 
           <div>
             <OptionalLabel text="Purchaser Note" />

@@ -19,6 +19,7 @@ import {
   deleteUserViaApi,
   loginViaApi,
   listWishesViaApi,
+  pacificToday,
 } from "../helpers/api";
 
 // ── Read-only tests (CSV-seeded data — safe for parallel) ───────────────────
@@ -408,7 +409,7 @@ const sheetData: {
   referrerId?: number;
   referrerUserId?: number;
   familyId?: number;
-  /** ISO datetime the practical wish was marked purchased at (midday UTC). */
+  /** "YYYY-MM-DD" day the practical wish was marked purchased on. */
   purchasedAt?: string;
 } = {};
 
@@ -431,24 +432,20 @@ test.describe.serial("Admin Wish Management — spreadsheet view", () => {
     sheetData.referrerUserId = scenario.referrerUserId;
     sheetData.familyId = scenario.familyId;
 
-    // Mark the practical wish purchased at midday UTC yesterday — a known
+    // Mark the practical wish purchased yesterday (Pacific day) — a known
     // day the date-range test can set exclusive day boundaries around.
-    // Midday UTC is ≥ 08:00Z (Pacific midnight at fixed UTC-8), so the UTC
-    // date slice the test filters on equals the Pacific day the backend
-    // buckets by.
     const wishes = await listWishesViaApi(api, { familyId: scenario.familyId });
     const practical = wishes.wishes.find((w) => w.description === SHEET_WISH_DESC);
     if (practical) {
-      const purchasedAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      purchasedAt.setUTCHours(12, 0, 0, 0);
+      const purchasedDay = plusDays(pacificToday(), -1);
       const resp = await api.post(`/api/admin/wishes/${practical.id}/mark-purchased`, {
-        data: { purchased_at: purchasedAt.toISOString() },
+        data: { purchased_at: purchasedDay },
       });
       if (!resp.ok()) {
         const body = await resp.text();
         throw new Error(`mark-purchased setup failed (${resp.status()}): ${body}`);
       }
-      sheetData.purchasedAt = purchasedAt.toISOString();
+      sheetData.purchasedAt = purchasedDay;
     }
 
     await api.dispose();
@@ -513,18 +510,14 @@ test.describe.serial("Admin Wish Management — spreadsheet view", () => {
   });
 
   test("date range (from/to) narrows the table", async ({ browser }) => {
-    const purchasedAtIso = sheetData.purchasedAt;
-    if (!purchasedAtIso) {
+    const purchasedDay = sheetData.purchasedAt;
+    if (!purchasedDay) {
       test.skip();
       return;
     }
 
     const context = await browser.newContext({ storageState: "storage/admin.json" });
     const page = await context.newPage();
-
-    // UTC date of the midday-UTC instant — same calendar day in Pacific
-    // (fixed UTC-8), the day the filter buckets by.
-    const purchasedDay = purchasedAtIso.slice(0, 10);
 
     await page.goto("/admin/wishes");
     await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });

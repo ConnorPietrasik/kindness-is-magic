@@ -1,8 +1,8 @@
 import { type ChangeEvent, useEffect, useState } from "react";
-import { nowIso } from "../lib/utils";
+import { nowDate } from "../lib/utils";
 import type { WishBatchMarkPurchased } from "../types";
 import { Button } from "./Button";
-import { DatePicker } from "./DatePicker";
+import { DateField } from "./DateField";
 import { FormField } from "./FormField";
 
 interface BatchMarkPurchasedDialogProps {
@@ -18,8 +18,8 @@ interface BatchMarkPurchasedDialogProps {
  * at the same place).
  *
  * Field semantics (backend contract):
- * - purchased_at: defaults to the current date/time; empty input submits
- *   "", which clears the value (omitted/null means "now")
+ * - purchased_at: defaults to today; empty input submits
+ *   "", which clears the value (omitted/null means "today")
  * - purchased_where: empty input submits null, which clears the value
  * - received_at: "" is the backend sentinel for clearing
  * purchaser_note is not touched — notes are per-item (use the row's Edit form).
@@ -31,7 +31,7 @@ export function BatchMarkPurchasedDialog({ open, wishIds, onSubmit, onCancel, lo
 
   useEffect(() => {
     if (open) {
-      setPurchasedAt(nowIso());
+      setPurchasedAt(nowDate());
       setPurchasedWhere("");
       setReceivedAt("");
     }
@@ -64,7 +64,7 @@ export function BatchMarkPurchasedDialog({ open, wishIds, onSubmit, onCancel, lo
           }}
           className="space-y-3"
         >
-          <DatePicker label="Purchased" value={purchasedAt} onChange={setPurchasedAt} />
+          <DateField label="Purchased" value={purchasedAt} onChange={setPurchasedAt} />
 
           <FormField
             label="Purchased Where"
@@ -76,7 +76,7 @@ export function BatchMarkPurchasedDialog({ open, wishIds, onSubmit, onCancel, lo
             }}
           />
 
-          <DatePicker label="Received At" isOptional value={receivedAt} onChange={setReceivedAt} />
+          <DateField label="Received At" isOptional value={receivedAt} onChange={setReceivedAt} />
 
           <div className="flex gap-3 pt-1">
             <Button type="submit" className="flex-1" loading={loading}>

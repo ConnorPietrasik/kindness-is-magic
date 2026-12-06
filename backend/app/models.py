@@ -425,9 +425,10 @@ class Wish(Base):
     size: Mapped[str | None] = mapped_column(String(WISH_SIZE_MAX_LENGTH), nullable=True)
     color: Mapped[str | None] = mapped_column(String(WISH_COLOR_MAX_LENGTH), nullable=True)
     assigned_to_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
-    purchased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Pure dates (no time-of-day) — Pacific calendar days per config.py.
+    purchased_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     purchased_where: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    received_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     purchaser_note: Mapped[str | None] = mapped_column(String(400), nullable=True)
     # When the wish card was last marked printed (explicit action — the sheet
     # pages and list pages never stamp it on read).

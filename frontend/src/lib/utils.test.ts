@@ -16,7 +16,7 @@ import {
   normalizeKeyOrder,
   normalizePayload,
   normalizeUpdatePayload,
-  nowIso,
+  nowDate,
   parseNonNegativeInt,
   safeGetItem,
   safeRemoveItem,
@@ -422,11 +422,18 @@ describe("toDatetimeLocalValue / fromDatetimeLocalValue", () => {
   });
 });
 
-describe("nowIso", () => {
-  it("returns the current time as a no-milliseconds UTC ISO string", () => {
-    vi.useFakeTimers().setSystemTime(new Date("2026-03-01T12:00:00Z"));
+describe("nowDate", () => {
+  it("returns today as a date-only ISO string at fixed UTC-8", () => {
+    vi.useFakeTimers();
     try {
-      expect(nowIso()).toBe("2026-03-01T12:00:00Z");
+      // Noon UTC → same Pacific day
+      vi.setSystemTime(new Date("2026-03-01T12:00:00Z"));
+      expect(nowDate()).toBe("2026-03-01");
+      // Just before 08:00Z the Pacific day is still the prior one
+      vi.setSystemTime(new Date("2026-03-01T07:59:59Z"));
+      expect(nowDate()).toBe("2026-02-28");
+      vi.setSystemTime(new Date("2026-03-01T08:00:00Z"));
+      expect(nowDate()).toBe("2026-03-01");
     } finally {
       vi.useRealTimers();
     }

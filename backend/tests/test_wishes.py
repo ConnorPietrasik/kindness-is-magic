@@ -187,8 +187,8 @@ class TestAdminWishUpdate:
             AdminWishUpdate(purchaser_note="x" * 401)
 
     def test_purchased_at_iso_string_parses(self):
-        """ISO-8601 strings parse to datetime."""
-        update = AdminWishUpdate(purchased_at="2026-01-15T10:30:00Z")
+        """ISO-8601 date strings parse to date."""
+        update = AdminWishUpdate(purchased_at="2026-01-15")
         assert update.purchased_at is not None
         assert update.purchased_at.year == 2026
 
@@ -210,7 +210,7 @@ class TestAdminWishUpdate:
 
     def test_received_at_invalid_string_rejected(self):
         with pytest.raises(ValidationError):
-            AdminWishUpdate(received_at="not-a-datetime")
+            AdminWishUpdate(received_at="not-a-date")
 
     def test_purchaser_note_empty_clears(self):
         """'' maps to the _CLEAR sentinel so the caller clears the column."""

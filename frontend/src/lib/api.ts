@@ -1133,7 +1133,9 @@ export interface PurchaserWishesListParams extends PaginationParams {
   family_bio?: string;
   purchased_where?: string;
   purchaser_note?: string;
-  // Per-column date ranges (YYYY-MM-DD; inclusive boundaries on Pacific days at fixed UTC-8)
+  // Per-column date ranges (YYYY-MM-DD). purchased_at / received_at are
+  // pure dates — inclusive calendar-day comparison; the datetime columns use
+  // inclusive Pacific-day boundaries (fixed UTC-8).
   purchased_at_from?: string;
   purchased_at_to?: string;
   received_at_from?: string;
@@ -1156,7 +1158,7 @@ export function purchaserGetWish(wishId: number): Promise<WishDetail> {
   return apiGet(`/api/purchaser/wishes/${wishId}`);
 }
 
-/** Mark a wish as purchased (purchased_at defaults to now; "" clears). */
+/** Mark a wish as purchased (purchased_at defaults to today; "" clears). */
 export function purchaserMarkPurchased(wishId: number, payload: WishPurchaseMark): Promise<WishDetail> {
   return apiPost(`/api/purchaser/wishes/${wishId}/mark-purchased`, payload);
 }
@@ -1166,7 +1168,7 @@ export function purchaserUnmarkPurchased(wishId: number): Promise<WishDetail> {
   return apiPost(`/api/purchaser/wishes/${wishId}/unmark-purchased`);
 }
 
-/** Batch-mark assigned wishes as purchased (purchased_at defaults to now; "" clears; no note). */
+/** Batch-mark assigned wishes as purchased (purchased_at defaults to today; "" clears; no note). */
 export function purchaserBatchMarkPurchased(payload: WishBatchMarkPurchased): Promise<{ marked_count: number }> {
   return apiPost("/api/purchaser/wishes/batch-mark-purchased", payload);
 }

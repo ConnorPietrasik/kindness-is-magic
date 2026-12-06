@@ -1556,7 +1556,7 @@ def apply_purchase_fields(
 
     Applies ``purchased_at``, ``purchaser_note`` and ``received_at`` with
     the partial-update convention (None = no-op, ``_CLEAR`` = clear to
-    NULL — the mark endpoints resolve an omitted ``purchased_at`` to now
+    NULL — the mark endpoints resolve an omitted ``purchased_at`` to today
     before calling), and overwrites ``purchased_where`` (``_CLEAR`` or
     None clears it).
     """

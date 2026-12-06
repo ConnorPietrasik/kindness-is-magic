@@ -27,7 +27,7 @@ import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { ColumnHeader } from "../components/ColumnHeader";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { DatePicker } from "../components/DatePicker";
+import { DateField } from "../components/DateField";
 import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
 import { FilterInput } from "../components/FilterInput";
@@ -68,7 +68,7 @@ import {
 } from "../lib/api";
 import { adminPackingSlips, adminWishCards, adminWishDetail, adminWishes } from "../lib/queryKeys";
 import { ROUTES, route } from "../lib/routes";
-import { formatDateTime, normalizeUpdatePayload } from "../lib/utils";
+import { formatDateTime, formatDay, normalizeUpdatePayload } from "../lib/utils";
 import {
   type AdminWishesListParams,
   type AdminWishUpdate,
@@ -769,9 +769,7 @@ export default function AdminWishes() {
                     purchased_at: (
                       <Td>
                         {w.purchased_at ? (
-                          <span className="text-xs text-green-700" title={formatDateTime(w.purchased_at)}>
-                            ✓ {formatDateTime(w.purchased_at)}
-                          </span>
+                          <span className="text-xs text-green-700">✓ {formatDay(w.purchased_at)}</span>
                         ) : (
                           <span className="text-xs text-gray-400">—</span>
                         )}
@@ -790,9 +788,7 @@ export default function AdminWishes() {
                       </Td>
                     ),
                     purchased_where: <Td className="text-xs">{w.purchased_where || "—"}</Td>,
-                    received_at: (
-                      <Td className="text-xs text-gray-500">{w.received_at ? new Date(w.received_at).toLocaleDateString() : "—"}</Td>
-                    ),
+                    received_at: <Td className="text-xs text-gray-500">{w.received_at ? formatDay(w.received_at) : "—"}</Td>,
                     purchaser_note: <Td className="text-xs">{w.purchaser_note || "—"}</Td>,
                   };
                   // The grouped default sort (no explicit sort field) places
@@ -1128,7 +1124,7 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
         </div>
 
         <div className="mt-4">
-          <DatePicker label="Received At" isOptional value={form.received_at} onChange={(val) => update("received_at", val)} />
+          <DateField label="Received At" isOptional value={form.received_at} onChange={(val) => update("received_at", val)} />
         </div>
 
         <div className="mt-4">

@@ -337,15 +337,15 @@ export function fromDatetimeLocalValue(value: string): string {
 }
 
 /**
- * nowIso — the current date/time as an ISO 8601 UTC string
- * (``YYYY-MM-DDTHH:MM:SSZ``).
+ * nowDate — today as a date-only ISO string (``YYYY-MM-DD``).
  *
- * Same shape as `fromDatetimeLocalValue` output (no milliseconds), so the
- * value round-trips through a `datetime-local` input without a spurious
- * diff.
+ * Uses the app's Pacific-day convention (fixed UTC-8, no DST — the
+ * backend's ``PACIFIC_UTC_OFFSET_HOURS`` in config.py) so a default
+ * "today" for a pure-date field like ``purchased_at`` matches the day the
+ * backend would stamp.
  */
-export function nowIso(): string {
-  return `${new Date().toISOString().slice(0, -5)}Z`;
+export function nowDate(): string {
+  return new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 /**

@@ -115,7 +115,9 @@ export interface AdminWishesListParams extends AdminListParams {
   assigned_to_name?: string;
   purchased_where?: string;
   purchaser_note?: string;
-  // Per-column date ranges (YYYY-MM-DD; inclusive boundaries on Pacific days at fixed UTC-8)
+  // Per-column date ranges (YYYY-MM-DD). purchased_at / received_at are
+  // pure dates — inclusive calendar-day comparison; the datetime columns use
+  // inclusive Pacific-day boundaries (fixed UTC-8).
   purchased_at_from?: string;
   purchased_at_to?: string;
   received_at_from?: string;

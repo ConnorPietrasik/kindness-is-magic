@@ -281,12 +281,17 @@ export async function batchAssignWishesViaApi(
   }
 }
 
+/** Today as "YYYY-MM-DD" on the app's Pacific day (fixed UTC-8, matching the backend's ``pacific_today``). */
+export function pacificToday(): string {
+  return new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 /**
  * Mark a wish purchased with purchase details (admin API).
  *
  * Uses the partial update rather than the mark-purchased endpoint — the
  * endpoint would reassign the wish to the calling admin. The PATCH stamps
- * nothing by itself, so ``purchased_at`` is sent explicitly (now); without
+ * nothing by itself, so ``purchased_at`` is sent explicitly (today); without
  * it the wish would stay unpurchased (tracking fields set, no date).
  */
 export async function markWishPurchasedViaApi(
@@ -294,7 +299,7 @@ export async function markWishPurchasedViaApi(
   wishId: number,
   opts: { purchasedWhere?: string; purchaserNote?: string },
 ): Promise<void> {
-  const data: Record<string, string> = { purchased_at: new Date().toISOString() };
+  const data: Record<string, string> = { purchased_at: pacificToday() };
   if (opts.purchasedWhere !== undefined) data.purchased_where = opts.purchasedWhere;
   if (opts.purchaserNote !== undefined) data.purchaser_note = opts.purchaserNote;
   const resp = await request.patch(`/api/admin/wishes/${wishId}`, { data });

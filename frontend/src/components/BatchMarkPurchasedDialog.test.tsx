@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fromDatetimeLocalValue, toDatetimeLocalValue } from "../lib/utils";
+import { nowDate } from "../lib/utils";
 import { BatchMarkPurchasedDialog } from "./BatchMarkPurchasedDialog";
 
 const defaultProps = {
@@ -36,10 +36,9 @@ describe("BatchMarkPurchasedDialog", () => {
     expect(screen.getByText("1 wish", { selector: "strong" })).toBeInTheDocument();
   });
 
-  it("defaults the purchased date/time to now and submits it", async () => {
+  it("defaults the purchased date to today and submits it", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
-    const before = Date.now();
     render(<BatchMarkPurchasedDialog {...defaultProps} onSubmit={onSubmit} />);
 
     const dialog = within(screen.getByRole("dialog"));
@@ -47,31 +46,27 @@ describe("BatchMarkPurchasedDialog", () => {
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
     const payload = onSubmit.mock.calls[0]![0];
-    // Default is the current date/time (captured when the dialog opened),
-    // truncated to the second
-    const submitted = new Date(payload.purchased_at).getTime();
-    expect(submitted).toBeGreaterThanOrEqual(before - 1000);
-    expect(submitted).toBeLessThanOrEqual(Date.now());
-    // Picker shows that same instant in local time
-    expect(screen.getByLabelText("Purchased")).toHaveValue(toDatetimeLocalValue(payload.purchased_at));
+    // Default is today (Pacific calendar day, captured when the dialog opened)
+    expect(payload.purchased_at).toBe(nowDate());
+    // The date picker shows that same day
+    expect(screen.getByLabelText("Purchased")).toHaveValue(nowDate());
     expect(payload.purchased_where).toBeNull();
     expect(payload.received_at).toBe("");
   });
 
-  it("submits an edited purchased date/time", async () => {
+  it("submits an edited purchased date", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     render(<BatchMarkPurchasedDialog {...defaultProps} onSubmit={onSubmit} />);
 
     const purchasedInput = screen.getByLabelText("Purchased");
     await user.clear(purchasedInput);
-    await user.type(purchasedInput, "2026-02-25T09:30");
+    await user.type(purchasedInput, "2026-02-25");
 
     const dialog = within(screen.getByRole("dialog"));
     await user.click(dialog.getByRole("button", { name: "Mark purchased" }));
 
-    // Local input value converted to the same instant in UTC
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ purchased_at: fromDatetimeLocalValue("2026-02-25T09:30") }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ purchased_at: "2026-02-25" }));
   });
 
   it('submits "" purchased_at when the field is cleared', async () => {

@@ -1,8 +1,8 @@
 import { type ChangeEvent, useEffect, useState } from "react";
-import { formatApiError, nowIso } from "../lib/utils";
+import { formatApiError, nowDate } from "../lib/utils";
 import type { WishPurchaseMark } from "../types";
 import { Button } from "./Button";
-import { DatePicker } from "./DatePicker";
+import { DateField } from "./DateField";
 import { FormField } from "./FormField";
 import { OptionalLabel } from "./OptionalLabel";
 import { Spinner } from "./Spinner";
@@ -45,9 +45,9 @@ interface MarkPurchasedDialogProps {
  * loading spinner; otherwise the form.
  *
  * Field semantics (backend contract):
- * - purchased_at: defaults to the current date/time (or the wish's existing
+ * - purchased_at: defaults to today (or the wish's existing
  *   value when already purchased); empty input submits "", which clears
- *   the value (omitted/null means "now")
+ *   the value (omitted/null means "today")
  * - purchased_where: empty input submits null, which clears the value
  * - purchaser_note / received_at: "" is the backend sentinel for clearing
  * Unchanged (non-empty) values are submitted as-is and leave the record unchanged.
@@ -62,7 +62,7 @@ export function MarkPurchasedDialog({ open, wish, error, onRetry, onSubmit, onCa
   // can't leak the previous session's edits into a reopened dialog.
   useEffect(() => {
     if (wish && open) {
-      setPurchasedAt(wish.purchased_at ?? nowIso());
+      setPurchasedAt(wish.purchased_at ?? nowDate());
       setPurchasedWhere(wish.purchased_where ?? "");
       setPurchaserNote(wish.purchaser_note ?? "");
       setReceivedAt(wish.received_at ?? "");
@@ -122,7 +122,7 @@ export function MarkPurchasedDialog({ open, wish, error, onRetry, onSubmit, onCa
               }}
               className="space-y-3"
             >
-              <DatePicker label="Purchased" value={purchasedAt} onChange={setPurchasedAt} />
+              <DateField label="Purchased" value={purchasedAt} onChange={setPurchasedAt} />
 
               <FormField
                 label="Purchased Where"
@@ -146,7 +146,7 @@ export function MarkPurchasedDialog({ open, wish, error, onRetry, onSubmit, onCa
                 />
               </div>
 
-              <DatePicker label="Received At" isOptional value={receivedAt} onChange={setReceivedAt} />
+              <DateField label="Received At" isOptional value={receivedAt} onChange={setReceivedAt} />
 
               <div className="flex gap-3 pt-1">
                 <Button type="submit" className="flex-1" loading={loading}>

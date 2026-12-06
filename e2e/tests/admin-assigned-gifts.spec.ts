@@ -8,9 +8,8 @@
  * test uses the practical wish; the batch test uses the fun wish + the
  * second person's wish, so the two never touch the same row. A third
  * "dated" person's practical wish is marked purchased via the API at a fixed
- * explicit UTC instant (≥ 08:00Z) — its Pacific day (fixed UTC-8, the
- * date-range filter's day) is the test's known day, independent of the
- * mark tests' local-time picker values. The UI is the path under test:
+ * explicit day — the date-range filter's known day, independent of the
+ * mark tests' picker values. The UI is the path under test:
  * dashboard tile → scoped list → mark purchased (with a custom purchase
  * date) → purchased filter.
  */
@@ -37,23 +36,20 @@ const BATCH_FUN_WISH_DESC = `Admin batch e2e fun wish ${SUFFIX}`;
 const DATE_WISH_DESC = `Admin date e2e wish ${SUFFIX}`;
 const DATE_FUN_WISH_DESC = `Admin date e2e fun wish ${SUFFIX}`;
 
-// Explicit UTC purchase instant for the dated person's wish (setup only).
-// Fixed — it can't collide with the mark tests' 2026-02/2026-03 local-time
-// dates regardless of the host timezone, and never needs local-date math.
-// The instant is ≥ 08:00Z (Pacific midnight at fixed UTC-8), so the UTC
-// date slice the test filters on equals the Pacific day the backend
-// buckets by.
-const DATE_PURCHASED_AT = "2026-01-15T12:00:00Z";
+// Explicit purchase day for the dated person's wish (setup only).
+// Fixed — it can't collide with the mark tests' 2026-02/2026-03 days
+// regardless of the host timezone.
+const DATE_PURCHASED_AT = "2026-01-15";
 
-// Custom purchase dates for the datetime-local picker (local-time input
-// values, as the browser's <input type="datetime-local"> expects)
-const SINGLE_MARK_DATE = "2026-02-25T09:30";
-const BATCH_MARK_DATE = "2026-03-10T14:45";
+// Purchase days for the date picker (input type="date" values)
+const SINGLE_MARK_DATE = "2026-02-25";
+const BATCH_MARK_DATE = "2026-03-10";
 
-// Same locale formatting as the UI's formatDateTime — computed here so the
-// assertion matches the rendered title regardless of the host locale.
-function formatPurchasedDate(inputValue: string): string {
-  return new Date(inputValue).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+// Same locale formatting as the UI's formatDay — computed here so the
+// assertion matches the rendered cell text regardless of the host locale.
+function formatPurchasedDate(isoDay: string): string {
+  const [year, month, day] = isoDay.split("-").map(Number);
+  return new Date(year!, month! - 1, day!).toLocaleDateString(undefined, { dateStyle: "medium" });
 }
 
 /** "YYYY-MM-DD" offset by N days (UTC). */
@@ -117,9 +113,8 @@ test.describe.serial("Admin Assigned Gifts", () => {
     });
 
     // Third person — the date-range test's purchased row. Its purchase
-    // instant is set via the API below (fixed UTC instant ≥ 08:00Z, so the
-    // filter's Pacific day is known), so the test doesn't depend on the
-    // mark tests' local-time picker values.
+    // day is set via the API below (a fixed explicit day), so the test
+    // doesn't depend on the mark tests' picker values.
     await createPersonViaApi(api, scenario.familyId, {
       givenName: `Dated ${SUFFIX}`,
       role: "daughter",
@@ -137,8 +132,8 @@ test.describe.serial("Admin Assigned Gifts", () => {
     if (personWishes.length < 6) throw new Error("expected six person wishes for the spreadsheet tests");
     await batchAssignWishesViaApi(api, personWishes.map((w) => w.id), admin.id);
 
-    // Mark the dated person's practical wish purchased at the fixed instant
-    // whose Pacific day the date-range test filters on.
+    // Mark the dated person's practical wish purchased on the fixed day
+    // the date-range test filters on.
     const dateWish = personWishes.find((w) => w.description === DATE_WISH_DESC);
     if (!dateWish) throw new Error("dated person's practical wish not found");
     state.dateWishId = dateWish.id;
@@ -198,7 +193,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await expect(ourRow).toBeVisible({ timeout: 10_000 });
 
     // Mark it purchased through the dialog — with a custom purchase date
-    // (the picker defaults to now; fill overrides it)
+    // (the picker defaults to today; fill overrides it)
     await ourRow.getByRole("button", { name: "Mark purchased" }).click();
     await expect(page.getByText(/Mark wish for/)).toBeVisible({ timeout: 10_000 });
     const dialog = page.getByRole("dialog");
@@ -210,7 +205,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
     // Success toast, then the row shows the purchased checkmark with the
     // chosen date
     await expect(page.getByText("Wish marked as purchased")).toBeVisible({ timeout: 10_000 });
-    await expect(ourRow.getByTitle(formatPurchasedDate(SINGLE_MARK_DATE))).toContainText("✓", { timeout: 10_000 });
+    await expect(ourRow.getByText(formatPurchasedDate(SINGLE_MARK_DATE))).toContainText("✓", { timeout: 10_000 });
 
     // Filter: still visible under "Purchased", gone under "Unpurchased"
     const statusSelect = page.getByLabel("Purchased filter");
@@ -257,8 +252,8 @@ test.describe.serial("Admin Assigned Gifts", () => {
     // the shared date
     const statusSelect = page.getByLabel("Purchased filter");
     await statusSelect.selectOption({ label: "Purchased" });
-    await expect(funRow.getByTitle(formatPurchasedDate(BATCH_MARK_DATE))).toContainText("✓", { timeout: 10_000 });
-    await expect(batchRow.getByTitle(formatPurchasedDate(BATCH_MARK_DATE))).toContainText("✓");
+    await expect(funRow.getByText(formatPurchasedDate(BATCH_MARK_DATE))).toContainText("✓", { timeout: 10_000 });
+    await expect(batchRow.getByText(formatPurchasedDate(BATCH_MARK_DATE))).toContainText("✓");
 
     // ...and both are gone under "Unpurchased"
     await statusSelect.selectOption({ label: "Unpurchased" });
@@ -369,10 +364,10 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await expect(dateRow).toBeVisible({ timeout: 10_000 });
 
     // One-day window on the API-set purchase day: only the dated row stays —
-    // the mark tests bought the others on 2026-02/2026-03 local-time days.
+    // the mark tests bought the others on 2026-02/2026-03 days.
     // The empty from/to boxes collapse to the calendar icon; picking a day
     // expands the box to show the date.
-    const purchasedDay = DATE_PURCHASED_AT.slice(0, 10);
+    const purchasedDay = DATE_PURCHASED_AT;
     const fromInput = page.getByLabel("Purchased from");
     const toInput = page.getByLabel("Purchased to");
     const emptyWidth = (await fromInput.boundingBox())!.width;
@@ -385,7 +380,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await expect(batchRow).toBeHidden();
 
     // A one-day window starting the day after the purchase: the dated row
-    // drops out (the "to" boundary is the start of the following Pacific day)
+    // drops out (the range is inclusive on both ends)
     const nextDay = plusDays(purchasedDay, 1);
     await page.getByLabel("Purchased from").fill(nextDay);
     await page.getByLabel("Purchased to").fill(nextDay);

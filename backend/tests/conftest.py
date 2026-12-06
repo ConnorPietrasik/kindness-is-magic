@@ -287,20 +287,20 @@ def mark_wish_purchased(db: Session, person_id: int, assigned_to_id: int | None 
 
     Requires the person to have at least one active wish (asserts otherwise).
     """
-    from datetime import datetime, timezone
+    from datetime import date, datetime, timezone
 
     from app.models import Wish
 
     wish = db.query(Wish).filter(Wish.person_id == person_id, Wish.deleted_at.is_(None)).order_by(Wish.id).first()
     assert wish is not None, f"person {person_id} has no active wish"
-    when = datetime(2025, 1, 15, tzinfo=timezone.utc)
+    when = date(2025, 1, 15)
     wish.purchased_at = when
     wish.purchased_where = "Community Center"
     wish.received_at = when
     wish.purchaser_note = "Great deal"
     wish.assigned_to_id = assigned_to_id
     if printed:
-        wish.printed_at = when
+        wish.printed_at = datetime(2025, 1, 15, tzinfo=timezone.utc)
     db.commit()
     db.refresh(wish)
     return wish

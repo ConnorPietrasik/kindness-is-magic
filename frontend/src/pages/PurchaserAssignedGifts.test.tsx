@@ -177,7 +177,7 @@ describe("PurchaserAssignedGifts", () => {
       id: 3,
       display_id: "2-3-1A",
       description: "Hat",
-      received_at: "2026-02-01T00:00:00Z",
+      received_at: "2026-02-01",
     };
     vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish, receivedWish]));
 
@@ -265,7 +265,7 @@ describe("PurchaserAssignedGifts", () => {
       id: 4,
       display_id: "2-1-2B",
       description: "Gloves",
-      purchased_at: "2025-12-01T10:00:00Z",
+      purchased_at: "2025-12-01",
       purchased_where: "Target",
     };
     vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([purchasedWish]));
@@ -417,7 +417,7 @@ describe("PurchaserAssignedGifts", () => {
       })
       // Faithful to the API: under "Purchased" only purchased wishes come back
       .mockResolvedValueOnce({
-        wishes: [{ ...adminLockedWish, purchased_at: "2025-06-01T12:00:00Z" }],
+        wishes: [{ ...adminLockedWish, purchased_at: "2025-06-01" }],
         total: 1,
         page: 1,
         page_size: 50,

@@ -1,6 +1,6 @@
 """Tests for purchaser self-service wish endpoints."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 from sqlalchemy.orm import Session
@@ -361,7 +361,7 @@ class TestPurchaserListWishes:
 
     def test_filter_purchased_true(self, logged_in_purchaser, purchaser_wish_tree, db):
         """purchased=true returns only purchased wishes."""
-        now = datetime.now(timezone.utc)
+        now = date.today()
         purchaser_wish_tree["wishes"][0].purchased_at = now
         db.commit()
 
@@ -373,7 +373,7 @@ class TestPurchaserListWishes:
 
     def test_filter_purchased_false(self, logged_in_purchaser, purchaser_wish_tree, db):
         """purchased=false returns only unpurchased wishes."""
-        now = datetime.now(timezone.utc)
+        now = date.today()
         purchaser_wish_tree["wishes"][0].purchased_at = now
         db.commit()
 
@@ -385,7 +385,7 @@ class TestPurchaserListWishes:
 
     def test_filter_purchased_all(self, logged_in_purchaser, purchaser_wish_tree, db):
         """purchased=all returns all wishes regardless of purchase status."""
-        now = datetime.now(timezone.utc)
+        now = date.today()
         purchaser_wish_tree["wishes"][0].purchased_at = now
         db.commit()
 
@@ -440,7 +440,7 @@ class TestPurchaserListWishes:
 
     def test_filter_search_coexists_with_purchased(self, logged_in_purchaser, purchaser_wish_tree, db):
         """search combines with the purchased filter."""
-        purchaser_wish_tree["wishes"][0].purchased_at = datetime.now(timezone.utc)
+        purchaser_wish_tree["wishes"][0].purchased_at = date.today()
         db.commit()
 
         resp = logged_in_purchaser.get("/api/purchaser/wishes?search=backpack&purchased=true")
@@ -552,7 +552,7 @@ class TestPurchaserSort:
     def test_sort_purchased_at_desc_nulls_last(self, logged_in_purchaser, purchaser_wish_tree, db):
         """purchased_at desc: the purchased wish leads, unpurchased (NULL) last."""
         wishes = purchaser_wish_tree["wishes"]
-        wishes[0].purchased_at = datetime(2026, 3, 10, 9, 0, 0, tzinfo=timezone.utc)
+        wishes[0].purchased_at = date(2026, 3, 10)
         db.commit()
         resp = logged_in_purchaser.get("/api/purchaser/wishes?sort=-purchased_at")
         assert resp.status_code == 200
@@ -845,7 +845,7 @@ class TestPurchaserPerColumnSearch:
     def test_anded_with_purchased_and_wish_type(self, logged_in_purchaser, purchaser_wish_tree, db):
         """Column params AND with the existing purchased and wish_type filters."""
         wishes = purchaser_wish_tree["wishes"]
-        wishes[0].purchased_at = datetime(2026, 3, 10, 9, 0, 0, tzinfo=timezone.utc)
+        wishes[0].purchased_at = date(2026, 3, 10)
         db.commit()
 
         # The backpack wish is practical and purchased
@@ -863,7 +863,7 @@ class TestPurchaserPerColumnSearch:
         """Column filters and date ranges never match another purchaser's wishes."""
         other = purchaser_wish_tree["wishes"][1]
         other.description = "Secret gizmo"
-        other.purchased_at = datetime(2026, 3, 10, 9, 0, 0, tzinfo=timezone.utc)
+        other.purchased_at = date(2026, 3, 10)
         other.assigned_to_id = second_purchaser.id
         db.commit()
 
@@ -881,14 +881,13 @@ class TestPurchaserPerColumnSearch:
 
 class TestPurchaserDateRangeSearch:
     def test_purchased_at_to_boundary(self, logged_in_purchaser, purchaser_wish_tree, db):
-        """to = end of that Pacific day: last second of the to-day included, next day excluded.
+        """to is inclusive: the to-day is selected, the next day excluded.
 
-        Days are Pacific at fixed UTC-8 (config.PACIFIC_UTC_OFFSET_HOURS):
-        Mar 10 spans 2026-03-10T08:00Z .. 2026-03-11T08:00Z.
+        purchased_at is a pure date — the comparison is by calendar day.
         """
         w1, w2 = purchaser_wish_tree["wishes"]
-        w1.purchased_at = datetime(2026, 3, 11, 7, 59, 59, tzinfo=timezone.utc)
-        w2.purchased_at = datetime(2026, 3, 11, 8, 0, 0, tzinfo=timezone.utc)
+        w1.purchased_at = date(2026, 3, 10)
+        w2.purchased_at = date(2026, 3, 11)
         db.commit()
 
         resp = logged_in_purchaser.get("/api/purchaser/wishes?purchased_at_to=2026-03-10")
@@ -896,10 +895,10 @@ class TestPurchaserDateRangeSearch:
         assert [w["id"] for w in resp.json()["wishes"]] == [w1.id]
 
     def test_purchased_at_from_boundary(self, logged_in_purchaser, purchaser_wish_tree, db):
-        """from = start of that Pacific day: first second of the from-day included, prior day's last second excluded."""
+        """from is inclusive: the from-day is selected, the prior day excluded."""
         w1, w2 = purchaser_wish_tree["wishes"]
-        w1.purchased_at = datetime(2026, 3, 11, 7, 59, 59, tzinfo=timezone.utc)
-        w2.purchased_at = datetime(2026, 3, 11, 8, 0, 0, tzinfo=timezone.utc)
+        w1.purchased_at = date(2026, 3, 10)
+        w2.purchased_at = date(2026, 3, 11)
         db.commit()
 
         resp = logged_in_purchaser.get("/api/purchaser/wishes?purchased_at_from=2026-03-11")
@@ -909,8 +908,8 @@ class TestPurchaserDateRangeSearch:
     def test_received_at_range(self, logged_in_purchaser, purchaser_wish_tree, db):
         """received_at from/to day boundaries (same-day selects that day only)."""
         w1, w2 = purchaser_wish_tree["wishes"]
-        w1.received_at = datetime(2026, 4, 5, 12, 0, 0, tzinfo=timezone.utc)
-        w2.received_at = datetime(2026, 4, 6, 12, 0, 0, tzinfo=timezone.utc)
+        w1.received_at = date(2026, 4, 5)
+        w2.received_at = date(2026, 4, 6)
         db.commit()
 
         resp = logged_in_purchaser.get("/api/purchaser/wishes?received_at_from=2026-04-05&received_at_to=2026-04-05")
@@ -1031,7 +1030,7 @@ class TestPurchaserMarkPurchased:
     def test_mark_purchased_sets_fields(self, logged_in_purchaser, purchaser_wish_tree):
         """Mark purchased sets purchased_at, purchased_where, purchaser_note, received_at."""
         wish = purchaser_wish_tree["wishes"][0]
-        received_dt = "2026-02-15T10:00:00Z"
+        received_dt = "2026-02-15"
         resp = logged_in_purchaser.post(
             f"/api/purchaser/wishes/{wish.id}/mark-purchased",
             json={
@@ -1050,7 +1049,7 @@ class TestPurchaserMarkPurchased:
     def test_mark_purchased_purchased_at_explicit(self, logged_in_purchaser, purchaser_wish_tree):
         """An explicit purchased_at is used as-is."""
         wish = purchaser_wish_tree["wishes"][0]
-        dt = "2026-02-14T09:30:00Z"
+        dt = "2026-02-14"
         resp = logged_in_purchaser.post(
             f"/api/purchaser/wishes/{wish.id}/mark-purchased",
             json={"purchased_where": "Target", "purchased_at": dt},
@@ -1059,9 +1058,9 @@ class TestPurchaserMarkPurchased:
         assert resp.json()["purchased_at"] == dt
 
     def test_mark_purchased_purchased_at_clear(self, logged_in_purchaser, purchaser_wish_tree, db):
-        """'' clears purchased_at (null/omitted default to now)."""
+        """'' clears purchased_at (null/omitted default to today)."""
         wish = purchaser_wish_tree["wishes"][0]
-        wish.purchased_at = datetime.now(timezone.utc)
+        wish.purchased_at = date.today()
         db.commit()
         resp = logged_in_purchaser.post(
             f"/api/purchaser/wishes/{wish.id}/mark-purchased",
@@ -1154,9 +1153,9 @@ class TestPurchaserUnmarkPurchased:
     def test_unmark_clears_purchase_fields(self, logged_in_purchaser, purchaser_wish_tree, db):
         """Unmark clears purchased_at, purchased_where and received_at."""
         wish = purchaser_wish_tree["wishes"][0]
-        wish.purchased_at = datetime.now(timezone.utc)
+        wish.purchased_at = date.today()
         wish.purchased_where = "Target"
-        wish.received_at = datetime(2026, 2, 15, 10, 0, tzinfo=timezone.utc)
+        wish.received_at = date(2026, 2, 15)
         db.commit()
 
         resp = logged_in_purchaser.post(f"/api/purchaser/wishes/{wish.id}/unmark-purchased")
@@ -1170,7 +1169,7 @@ class TestPurchaserUnmarkPurchased:
         """The note survives the undo and assigned_to_id is unchanged."""
         wish = purchaser_wish_tree["wishes"][0]
         original_assigned_to = wish.assigned_to_id
-        wish.purchased_at = datetime.now(timezone.utc)
+        wish.purchased_at = date.today()
         wish.purchaser_note = "Bought the wrong item"
         db.commit()
 
@@ -1183,7 +1182,7 @@ class TestPurchaserUnmarkPurchased:
     def test_unmark_family_wish(self, logged_in_purchaser, purchaser_wish_tree, db):
         """An assigned family wish can be unmarked (no person fields)."""
         w = assign_family_wish(db, purchaser_wish_tree)
-        w.purchased_at = datetime.now(timezone.utc)
+        w.purchased_at = date.today()
         w.purchased_where = "Target"
         db.commit()
 
@@ -1205,7 +1204,7 @@ class TestPurchaserUnmarkPurchased:
         """Unmarking a wish assigned to another purchaser returns 403."""
         wish = purchaser_wish_tree["wishes"][1]
         wish.assigned_to_id = second_purchaser.id
-        wish.purchased_at = datetime.now(timezone.utc)
+        wish.purchased_at = date.today()
         db.commit()
 
         resp = logged_in_purchaser.post(f"/api/purchaser/wishes/{wish.id}/unmark-purchased")
@@ -1226,7 +1225,7 @@ class TestPurchaserBatchMarkPurchased:
             json={
                 "wish_ids": [w.id for w in wishes],
                 "purchased_where": "Target",
-                "received_at": "2026-02-15T10:00:00Z",
+                "received_at": "2026-02-15",
             },
         )
         assert resp.status_code == 200
@@ -1241,7 +1240,7 @@ class TestPurchaserBatchMarkPurchased:
     def test_batch_mark_purchased_at_explicit(self, logged_in_purchaser, purchaser_wish_tree, db):
         """An explicit purchased_at is applied to every wish in the batch."""
         wishes = purchaser_wish_tree["wishes"]
-        dt = "2026-02-14T09:30:00Z"
+        dt = "2026-02-14"
         resp = logged_in_purchaser.post(
             "/api/purchaser/wishes/batch-mark-purchased",
             json={"wish_ids": [w.id for w in wishes], "purchased_at": dt},
@@ -1251,13 +1250,13 @@ class TestPurchaserBatchMarkPurchased:
         fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
         for w in wishes:
             assert fresh[w.id].purchased_at is not None
-            assert fresh[w.id].purchased_at.isoformat().replace("+00:00", "Z") == dt
+            assert fresh[w.id].purchased_at.isoformat() == dt
 
     def test_batch_mark_purchased_at_clear(self, logged_in_purchaser, purchaser_wish_tree, db):
         """'' clears purchased_at on every wish in the batch."""
         wishes = purchaser_wish_tree["wishes"]
         for w in wishes:
-            w.purchased_at = datetime.now(timezone.utc)
+            w.purchased_at = date.today()
         db.commit()
         resp = logged_in_purchaser.post(
             "/api/purchaser/wishes/batch-mark-purchased",
@@ -1362,7 +1361,7 @@ class TestPurchaserBatchMarkPurchased:
     def test_batch_mark_received_at_clear(self, logged_in_purchaser, purchaser_wish_tree, db):
         """received_at='' clears any existing value (partial-update sentinel)."""
         wishes = purchaser_wish_tree["wishes"]
-        existing = datetime(2026, 1, 10, 8, 0, 0, tzinfo=timezone.utc)
+        existing = date(2026, 1, 10)
         for w in wishes:
             w.received_at = existing
         db.commit()
@@ -1380,7 +1379,7 @@ class TestPurchaserBatchMarkPurchased:
     def test_batch_mark_received_at_omit_preserves(self, logged_in_purchaser, purchaser_wish_tree, db):
         """Omitting received_at keeps the existing value."""
         wishes = purchaser_wish_tree["wishes"]
-        existing = datetime(2026, 1, 10, 8, 0, 0, tzinfo=timezone.utc)
+        existing = date(2026, 1, 10)
         for w in wishes:
             w.received_at = existing
         db.commit()
@@ -1664,7 +1663,7 @@ class TestPurchaserUpdateWish:
     def test_update_received_at(self, logged_in_purchaser, purchaser_wish_tree):
         """Purchaser can update received_at."""
         wish = purchaser_wish_tree["wishes"][0]
-        dt = "2026-03-01T14:00:00Z"
+        dt = "2026-03-01"
         resp = logged_in_purchaser.patch(
             f"/api/purchaser/wishes/{wish.id}",
             json={"received_at": dt},

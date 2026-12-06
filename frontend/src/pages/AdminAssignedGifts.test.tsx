@@ -205,7 +205,7 @@ describe("AdminAssignedGifts", () => {
       id: 3,
       display_id: "2-3-1A",
       description: "Hat",
-      received_at: "2026-02-01T00:00:00Z",
+      received_at: "2026-02-01",
     };
     vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, receivedWish]));
 
@@ -404,7 +404,7 @@ describe("AdminAssignedGifts", () => {
     vi.spyOn(api, "adminListWishes")
       .mockResolvedValueOnce(listResponse([personWish, familyWish]))
       // Faithful to the API: under "Purchased" only purchased wishes come back
-      .mockResolvedValueOnce(listResponse([{ ...personWish, purchased_at: "2025-06-01T12:00:00Z" }]));
+      .mockResolvedValueOnce(listResponse([{ ...personWish, purchased_at: "2025-06-01" }]));
 
     renderPage();
 

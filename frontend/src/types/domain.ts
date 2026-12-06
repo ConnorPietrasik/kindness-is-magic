@@ -273,8 +273,10 @@ export interface WishSummary {
   size: string | null;
   color: string | null;
   assigned_to_id: number | null;
+  /** Date-only ISO ("YYYY-MM-DD") — a Pacific calendar day, no time. */
   purchased_at: string | null;
   purchased_where: string | null;
+  /** Date-only ISO ("YYYY-MM-DD"). */
   received_at: string | null;
   purchaser_note: string | null;
   printed_at: string | null;
@@ -354,8 +356,10 @@ export interface WishListSummary {
   referrer_pickup_window: string | null;
   assigned_to_id: number | null;
   assigned_to_name: string | null;
+  /** Date-only ISO ("YYYY-MM-DD") — a Pacific calendar day, no time. */
   purchased_at: string | null;
   purchased_where: string | null;
+  /** Date-only ISO ("YYYY-MM-DD"). */
   received_at: string | null;
   purchaser_note: string | null;
   printed_at: string | null;
@@ -364,7 +368,7 @@ export interface WishListSummary {
 
 /** Payload for marking a wish as purchased. */
 export interface WishPurchaseMark {
-  /** Omitted or null → server defaults to the current time. "" clears. */
+  /** Date-only ISO ("YYYY-MM-DD"). Omitted or null → server defaults to today. "" clears. */
   purchased_at?: string | null;
   purchased_where?: string | null;
   purchaser_note?: string | null;
@@ -381,7 +385,7 @@ export interface WishBatchAssign {
 /** Payload for batch-marking wishes as purchased. No purchaser note — notes are per-item. */
 export interface WishBatchMarkPurchased {
   wish_ids: number[];
-  /** Omitted or null → server defaults to the current time. "" clears. */
+  /** Date-only ISO ("YYYY-MM-DD"). Omitted or null → server defaults to today. "" clears. */
   purchased_at?: string | null;
   purchased_where?: string | null;
   received_at?: string | null;
@@ -941,8 +945,10 @@ export interface PurchaserWishSummary {
   /** Null when the owner family has no referrer (or it is soft-deleted). */
   referrer_pickup_window: string | null;
   assigned_to_id: number | null;
+  /** Date-only ISO ("YYYY-MM-DD") — a Pacific calendar day, no time. */
   purchased_at: string | null;
   purchased_where: string | null;
+  /** Date-only ISO ("YYYY-MM-DD"). */
   received_at: string | null;
   purchaser_note: string | null;
   printed_at: string | null;

@@ -44,6 +44,7 @@ from app.search_sort import (
     WISH_SEARCH_FIELDS,
     _pacific_day_start,
     escape_like,
+    pacific_today,
     wish_grouped_order,
 )
 
@@ -131,7 +132,6 @@ def list_wishes(
     family_bio: str | None = Query(None),
     purchased_where: str | None = Query(None),
     purchaser_note: str | None = Query(None),
-    # Per-column date ranges: inclusive day boundaries in UTC.
     purchased_at_from: date | None = Query(None),
     purchased_at_to: date | None = Query(None),
     received_at_from: date | None = Query(None),
@@ -162,8 +162,8 @@ def list_wishes(
     escaped — the closed-vocabulary role/age fields match as whole values)
     and ``purchased_at`` / ``received_at`` / ``printed_at`` /
     ``created_at`` / ``referrer_pickup_window`` each have ``<field>_from`` /
-    ``<field>_to`` inclusive Pacific-day-boundary params (fixed UTC-8); all
-    of them AND with the other filters. An explicit ``sort`` naming a ``PURCHASER_WISH_SORT_FIELDS``
+    ``<field>_to`` inclusive day params; all of them AND with the other
+    filters. An explicit ``sort`` naming a ``PURCHASER_WISH_SORT_FIELDS``
     column (``-`` prefix for descending) orders by that single column
     instead, with NULLs last in both directions and an id tie-breaker;
     unknown or empty values fall back to the grouped default.
@@ -228,11 +228,19 @@ def list_wishes(
             query = query.filter(WISH_SEARCH_FIELDS[field].ilike(pattern, escape="\\"))
         else:
             query = query.filter(WISH_SEARCH_FIELDS[field].ilike(f"%{pattern}%", escape="\\"))
-    # Per-column date ranges: from = start of that Pacific day (inclusive),
-    # to = end of that Pacific day (exclusive next-day bound).
+    # Per-column date ranges. purchased_at / received_at are pure dates —
+    # inclusive calendar-day comparison, no timezone bucketing needed.
     for field, (from_day, to_day) in {
         "purchased_at": (purchased_at_from, purchased_at_to),
         "received_at": (received_at_from, received_at_to),
+    }.items():
+        if from_day is not None:
+            query = query.filter(WISH_DATE_RANGE_FIELDS[field] >= from_day)
+        if to_day is not None:
+            query = query.filter(WISH_DATE_RANGE_FIELDS[field] <= to_day)
+    # Datetime columns: from = start of that Pacific day (inclusive),
+    # to = end of that Pacific day (exclusive next-day bound).
+    for field, (from_day, to_day) in {
         "printed_at": (printed_at_from, printed_at_to),
         "created_at": (created_at_from, created_at_to),
         "referrer_pickup_window": (referrer_pickup_window_from, referrer_pickup_window_to),
@@ -401,7 +409,7 @@ def mark_purchased(
 ) -> WishDetail:
     """Mark a wish as purchased.
 
-    Sets ``purchased_at`` (body value; omitted/null defaults to now,
+    Sets ``purchased_at`` (body value; omitted/null defaults to today,
     ``''`` clears), ``purchased_where``, ``purchaser_note``, and
     ``received_at``.  Does **not** change ``assigned_to_id``.
     """
@@ -409,10 +417,10 @@ def mark_purchased(
 
     person = get_or_404(db, Person, wish.person_id, "Person not found") if wish.person_id is not None else None
 
-    # purchased_at (omitted/null → now, '' → clear), purchased_where and purchaser_note (partial-update convention)
+    # purchased_at (omitted/null → today, '' → clear), purchased_where and purchaser_note (partial-update convention)
     apply_purchase_fields(
         wish,
-        purchased_at=body.purchased_at or datetime.now(timezone.utc),
+        purchased_at=body.purchased_at or pacific_today(),
         purchased_where=body.purchased_where,
         purchaser_note=body.purchaser_note,
         received_at=body.received_at,
@@ -520,7 +528,7 @@ def batch_mark_purchased(
     """Batch-mark multiple assigned wishes as purchased.
 
     Mirrors the single mark-purchased semantics for every selected wish:
-    ``purchased_at`` from the body (omitted/null defaults to now, ``''``
+    ``purchased_at`` from the body (omitted/null defaults to today, ``''``
     clears), ``purchased_where`` overwritten (None or ``''`` clears),
     ``received_at`` per the partial-update sentinel convention.  Does
     **not** touch ``purchaser_note`` or change ``assigned_to_id``.
@@ -541,7 +549,7 @@ def batch_mark_purchased(
         if wish.assigned_to_id != current_user.id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Wish {wid} is not assigned to you")
 
-    purchased_at = body.purchased_at or datetime.now(timezone.utc)
+    purchased_at = body.purchased_at or pacific_today()
     for wid in wish_ids:
         wish = wish_map[wid]
         # purchaser_note=None is a no-op — notes are per-item

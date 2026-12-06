@@ -145,6 +145,12 @@ def _pacific_day_start(day: date) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=PACIFIC_DAY_TZ)
 
 
+def pacific_today() -> date:
+    """Today's Pacific calendar day (fixed UTC-8) — the default day for
+    pure-date columns like ``Wish.purchased_at``."""
+    return datetime.now(PACIFIC_DAY_TZ).date()
+
+
 # ---------------------------------------------------------------------------
 # Sort-field registries (module-level so they aren't rebuilt per request)
 # ---------------------------------------------------------------------------
@@ -563,8 +569,10 @@ WISH_SEARCH_FIELDS: dict[str, ColumnElement] = {
 WISH_SEARCH_EXACT_FIELDS: frozenset[str] = frozenset({"person_role", "person_age", "family_verification_status"})
 
 
-# Per-column date-range search: item field name → column expression. Day
-# boundaries follow the Pacific-day convention (_pacific_day_start).
+# Per-column date-range search: item field name → column expression. The
+# datetime columns' day boundaries follow the Pacific-day convention
+# (_pacific_day_start); the pure-date columns (purchased_at, received_at)
+# compare by calendar day directly.
 WISH_DATE_RANGE_FIELDS: dict[str, ColumnElement] = {
     "purchased_at": Wish.purchased_at,
     "received_at": Wish.received_at,

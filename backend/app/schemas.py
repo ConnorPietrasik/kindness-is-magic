@@ -1232,9 +1232,9 @@ class WishSummary(BaseModel):
     size: str | None = None
     color: str | None = None
     assigned_to_id: int | None = None
-    purchased_at: datetime | None = None
+    purchased_at: date | None = None
     purchased_where: str | None = None
-    received_at: datetime | None = None
+    received_at: date | None = None
     purchaser_note: str | None = None
     printed_at: datetime | None = None
 
@@ -1280,9 +1280,9 @@ class AdminWishUpdate(BaseModel):
     size: clearable_text(WISH_SIZE_MAX_LENGTH, zero_as_clear=True)
     color: clearable_text(WISH_COLOR_MAX_LENGTH, zero_as_clear=True)
     assigned_to_id: clearable_fk()
-    purchased_at: clearable_datetime()
+    purchased_at: clearable_date()
     purchased_where: clearable_text(200)
-    received_at: clearable_datetime()
+    received_at: clearable_date()
     purchaser_note: clearable_text(400)
 
     @field_validator("description")
@@ -1296,14 +1296,14 @@ class AdminWishUpdate(BaseModel):
 class WishPurchaseMark(BaseModel):
     """Body for the mark-purchased endpoint.
 
-    ``purchased_at`` is optional — omitted (or null) defaults to the
-    server's current time; ``''`` clears it to NULL.
+    ``purchased_at`` is optional — omitted (or null) defaults to today
+    (Pacific calendar day); ``''`` clears it to NULL.
     """
 
-    purchased_at: clearable_datetime()
+    purchased_at: clearable_date()
     purchased_where: clearable_text(200)
     purchaser_note: clearable_text(400)
-    received_at: clearable_datetime()
+    received_at: clearable_date()
 
 
 class WishBatchAssign(BaseModel):
@@ -1320,7 +1320,7 @@ class WishBatchMarkPurchased(BaseModel):
     """Batch-mark multiple wishes as purchased.
 
     Semantics mirror the single mark-purchased endpoints: ``purchased_at``
-    is taken from the body (omitted/null defaults to now, ``''`` clears),
+    is taken from the body (omitted/null defaults to today, ``''`` clears),
     ``purchased_where`` is overwritten (``None`` or ``''`` clears), and
     ``received_at`` follows the partial-update sentinel convention (``""``
     clears, omitted is a no-op).  ``purchaser_note`` is not touched — notes
@@ -1328,9 +1328,9 @@ class WishBatchMarkPurchased(BaseModel):
     """
 
     wish_ids: list[int] = Field(..., min_length=1)
-    purchased_at: clearable_datetime()
+    purchased_at: clearable_date()
     purchased_where: clearable_text(200)
-    received_at: clearable_datetime()
+    received_at: clearable_date()
 
 
 class WishBatchPrintMark(BaseModel):
@@ -1381,9 +1381,9 @@ class WishListSummary(BaseModel):
     referrer_pickup_window: datetime | None = None
     assigned_to_id: int | None = None
     assigned_to_name: str | None = None
-    purchased_at: datetime | None = None
+    purchased_at: date | None = None
     purchased_where: str | None = None
-    received_at: datetime | None = None
+    received_at: date | None = None
     purchaser_note: str | None = None
     printed_at: datetime | None = None
     created_at: datetime | None = None
@@ -1435,9 +1435,10 @@ class PurchaserWishSummary(BaseModel):
     wish_approval_status: WishApprovalStatus | None = None
     referrer_pickup_window: datetime | None = None
     assigned_to_id: int | None = None
-    purchased_at: datetime | None = None
+    # Pure dates (no time-of-day) — see WishSummary.
+    purchased_at: date | None = None
     purchased_where: str | None = None
-    received_at: datetime | None = None
+    received_at: date | None = None
     purchaser_note: str | None = None
     printed_at: datetime | None = None
     created_at: datetime | None = None
@@ -1451,7 +1452,7 @@ class PurchaserWishUpdate(BaseModel):
     """
 
     purchaser_note: clearable_text(400)
-    received_at: clearable_datetime()
+    received_at: clearable_date()
 
 
 class PurchaserWishListResponse(BaseModel):

@@ -1,6 +1,6 @@
 """Tests for admin wish CRUD endpoints."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 from sqlalchemy.orm import Session
@@ -414,7 +414,7 @@ class TestListWishes:
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
-        now = datetime.now(timezone.utc)
+        now = date.today()
         wish_tree["wishes"][0].purchased_at = now
         db.commit()
 
@@ -429,7 +429,7 @@ class TestListWishes:
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
-        now = datetime.now(timezone.utc)
+        now = date.today()
         wish_tree["wishes"][0].purchased_at = now
         db.commit()
 
@@ -445,7 +445,7 @@ class TestListWishes:
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
-        now = datetime.now(timezone.utc)
+        now = date.today()
         wish_tree["wishes"][0].purchased_at = now
         db.commit()
 
@@ -1013,14 +1013,13 @@ class TestPerColumnSearch:
 
 class TestDateRangeSearch:
     def test_to_boundary(self, logged_in_admin, wish_tree, db):
-        """to = end of that Pacific day: last second of the to-day included, next day excluded.
+        """to is inclusive: the to-day is selected, the next day excluded.
 
-        Days are Pacific at fixed UTC-8 (config.PACIFIC_UTC_OFFSET_HOURS):
-        Mar 10 spans 2026-03-10T08:00Z .. 2026-03-11T08:00Z.
+        purchased_at is a pure date — the comparison is by calendar day.
         """
         w1, w2 = wish_tree["wishes"]
-        w1.purchased_at = datetime(2026, 3, 11, 7, 59, 59, tzinfo=timezone.utc)
-        w2.purchased_at = datetime(2026, 3, 11, 8, 0, 0, tzinfo=timezone.utc)
+        w1.purchased_at = date(2026, 3, 10)
+        w2.purchased_at = date(2026, 3, 11)
         db.commit()
 
         resp = logged_in_admin.get("/api/admin/wishes?purchased_at_to=2026-03-10")
@@ -1028,10 +1027,10 @@ class TestDateRangeSearch:
         assert [w["id"] for w in resp.json()["wishes"]] == [w1.id]
 
     def test_from_boundary(self, logged_in_admin, wish_tree, db):
-        """from = start of that Pacific day: first second of the from-day included, prior day's last second excluded."""
+        """from is inclusive: the from-day is selected, the prior day excluded."""
         w1, w2 = wish_tree["wishes"]
-        w1.purchased_at = datetime(2026, 3, 11, 7, 59, 59, tzinfo=timezone.utc)
-        w2.purchased_at = datetime(2026, 3, 11, 8, 0, 0, tzinfo=timezone.utc)
+        w1.purchased_at = date(2026, 3, 10)
+        w2.purchased_at = date(2026, 3, 11)
         db.commit()
 
         resp = logged_in_admin.get("/api/admin/wishes?purchased_at_from=2026-03-11")
@@ -1041,11 +1040,11 @@ class TestDateRangeSearch:
     def test_from_and_to_same_day(self, logged_in_admin, wish_tree, db):
         """from and to on one day select that day only."""
         w1, w2 = wish_tree["wishes"]
-        w1.purchased_at = datetime(2026, 3, 11, 7, 59, 59, tzinfo=timezone.utc)
-        w2.purchased_at = datetime(2026, 3, 11, 8, 0, 0, tzinfo=timezone.utc)
+        w1.purchased_at = date(2026, 3, 11)
+        w2.purchased_at = date(2026, 3, 12)
         db.commit()
 
-        resp = logged_in_admin.get("/api/admin/wishes?purchased_at_from=2026-03-10&purchased_at_to=2026-03-10")
+        resp = logged_in_admin.get("/api/admin/wishes?purchased_at_from=2026-03-11&purchased_at_to=2026-03-11")
         assert resp.status_code == 200
         assert [w["id"] for w in resp.json()["wishes"]] == [w1.id]
 
@@ -1062,7 +1061,7 @@ class TestDateRangeSearch:
         assert [w["id"] for w in items] == [w2.id]
 
     def test_received_at_range(self, logged_in_admin, wish_tree, db):
-        wish_tree["wishes"][0].received_at = datetime(2026, 4, 5, 12, 0, 0, tzinfo=timezone.utc)
+        wish_tree["wishes"][0].received_at = date(2026, 4, 5)
         db.commit()
 
         resp = logged_in_admin.get("/api/admin/wishes?received_at_from=2026-04-05&received_at_to=2026-04-05")
@@ -1096,8 +1095,8 @@ class TestDateRangeSearch:
     def test_date_range_anded_with_text_search(self, logged_in_admin, wish_tree, db):
         """Date ranges AND with the global search box."""
         w1, w2 = wish_tree["wishes"]
-        w1.purchased_at = datetime(2026, 3, 10, 23, 59, 0, tzinfo=timezone.utc)
-        w2.purchased_at = datetime(2026, 3, 12, 9, 0, 0, tzinfo=timezone.utc)
+        w1.purchased_at = date(2026, 3, 10)
+        w2.purchased_at = date(2026, 3, 12)
         db.commit()
 
         # "A backpack" was purchased before the window
@@ -1168,7 +1167,7 @@ class TestWishSorting:
 
     def test_sort_purchased_at_desc_nulls_last(self, logged_in_admin, wish_tree, db):
         """purchased_at desc: purchased first, unpurchased (NULL) last."""
-        wish_tree["wishes"][0].purchased_at = datetime(2026, 3, 10, 9, 0, 0, tzinfo=timezone.utc)
+        wish_tree["wishes"][0].purchased_at = date(2026, 3, 10)
         db.commit()
         resp = logged_in_admin.get("/api/admin/wishes?sort=-purchased_at")
         assert resp.status_code == 200
@@ -1759,7 +1758,7 @@ class TestPatchWish:
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
-        dt = "2026-01-15T10:30:00Z"
+        dt = "2026-01-15"
         resp = test_client.patch(
             f"/api/admin/wishes/{wish_tree['wishes'][0].id}",
             json={"purchased_at": dt},
@@ -1774,7 +1773,7 @@ class TestPatchWish:
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
         wish = wish_tree["wishes"][0]
-        wish.purchased_at = datetime.now(timezone.utc)
+        wish.purchased_at = date.today()
         db.commit()
 
         # null is a no-op (partial-update convention)
@@ -1836,7 +1835,7 @@ class TestPatchWish:
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
-        dt = "2026-02-01T12:00:00Z"
+        dt = "2026-02-01"
         resp = test_client.patch(
             f"/api/admin/wishes/{wish_tree['wishes'][0].id}",
             json={"received_at": dt},
@@ -1903,7 +1902,7 @@ class TestMarkPurchased:
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
-        dt = "2026-02-14T09:30:00Z"
+        dt = "2026-02-14"
         resp = test_client.post(
             f"/api/admin/wishes/{wish_tree['wishes'][0].id}/mark-purchased",
             json={"purchased_where": "Walmart", "purchased_at": dt},
@@ -1912,13 +1911,13 @@ class TestMarkPurchased:
         assert resp.json()["purchased_at"] == dt
 
     def test_purchased_at_clear(self, test_client, admin_user, wish_tree, db):
-        """'' clears purchased_at (null/omitted default to now)."""
+        """'' clears purchased_at (null/omitted default to today)."""
         test_client.post(
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
         wish = wish_tree["wishes"][0]
-        wish.purchased_at = datetime.now(timezone.utc)
+        wish.purchased_at = date.today()
         db.commit()
         resp = test_client.post(
             f"/api/admin/wishes/{wish.id}/mark-purchased",
@@ -2060,7 +2059,7 @@ class TestMarkPurchased:
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
-        dt = "2026-02-15T10:00:00Z"
+        dt = "2026-02-15"
         resp = test_client.post(
             f"/api/admin/wishes/{wish_tree['wishes'][0].id}/mark-purchased",
             json={"purchased_where": "Target", "received_at": dt},
@@ -2075,8 +2074,8 @@ class TestMarkPurchased:
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
         wish = wish_tree["wishes"][0]
-        existing_dt = datetime(2026, 1, 10, 8, 0, 0, tzinfo=timezone.utc)
-        wish.received_at = existing_dt
+        existing = date(2026, 1, 10)
+        wish.received_at = existing
         db.commit()
 
         resp = test_client.post(
@@ -2085,7 +2084,7 @@ class TestMarkPurchased:
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert data["received_at"] == existing_dt.isoformat().replace("+00:00", "Z")
+        assert data["received_at"] == existing.isoformat()
 
 
 # ---------------------------------------------------------------------------
@@ -2230,9 +2229,9 @@ class TestUnmarkPurchased:
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
         wish = wish_tree["wishes"][0]
-        wish.purchased_at = datetime.now(timezone.utc)
+        wish.purchased_at = date.today()
         wish.purchased_where = "Walmart"
-        wish.received_at = datetime(2026, 2, 15, 10, 0, tzinfo=timezone.utc)
+        wish.received_at = date(2026, 2, 15)
         db.commit()
 
         resp = test_client.post(f"/api/admin/wishes/{wish.id}/unmark-purchased")
@@ -2249,7 +2248,7 @@ class TestUnmarkPurchased:
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
         wish = wish_tree["wishes"][0]
-        wish.purchased_at = datetime.now(timezone.utc)
+        wish.purchased_at = date.today()
         wish.purchaser_note = "Bought the wrong item"
         db.commit()
 
@@ -2277,7 +2276,7 @@ class TestUnmarkPurchased:
 
         wish = wish_tree["wishes"][0]
         wish.assigned_to_id = purchaser.id
-        wish.purchased_at = datetime.now(timezone.utc)
+        wish.purchased_at = date.today()
         wish.purchased_where = "Target"
         db.commit()
 
@@ -2332,7 +2331,7 @@ class TestBatchMarkPurchased:
             json={
                 "wish_ids": [w.id for w in wishes],
                 "purchased_where": "Walmart",
-                "received_at": "2026-02-15T10:00:00Z",
+                "received_at": "2026-02-15",
             },
         )
         assert resp.status_code == 200
@@ -2352,7 +2351,7 @@ class TestBatchMarkPurchased:
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
         wishes = wish_tree["wishes"]
-        dt = "2026-02-14T09:30:00Z"
+        dt = "2026-02-14"
         resp = test_client.post(
             "/api/admin/wishes/batch-mark-purchased",
             json={"wish_ids": [w.id for w in wishes], "purchased_at": dt},
@@ -2362,7 +2361,7 @@ class TestBatchMarkPurchased:
         fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
         for w in wishes:
             assert fresh[w.id].purchased_at is not None
-            assert fresh[w.id].purchased_at.isoformat().replace("+00:00", "Z") == dt
+            assert fresh[w.id].purchased_at.isoformat() == dt
 
     def test_batch_mark_purchased_at_clear(self, test_client, admin_user, wish_tree, db):
         """'' clears purchased_at on every wish in the batch."""
@@ -2372,7 +2371,7 @@ class TestBatchMarkPurchased:
         )
         wishes = wish_tree["wishes"]
         for w in wishes:
-            w.purchased_at = datetime.now(timezone.utc)
+            w.purchased_at = date.today()
         db.commit()
         resp = test_client.post(
             "/api/admin/wishes/batch-mark-purchased",
@@ -2495,7 +2494,7 @@ class TestBatchMarkPurchased:
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
         wishes = wish_tree["wishes"]
-        existing = datetime(2026, 1, 10, 8, 0, 0, tzinfo=timezone.utc)
+        existing = date(2026, 1, 10)
         for w in wishes:
             w.received_at = existing
         db.commit()
@@ -2517,7 +2516,7 @@ class TestBatchMarkPurchased:
             json={"email": admin_user.email, "password": "AdminPass123!"},
         )
         wishes = wish_tree["wishes"]
-        existing = datetime(2026, 1, 10, 8, 0, 0, tzinfo=timezone.utc)
+        existing = date(2026, 1, 10)
         for w in wishes:
             w.received_at = existing
         db.commit()
