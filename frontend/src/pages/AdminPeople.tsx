@@ -11,7 +11,6 @@ import React, { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ActionsDropdown } from "../components/ActionsDropdown";
 import { Button } from "../components/Button";
-import { ClearViewButton } from "../components/ClearViewButton";
 import { ColumnHeader } from "../components/ColumnHeader";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
@@ -451,19 +450,12 @@ export default function AdminPeople() {
           {/* Tabs */}
           <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
 
-          {/* Filters + view controls (deleted tab: escape hatch only) */}
+          {/* Filters + view controls (deleted tab: escape hatch above, no cluster) */}
           <TableToolbar
+            clearView={{ isNonDefault: isViewNonDefault, onClear: handleClearView }}
             actions={
-              isDeletedView ? (
-                <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-              ) : (
-                <ViewControls
-                  isViewNonDefault={isViewNonDefault}
-                  onClearView={handleClearView}
-                  isDefaultOrder={isDefaultOrder}
-                  onResetOrder={resetOrder}
-                  resourceKey="adminPeople"
-                >
+              isDeletedView ? undefined : (
+                <ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminPeople">
                   <Button
                     type="button"
                     variant={view.newestFirst ? "primary" : "secondary"}

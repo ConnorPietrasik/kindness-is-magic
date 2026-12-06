@@ -12,12 +12,26 @@ interface TableToolbarProps {
   children?: ReactNode;
   /** Right-aligned view-controls cluster. */
   actions?: ReactNode;
+  /**
+   * "Clear filters" escape hatch for the persisted list view, rendered in its
+   * own right-aligned row above the filter row. It must not live inside
+   * `actions`: that cluster is a single flex item in a wrapping row, so a
+   * button joining it would knock the whole cluster onto a second row the
+   * moment the view turns non-default. The row above only renders while the
+   * view is non-default, so the default state reserves nothing.
+   */
+  clearView?: { isNonDefault: boolean; onClear: () => void };
   className?: string;
 }
 
-export function TableToolbar({ children, actions, className = "" }: TableToolbarProps) {
+export function TableToolbar({ children, actions, clearView, className = "" }: TableToolbarProps) {
   return (
     <div className={`mb-4 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm ${className}`}>
+      {clearView?.isNonDefault && (
+        <div className="mb-3 flex justify-end">
+          <ClearViewButton isNonDefault onClear={clearView.onClear} />
+        </div>
+      )}
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         {children}
         {actions != null && <div className="ml-auto flex flex-wrap items-center gap-2 self-end">{actions}</div>}
@@ -76,7 +90,7 @@ export function FilterHint({ children, className = "" }: FilterHintProps) {
   return <span className={`text-xs text-gray-400 ${className}`}>{children}</span>;
 }
 
-interface ViewControlsSharedProps {
+interface ViewControlsProps {
   /** True while the column order matches the registry order. */
   isDefaultOrder: boolean;
   onResetOrder: () => void;
@@ -84,31 +98,10 @@ interface ViewControlsSharedProps {
   children?: ReactNode;
 }
 
-/**
- * The clear-view pair is all-or-nothing: passing `onClearView` requires
- * `isViewNonDefault`, because a handler without the flag would silently hide
- * the button.
- */
-type ViewControlsProps = ViewControlsSharedProps &
-  (
-    | {
-        // Omit both to hide "Clear filters" — for pages that keep no saved view.
-        onClearView?: undefined;
-        isViewNonDefault?: undefined;
-      }
-    | {
-        // Escape hatch back to defaults.
-        onClearView: () => void;
-        // True while the saved list view (filters/sort/page/tab) differs from defaults.
-        isViewNonDefault: boolean;
-      }
-  );
-
-export function ViewControls({ isDefaultOrder, onResetOrder, resourceKey, children, onClearView, isViewNonDefault }: ViewControlsProps) {
+export function ViewControls({ isDefaultOrder, onResetOrder, resourceKey, children }: ViewControlsProps) {
   return (
     <>
       {children}
-      {onClearView != null && <ClearViewButton isNonDefault={isViewNonDefault ?? false} onClear={onClearView} />}
       {!isDefaultOrder && (
         <Button variant="secondary" onClick={onResetOrder}>
           Reset order

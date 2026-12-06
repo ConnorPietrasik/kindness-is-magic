@@ -774,15 +774,8 @@ export function AssignedGiftsView<
 
       {/* Filters + view controls */}
       <TableToolbar
-        actions={
-          <ViewControls
-            isViewNonDefault={isViewNonDefault}
-            onClearView={handleClearView}
-            isDefaultOrder={isDefaultOrder}
-            onResetOrder={resetOrder}
-            resourceKey={columnResourceKey}
-          />
-        }
+        clearView={{ isNonDefault: isViewNonDefault, onClear: handleClearView }}
+        actions={<ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey={columnResourceKey} />}
       >
         <FilterField label="Purchased">
           <FilterSelect

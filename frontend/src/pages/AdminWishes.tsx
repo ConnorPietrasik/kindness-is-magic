@@ -540,15 +540,8 @@ export default function AdminWishes() {
 
           {/* Filters + view controls */}
           <TableToolbar
-            actions={
-              <ViewControls
-                isViewNonDefault={isViewNonDefault}
-                onClearView={handleClearView}
-                isDefaultOrder={isDefaultOrder}
-                onResetOrder={resetOrder}
-                resourceKey="adminWishes"
-              />
-            }
+            clearView={{ isNonDefault: isViewNonDefault, onClear: handleClearView }}
+            actions={<ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminWishes" />}
           >
             <FilterField label="Search every column" className="min-w-56 flex-1">
               <FilterInput

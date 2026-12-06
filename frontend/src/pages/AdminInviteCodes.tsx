@@ -212,15 +212,8 @@ export default function AdminInviteCodes() {
 
           {/* Filters + view controls */}
           <TableToolbar
-            actions={
-              <ViewControls
-                isViewNonDefault={isViewNonDefault}
-                onClearView={handleClearView}
-                isDefaultOrder={isDefaultOrder}
-                onResetOrder={resetOrder}
-                resourceKey="adminInvites"
-              />
-            }
+            clearView={{ isNonDefault: isViewNonDefault, onClear: handleClearView }}
+            actions={<ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminInvites" />}
           >
             <FilterField label="Code or email" className="min-w-56 flex-1">
               <FilterInput

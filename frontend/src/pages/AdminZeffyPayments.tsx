@@ -224,15 +224,8 @@ export default function AdminZeffyPayments() {
 
           {/* Filters + view controls */}
           <TableToolbar
-            actions={
-              <ViewControls
-                isViewNonDefault={isViewNonDefault}
-                onClearView={handleClearView}
-                isDefaultOrder={isDefaultOrder}
-                onResetOrder={resetOrder}
-                resourceKey="adminZeffyPayments"
-              />
-            }
+            clearView={{ isNonDefault: isViewNonDefault, onClear: handleClearView }}
+            actions={<ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminZeffyPayments" />}
           >
             <FilterGroup label="Show">
               <label htmlFor="show-matched" className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">

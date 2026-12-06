@@ -14,7 +14,6 @@ import { AdminEmailComposer } from "../components/AdminEmailComposer";
 import { ApprovalBadge } from "../components/ApprovalBadge";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
-import { ClearViewButton } from "../components/ClearViewButton";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
 import { DraggableTh } from "../components/DraggableTh";
@@ -287,19 +286,12 @@ export default function AdminReferrers() {
           {/* Tabs */}
           <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
 
-          {/* Filters + view controls */}
+          {/* Filters + view controls (deleted tab: escape hatch above, no cluster) */}
           <TableToolbar
+            clearView={{ isNonDefault: isViewNonDefault, onClear: handleClearView }}
             actions={
-              isDeletedView ? (
-                <ClearViewButton isNonDefault={isViewNonDefault} onClear={handleClearView} />
-              ) : (
-                <ViewControls
-                  isViewNonDefault={isViewNonDefault}
-                  onClearView={handleClearView}
-                  isDefaultOrder={isDefaultOrder}
-                  onResetOrder={resetOrder}
-                  resourceKey="adminReferrers"
-                />
+              isDeletedView ? undefined : (
+                <ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminReferrers" />
               )
             }
           >

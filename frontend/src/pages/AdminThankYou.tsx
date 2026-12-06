@@ -258,15 +258,8 @@ export default function AdminThankYou() {
 
           {/* Filters + view controls */}
           <TableToolbar
-            actions={
-              <ViewControls
-                isViewNonDefault={isViewNonDefault}
-                onClearView={handleClearView}
-                isDefaultOrder={isDefaultOrder}
-                onResetOrder={resetOrder}
-                resourceKey="adminThankYou"
-              />
-            }
+            clearView={{ isNonDefault: isViewNonDefault, onClear: handleClearView }}
+            actions={<ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminThankYou" />}
           >
             <FilterField label="Email, name, or family" className="min-w-56 flex-1">
               <FilterInput
