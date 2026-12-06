@@ -40,6 +40,13 @@ function familyNameHandle(page: Page) {
 
 /** Drag the splitter by `dx` px from its current center. */
 async function dragHandle(page: Page, dx: number) {
+  // Raw mouse coordinates bypass Playwright's auto-scroll-into-view. A prior
+  // action can leave the page scrolled — clicking "Reset" in the Table
+  // settings popover scrolls it when the button sits below the fold — which
+  // would put the header above the viewport and land the gesture on nothing.
+  // Back to the top, where the header row sits clear of the sticky banner
+  // (scrollIntoViewIfNeeded would tuck it under that banner instead).
+  await page.evaluate(() => window.scrollTo(0, 0));
   const box = await familyNameHandle(page).boundingBox();
   if (!box) throw new Error("resize handle has no bounding box");
   const startX = box.x + box.width / 2;
