@@ -89,6 +89,8 @@ export interface AdminWishesListParams extends AdminListParams {
   person_id?: number;
   assigned_to_id?: number;
   purchased?: string;
+  /** "true" = printed, "false" = not printed; omitted/"all" = no filter. */
+  printed?: string;
   search?: string;
   wish_type?: string;
   /** Owner-family state filters (omitted = all). */

@@ -485,7 +485,29 @@ describe("AdminWishes", () => {
     // "All statuses" is also the family-approval filter's blank option, so name
     // the control rather than the text
     expect(screen.getByRole("combobox", { name: "Purchased filter" })).toHaveDisplayValue("All statuses");
+    expect(screen.getByRole("combobox", { name: "Printed filter" })).toHaveDisplayValue("All");
     expect(screen.getByPlaceholderText("Search every column…")).toBeInTheDocument();
+  });
+
+  it("sends printed=false when the Not printed filter is selected", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes")
+      .mockResolvedValueOnce(mockWishListResponse)
+      .mockResolvedValueOnce({ wishes: [], total: 0, page: 1, page_size: 20, total_pages: 0 });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    const printedSelect = screen.getByLabelText("Printed filter");
+    await user.selectOptions(printedSelect, "false");
+
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ printed: "false" }));
+    });
   });
 
   it("shows purchase status for purchased wishes", async () => {

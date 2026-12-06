@@ -394,6 +394,38 @@ class TestPurchaserListWishes:
         data = resp.json()
         assert data["total"] == 2
 
+    def test_filter_printed_true(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """printed=true returns only wishes whose card was marked printed."""
+        purchaser_wish_tree["wishes"][0].printed_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?printed=true")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 1
+        assert data["wishes"][0]["printed_at"] is not None
+
+    def test_filter_printed_false(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """printed=false returns only wishes whose card was never marked printed."""
+        purchaser_wish_tree["wishes"][0].printed_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?printed=false")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 1
+        assert data["wishes"][0]["printed_at"] is None
+
+    def test_filter_printed_all(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """printed=all returns all wishes regardless of print status."""
+        purchaser_wish_tree["wishes"][0].printed_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?printed=all")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 2
+
     def test_empty_list(self, logged_in_purchaser, purchaser_wish_tree, db):
         """Returns empty list when purchaser has no assigned wishes."""
         for w in purchaser_wish_tree["wishes"]:

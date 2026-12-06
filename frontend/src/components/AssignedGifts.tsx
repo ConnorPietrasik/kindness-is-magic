@@ -5,8 +5,8 @@
  * endpoint's `assigned_to_id` filter) and PurchaserAssignedGifts (scoped to
  * the current purchaser by the purchaser endpoint itself). Owns the list
  * query (via useCrudManager, update-only), checkbox selection, the
- * mark-purchased / unmark-purchased and batch-mark-purchased mutations +
- * dialogs, and the inline edit form for the purchase-tracking fields
+ * mark-purchased and mark-printed mutations (single + batch) and dialogs,
+ * and the inline edit form for the purchase-tracking fields
  * (purchaser note, received at). The page supplies the chrome (HeaderBar,
  * <main> — including the useTableWidth width class, which syncs with the
  * view's ColumnToggle via window events), config (API functions, query keys,
@@ -34,6 +34,7 @@ import { useTableWidth } from "../hooks/useTableWidth";
 import { formatDateTime, formatDay, normalizeUpdatePayload } from "../lib/utils";
 import {
   type PersonRole,
+  PRINTED_FILTERS,
   PURCHASED_FILTERS,
   personRoleLabel,
   WISH_TYPE_FILTERS,
@@ -125,6 +126,8 @@ export interface AssignedGiftsListParams {
   page: number;
   page_size: number;
   purchased?: string;
+  /** "true" = printed, "false" = not printed; omitted/"all" = no filter. */
+  printed?: string;
   search?: string;
   wish_type?: string;
   sort?: string;
@@ -336,15 +339,24 @@ const ACTIONS_FALLBACK_WIDTH = 300;
 
 interface AssignedGiftsView {
   purchased: string;
+  printed: string;
   wishType: string;
   search: string;
   sortField: string;
   columnSearch: Record<string, string>;
 }
 
-const DEFAULT_VIEW: AssignedGiftsView = { purchased: "all", wishType: "", search: "", sortField: "", columnSearch: {} };
+const DEFAULT_VIEW: AssignedGiftsView = {
+  purchased: "all",
+  printed: "all",
+  wishType: "",
+  search: "",
+  sortField: "",
+  columnSearch: {},
+};
 
 const PURCHASED_VALUES = ["all", "true", "false"] as const;
+const PRINTED_VALUES = ["all", "true", "false"] as const;
 const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
 
 /**
@@ -439,6 +451,7 @@ export function sanitizeAssignedGiftsView(
   }
   return {
     purchased: (PURCHASED_VALUES as readonly string[]).includes(r.purchased as string) ? (r.purchased as string) : undefined,
+    printed: (PRINTED_VALUES as readonly string[]).includes(r.printed as string) ? (r.printed as string) : undefined,
     wishType: (WISH_TYPES as readonly string[]).includes(r.wishType as string) ? (r.wishType as string) : undefined,
     search: typeof r.search === "string" ? r.search : undefined,
     sortField,
@@ -514,6 +527,7 @@ export function AssignedGiftsView<
 
   const isViewNonDefault =
     view.purchased !== "all" ||
+    view.printed !== "all" ||
     view.wishType !== "" ||
     view.search !== "" ||
     view.sortField !== "" ||
@@ -581,11 +595,22 @@ export function AssignedGiftsView<
       // prefill set) are always included by useColumnVisibility.
       columns: columnResourceKey === "adminAssignedGifts" ? apiColumns : undefined,
       purchased: view.purchased !== "all" ? view.purchased : undefined,
+      printed: view.printed !== "all" ? view.printed : undefined,
       search: debouncedSearch || undefined,
       wish_type: view.wishType || undefined,
       sort: view.sortField || undefined,
     }),
-    [pagination.params, columnSearchParams, columnResourceKey, apiColumns, view.purchased, debouncedSearch, view.wishType, view.sortField]
+    [
+      pagination.params,
+      columnSearchParams,
+      columnResourceKey,
+      apiColumns,
+      view.purchased,
+      view.printed,
+      debouncedSearch,
+      view.wishType,
+      view.sortField,
+    ]
   );
 
   // CRUD manager — list/detail/update only (no create/delete for wishes)
@@ -768,6 +793,18 @@ export function AssignedGiftsView<
               resetPage();
             }}
             options={PURCHASED_FILTERS}
+          />
+        </FilterField>
+
+        <FilterField label="Printed">
+          <FilterSelect
+            ariaLabel="Printed filter"
+            value={view.printed}
+            onChange={(printed) => {
+              setView((v) => ({ ...v, printed }));
+              resetPage();
+            }}
+            options={PRINTED_FILTERS}
           />
         </FilterField>
 

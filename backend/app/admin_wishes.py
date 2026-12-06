@@ -95,6 +95,7 @@ def list_wishes(
     person_id: int | None = Query(None),
     assigned_to_id: int | None = Query(None),
     purchased: str | None = Query(None),
+    printed: str | None = Query(None),
     search: str | None = Query(None),
     wish_type: WishType | None = Query(None),
     family_cash_only: bool | None = Query(None),
@@ -200,6 +201,12 @@ def list_wishes(
             query = query.filter(Wish.purchased_at.isnot(None))
         elif purchased.lower() == "false":
             query = query.filter(Wish.purchased_at.is_(None))
+        # "all" means no filter
+    if printed is not None:
+        if printed.lower() == "true":
+            query = query.filter(Wish.printed_at.isnot(None))
+        elif printed.lower() == "false":
+            query = query.filter(Wish.printed_at.is_(None))
         # "all" means no filter
     if search is not None:
         query = query.filter(or_(*wish_global_search_terms(search)))

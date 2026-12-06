@@ -115,6 +115,7 @@ def list_wishes(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     purchased: str | None = Query(None),
+    printed: str | None = Query(None),
     search: str | None = Query(None),
     wish_type: WishType | None = Query(None),
     sort: str | None = Query(None),
@@ -151,8 +152,9 @@ def list_wishes(
     (referrer, family, person) with the family wish first in each family
     block, then wish type (practical, fun, adult) and wish id.
 
-    Supports ``purchased`` filter: ``true`` (purchased only), ``false``
-    (unpurchased only), ``all`` (no filter); ``search`` — case-insensitive
+    Supports ``purchased`` and ``printed`` filters: ``true`` (purchased /
+    printed only), ``false`` (unpurchased / unprinted only), ``all`` (no
+    filter); ``search`` — case-insensitive
     match on wish description or person given name (family names are
     excluded: purchaser responses carry no family PII); and ``wish_type``
     (same values the admin endpoint accepts).
@@ -197,6 +199,12 @@ def list_wishes(
             query = query.filter(Wish.purchased_at.isnot(None))
         elif purchased.lower() == "false":
             query = query.filter(Wish.purchased_at.is_(None))
+        # "all" means no filter
+    if printed is not None:
+        if printed.lower() == "true":
+            query = query.filter(Wish.printed_at.isnot(None))
+        elif printed.lower() == "false":
+            query = query.filter(Wish.printed_at.is_(None))
         # "all" means no filter
     if search is not None:
         pattern = f"%{escape_like(search)}%"

@@ -454,6 +454,49 @@ class TestListWishes:
         data = resp.json()
         assert data["total"] == 3
 
+    def test_filter_by_printed_true(self, test_client, admin_user, wish_tree, db):
+        """Filter by printed=true returns only wishes whose card was marked printed."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish_tree["wishes"][0].printed_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = test_client.get("/api/admin/wishes?printed=true")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 1
+
+    def test_filter_by_printed_false(self, test_client, admin_user, wish_tree, db):
+        """Filter by printed=false returns only wishes whose card was never marked printed."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish_tree["wishes"][0].printed_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = test_client.get("/api/admin/wishes?printed=false")
+        assert resp.status_code == 200
+        data = resp.json()
+        # The other person wish + the family wish are unprinted
+        assert data["total"] == 2
+
+    def test_filter_by_printed_all(self, test_client, admin_user, wish_tree, db):
+        """Filter by printed=all returns all wishes."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish_tree["wishes"][0].printed_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = test_client.get("/api/admin/wishes?printed=all")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 3
+
     def test_filter_search(self, test_client, admin_user, wish_tree, second_family_with_wishes):
         """Search filters by wish description and person/family name."""
         test_client.post(

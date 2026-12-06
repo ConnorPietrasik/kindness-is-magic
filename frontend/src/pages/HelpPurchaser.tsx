@@ -68,7 +68,7 @@ export default function HelpPurchaser() {
               <p>
                 Bought a whole family's list in one trip? Check several rows and click <strong>Mark purchased</strong> in the bulk actions
                 bar above the list to mark them together. Use <strong>Edit</strong> on a row to update the received date or your note, and
-                the filters at the top (status, type, search, purchased date range) keep the list manageable.
+                the filters at the top (status, print status, type, search, purchased date range) keep the list manageable.
               </p>
             </>
           ),
@@ -108,7 +108,8 @@ export default function HelpPurchaser() {
                 the sheet (shown when a card is marked), <strong>Mark printed</strong> / <strong>Mark unprinted</strong> in a row's ⋮ menu,
                 or the <strong>Mark printed</strong> / <strong>Mark unprinted</strong> buttons over a checked selection on the assigned
                 gifts list. The list's <strong>Printed</strong> column (hidden by default — the Table settings menu shows it) carries the
-                date, and you can sort by it and filter a date range in its header.
+                date, and you can sort by it, filter a date range in its header, or use the <strong>Printed</strong> filter above the table
+                to narrow the list to printed or not-yet-printed cards.
               </p>
             </>
           ),

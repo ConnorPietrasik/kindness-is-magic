@@ -17,6 +17,13 @@ export const PURCHASED_FILTERS: FilterSelectOption[] = [
   { value: "false", label: "Unpurchased" },
 ];
 
+/** Wishcard print-status filter options, shared by the admin wishes list and the assigned-gifts view; first entry is the default, as above. */
+export const PRINTED_FILTERS: FilterSelectOption[] = [
+  { value: "all", label: "All" },
+  { value: "true", label: "Printed" },
+  { value: "false", label: "Not printed" },
+];
+
 /** Wish-type filter options shared by the same views; first entry is the default, as above. */
 export const WISH_TYPE_FILTERS: FilterSelectOption[] = [
   { value: "", label: "All types" },

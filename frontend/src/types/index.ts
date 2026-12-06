@@ -152,6 +152,6 @@ export type {
 } from "./domain";
 export { getClaimStatus, isPendingCash, PERSON_ROLES, personRoleLabel, WISH_TYPE } from "./domain";
 export type { FilterSelectOption } from "./filters";
-export { PURCHASED_FILTERS, WISH_TYPE_FILTERS } from "./filters";
+export { PRINTED_FILTERS, PURCHASED_FILTERS, WISH_TYPE_FILTERS } from "./filters";
 export type { DashboardTileDef } from "./tiles";
 export { DASHBOARD_TILES } from "./tiles";

@@ -1118,6 +1118,8 @@ export function deletePerson(id: number): Promise<void> {
 
 export interface PurchaserWishesListParams extends PaginationParams {
   purchased?: string;
+  /** "true" = printed, "false" = not printed; omitted/"all" = no filter. */
+  printed?: string;
   search?: string;
   wish_type?: string;
   sort?: string;

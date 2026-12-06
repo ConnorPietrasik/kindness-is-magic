@@ -1,5 +1,3 @@
-Change "mark purchased" and "mark received" to only date, not time
-Change the "printed" filter to a checkbox yes/no
 Check the google advertising thingy
 Add a way to print wish cards without the borders and such; the cards themselves were professionally printed on expensive paper, but they need the info added on
 A nice tablet mode or similar to easily mark gifts as arrived from sponsors

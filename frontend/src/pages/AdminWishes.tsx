@@ -14,7 +14,7 @@
  * An explicit column sort removes the grouping (and the separators).
  *
  * Wishes are created/deleted via person CRUD — this page only handles
- * list, detail, update, mark/unmark-purchased, and batch-assign.
+ * list, detail, update, mark/unmark-purchased, mark/unmark-printed, and batch-assign.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -73,6 +73,7 @@ import {
   type AdminWishesListParams,
   type AdminWishUpdate,
   type FilterSelectOption,
+  PRINTED_FILTERS,
   PURCHASED_FILTERS,
   personRoleLabel,
   type UserDropdownItem,
@@ -110,6 +111,7 @@ const WISH_APPROVAL_STATUS_FILTERS: FilterSelectOption[] = [
 interface AdminWishesView {
   assignedTo: number | null;
   purchased: string;
+  printed: string;
   wishType: string;
   cashOnly: string;
   approvalStatus: string;
@@ -122,6 +124,7 @@ interface AdminWishesView {
 const DEFAULT_VIEW: AdminWishesView = {
   assignedTo: null,
   purchased: "all",
+  printed: "all",
   wishType: "",
   cashOnly: "all",
   approvalStatus: "",
@@ -132,6 +135,7 @@ const DEFAULT_VIEW: AdminWishesView = {
 };
 
 const PURCHASED_VALUES = ["all", "true", "false"] as const;
+const PRINTED_VALUES = ["all", "true", "false"] as const;
 const CASH_ONLY_VALUES = ["all", "true", "false"] as const;
 const APPROVAL_VALUES = ["", "entering_wishes", "waiting_referrer", "waiting_admin", "fully_approved"] as const;
 const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
@@ -202,6 +206,7 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
     // 0 is the unassigned sentinel (no user has id 0)
     assignedTo: typeof r.assignedTo === "number" && Number.isInteger(r.assignedTo) && r.assignedTo >= 0 ? r.assignedTo : null,
     purchased: (PURCHASED_VALUES as readonly string[]).includes(r.purchased as string) ? (r.purchased as string) : undefined,
+    printed: (PRINTED_VALUES as readonly string[]).includes(r.printed as string) ? (r.printed as string) : undefined,
     wishType: (WISH_TYPES as readonly string[]).includes(r.wishType as string) ? (r.wishType as string) : undefined,
     cashOnly: (CASH_ONLY_VALUES as readonly string[]).includes(r.cashOnly as string) ? (r.cashOnly as string) : undefined,
     approvalStatus: (APPROVAL_VALUES as readonly string[]).includes(r.approvalStatus as string) ? (r.approvalStatus as string) : undefined,
@@ -258,6 +263,7 @@ export default function AdminWishes() {
   const isViewNonDefault =
     view.assignedTo !== null ||
     view.purchased !== "all" ||
+    view.printed !== "all" ||
     view.wishType !== "" ||
     view.cashOnly !== "all" ||
     view.approvalStatus !== "" ||
@@ -325,6 +331,7 @@ export default function AdminWishes() {
       person_id: undefined,
       assigned_to_id: view.assignedTo ?? undefined,
       purchased: view.purchased !== "all" ? view.purchased : undefined,
+      printed: view.printed !== "all" ? view.printed : undefined,
       family_cash_only: view.cashOnly === "true" ? true : view.cashOnly === "false" ? false : undefined,
       // Sponsored families' wishes are hidden by default; the checkbox lifts
       // the filter (omitted = all).
@@ -340,6 +347,7 @@ export default function AdminWishes() {
       apiColumns,
       view.assignedTo,
       view.purchased,
+      view.printed,
       view.cashOnly,
       view.showSponsored,
       view.approvalStatus,
@@ -579,6 +587,18 @@ export default function AdminWishes() {
                   resetPage();
                 }}
                 options={PURCHASED_FILTERS}
+              />
+            </FilterField>
+
+            <FilterField label="Printed">
+              <FilterSelect
+                ariaLabel="Printed filter"
+                value={view.printed}
+                onChange={(printed) => {
+                  setView((v) => ({ ...v, printed }));
+                  resetPage();
+                }}
+                options={PRINTED_FILTERS}
               />
             </FilterField>
 

@@ -235,7 +235,8 @@ export default function HelpAdmin() {
                 (shopping has started, so the family accepts cash sponsorships only), <strong>Sponsored</strong> (the family has an active
                 sponsorship), and <strong>Family Approval</strong> (where the family is in the approval flow: entering wishes, waiting on
                 the referrer, waiting on the admin, or fully approved). Toggle them on from the Table settings menu, and use the matching
-                filters above the table to narrow the list.
+                filters above the table to narrow the list. The <strong>Printed</strong> filter narrows the list to cards that were — or
+                were not yet — printed, a quick way to see what's left to print before a card run.
               </p>
               <h3>Batch assign</h3>
               <p>
@@ -314,7 +315,8 @@ export default function HelpAdmin() {
                 the sheet (shown when a card is marked), <strong>Mark printed</strong> / <strong>Mark unprinted</strong> in a row's ⋮ menu,
                 or the <strong>Mark printed</strong> / <strong>Mark unprinted</strong> buttons over a checked selection. The list's
                 <strong>Printed</strong> column (hidden by default — the Table settings menu shows it) carries the date, and you can sort by
-                it and filter a date range in its header.
+                it and filter a date range in its header; the <strong>Printed</strong> filter above the table narrows the list to printed or
+                not-yet-printed cards.
               </p>
               <h3>Packing slips</h3>
               <HelpImage
