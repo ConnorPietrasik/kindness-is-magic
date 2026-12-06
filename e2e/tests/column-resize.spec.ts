@@ -46,7 +46,9 @@ async function dragHandle(page: Page, dx: number) {
   const startY = box.y + box.height / 2;
   await page.mouse.move(startX, startY);
   await page.mouse.down();
-  await page.mouse.move(startX + dx, startY);
+  // Step the move like a real hand so the drag produces the same run of
+  // intermediate pointer positions a person would generate.
+  await page.mouse.move(startX + dx, startY, { steps: 10 });
   await page.mouse.up();
 }
 

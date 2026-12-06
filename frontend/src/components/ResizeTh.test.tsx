@@ -44,7 +44,7 @@ describe("ResizeTh", () => {
     const { handle, onResize, onResizeCommit } = renderResizeTh();
 
     fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
-    fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1, buttons: 1 });
     expect(onResizeCommit).not.toHaveBeenCalled();
 
     fireEvent.pointerUp(handle, { pointerId: 1 });
@@ -69,6 +69,63 @@ describe("ResizeTh", () => {
     fireEvent.pointerMove(handle, { clientX: 620, pointerId: 1, button: 2 });
 
     expect(onResize).not.toHaveBeenCalled();
+  });
+
+  it("ends the gesture when the window loses focus", () => {
+    const { handle, onResize, onResizeCommit } = renderResizeTh();
+
+    fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1, buttons: 1 });
+    expect(onResizeCommit).not.toHaveBeenCalled();
+
+    // A release over browser chrome never delivers pointerup — blur stands in.
+    window.dispatchEvent(new Event("blur"));
+
+    expect(onResize).toHaveBeenCalledWith("actions", 360);
+    expect(onResizeCommit).toHaveBeenCalledOnce();
+
+    // The gesture is fully detached — later moves are ignored.
+    fireEvent.pointerMove(handle, { clientX: 700, pointerId: 1 });
+    expect(onResize).toHaveBeenCalledOnce();
+  });
+
+  it("ends the gesture on the first hover move after a missed release", () => {
+    const { handle, onResize, onResizeCommit } = renderResizeTh();
+
+    fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1, buttons: 1 });
+
+    // The release landed somewhere the page never hears about (docked
+    // devtools, an open popup); the next move that does reach it carries no
+    // button. The gesture must finish there, not follow the bare hover.
+    fireEvent.pointerMove(handle, { clientX: 700, pointerId: 1, buttons: 0 });
+
+    expect(onResize).toHaveBeenCalledWith("actions", 360);
+    expect(onResize).toHaveBeenCalledOnce();
+    expect(onResizeCommit).toHaveBeenCalledOnce();
+
+    // Fully detached — later held-button moves are ignored.
+    fireEvent.pointerMove(handle, { clientX: 760, pointerId: 1, buttons: 1 });
+    expect(onResize).toHaveBeenCalledOnce();
+  });
+
+  it("takes over an orphaned gesture on the same pointer", () => {
+    const { handle, onResize, onResizeCommit } = renderResizeTh();
+
+    // A previous gesture whose release the page never saw — the gesture is
+    // still recorded as live on pointer 1.
+    fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+
+    // A fresh left-button press on the same pointer takes the gesture over
+    // instead of being refused.
+    fireEvent.pointerDown(handle, { clientX: 620, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 700, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(handle, { pointerId: 1 });
+
+    // Measured from the take-over position, not the orphaned start.
+    expect(onResize).toHaveBeenCalledWith("actions", 380);
+    expect(onResize).not.toHaveBeenCalledWith("actions", 500);
+    expect(onResizeCommit).toHaveBeenCalledOnce();
   });
 
   it("resets the column on double-click", () => {

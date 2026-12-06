@@ -297,7 +297,7 @@ describe("DraggableTh", () => {
 
   describe("resize handle", () => {
     /** Two resizable columns; the handle lives on the header's right edge. */
-    const renderResizable = (onResize = vi.fn(), onResizeReset = vi.fn(), onResizeCommit = vi.fn()) => {
+    const renderResizable = (onResize = vi.fn(), onResizeReset = vi.fn(), onResizeCommit = vi.fn(), onResizeBeta = vi.fn()) => {
       const view = render(
         <table>
           <thead>
@@ -315,7 +315,17 @@ describe("DraggableTh", () => {
               >
                 Alpha
               </DraggableTh>
-              <DraggableTh unit={["beta"]} onReorder={vi.fn()} onMoveBy={vi.fn()}>
+              <DraggableTh
+                unit={["beta"]}
+                onReorder={vi.fn()}
+                onMoveBy={vi.fn()}
+                resizeKey="beta"
+                resizeWidth={200}
+                resizeLabel="Beta"
+                onResize={onResizeBeta}
+                onResizeReset={vi.fn()}
+                onResizeCommit={vi.fn()}
+              >
                 Beta
               </DraggableTh>
             </tr>
@@ -323,7 +333,8 @@ describe("DraggableTh", () => {
         </table>
       );
       const handle = view.container.querySelector('[data-resize-column="alpha"]') as HTMLElement;
-      return { ...view, handle, onResize, onResizeReset, onResizeCommit };
+      const handleBeta = view.container.querySelector('[data-resize-column="beta"]') as HTMLElement;
+      return { ...view, handle, handleBeta, onResize, onResizeReset, onResizeCommit, onResizeBeta };
     };
 
     it("only appears on a sized column", () => {
@@ -354,7 +365,7 @@ describe("DraggableTh", () => {
       const { handle, onResize } = renderResizable();
 
       fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
-      fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1, buttons: 1 });
       fireEvent.pointerUp(handle, { pointerId: 1 });
 
       expect(onResize).toHaveBeenCalledWith("alpha", 260);
@@ -375,7 +386,7 @@ describe("DraggableTh", () => {
       const { handle, onResizeCommit } = renderResizable();
 
       fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
-      fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1, buttons: 1 });
       expect(onResizeCommit).not.toHaveBeenCalled();
 
       fireEvent.pointerUp(handle, { pointerId: 1 });
@@ -395,6 +406,135 @@ describe("DraggableTh", () => {
       fireEvent.pointerMove(handle, { clientX: 700, pointerId: 1 });
 
       expect(onResize).not.toHaveBeenCalledWith("alpha", 700);
+    });
+
+    it("ends the gesture when the window loses focus", () => {
+      const { handle, onResize, onResizeCommit } = renderResizable();
+
+      fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1, buttons: 1 });
+      expect(onResizeCommit).not.toHaveBeenCalled();
+
+      // A release over browser chrome never delivers pointerup — blur stands in.
+      window.dispatchEvent(new Event("blur"));
+
+      expect(onResize).toHaveBeenCalledWith("alpha", 260);
+      expect(onResizeCommit).toHaveBeenCalledOnce();
+
+      // The gesture is fully detached — later moves are ignored.
+      fireEvent.pointerMove(handle, { clientX: 700, pointerId: 1 });
+      expect(onResize).toHaveBeenCalledOnce();
+    });
+
+    it("ends the gesture on the first hover move after a missed release", () => {
+      const { handle, onResize, onResizeCommit } = renderResizable();
+
+      fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1, buttons: 1 });
+
+      // The release landed somewhere the page never hears about (docked
+      // devtools, an open popup); the next move that does reach it carries
+      // no button. The gesture must finish there, not follow the bare hover.
+      fireEvent.pointerMove(handle, { clientX: 700, pointerId: 1, buttons: 0 });
+
+      expect(onResize).toHaveBeenCalledWith("alpha", 260);
+      expect(onResize).toHaveBeenCalledOnce();
+      expect(onResizeCommit).toHaveBeenCalledOnce();
+
+      // Fully detached — later held-button moves are ignored.
+      fireEvent.pointerMove(handle, { clientX: 760, pointerId: 1, buttons: 1 });
+      expect(onResize).toHaveBeenCalledOnce();
+    });
+
+    it("takes over an orphaned gesture on the same pointer", () => {
+      const { handle, onResize, onResizeCommit } = renderResizable();
+
+      // A previous gesture whose release the page never saw — the gesture is
+      // still recorded as live on pointer 1.
+      fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+
+      // A fresh left-button press on the same pointer takes the gesture over
+      // instead of being refused.
+      fireEvent.pointerDown(handle, { clientX: 620, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 700, pointerId: 1, buttons: 1 });
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+
+      // Measured from the take-over position, not the orphaned start.
+      expect(onResize).toHaveBeenCalledWith("alpha", 280);
+      expect(onResizeCommit).toHaveBeenCalledOnce();
+    });
+
+    it("does not let another header's orphaned gesture hijack a new drag", () => {
+      const { handle, handleBeta, onResize, onResizeBeta } = renderResizable();
+
+      // Alpha's gesture is orphaned — the page never saw its release, so its
+      // window listeners are still attached.
+      fireEvent.pointerDown(handle, { clientX: 100, pointerId: 1 });
+      // The user jumps straight to Beta's splitter (no pointerup, no
+      // button-less hover move reaching the page) and drags from there.
+      fireEvent.pointerDown(handleBeta, { clientX: 300, pointerId: 1 });
+      fireEvent.pointerMove(handleBeta, { clientX: 360, pointerId: 1, buttons: 1 });
+      fireEvent.pointerUp(handleBeta, { pointerId: 1 });
+
+      // Only Beta resizes — starting a gesture retires the orphan instead of
+      // dragging the orphaned column in lockstep.
+      expect(onResizeBeta).toHaveBeenCalledWith("beta", 260);
+      expect(onResize).not.toHaveBeenCalled();
+    });
+
+    it("keeps a live gesture running when a second pointer drags another header", () => {
+      const { handle, handleBeta, onResize, onResizeBeta } = renderResizable();
+
+      // Multi-touch: the first gesture is genuinely live (its pointer is
+      // down), not orphaned — a second pointer claiming another splitter
+      // must not retire it.
+      fireEvent.pointerDown(handle, { clientX: 100, pointerId: 1 });
+      fireEvent.pointerDown(handleBeta, { clientX: 300, pointerId: 2 });
+      fireEvent.pointerMove(handle, { clientX: 160, pointerId: 1, buttons: 1 });
+      fireEvent.pointerMove(handleBeta, { clientX: 360, pointerId: 2, buttons: 1 });
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+      fireEvent.pointerUp(handleBeta, { pointerId: 2 });
+
+      expect(onResize).toHaveBeenCalledWith("alpha", 260);
+      expect(onResizeBeta).toHaveBeenCalledWith("beta", 260);
+    });
+
+    it("invokes the latest onResize after a mid-gesture re-render", () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      const header = (onResize: (key: string, px: number) => void) => (
+        <table>
+          <thead>
+            <tr>
+              <DraggableTh
+                unit={["alpha"]}
+                onReorder={vi.fn()}
+                onMoveBy={vi.fn()}
+                resizeKey="alpha"
+                resizeWidth={200}
+                resizeLabel="Alpha"
+                onResize={onResize}
+                onResizeReset={vi.fn()}
+                onResizeCommit={vi.fn()}
+              >
+                Alpha
+              </DraggableTh>
+            </tr>
+          </thead>
+        </table>
+      );
+      const view = render(header(first));
+      const handle = view.container.querySelector('[data-resize-column="alpha"]') as HTMLElement;
+
+      fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+      // The gesture's window listeners outlive this render — a callback
+      // swapped in mid-drag must take effect, not be pinned to the
+      // pointerdown render's closure.
+      view.rerender(header(second));
+      fireEvent.pointerMove(handle, { clientX: 560, pointerId: 1, buttons: 1 });
+
+      expect(second).toHaveBeenCalledWith("alpha", 260);
+      expect(first).not.toHaveBeenCalled();
     });
 
     it("resets the column on double-click", () => {
