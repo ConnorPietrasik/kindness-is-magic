@@ -416,6 +416,73 @@ describe("WishCardsPage", () => {
     expect(positions).toEqual(["39.2pt,30.4pt", "324.8pt,30.4pt", "24.4pt,431pt", "324.8pt,431pt"]);
   });
 
+  it("edits an overlay slot position from the fine-tune panel and remembers it across renders", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const view = renderPage(() => Promise.resolve(mockGroups));
+
+    const select = await screen.findByRole("combobox", { name: "Print layout" });
+    await user.selectOptions(select, "preprinted");
+
+    // Open the fine-tune panel — nine pt inputs (left/top per slot + the
+    // shared value-column left), prefilled with the measured positions
+    await user.click(screen.getByRole("button", { name: /Fine-tune card positions/ }));
+    const inputs = screen.getAllByRole<HTMLInputElement>("spinbutton");
+    expect(inputs).toHaveLength(9);
+    expect(inputs.map((input) => input.value)).toEqual(["39.2", "30.4", "324.8", "30.4", "24.4", "431", "324.8", "431", "72"]);
+
+    // Move the top-left card 10pt right and 2pt down from its measured spot
+    const leftInput = inputs[0] as HTMLInputElement;
+    const topInput = inputs[1] as HTMLInputElement;
+    await user.clear(leftInput);
+    await user.type(leftInput, "49.2");
+    await user.clear(topInput);
+    await user.type(topInput, "32.4");
+    let slots = [...view.container.querySelectorAll(".preprinted-slot")];
+    expect((slots[0] as HTMLElement).style.left).toBe("49.2pt");
+    expect((slots[0] as HTMLElement).style.top).toBe("32.4pt");
+    // The other slots are untouched
+    expect((slots[1] as HTMLElement).style.left).toBe("324.8pt");
+
+    // The positions persist in localStorage — a fresh render picks them up
+    view.unmount();
+    const again = renderPage(() => Promise.resolve(mockGroups));
+    const select2 = await screen.findByRole("combobox", { name: "Print layout" });
+    await user.selectOptions(select2, "preprinted");
+    slots = [...again.container.querySelectorAll(".preprinted-slot")];
+    expect((slots[0] as HTMLElement).style.left).toBe("49.2pt");
+    expect((slots[0] as HTMLElement).style.top).toBe("32.4pt");
+
+    // …and “Reset to default” (after reopening the panel — its open state
+    // is local) restores the measured positions
+    await user.click(screen.getByRole("button", { name: /Fine-tune card positions/ }));
+    await user.click(screen.getByRole("button", { name: /Reset to default/ }));
+    slots = [...again.container.querySelectorAll(".preprinted-slot")];
+    expect((slots[0] as HTMLElement).style.left).toBe("39.2pt");
+    expect((slots[0] as HTMLElement).style.top).toBe("30.4pt");
+    localStorage.clear();
+  });
+
+  it("offers the fine-tune panel only for the pre-printed layout", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    renderPage(() => Promise.resolve(mockGroups));
+
+    // Grid layouts don't have a position to fine-tune…
+    expect(screen.queryByRole("button", { name: /Fine-tune card positions/ })).toBeNull();
+
+    // …the pre-printed overlay does, collapsed by default
+    const select = await screen.findByRole("combobox", { name: "Print layout" });
+    await user.selectOptions(select, "preprinted");
+    const toggle = screen.getByRole("button", { name: /Fine-tune card positions/ });
+    expect(toggle).toBeInTheDocument();
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+
+    await user.click(toggle);
+    expect(screen.getAllByRole("spinbutton")).toHaveLength(9);
+    localStorage.clear();
+  });
+
   it("hides the purchase info option for the pre-printed layout", async () => {
     const user = userEvent.setup();
     const view = renderPage(() => Promise.resolve(mockGroups));

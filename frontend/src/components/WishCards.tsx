@@ -421,20 +421,40 @@ function PurchaseLines({ card }: { card: WishCard }) {
  * different offset within its quadrant — so every slot carries its own
  * absolute position (PREPRINTED_SLOTS) rather than sharing one template.
  * Field rows sit at fixed offsets from the slot origin; values print in a
- * single column (PREPRINTED_VALUE_LEFT) in Arial matching the labels.
+ * single column (PREPRINTED_VALUE_LEFT_PT) in Arial matching the labels.
+ * `PreprintedPositions` holds the per-slot pt positions the sheet prints at
+ * (the sheet page's fine-tune panel edits them; the defaults are the
+ * measured positions).
  */
 
 /** Top-left of each slot's `Family#:` label, pt from the page's top-left. */
-const PREPRINTED_SLOTS = [
-  { left: "39.2pt", top: "30.4pt" }, // top-left (the misaligned one — kept as printed)
-  { left: "324.8pt", top: "30.4pt" }, // top-right
-  { left: "24.4pt", top: "431pt" }, // bottom-left
-  { left: "324.8pt", top: "431pt" }, // bottom-right
-] as const;
+const PREPRINTED_SLOTS: readonly { left: number; top: number }[] = [
+  { left: 39.2, top: 30.4 }, // top-left (the misaligned one — kept as printed)
+  { left: 324.8, top: 30.4 }, // top-right
+  { left: 24.4, top: 431 }, // bottom-left
+  { left: 324.8, top: 431 }, // bottom-right
+];
+
+/** Screen labels for the fine-tune inputs, in slot order. */
+export const PREPRINTED_SLOT_LABELS = ["Top-left card", "Top-right card", "Bottom-left card", "Bottom-right card"] as const;
+
+/**
+ * Card and value-column positions (pt from the page's top-left) — the
+ * sheet's "fine-tune" numeric inputs edit these directly, so minor printer
+ * alignment can be corrected without touching the code. The defaults are
+ * the measured pre-printed positions.
+ */
+export interface PreprintedPositions {
+  /** Left/top position per slot, in slot order (top-left, top-right,
+      bottom-left, bottom-right). */
+  slots: readonly { left: number; top: number }[];
+  /** Left position of the value column, shared by every slot. */
+  valueLeft: number;
+}
 
 /** Field rows: pt below the slot origin (Family#, ID#, Name, Gender, Age,
     Wish) and the width left for the (possibly wrapping) value. */
-const PREPRINTED_VALUE_LEFT = "72pt";
+const PREPRINTED_VALUE_LEFT_PT = 72;
 const PREPRINTED_VALUE_WIDTH = "180pt";
 const PREPRINTED_ROWS = [
   { field: "family", top: 0 },
@@ -444,6 +464,16 @@ const PREPRINTED_ROWS = [
   { field: "age", top: 205 },
   { field: "wish", top: 246 },
 ] as const;
+
+/**
+ * Deep-frozen: the fine-tune panel's "Reset to default" reuses this exact
+ * object, and freezing makes any in-place mutation by a consumer throw
+ * (module code is strict) instead of silently poisoning the defaults.
+ */
+export const DEFAULT_PREPRINTED_POSITIONS: PreprintedPositions = Object.freeze({
+  slots: Object.freeze(PREPRINTED_SLOTS.map((s) => Object.freeze({ left: s.left, top: s.top }))),
+  valueLeft: PREPRINTED_VALUE_LEFT_PT,
+});
 
 type PreprintedField = (typeof PREPRINTED_ROWS)[number]["field"];
 
@@ -503,6 +533,8 @@ export interface PreprintedWishCardSheetProps {
   /** The cards in print order — chunked into pages of four, top-left →
       bottom-right within each page. */
   cards: WishCard[];
+  /** Card and value-column positions (default: the measured positions). */
+  positions?: PreprintedPositions;
 }
 
 /**
@@ -511,7 +543,7 @@ export interface PreprintedWishCardSheetProps {
  * (@page margin 0, per-page breaks, screen chrome hidden) — only one sheet
  * type is mounted at a time, so they never collide with the grid sheet's.
  */
-export function PreprintedWishCardSheet({ cards }: PreprintedWishCardSheetProps) {
+export function PreprintedWishCardSheet({ cards, positions = DEFAULT_PREPRINTED_POSITIONS }: PreprintedWishCardSheetProps) {
   const pages = chunkCards(cards, PREPRINTED_SLOTS.length);
   return (
     <>
@@ -519,11 +551,12 @@ export function PreprintedWishCardSheet({ cards }: PreprintedWishCardSheetProps)
         {pages.map((page, pageIndex) => (
           <div key={pageIndex} className="preprinted-page mx-auto mb-4 border border-gray-200 bg-white shadow-sm">
             {page.map((card, slotIndex) => {
-              // The chunk size equals the slot count, so this fallback is
-              // unreachable — it only satisfies the index type.
-              const slot = PREPRINTED_SLOTS[slotIndex] ?? { left: "0pt", top: "0pt" };
+              // Sanitization guarantees one position per slot and the chunk
+              // size equals the slot count, so the fallbacks are unreachable
+              // — they only satisfy the index types.
+              const position = positions.slots[slotIndex] ?? PREPRINTED_SLOTS[slotIndex] ?? { left: 0, top: 0 };
               return (
-                <div key={card.key} className="preprinted-slot" style={{ left: slot.left, top: slot.top }}>
+                <div key={card.key} className="preprinted-slot" style={{ left: `${position.left}pt`, top: `${position.top}pt` }}>
                   <PreprintedOverlayCard card={card} />
                 </div>
               );
@@ -548,7 +581,7 @@ export function PreprintedWishCardSheet({ cards }: PreprintedWishCardSheetProps)
         .preprinted-slot { position: absolute; }
         .preprinted-value {
           position: absolute;
-          left: ${PREPRINTED_VALUE_LEFT};
+          left: ${positions.valueLeft}pt;
           width: ${PREPRINTED_VALUE_WIDTH};
           font-family: Arial, Helvetica, sans-serif;
           font-size: 17pt;

@@ -44,6 +44,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useToast } from "../context/ToastContext";
+import { usePersistentState } from "../hooks/usePersistentState";
 import type { WishCardFamily } from "../types";
 import { Button } from "./Button";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -53,6 +54,9 @@ import { PageError } from "./PageError";
 import { PageSpinner } from "./Spinner";
 import {
   buildWishCardsFromGroups,
+  DEFAULT_PREPRINTED_POSITIONS,
+  PREPRINTED_SLOT_LABELS,
+  type PreprintedPositions,
   PreprintedWishCardSheet,
   WISH_CARD_SHEET_LAYOUT_OPTIONS,
   type WishCardLayout,
@@ -60,6 +64,29 @@ import {
   WishCardSheet,
   WishCardView,
 } from "./WishCards";
+
+/** Storage key for the pre-printed layout's edited card positions. */
+const PREPRINTED_POSITIONS_KEY = "kim:print:preprintedPositions";
+
+/** Narrow stored positions to finite numbers; a malformed slot list falls
+    back to the measured defaults (a length change means the slots no longer
+    match, and individual bad coordinates fall back to their measured spot). */
+function sanitizePreprintedPositions(raw: unknown): Partial<PreprintedPositions> {
+  const r = raw as Record<string, unknown>;
+  const finite = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  const result: Partial<PreprintedPositions> = {};
+  const valueLeft = finite(r.valueLeft);
+  if (valueLeft !== undefined) result.valueLeft = valueLeft;
+  const storedSlots = r.slots;
+  if (Array.isArray(storedSlots) && storedSlots.length === DEFAULT_PREPRINTED_POSITIONS.slots.length) {
+    result.slots = storedSlots.map((s, i) => {
+      const fallback = DEFAULT_PREPRINTED_POSITIONS.slots[i] ?? { left: 0, top: 0 };
+      const so = (s ?? {}) as Record<string, unknown>;
+      return { left: finite(so.left) ?? fallback.left, top: finite(so.top) ?? fallback.top };
+    });
+  }
+  return result;
+}
 
 export interface WishCardsPageProps {
   /** Fetch the family-grouped wish-card data. *wishIds* (when set) restricts the sheet to those wishes. */
@@ -94,6 +121,16 @@ export function WishCardsPage({
   // not persisted. Adds a purchased-where + purchaser-note line to every card
   // (pre-filled where set, bare for handwriting otherwise).
   const [showPurchase, setShowPurchase] = useState(false);
+  // Pre-printed card positions — persisted (localStorage), unlike the
+  // layout: printer alignment is a standing property of the setup. The
+  // values are absolute pt positions, defaulting to the measured
+  // pre-printed spots.
+  const [positions, setPositions] = usePersistentState<PreprintedPositions>(
+    PREPRINTED_POSITIONS_KEY,
+    DEFAULT_PREPRINTED_POSITIONS,
+    sanitizePreprintedPositions
+  );
+  const [positionsOpen, setPositionsOpen] = useState(false);
   // Post-print confirmation + mark-unprinted confirmation (local UI state).
   const [printConfirmOpen, setPrintConfirmOpen] = useState(false);
   const [unmarkConfirmOpen, setUnmarkConfirmOpen] = useState(false);
@@ -247,6 +284,75 @@ export function WishCardsPage({
           </div>
         </div>
 
+        {/* Pre-printed fine-tune panel — absolute pt positions for the
+            slots and the value column (defaults: the measured positions),
+            so minor printer alignment can be corrected without touching
+            the code. Applied live to the (WYSIWYG) preview. */}
+        {isPreprinted && (
+          <div className="no-print mb-6 rounded-xl border border-gray-200 bg-white shadow-sm">
+            <button
+              type="button"
+              onClick={() => setPositionsOpen((open) => !open)}
+              aria-expanded={positionsOpen}
+              className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-gray-700"
+            >
+              Fine-tune card positions
+              <span aria-hidden="true">{positionsOpen ? "▴" : "▾"}</span>
+            </button>
+            {positionsOpen && (
+              <div className="border-t border-gray-200 px-4 py-4">
+                <p className="mb-3 text-xs text-gray-500">
+                  Set each card and the value column position in points (1/72 in) — the defaults are the measured pre-printed positions.
+                  Adjustments apply to this preview and to print, and are remembered in this browser.
+                </p>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {PREPRINTED_SLOT_LABELS.map((label, i) => (
+                    <div key={label} className="flex items-end gap-3">
+                      <span className="w-28 pb-1.5 text-sm font-medium text-gray-700">{label}</span>
+                      <PositionInput
+                        label="Left"
+                        inputLabel={`${label} left`}
+                        value={positions.slots[i]?.left ?? 0}
+                        onChange={(left) =>
+                          setPositions((prev) => ({
+                            ...prev,
+                            slots: prev.slots.map((slot, j) => (j === i ? { ...slot, left } : slot)),
+                          }))
+                        }
+                      />
+                      <PositionInput
+                        label="Top"
+                        inputLabel={`${label} top`}
+                        value={positions.slots[i]?.top ?? 0}
+                        onChange={(top) =>
+                          setPositions((prev) => ({
+                            ...prev,
+                            slots: prev.slots.map((slot, j) => (j === i ? { ...slot, top } : slot)),
+                          }))
+                        }
+                      />
+                    </div>
+                  ))}
+                  <div className="flex items-end gap-3">
+                    <span className="w-28 pb-1.5 text-sm font-medium text-gray-700">Values</span>
+                    <PositionInput
+                      label="Left (all)"
+                      inputLabel="Value column left"
+                      value={positions.valueLeft}
+                      onChange={(valueLeft) => setPositions((prev) => ({ ...prev, valueLeft }))}
+                    />
+                  </div>
+                </div>
+                <div className="mt-4">
+                  <Button variant="secondary" onClick={() => setPositions(DEFAULT_PREPRINTED_POSITIONS)}>
+                    Reset to default
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {cards.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-white py-12 text-center shadow-sm">
             <p className="text-gray-500">{isSelected ? "No cards to print." : "No wishes to print yet."}</p>
@@ -255,7 +361,7 @@ export function WishCardsPage({
             </p>
           </div>
         ) : isPreprinted ? (
-          <PreprintedWishCardSheet cards={cards} />
+          <PreprintedWishCardSheet cards={cards} positions={positions} />
         ) : (
           <WishCardSheet layout={layout}>
             {cards.map((card) => (
@@ -299,5 +405,50 @@ export function WishCardsPage({
           silently */}
       <MutationErrors mutations={[markPrintedMut, unmarkPrintedMut]} />
     </div>
+  );
+}
+
+/**
+ * One numeric pt input for the fine-tune panel. Keeps a free-text draft so
+ * the field can be cleared and re-typed (a bare `valueAsNumber` would snap
+ * to 0 mid-edit); only valid finite numbers commit, and the draft re-syncs
+ * when the value changes externally (the reset button). `inputLabel` gives
+ * the input an accessible name that includes its slot context (the visible
+ * "Left"/"Top" caption is shared by every row).
+ */
+function PositionInput({
+  label,
+  inputLabel,
+  value,
+  onChange,
+}: {
+  label: string;
+  inputLabel: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+  return (
+    <label className="flex items-center gap-1.5 text-sm text-gray-600">
+      <span className="whitespace-nowrap">{label}</span>
+      <input
+        type="number"
+        step="0.1"
+        autoComplete="off"
+        aria-label={inputLabel}
+        value={draft}
+        onChange={(e) => {
+          const text = e.target.value;
+          setDraft(text);
+          const n = Number(text);
+          if (text.trim() !== "" && Number.isFinite(n)) onChange(n);
+        }}
+        className="w-20 rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-700 focus:border-btn-start focus:outline-none focus:ring-1 focus:ring-btn-start/50"
+      />
+      <span className="text-xs text-gray-400">pt</span>
+    </label>
   );
 }
