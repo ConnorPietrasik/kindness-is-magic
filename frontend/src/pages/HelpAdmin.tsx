@@ -261,10 +261,10 @@ export default function HelpAdmin() {
               />
               <p>
                 Choose how many person cards and family cards to print. Each person card has lines for name, age, wish type, wish, size, and
-                color; the family card holds the whole-household wish. Fill the cards in by hand and attach each card to its gift. Check
-                <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line to every card for handwriting. The
-                <strong>Print layout</strong> dropdown next to the Print button works like the one on your assigned wish cards: Standard
-                fits 4 full-size cards per page, Compact shrinks them to 9 per page, and Dense fits 12 smaller ones.
+                color; the family card holds the whole-household wish. Fill the cards in by hand and attach each card to its gift. Check{" "}
+                <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line to every card for handwriting. The{" "}
+                <strong>Print layout</strong> dropdown next to the Print button offers full-size cards, or smaller ones that fit more per
+                page.
               </p>
             </>
           ),
@@ -303,17 +303,16 @@ export default function HelpAdmin() {
                 gift, and the <strong>Print wish cards</strong> button in the bulk actions bar above the list prints just the checked rows.
                 Print the sheet and attach each card to the gift you buy for it. The big number on the card is the wish's ID — the person's
                 ID plus a letter for the wish type (family wishes end in -F). The <strong>Print layout</strong> dropdown next to the Print
-                button chooses the sheet's density: Standard fits 4 full-size cards per page, Compact shrinks the cards to fit 9 per page,
-                and Dense fits 12 smaller ones. Check <strong>Include purchase info</strong> to add a purchased-where and purchaser-note
-                line to every card — filled in where the wish already has them, blank otherwise so you can write them in while shopping and
-                enter them on the site later.
+                button chooses the sheet's density — full-size cards, or smaller ones that fit more per page. Check{" "}
+                <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line to every card — filled in where the
+                wish already has them, blank otherwise so you can write them in while shopping and enter them on the site later.
               </p>
               <p>
-                The sheet tracks when its cards were printed. After the print dialog closes — the Print button, or Ctrl+P — a popup asks
+                The sheet tracks when its cards were printed. After the print dialog closes — the Print button, or Ctrl+P — a popup asks{" "}
                 <strong>Printed these cards?</strong>; confirming stamps a print date on every wish on the sheet (printing again updates it
                 to the newer date). Cancel the popup if you didn't print, and clear a stamp any time with <strong>Mark unprinted</strong> on
                 the sheet (shown when a card is marked), <strong>Mark printed</strong> / <strong>Mark unprinted</strong> in a row's ⋮ menu,
-                or the <strong>Mark printed</strong> / <strong>Mark unprinted</strong> buttons over a checked selection. The list's
+                or the <strong>Mark printed</strong> / <strong>Mark unprinted</strong> buttons over a checked selection. The list's{" "}
                 <strong>Printed</strong> column (hidden by default — the Table settings menu shows it) carries the date, and you can sort by
                 it and filter a date range in its header; the <strong>Printed</strong> filter above the table narrows the list to printed or
                 not-yet-printed cards.
@@ -425,8 +424,8 @@ export default function HelpAdmin() {
               <h3>Out-of-band thanking</h3>
               <p>
                 If you thank someone outside the app — in person, by phone, or from your own email client — use{" "}
-                <strong>Mark thanked</strong>
-                on their row so the list stays honest. <strong>Mark unthanked</strong> clears the mark (a correction).
+                <strong>Mark thanked</strong> on their row so the list stays honest. <strong>Mark unthanked</strong> clears the mark (a
+                correction).
               </p>
               <h3>Finding a donor</h3>
               <p>

@@ -95,9 +95,8 @@ export default function HelpPurchaser() {
                 family and person.
               </p>
               <p>
-                The <strong>Print layout</strong> dropdown next to the Print button chooses the sheet's density: <strong>Standard</strong>
-                fits 4 full-size cards per page, <strong>Compact</strong> shrinks the cards to fit 9 per page, and <strong>Dense</strong>{" "}
-                fits 12 smaller ones — easier to cut out and keep in your pocket while you shop. Check{" "}
+                The <strong>Print layout</strong> dropdown next to the Print button chooses the sheet's density — full-size cards, or
+                smaller ones that fit more per page and are easier to cut out and keep in your pocket while you shop. Check{" "}
                 <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line to every card — filled in for wishes
                 you've already recorded, blank for the rest so you can write them in while you shop and enter them on the site later.
               </p>

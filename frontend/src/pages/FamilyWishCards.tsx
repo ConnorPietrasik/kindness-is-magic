@@ -49,6 +49,8 @@ export function buildWishCards(list: FamilyWishListResponse): WishCard[] {
       kind: "family",
       display_id: familyWish.display_id ?? list.display_id,
       name: null,
+      given_name: null,
+      role: null,
       age: null,
       wish_type: null,
       description: familyWish.description,

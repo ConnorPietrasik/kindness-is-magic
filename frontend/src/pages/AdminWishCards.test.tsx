@@ -151,6 +151,8 @@ describe("AdminWishCards page", () => {
 
     const select = screen.getByRole("combobox", { name: "Print layout" });
     expect(select).toHaveValue("standard");
+    // The blank sheet renders grid layouts only — no pre-printed overlay
+    expect(screen.queryByRole("option", { name: /Pre-printed/ })).toBeNull();
 
     await user.selectOptions(select, "compact");
     const grid = view.container.querySelector(".wish-cards-grid");

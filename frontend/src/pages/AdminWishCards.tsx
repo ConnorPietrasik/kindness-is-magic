@@ -19,7 +19,7 @@ import { useState } from "react";
 import { Button } from "../components/Button";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { Logo } from "../components/Logo";
-import { type WishCardLayout, WishCardLayoutSelect, WishCardSheet } from "../components/WishCards";
+import { WISH_CARD_GRID_LAYOUT_OPTIONS, type WishCardGridLayout, WishCardLayoutSelect, WishCardSheet } from "../components/WishCards";
 import { ROUTES } from "../lib/routes";
 
 /* ------------------------------------------------------------------ */
@@ -61,8 +61,9 @@ export default function AdminWishCards() {
   // empty/garbage text is clamped to 0 by buildBlankCards.
   const [personCount, setPersonCount] = useState("3");
   const [familyCount, setFamilyCount] = useState("1");
-  // Print layout — local UI state, like the counts.
-  const [layout, setLayout] = useState<WishCardLayout>("standard");
+  // Print layout — local UI state, like the counts. Grid layouts only: the
+  // blank sheet has no values to overlay, so the pre-printed option is absent.
+  const [layout, setLayout] = useState<WishCardGridLayout>("standard");
   // Include purchase info — local UI state, like the layout: appends the
   // purchased-where + purchaser-note labels (off by default, not persisted).
   const [showPurchase, setShowPurchase] = useState(false);
@@ -119,7 +120,7 @@ export default function AdminWishCards() {
               />
               Include purchase info
             </label>
-            <WishCardLayoutSelect value={layout} onChange={setLayout} />
+            <WishCardLayoutSelect value={layout} onChange={setLayout} options={WISH_CARD_GRID_LAYOUT_OPTIONS} />
             <Button variant="secondary" onClick={() => window.print()}>
               🖨️ Print
             </Button>

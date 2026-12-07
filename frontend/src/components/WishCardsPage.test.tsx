@@ -7,7 +7,7 @@ import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
 import { auth } from "../lib/queryKeys";
 import type { WishCardFamily, WishCardPerson, WishCardWish } from "../types";
-import { buildWishCardsFromGroups } from "./WishCards";
+import { buildWishCardsFromGroups, chunkCards, splitPreprintedIds } from "./WishCards";
 import { WishCardsPage } from "./WishCardsPage";
 
 /* ------------------------------------------------------------------ */
@@ -145,6 +145,38 @@ const printedGroups: WishCardFamily[] = [
 ];
 
 /* ------------------------------------------------------------------ */
+/* Pre-printed overlay helpers — pure functions                        */
+/* ------------------------------------------------------------------ */
+
+describe("splitPreprintedIds", () => {
+  it("splits a person wish id into the family id and the scoped id", () => {
+    expect(splitPreprintedIds("3-2-1A")).toEqual({ familyId: "3-2", scopedId: "1A" });
+    expect(splitPreprintedIds("3-2-10B")).toEqual({ familyId: "3-2", scopedId: "10B" });
+  });
+
+  it("splits a family wish id to the bare F", () => {
+    expect(splitPreprintedIds("3-2-F")).toEqual({ familyId: "3-2", scopedId: "F" });
+  });
+
+  it("falls back for ids that don't carry the family prefix", () => {
+    expect(splitPreprintedIds("0A")).toEqual({ familyId: "0", scopedId: "0A" });
+    expect(splitPreprintedIds("0")).toEqual({ familyId: "0", scopedId: "0" });
+  });
+});
+
+describe("chunkCards", () => {
+  it("chunks into fixed-size pages with a remainder page", () => {
+    expect(chunkCards([1, 2, 3, 4, 5], 4)).toEqual([[1, 2, 3, 4], [5]]);
+    expect(chunkCards([1, 2, 3, 4], 4)).toEqual([[1, 2, 3, 4]]);
+    expect(chunkCards([], 4)).toEqual([]);
+  });
+
+  it("clamps a non-positive page size to one card per page", () => {
+    expect(chunkCards([1, 2, 3], 0)).toEqual([[1], [2], [3]]);
+  });
+});
+
+/* ------------------------------------------------------------------ */
 /* buildWishCardsFromGroups — pure flattening helper                   */
 /* ------------------------------------------------------------------ */
 
@@ -178,6 +210,13 @@ describe("buildWishCardsFromGroups", () => {
       wish_type: null,
       description: "A warm winter for everyone.",
     });
+  });
+
+  it("person cards carry the given name and role; family cards carry neither", () => {
+    const cards = buildWishCardsFromGroups(mockGroups);
+    expect(cards.find((c) => c.description === "A warm sweater")).toMatchObject({ given_name: "Alice", role: "son" });
+    expect(cards.find((c) => c.description === "A gift card")).toMatchObject({ given_name: "Bob", role: "daughter" });
+    expect(cards.find((c) => c.kind === "family")).toMatchObject({ given_name: null, role: null });
   });
 
   it("omits the family card for blocks without an assigned family wish", () => {
@@ -327,6 +366,110 @@ describe("WishCardsPage", () => {
     await user.selectOptions(select, "standard");
     expect(grid).not.toHaveClass("wish-cards-grid--compact");
     expect(grid).not.toHaveClass("wish-cards-grid--dense");
+  });
+
+  it("renders the pre-printed value overlay instead of the card grid", async () => {
+    const user = userEvent.setup();
+    const view = renderPage(() => Promise.resolve(mockGroups));
+
+    const select = await screen.findByRole("combobox", { name: "Print layout" });
+    await user.selectOptions(select, "preprinted");
+
+    // No self-contained cards — one 8.5×11in overlay page for the four cards
+    expect(view.container.querySelectorAll(".wish-cards-grid")).toHaveLength(0);
+    expect(view.container.querySelectorAll("article")).toHaveLength(0);
+    expect(view.container.querySelectorAll(".preprinted-page")).toHaveLength(1);
+
+    // The values land in the overlay slots: family id, scoped wish id, name,
+    // the role's label in the Gender slot, age, and the wish text with the
+    // size/color parenthetical. Alice's two wishes and the family wish share
+    // values, so counts are asserted where they repeat.
+    expect(screen.getAllByText("0-1")).toHaveLength(3);
+    expect(screen.getByText("0-2")).toBeInTheDocument();
+    expect(screen.getByText("1A")).toBeInTheDocument();
+    expect(screen.getByText("1B")).toBeInTheDocument();
+    expect(screen.getByText("1X")).toBeInTheDocument();
+    expect(screen.getAllByText("Alice")).toHaveLength(2);
+    expect(screen.getAllByText("Son")).toHaveLength(2);
+    expect(screen.getByText("Daughter")).toBeInTheDocument();
+    expect(screen.getAllByText("8")).toHaveLength(2);
+    expect(screen.getByText("20")).toBeInTheDocument();
+    expect(screen.getByText("A warm sweater (M, Blue)")).toBeInTheDocument();
+    expect(screen.getByText("A bicycle (Red)")).toBeInTheDocument();
+    // The family card prints FAMILY and has no Gender/Age slots
+    expect(screen.getByText("FAMILY")).toBeInTheDocument();
+    expect(screen.getByText("F")).toBeInTheDocument();
+  });
+
+  it("places each overlay slot at its measured PDF position", async () => {
+    const user = userEvent.setup();
+    const view = renderPage(() => Promise.resolve(mockGroups));
+
+    const select = await screen.findByRole("combobox", { name: "Print layout" });
+    await user.selectOptions(select, "preprinted");
+
+    const slots = [...view.container.querySelectorAll(".preprinted-slot")];
+    expect(slots).toHaveLength(4);
+    const positions = slots.map((slot) => `${(slot as HTMLElement).style.left},${(slot as HTMLElement).style.top}`);
+    // Measured from the pre-printed sheet — top-left is the misaligned one,
+    // kept exactly as printed
+    expect(positions).toEqual(["39.2pt,30.4pt", "324.8pt,30.4pt", "24.4pt,431pt", "324.8pt,431pt"]);
+  });
+
+  it("hides the purchase info option for the pre-printed layout", async () => {
+    const user = userEvent.setup();
+    const view = renderPage(() => Promise.resolve(mockGroups));
+
+    // Purchase info is offered in the standard layout…
+    const purchase = await screen.findByLabelText("Include purchase info");
+    expect(purchase).toBeInTheDocument();
+
+    // …and hidden for the pre-printed one (the cards have no such fields)
+    const select = screen.getByRole("combobox", { name: "Print layout" });
+    await user.selectOptions(select, "preprinted");
+    expect(view.container.querySelector("#show-purchase")).toBeNull();
+    expect(screen.queryByText(/lay it over the pre-printed cards/)).toBeInTheDocument();
+  });
+
+  it("flows the pre-printed cards onto a second page past four", async () => {
+    const user = userEvent.setup();
+    // Five wishes: the first page takes four, the second the remainder
+    const fiveWishes: WishCardFamily[] = [
+      {
+        display_id: "0-4",
+        family_wish: null,
+        people: [
+          person({
+            display_id: "0-4-1",
+            wishes: [
+              wish({ id: 1, display_id: "0-4-1A", description: "W1" }),
+              wish({ id: 2, display_id: "0-4-1B", description: "W2" }),
+              wish({ id: 3, display_id: "0-4-1X", description: "W3" }),
+            ],
+          }),
+          person({
+            display_id: "0-4-2",
+            given_name: "Cleo",
+            role: "cat",
+            wishes: [wish({ id: 4, display_id: "0-4-2A", description: "W4" })],
+          }),
+        ],
+      },
+      {
+        display_id: "0-5",
+        family_wish: null,
+        people: [person({ display_id: "0-5-1", wishes: [wish({ id: 5, display_id: "0-5-1A", description: "W5" })] })],
+      },
+    ];
+    const view = renderPage(() => Promise.resolve(fiveWishes));
+
+    const select = await screen.findByRole("combobox", { name: "Print layout" });
+    await user.selectOptions(select, "preprinted");
+
+    expect(view.container.querySelectorAll(".preprinted-page")).toHaveLength(2);
+    // The fixture wishes carry size/color by default — the parenthetical joins
+    expect(screen.getByText("W4 (M, Blue)")).toBeInTheDocument();
+    expect(screen.getByText("W5 (M, Blue)")).toBeInTheDocument();
   });
 
   it("shows the empty state when no wishes are assigned", async () => {

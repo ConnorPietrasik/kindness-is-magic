@@ -3,9 +3,12 @@
  *
  * Used by the purchaser's sheet (every wish assigned to them), the admin's
  * own sheet ("My Assigned Gifts"), and the admin's Manage-Wishes selection
- * sheet: same header, toolbar (the standard/compact/dense print-layout
- * option plus the include-purchase-info option), states, and the
- * `WishCardSheet` grid with its print styles. Wish content is not edited
+ * sheet: same header, toolbar (the standard/compact/dense/pre-printed
+ * print-layout option plus the include-purchase-info option, the latter
+ * hidden for the pre-printed overlay), states, and the `WishCardSheet`
+ * grid with its print styles — or, in the pre-printed layout, the
+ * `PreprintedWishCardSheet` value overlay for the professionally printed
+ * cards. Wish content is not edited
  * here — print and attach each card to its gift.
  *
  * The include-purchase-info option (off by default) adds a purchased-where
@@ -48,7 +51,15 @@ import { BackLink, HeaderBar } from "./HeaderBar";
 import { MutationErrors } from "./MutationErrors";
 import { PageError } from "./PageError";
 import { PageSpinner } from "./Spinner";
-import { buildWishCardsFromGroups, type WishCardLayout, WishCardLayoutSelect, WishCardSheet, WishCardView } from "./WishCards";
+import {
+  buildWishCardsFromGroups,
+  PreprintedWishCardSheet,
+  WISH_CARD_SHEET_LAYOUT_OPTIONS,
+  type WishCardLayout,
+  WishCardLayoutSelect,
+  WishCardSheet,
+  WishCardView,
+} from "./WishCards";
 
 export interface WishCardsPageProps {
   /** Fetch the family-grouped wish-card data. *wishIds* (when set) restricts the sheet to those wishes. */
@@ -102,6 +113,9 @@ export function WishCardsPage({
     : undefined;
   const wishIds = parsedWishIds && parsedWishIds.length > 0 ? parsedWishIds : undefined;
   const isSelected = (wishIds?.length ?? 0) > 0;
+  // The pre-printed overlay prints bare values onto the professionally
+  // printed cards — no purchase-info lines (the cards have no such fields).
+  const isPreprinted = layout === "preprinted";
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: [...queryKey, wishIds],
@@ -194,12 +208,18 @@ export function WishCardsPage({
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">Wish Cards</h1>
             <p className="mt-1 text-sm text-gray-600">
-              {isSelected
-                ? "One card per selected wish — grouped by family. Print and attach each card to its gift."
-                : "One card per gift you are assigned — grouped by family, in your assigned gifts list's default order. Print and attach each card to its gift."}
+              {isPreprinted
+                ? isSelected
+                  ? "Values only — print this sheet at 100% scale and lay it over the pre-printed cards, one card per selected wish."
+                  : "Values only — print this sheet at 100% scale and lay it over the pre-printed cards, one card per gift you are assigned."
+                : isSelected
+                  ? "One card per selected wish — grouped by family. Print and attach each card to its gift."
+                  : "One card per gift you are assigned — grouped by family, in your assigned gifts list's default order. Print and attach each card to its gift."}
             </p>
             <p className="mt-1 text-xs text-gray-500">
-              The numbers are each person's individual ID, and the final letter is the wish type.
+              {isPreprinted
+                ? "Set the print dialog to actual size (100%, no margins). Family# is the family's ID; ID# is the wish's position within the family (the final letter is the wish type)."
+                : "The numbers are each person's individual ID, and the final letter is the wish type."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -208,17 +228,19 @@ export function WishCardsPage({
                 Mark unprinted ({markedCount})
               </Button>
             )}
-            <label htmlFor="show-purchase" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
-              <input
-                id="show-purchase"
-                type="checkbox"
-                checked={showPurchase}
-                onChange={(e) => setShowPurchase(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300"
-              />
-              Include purchase info
-            </label>
-            <WishCardLayoutSelect value={layout} onChange={setLayout} />
+            {!isPreprinted && (
+              <label htmlFor="show-purchase" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <input
+                  id="show-purchase"
+                  type="checkbox"
+                  checked={showPurchase}
+                  onChange={(e) => setShowPurchase(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300"
+                />
+                Include purchase info
+              </label>
+            )}
+            <WishCardLayoutSelect value={layout} onChange={setLayout} options={WISH_CARD_SHEET_LAYOUT_OPTIONS} />
             <Button variant="secondary" onClick={() => window.print()}>
               🖨️ Print
             </Button>
@@ -232,6 +254,8 @@ export function WishCardsPage({
               {isSelected ? "The wish selection is empty." : "No wishes are assigned to you right now."}
             </p>
           </div>
+        ) : isPreprinted ? (
+          <PreprintedWishCardSheet cards={cards} />
         ) : (
           <WishCardSheet layout={layout}>
             {cards.map((card) => (
