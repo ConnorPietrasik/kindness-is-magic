@@ -49,7 +49,7 @@ All query keys are defined here as `as const` arrays (some as factory functions 
 ## Routing
 
 - Route paths are centralized in `src/lib/routes.ts`. Always use `ROUTES` constants and `route` helpers — never hardcode path strings.
-- Pages are **lazy-loaded** via `React.lazy()` with a `<Suspense>` spinner fallback.
+- Pages are **lazy-loaded** via `React.lazy()` with a `<Suspense>` spinner fallback — always through `lazyPage()` (`src/lib/lazyPage.ts`), which wraps `lazy()` with stale-build chunk recovery. Never use bare `lazy()` for route pages.
 - `ProtectedRoute` wraps routes with a `roles` array. Unauthenticated users → `/login`; wrong role → `/dashboard`.
 - `PublicRoute` wraps **auth-only** pages (login, registration, password reset). Authenticated users see "Already Logged In" instead of the form.
 - **Truly public pages** (Home, privacy, financials, wish list guide, family browse, family wish list, family wish cards, public donor guide) have no wrapper — they render for everyone, authenticated or not.
@@ -107,7 +107,7 @@ Check the exit code. `tail -1` the file for the summary; on failure, read it for
 3. Add query keys to `src/lib/queryKeys.ts`
 4. Reuse `useCrudManager` (flat lists) or `HierarchicalManage` (parent + children)
 5. Reuse existing table/form components from `src/components/`
-6. Add route in `src/lib/routes.ts` and lazy-loaded page in `src/App.tsx`
+6. Add route in `src/lib/routes.ts` and the page in `src/App.tsx` via `lazyPage()` (never bare `lazy()` — see Routing)
 7. Add Vitest tests for new logic; Playwright tests if user workflow changes
 
 ## Linting

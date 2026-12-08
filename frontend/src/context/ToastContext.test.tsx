@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ToastApi } from "./ToastContext";
 import { ToastContainer, useToast } from "./ToastContext";
 
@@ -15,6 +16,12 @@ function NoProvider() {
   useToast();
   return null;
 }
+
+afterEach(() => {
+  // RTL auto-cleanup doesn't fire reliably in this vitest config, and the
+  // durationMs: 0 test below intentionally leaves a toast on screen.
+  cleanup();
+});
 
 describe("ToastContext", () => {
   it("shows an error toast", () => {
@@ -63,6 +70,40 @@ describe("ToastContext", () => {
     expect(dismissButtons.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("renders an action button and runs its callback on click", async () => {
+    const onAction = vi.fn();
+    const action = (t: ToastApi) => t.info("A new version of the app is available.", { actionLabel: "Refresh", onAction });
+    render(
+      <ToastContainer>
+        <TestToastComponent action={action} />
+      </ToastContainer>
+    );
+
+    expect(screen.getByText("A new version of the app is available.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(onAction).toHaveBeenCalledTimes(1);
+    // Clicking the action dismisses the toast.
+    expect(screen.queryByText("A new version of the app is available.")).not.toBeInTheDocument();
+  });
+
+  it("keeps a toast with durationMs 0 until dismissed", async () => {
+    vi.useFakeTimers();
+    try {
+      const action = (t: ToastApi) => t.info("Sticky message", { durationMs: 0 });
+      render(
+        <ToastContainer>
+          <TestToastComponent action={action} />
+        </ToastContainer>
+      );
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(screen.getByText("Sticky message")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("throws when useToast is called outside provider", () => {
     expect(() => render(<NoProvider />)).toThrow("useToast must be used inside <ToastProvider>");
   });
@@ -82,6 +123,44 @@ describe("ToastContext", () => {
     expect(screen.getByText("First error")).toBeInTheDocument();
     expect(screen.getByText("Success message")).toBeInTheDocument();
     expect(screen.getByText("Info message")).toBeInTheDocument();
+  });
+
+  it("evicts the oldest toasts past the cap", () => {
+    const action = (t: ToastApi) => {
+      for (let i = 1; i <= 7; i++) t.error(`Error ${i}`);
+    };
+    render(
+      <ToastContainer>
+        <TestToastComponent action={action} />
+      </ToastContainer>
+    );
+
+    // Cap is 5: the two oldest are gone, the five newest remain.
+    expect(screen.queryByText("Error 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Error 2")).not.toBeInTheDocument();
+    expect(screen.getByText("Error 3")).toBeInTheDocument();
+    expect(screen.getByText("Error 7")).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(5);
+  });
+
+  it("never evicts a sticky toast past the cap", () => {
+    const action = (t: ToastApi) => {
+      t.info("Sticky prompt", { durationMs: 0 });
+      for (let i = 1; i <= 6; i++) t.error(`Error ${i}`);
+    };
+    render(
+      <ToastContainer>
+        <TestToastComponent action={action} />
+      </ToastContainer>
+    );
+
+    // 7 toasts pushed, cap is 5 — but the sticky one survives and the
+    // eviction falls on the oldest non-sticky toasts instead.
+    expect(screen.getByText("Sticky prompt")).toBeInTheDocument();
+    expect(screen.queryByText("Error 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Error 2")).not.toBeInTheDocument();
+    expect(screen.getByText("Error 6")).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(5);
   });
 
   it("renders children", () => {

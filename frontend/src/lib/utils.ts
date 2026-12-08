@@ -1,7 +1,7 @@
 import type { EmailKind, EmailStatus, WishApprovalStatus } from "../types";
 
 /**
- * Safe localStorage access — wrappers that never throw.
+ * Safe Web Storage access — wrappers that never throw.
  *
  * Some browsers deny storage access outright (e.g. the user has blocked
  * site data for this origin, `SecurityError`), and writes can exceed the
@@ -9,31 +9,35 @@ import type { EmailKind, EmailStatus, WishApprovalStatus } from "../types";
  * best-effort preference or draft, so a failure should degrade gracefully
  * (the feature keeps working, the value just won't stick) rather than
  * crash the page.
+ *
+ * `storage` defaults to localStorage; pass sessionStorage for per-tab state.
+ * The default is resolved inside the try block because merely touching
+ * `localStorage` can throw when site data is blocked.
  */
-export function safeGetItem(key: string): string | null {
+export function safeGetItem(key: string, storage?: Storage): string | null {
   try {
-    return localStorage.getItem(key);
+    return (storage ?? localStorage).getItem(key);
   } catch (err) {
     // Storage unavailable (e.g. site data blocked) — behave as if empty
-    console.warn(`Could not read "${key}" from localStorage:`, err);
+    console.warn(`Could not read "${key}" from storage:`, err);
     return null;
   }
 }
 
-export function safeSetItem(key: string, value: string): void {
+export function safeSetItem(key: string, value: string, storage?: Storage): void {
   try {
-    localStorage.setItem(key, value);
+    (storage ?? localStorage).setItem(key, value);
   } catch (err) {
     // Storage full/unavailable — the value simply won't persist
-    console.warn(`Could not persist "${key}" to localStorage:`, err);
+    console.warn(`Could not persist "${key}" to storage:`, err);
   }
 }
 
-export function safeRemoveItem(key: string): void {
+export function safeRemoveItem(key: string, storage?: Storage): void {
   try {
-    localStorage.removeItem(key);
+    (storage ?? localStorage).removeItem(key);
   } catch (err) {
-    console.warn(`Could not remove "${key}" from localStorage:`, err);
+    console.warn(`Could not remove "${key}" from storage:`, err);
   }
 }
 

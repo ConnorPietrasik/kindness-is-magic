@@ -10,13 +10,26 @@ interface Toast {
   id: number;
   variant: ToastVariant;
   message: string;
-  timer: ReturnType<typeof setTimeout>;
+  /** Sticky toasts (durationMs: 0) survive MAX_TOASTS eviction. */
+  sticky: boolean;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+/** Optional second argument for toast methods. */
+export interface ToastOptions {
+  /** Renders an action button with this label; clicking it dismisses the toast. */
+  actionLabel?: string;
+  /** Called when the action button is clicked. */
+  onAction?: () => void;
+  /** Overrides the variant's default display time. 0 keeps the toast until dismissed. */
+  durationMs?: number;
 }
 
 export interface ToastApi {
-  error: (message: string) => void;
-  success: (message: string) => void;
-  info: (message: string) => void;
+  error: (message: string, options?: ToastOptions) => void;
+  success: (message: string, options?: ToastOptions) => void;
+  info: (message: string, options?: ToastOptions) => void;
   dismiss: (id: number) => void;
 }
 
@@ -64,29 +77,53 @@ interface ToastContainerProps {
 export function ToastContainer({ children }: ToastContainerProps) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  // Monotonic ids: deriving them from timers.current.size + Date.now() could
+  // collide (e.g. two toasts in the same millisecond around a durationMs: 0
+  // toast, which registers no timer).
+  const nextId = useRef(0);
 
-  const addToast = useCallback((variant: ToastVariant, message: string) => {
-    const id = timers.current.size + Date.now();
-    const timer = setTimeout(() => {
-      timers.current.delete(timer);
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, TOAST_DURATIONS[variant]);
-    timers.current.add(timer);
+  const addToast = useCallback((variant: ToastVariant, message: string, options?: ToastOptions) => {
+    const id = ++nextId.current;
+    const duration = options?.durationMs ?? TOAST_DURATIONS[variant];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (duration > 0) {
+      timer = setTimeout(() => {
+        timers.current.delete(timer as ReturnType<typeof setTimeout>);
+        // Only update if the toast is still on screen — it may have been
+        // dismissed or evicted in the meantime. Returning `prev` unchanged
+        // lets React bail out without re-rendering.
+        setToasts((prev) => (prev.some((t) => t.id === id) ? prev.filter((t) => t.id !== id) : prev));
+      }, duration);
+      timers.current.add(timer);
+    }
     setToasts((prev) => {
-      const updated = [...prev, { id, variant, message, timer }];
-      return updated.slice(-MAX_TOASTS);
+      const updated = [
+        ...prev,
+        { id, variant, message, sticky: duration <= 0, actionLabel: options?.actionLabel, onAction: options?.onAction },
+      ];
+      // Evict the oldest *non-sticky* toasts past MAX_TOASTS. Sticky toasts
+      // (durationMs: 0 — e.g. the version-update prompt) are never evicted:
+      // losing an unseen prompt is worse than the count briefly exceeding
+      // the cap. Deliberately free of side effects: state updaters must be
+      // pure (React may invoke them twice under StrictMode), so an evicted
+      // toast's timer is left running — it fires later, removes itself from
+      // `timers`, and no-ops on the state via the id check above. Sticky
+      // durationMs: 0 toasts have no timer.
+      if (updated.length <= MAX_TOASTS) return updated;
+      let toEvict = updated.length - MAX_TOASTS;
+      return updated.filter((t) => {
+        if (t.sticky || toEvict === 0) return true;
+        toEvict -= 1;
+        return false;
+      });
     });
   }, []);
 
   const dismiss = useCallback((id: number) => {
-    setToasts((prev) => {
-      const toast = prev.find((t) => t.id === id);
-      if (toast?.timer) {
-        clearTimeout(toast.timer);
-        timers.current.delete(toast.timer);
-      }
-      return prev.filter((t) => t.id !== id);
-    });
+    // Also side-effect-free: if the toast had a timer, it fires later and
+    // no-ops (id no longer in the list). The idempotent timer callbacks make
+    // dismissing/evicting safe without touching timers here.
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   // Clean up timers when component unmounts
@@ -98,9 +135,9 @@ export function ToastContainer({ children }: ToastContainerProps) {
 
   const api = useMemo<ToastApi>(
     () => ({
-      error: (message: string) => addToast("error", message),
-      success: (message: string) => addToast("success", message),
-      info: (message: string) => addToast("info", message),
+      error: (message: string, options?: ToastOptions) => addToast("error", message, options),
+      success: (message: string, options?: ToastOptions) => addToast("success", message, options),
+      info: (message: string, options?: ToastOptions) => addToast("info", message, options),
       dismiss,
     }),
     [addToast, dismiss]
@@ -118,6 +155,18 @@ export function ToastContainer({ children }: ToastContainerProps) {
               role="alert"
             >
               <span className="flex-1 text-sm">{toast.message}</span>
+              {toast.actionLabel && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.onAction?.();
+                    dismiss(toast.id);
+                  }}
+                  className="shrink-0 rounded-md bg-white/20 px-3 py-1 text-sm font-semibold hover:bg-white/30"
+                >
+                  {toast.actionLabel}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => dismiss(toast.id)}

@@ -570,6 +570,20 @@ describe("safe storage access", () => {
     expect(localStorage.getItem("kim:test")).toBeNull();
   });
 
+  it("honors an explicit storage (sessionStorage)", () => {
+    sessionStorage.clear();
+    try {
+      safeSetItem("kim:test", "hello", sessionStorage);
+      expect(sessionStorage.getItem("kim:test")).toBe("hello");
+      expect(localStorage.getItem("kim:test")).toBeNull();
+      expect(safeGetItem("kim:test", sessionStorage)).toBe("hello");
+      safeRemoveItem("kim:test", sessionStorage);
+      expect(sessionStorage.getItem("kim:test")).toBeNull();
+    } finally {
+      sessionStorage.clear();
+    }
+  });
+
   it("safeRemoveItem swallows failures and warns", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(window.localStorage, "removeItem").mockImplementation(deny);

@@ -13,6 +13,7 @@
 - Do not add dependencies without asking specifically. However, don't be afraid to ask if something would be helpful.
 - When introducing new code, prefer current recommended patterns and actively maintained libraries over deprecated approaches.
 - **Terminology:** a donor's commitment to a family is a "claim" in code but a "sponsorship" in user-facing text.
+- Before considering a task complete, do a full review to see if there are any missed change-sites, stale comments / docstrings, etc.
 
 ## Planning
 

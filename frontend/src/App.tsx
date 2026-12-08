@@ -1,4 +1,4 @@
-import { type ComponentType, Fragment, type LazyExoticComponent, lazy, Suspense } from "react";
+import { type ComponentType, Fragment, type LazyExoticComponent, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { HeaderBar } from "./components/HeaderBar";
 import { HelpRedirect } from "./components/HelpRedirect";
@@ -7,65 +7,68 @@ import { PublicRoute } from "./components/PublicRoute";
 import { ScrollToTop } from "./components/ScrollToTop";
 import { PageSpinner, Spinner } from "./components/Spinner";
 import { useAuth } from "./context/AuthContext";
+import { useVersionCheck } from "./hooks/useVersionCheck";
+import { lazyPage } from "./lib/lazyPage";
 import { ROLE_HOME, ROUTES } from "./lib/routes";
 import type { UserRole } from "./types";
 
-// Pages (lazy-loaded on route visit)
-const Login: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/Login"));
-const ForgotPassword: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/ForgotPassword"));
-const ResetPassword: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/ResetPassword"));
-const Dashboard: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/Dashboard"));
-const AdminReferrers: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminReferrers"));
-const AdminReferrerFamilies: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminReferrerFamilies"));
-const AdminFamilies: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminFamilies"));
-const AdminFamilyPeople: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminFamilyPeople"));
-const AdminPeople: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminPeople"));
-const CsvUpload: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/CsvUpload"));
-const ReferrerFamilies: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/ReferrerFamilies"));
-const ReferrerFamilyDetail: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/ReferrerFamilyDetail"));
-const FamilyDashboard: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/FamilyDashboard"));
-const FamilyPeople: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/FamilyPeople"));
-const AdminInviteCodes: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminInviteCodes"));
-const ReferrerSelfRegister: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/ReferrerSelfRegister"));
-const FamilySelfRegister: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/FamilySelfRegister"));
-const ReferrerFamilyInvites: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/ReferrerFamilyInvites"));
-const ReferrerReviewQueue: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/ReferrerReviewQueue"));
-const AdminUsers: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminUsers"));
-const AdminWishReview: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminWishReview"));
-const AdminDeadlines: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminDeadlines"));
-const AdminPackingSlips: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminPackingSlips"));
-const AdminDeliverySlips: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminDeliverySlips"));
-const AdminWishCards: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminWishCards"));
-const AdminWishesWishCards: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminWishesWishCards"));
-const AdminWishes: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminWishes"));
-const AdminAssignedGifts: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminAssignedGifts"));
-const AdminAssignedWishCards: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminAssignedWishCards"));
-const AdminEmails: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminEmails"));
-const AdminZeffyPayments: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminZeffyPayments"));
-const AdminSponsorships: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminSponsorships"));
-const AdminThankYou: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/AdminThankYou"));
-const FamilyWishList: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/FamilyWishList"));
-const FamilyWishCards: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/FamilyWishCards"));
-const PurchaserAssignedGifts: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/PurchaserAssignedGifts"));
-const PurchaserWishCards: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/PurchaserWishCards"));
-const DeliveryDashboard: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/DeliveryDashboard"));
-const DeliveryPackingSlips: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/DeliveryPackingSlips"));
-const DeliverySlips: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/DeliverySlips"));
-const Home: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/Home"));
-const PrivacyPolicy: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/PrivacyPolicy"));
-const Financials: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/Financials"));
-const WishListGuide: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/WishListGuide"));
-const PublicFamilies: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/PublicFamilies"));
-const DonorSelfRegister: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/DonorSelfRegister"));
-const DonorClaims: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/DonorClaims"));
-const DonorClaimDetail: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/DonorClaimDetail"));
-const DonorCart: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/DonorCart"));
-const HelpAdmin: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/HelpAdmin"));
-const HelpReferrer: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/HelpReferrer"));
-const HelpFamily: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/HelpFamily"));
-const HelpPurchaser: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/HelpPurchaser"));
-const HelpDelivery: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/HelpDelivery"));
-const HelpDonor: LazyExoticComponent<ComponentType<unknown>> = lazy(() => import("./pages/HelpDonor"));
+// Pages (lazy-loaded on route visit, with stale-build chunk recovery —
+// see lib/lazyPage.ts)
+const Login: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/Login"));
+const ForgotPassword: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/ForgotPassword"));
+const ResetPassword: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/ResetPassword"));
+const Dashboard: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/Dashboard"));
+const AdminReferrers: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminReferrers"));
+const AdminReferrerFamilies: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminReferrerFamilies"));
+const AdminFamilies: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminFamilies"));
+const AdminFamilyPeople: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminFamilyPeople"));
+const AdminPeople: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminPeople"));
+const CsvUpload: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/CsvUpload"));
+const ReferrerFamilies: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/ReferrerFamilies"));
+const ReferrerFamilyDetail: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/ReferrerFamilyDetail"));
+const FamilyDashboard: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/FamilyDashboard"));
+const FamilyPeople: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/FamilyPeople"));
+const AdminInviteCodes: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminInviteCodes"));
+const ReferrerSelfRegister: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/ReferrerSelfRegister"));
+const FamilySelfRegister: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/FamilySelfRegister"));
+const ReferrerFamilyInvites: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/ReferrerFamilyInvites"));
+const ReferrerReviewQueue: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/ReferrerReviewQueue"));
+const AdminUsers: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminUsers"));
+const AdminWishReview: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminWishReview"));
+const AdminDeadlines: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminDeadlines"));
+const AdminPackingSlips: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminPackingSlips"));
+const AdminDeliverySlips: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminDeliverySlips"));
+const AdminWishCards: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminWishCards"));
+const AdminWishesWishCards: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminWishesWishCards"));
+const AdminWishes: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminWishes"));
+const AdminAssignedGifts: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminAssignedGifts"));
+const AdminAssignedWishCards: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminAssignedWishCards"));
+const AdminEmails: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminEmails"));
+const AdminZeffyPayments: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminZeffyPayments"));
+const AdminSponsorships: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminSponsorships"));
+const AdminThankYou: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminThankYou"));
+const FamilyWishList: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/FamilyWishList"));
+const FamilyWishCards: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/FamilyWishCards"));
+const PurchaserAssignedGifts: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/PurchaserAssignedGifts"));
+const PurchaserWishCards: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/PurchaserWishCards"));
+const DeliveryDashboard: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/DeliveryDashboard"));
+const DeliveryPackingSlips: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/DeliveryPackingSlips"));
+const DeliverySlips: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/DeliverySlips"));
+const Home: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/Home"));
+const PrivacyPolicy: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/PrivacyPolicy"));
+const Financials: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/Financials"));
+const WishListGuide: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/WishListGuide"));
+const PublicFamilies: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/PublicFamilies"));
+const DonorSelfRegister: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/DonorSelfRegister"));
+const DonorClaims: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/DonorClaims"));
+const DonorClaimDetail: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/DonorClaimDetail"));
+const DonorCart: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/DonorCart"));
+const HelpAdmin: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/HelpAdmin"));
+const HelpReferrer: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/HelpReferrer"));
+const HelpFamily: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/HelpFamily"));
+const HelpPurchaser: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/HelpPurchaser"));
+const HelpDelivery: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/HelpDelivery"));
+const HelpDonor: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/HelpDonor"));
 
 /* ------------------------------------------------------------------ */
 /* Role-based redirect after login                                     */
@@ -99,6 +102,9 @@ const AppLoadingFallback = () => (
 );
 
 export default function App() {
+  // Prompt for a refresh when a new build ships while this tab stays open.
+  useVersionCheck();
+
   return (
     <>
       {/* Outside <Suspense>: a lazy page load swaps the subtree for the
