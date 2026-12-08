@@ -35,12 +35,12 @@ biz_logger = logging.getLogger("test.request_context")
 
 @pytest.fixture(autouse=True)
 def _capture_info(caplog: pytest.LogCaptureFixture):
-    """Lower the root logger to INFO for these tests.
+    """Lower the root logger (and caplog's handler) to INFO for these tests.
 
-    Under pytest the root logger is already configured (pytest attaches its
-    own handlers before app.main imports), so main.py's basicConfig call is a
-    no-op and the root stays at WARNING — INFO-level access log lines and
-    business logs would be dropped before reaching caplog.
+    configure_logging() sets the root level from LOG_LEVEL at app.main import
+    time (default INFO); pinning the root and the capture handler to INFO
+    explicitly keeps INFO-level access log lines and business logs reaching
+    caplog no matter what LOG_LEVEL the environment provides.
     """
     caplog.set_level(logging.INFO)
 

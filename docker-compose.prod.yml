@@ -73,11 +73,16 @@ services:
       # serves. environment: overrides env_file, so a stale .env value is
       # ignored in prod (run-compose.sh warns about it).
       - APP_BASE_URL=https://${PUBLIC_HOSTNAME:?SET PUBLIC_HOSTNAME in .env}
+      # Persistent JSON app log (survives deploys; rotated + gzipped, pruned
+      # after LOG_RETENTION_DAYS — see the Logging section in backend/AGENTS.md).
+      - LOG_DIR=/logs
     depends_on:
       db:
         condition: service_healthy
     expose:
       - "8000"
+    volumes:
+      - ./logs/backend:/logs
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.backend.rule=Host(`${PUBLIC_HOSTNAME:?SET PUBLIC_HOSTNAME in .env}`) && PathPrefix(`/api`)"

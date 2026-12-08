@@ -424,13 +424,31 @@ def batch_assign(
         if wish_map[wid].deleted_at is not None:
             raise HTTPException(status_code=400, detail=f"Wish {wid} is deleted")
 
-    # All valid — perform the assignment
+    # All valid — perform the assignment. Capture the previous assignee
+    # per wish: the per-wish from→to lines below (after the commit; no-op
+    # re-assignments skipped) are what let you reconstruct a wish's
+    # assignment history from the logs.
+    previous_assignee = {wid: wish_map[wid].assigned_to_id for wid in wish_ids}
     count = 0
     for wid in wish_ids:
         wish_map[wid].assigned_to_id = None if is_unassign else body.assigned_to_id
         count += 1
 
     db.commit()
+
+    to_assignee = None if is_unassign else body.assigned_to_id
+    for wid in wish_ids:
+        if previous_assignee[wid] == to_assignee:
+            continue  # no-op re-assignment — nothing changed, nothing to audit
+        logger.info(
+            "Wish assignment changed",
+            extra={
+                "event": "wish_assigned",
+                "wish_id": wid,
+                "from_assignee": previous_assignee[wid],
+                "to_assignee": to_assignee,
+            },
+        )
 
     logger.info(
         "Admin %s batch-assigned %d wishes to user %s",
@@ -470,7 +488,11 @@ def batch_mark_purchased(
         if wish_map[wid].deleted_at is not None:
             raise HTTPException(status_code=400, detail=f"Wish {wid} is deleted")
 
-    # All valid — mark each wish
+    # All valid — mark each wish. Capture the previous assignee per wish:
+    # marking purchased assigns the wish to the acting admin, and that is
+    # audited like any other assignment change (skipped when the acting
+    # admin already holds the wish).
+    previous_assignee = {wid: wish_map[wid].assigned_to_id for wid in wish_ids}
     purchased_at = body.purchased_at or pacific_today()
     for wid in wish_ids:
         wish = wish_map[wid]
@@ -487,6 +509,19 @@ def batch_mark_purchased(
         wish.assigned_to_id = admin.id
 
     db.commit()
+
+    for wid in wish_ids:
+        if previous_assignee[wid] == admin.id:
+            continue  # already the acting admin's — no-op
+        logger.info(
+            "Wish assignment changed",
+            extra={
+                "event": "wish_assigned",
+                "wish_id": wid,
+                "from_assignee": previous_assignee[wid],
+                "to_assignee": admin.id,
+            },
+        )
 
     logger.info("Admin batch-marked %d wishes as purchased", len(wish_ids))
     return {"marked_count": len(wish_ids)}
@@ -633,11 +668,34 @@ def update_wish(
     if body.assigned_to_id is not None and body.assigned_to_id is not _CLEAR:
         _validate_assign_target(db, body.assigned_to_id)
 
+    # Capture the pre-update state so the edit (including any assignment
+    # change) is auditable: which fields actually changed, and the
+    # from→to transition of the assignee.
+    sent_fields = sorted(body.model_fields_set)
+    previous_assignee = wish.assigned_to_id
+    old_values = {field: getattr(wish, field) for field in sent_fields}
+
     partial_update(wish, body)
     db.commit()
     db.refresh(wish)
 
-    logger.info("Admin updated wish (id=%d)", wish_id)
+    changed_fields = [field for field in sent_fields if getattr(wish, field) != old_values[field]]
+
+    if "assigned_to_id" in body.model_fields_set and body.assigned_to_id is not None and previous_assignee != wish.assigned_to_id:
+        # Explicit null is a no-op (partial-update convention), and a no-op
+        # send (the current value, or clearing an already-empty field)
+        # changes nothing — only real from→to transitions get an audit line.
+        logger.info(
+            "Wish assignment changed",
+            extra={
+                "event": "wish_assigned",
+                "wish_id": wish_id,
+                "from_assignee": previous_assignee,
+                "to_assignee": wish.assigned_to_id,
+            },
+        )
+
+    logger.info("Admin updated wish (id=%d)", wish_id, extra={"changed_fields": changed_fields})
     return WishDetail(**build_wish_detail(wish, person, db))
 
 
@@ -661,13 +719,27 @@ def mark_purchased(
         received_at=body.received_at,
     )
 
-    # Assign to the calling admin
+    # Assign to the calling admin — capture the previous assignee first so
+    # the implicit assignment change is audited like any other.
+    previous_assignee = wish.assigned_to_id
     wish.assigned_to_id = admin.id
 
     db.commit()
     db.refresh(wish)
 
     logger.info("Admin marked wish (id=%d) as purchased", wish_id)
+    if previous_assignee != admin.id:
+        # The implicit re-assignment to the acting admin is audited like any
+        # other change — except when the admin already held the wish (no-op).
+        logger.info(
+            "Wish assignment changed",
+            extra={
+                "event": "wish_assigned",
+                "wish_id": wish_id,
+                "from_assignee": previous_assignee,
+                "to_assignee": admin.id,
+            },
+        )
     return WishDetail(**build_wish_detail(wish, person, db))
 
 

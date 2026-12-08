@@ -5,7 +5,9 @@ import fcntl
 import json
 import logging
 import os
+import re
 import sys
+import time
 import uuid
 from collections.abc import Generator
 from datetime import datetime, timezone
@@ -30,22 +32,49 @@ from app.models import User, UserRole, default_display_name_from_email
 
 
 # ---------------------------------------------------------------------------
-# Logging — structured JSON to stdout (Docker's logging driver captures it)
+# Logging — structured JSON to stdout, and (when LOG_DIR is set) to a
+# persistent file on the bind-mounted /logs volume
 # ---------------------------------------------------------------------------
+
+# Rotation / retention settings for the persistent log file (see
+# configure_logging). The byte budget (LOG_FILE_MAX_BYTES ×
+# (LOG_FILE_BACKUP_COUNT + 1) = 260 MB raw) is deliberately larger than a
+# full LOG_RETENTION_DAYS of expected volume: the rotation handler deletes
+# by count and the startup sweep by time, and whichever runs out first wins.
+LOG_FILE_NAME = "app.jsonl"
+LOG_FILE_MAX_BYTES = 10 * 1024 * 1024
+LOG_FILE_BACKUP_COUNT = 25
+LOG_RETENTION_DAYS_DEFAULT = 60
+
+# Filenames of rotated logs: app.jsonl.<n>, gzipped to app.jsonl.<n>.gz by
+# the rotation handler. The live file and the handler's lock file
+# (.__app.jsonl.lock) never match — pruning can only touch rotations.
+_ROTATED_LOG_NAME = re.compile(rf"^{re.escape(LOG_FILE_NAME)}\.\d+(\.gz)?$")
+
+# Standard LogRecord attributes — everything else on a record (i.e. anything
+# passed via ``extra=``) is a custom field and gets its own top-level JSON
+# key (audit call sites rely on this; see the ``event`` fields below).
+_RESERVED_LOG_ATTRS = frozenset(vars(logging.LogRecord("name", 0, "path", 0, None, None, None)).keys())
 
 
 class JsonFormatter(logging.Formatter):
-    """Emit one JSON object per log line to stdout.
+    """Emit one JSON object per log line.
 
-    Docker's ``json-file`` logging driver picks up stdout automatically,
-    rotates the backing file, and exposes it via ``docker logs``.
-    No file handlers are used — files inside containers disappear on
-    restart and waste disk I/O.
+    Every line carries ``ts``, ``level``, ``logger`` and ``msg``; the request
+    context keys are attached when present; and any other non-standard record
+    attributes (i.e. everything passed via ``extra=``) are copied into the
+    payload as top-level keys, so audit lines carry machine-greppable fields
+    (``event``, ``wish_id``, ``from_assignee``, ...).
 
-    Usage:
+    Usage (stdout — Docker's json-file driver captures it; CI reads it on
+    e2e failure):
 
         docker logs backend     # human-readable
         docker logs backend | jq '.level == "ERROR"'  # filter
+
+    Usage (persistent file, when LOG_DIR is set — prod mounts ./logs/backend):
+
+        jq 'select(.event == "wish_assigned")' logs/backend/app.jsonl*
     """
 
     def format(self, record: logging.LogRecord) -> str:
@@ -63,19 +92,18 @@ class JsonFormatter(logging.Formatter):
         # Attach exception info when present
         if record.exc_info and record.exc_info[0] is not None:
             payload["exc"] = self.formatException(record.exc_info)
+        # Attach custom record attributes (``extra=``) as top-level keys
+        for key, value in record.__dict__.items():
+            if key not in _RESERVED_LOG_ATTRS and key not in payload:
+                payload[key] = value
         return json.dumps(payload, default=str)
 
-
-LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 
 # Context vars so any module can include request/user info in its logs.
 # Defined before the filter below (and before any logging is configured) so
 # the filter's references resolve even for records logged at import time.
 _request_id_ctx = contextvars.ContextVar("request_id", default="-")
 _user_id_ctx = contextvars.ContextVar("user_id", default="-")
-
-_handler = logging.StreamHandler(sys.stdout)
-_handler.setFormatter(JsonFormatter())
 
 
 class _RequestContextFilter(logging.Filter):
@@ -97,16 +125,87 @@ class _RequestContextFilter(logging.Filter):
         return True
 
 
-_handler.addFilter(_RequestContextFilter())
-logging.basicConfig(
-    level=getattr(logging, LOG_LEVEL, logging.INFO),
-    handlers=[_handler],
-)
-# Silence noisy third-party loggers at INFO unless explicitly asked
-# slowapi logs ERROR when key_func returns None (dev/e2e rate-limit skip)
-for _quiet in ("uvicorn.access", "watchfiles"):
-    logging.getLogger(_quiet).setLevel(logging.WARNING)
-logging.getLogger("slowapi").setLevel(logging.CRITICAL)
+def configure_logging() -> None:
+    """Configure root logging: structured JSON to stdout, plus a file.
+
+    - stdout is always attached: ``docker logs`` is the live view for the
+      container's lifetime, and CI captures it on e2e failure.
+    - When ``LOG_DIR`` is set, a second handler writes the same lines to a
+      single shared ``<LOG_DIR>/app.jsonl`` via
+      ``ConcurrentRotatingFileHandler`` — the file lives on a host bind
+      mount, so it survives deploys. The handler is multiprocess-safe (prod
+      runs 2 uvicorn workers, each creating its own instance at import) and
+      gzips its rotations.
+    - A LOG_DIR that can't be created logs a warning and falls back to
+      stdout only — a logging misconfiguration must never take the app down.
+
+    Re-invocable: previously attached managed handlers are removed first
+    (tests reconfigure with a fresh LOG_DIR).
+    """
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        if getattr(handler, "_kism_managed", False):
+            root.removeHandler(handler)
+
+    root.setLevel(getattr(logging, os.getenv("LOG_LEVEL", "INFO").upper(), logging.INFO))
+
+    formatter = JsonFormatter()
+    stdout_handler = logging.StreamHandler(sys.stdout)
+    stdout_handler.setFormatter(formatter)
+    stdout_handler.addFilter(_RequestContextFilter())
+    stdout_handler._kism_managed = True  # type: ignore[attr-defined]
+    root.addHandler(stdout_handler)
+
+    log_dir = (os.getenv("LOG_DIR") or "").strip() or None
+    if log_dir:
+        try:
+            os.makedirs(log_dir, exist_ok=True)
+        except OSError as exc:
+            logging.getLogger(__name__).warning("LOG_DIR %s is not usable (%s) — logging to stdout only", log_dir, exc)
+            log_dir = None
+    if log_dir:
+        from concurrent_log_handler import ConcurrentRotatingFileHandler
+
+        file_handler = ConcurrentRotatingFileHandler(
+            os.path.join(log_dir, LOG_FILE_NAME),
+            maxBytes=LOG_FILE_MAX_BYTES,
+            backupCount=LOG_FILE_BACKUP_COUNT,
+            use_gzip=True,
+        )
+        file_handler.setFormatter(formatter)
+        file_handler.addFilter(_RequestContextFilter())
+        file_handler._kism_managed = True  # type: ignore[attr-defined]
+        root.addHandler(file_handler)
+
+    # Silence noisy third-party loggers at INFO unless explicitly asked
+    # slowapi logs ERROR when key_func returns None (dev/e2e rate-limit skip)
+    for _quiet in ("uvicorn.access", "watchfiles"):
+        logging.getLogger(_quiet).setLevel(logging.WARNING)
+    logging.getLogger("slowapi").setLevel(logging.CRITICAL)
+
+
+def _prune_rotated_log_files(log_dir: str, retention_days: int) -> None:
+    """Delete rotated log files in *log_dir* older than the retention window.
+
+    The rotation handler deletes by count (LOG_FILE_BACKUP_COUNT); this
+    deletes by time, so disk usage is bounded both ways and a month-old
+    assignment history is still greppable. Only files named exactly like a
+    rotation (``app.jsonl.<n>`` or ``app.jsonl.<n>.gz``) are touched — the
+    live file, the handler's lock file (``.__app.jsonl.lock``) and anything
+    else in the directory are left alone.
+    """
+    cutoff = time.time() - retention_days * 86400
+    for entry in os.scandir(log_dir):
+        if not _ROTATED_LOG_NAME.match(entry.name) or not entry.is_file():
+            continue
+        try:
+            if entry.stat().st_mtime < cutoff:
+                os.unlink(entry.path)
+        except OSError as exc:
+            logger.warning("Could not prune rotated log file %s: %s", entry.name, exc)
+
+
+configure_logging()
 
 logger = logging.getLogger(__name__)
 logger.info("database pool: size=%d max_overflow=%d", POOL_SIZE, MAX_OVERFLOW)
@@ -128,7 +227,8 @@ async def log_request_middleware(request: Request, call_next):
     (above this middleware) sends the 500, so the audit line is emitted in the
     except branch — a request is never left unlogged.
 
-    No database writes — pure stdout, Docker handles rotation.
+    No database writes — the handlers (stdout always, file when LOG_DIR is
+    set) do the rest.
     """
     request_id = uuid.uuid4().hex[:16]
     token = _request_id_ctx.set(request_id)
@@ -235,6 +335,16 @@ async def lifespan(app: FastAPI) -> Generator[None, None, None]:
     sync_task: asyncio.Task | None = None
 
     if leader_fd is not None:
+        # Prune rotated log files past the retention window — leader-only
+        # so the two workers don't race, and failures are swallowed:
+        # housekeeping must never break startup (retried at next start).
+        log_dir = (os.getenv("LOG_DIR") or "").strip()
+        if log_dir:
+            try:
+                _prune_rotated_log_files(log_dir, int(os.getenv("LOG_RETENTION_DAYS") or LOG_RETENTION_DAYS_DEFAULT))
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Rotated-log prune failed (will retry at next start): %s", exc)
+
         db = None
         try:
             db = next(get_db())
@@ -343,6 +453,7 @@ async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
         status_code=status.HTTP_429_TOO_MANY_REQUESTS,
         content={"detail": f"Rate limit exceeded. {exc.detail}"},
     )
+    logger.warning("Rate limit exceeded", extra={"event": "rate_limited", "detail": str(exc.detail)})
     _view_limit = getattr(request.state, "view_rate_limit", None)
     if _view_limit is not None:
         response = limiter._inject_headers(response, _view_limit)
@@ -385,8 +496,13 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
     Uses ``jsonable_encoder`` so that nested exception objects inside the
     ``ctx`` field (e.g. the ValueError from our email validator) are
-    serialized to strings instead of raising TypeError.
+    serialized to strings instead of raising TypeError. The per-field
+    errors are also logged (``event="validation_error"``) so the persisted
+    log explains *why* a 422 happened — request_id/user_id are
+    auto-injected by the context filter.
     """
+    detail = [f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}" for error in exc.errors()]
+    logger.warning("Request validation failed", extra={"event": "validation_error", "detail": detail})
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content=jsonable_encoder({"detail": exc.errors()}),

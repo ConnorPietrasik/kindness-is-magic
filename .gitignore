@@ -18,6 +18,9 @@ frontend/dist/
 # Database backups (written by ./run-compose.sh prod backup)
 backups/
 
+# Persistent app logs (bind-mounted into the backend container — see docker-compose*.yml)
+logs/
+
 # CI artifact (stack logs captured by .github/workflows/ci.yml on e2e failure)
 ci-stack-logs.txt
 
