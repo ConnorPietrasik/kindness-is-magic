@@ -389,6 +389,10 @@ test.describe.serial("Admin Wish Management — mutations", () => {
     await ourRow.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Unassign" }).click();
 
+    // Confirm gate — the wish is assigned, so unassigning confirms first
+    await expect(page.getByRole("alertdialog")).toContainText("Unassign this wish?", { timeout: 10_000 });
+    await page.getByRole("alertdialog").getByRole("button", { name: "Yes, unassign" }).click();
+
     // Success toast; the menu item is gone once the row is unassigned
     await expect(page.getByText("1 wish unassigned")).toBeVisible({ timeout: 10_000 });
     await ourRow.getByRole("button", { name: "More actions" }).click();

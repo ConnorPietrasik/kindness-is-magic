@@ -671,6 +671,94 @@ describe("AdminWishes", () => {
     });
   });
 
+  it("mark-purchased on an assigned wish confirms before re-assigning to the admin", async () => {
+    const user = userEvent.setup();
+    // The row carries the current assignee and the detail reports the wish assigned to Jane
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: 3, assigned_to_name: "Jane Admin" }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    vi.spyOn(api, "adminGetWish").mockResolvedValue({ ...mockWishDetail, assigned_to_id: 3 });
+    const markSpy = vi.spyOn(api, "adminMarkPurchased").mockResolvedValue(mockWishDetail);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    // Open the mark-purchased dialog, fill a field so the payload is
+    // assertable, and submit
+    const aliceRow = screen.getByText("Alice").closest("tr")!;
+    await user.click(within(aliceRow).getByRole("button", { name: "Mark purchased" }));
+    await screen.findByText(/Mark wish for/);
+    await user.type(screen.getByLabelText("Purchased Where"), "E2E Store");
+    const submit = () => {
+      const buttons = screen.getAllByRole("button", { name: "Mark purchased" });
+      return buttons[buttons.length - 1]!;
+    };
+    await user.click(submit());
+
+    // Confirm gate — the wish is assigned to Jane, not the acting admin
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText("This wish is already assigned")).toBeInTheDocument();
+    expect(confirm).toHaveTextContent("assigned to Jane Admin. Marking it as purchased will re-assign it to you.");
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(markSpy).not.toHaveBeenCalled();
+
+    // Resubmitting and confirming fires the mutation with the form payload
+    await user.click(submit());
+    const reopened = await screen.findByRole("alertdialog");
+    await user.click(within(reopened).getByRole("button", { name: "Yes, mark purchased" }));
+
+    await waitFor(() => {
+      expect(markSpy).toHaveBeenCalledWith(1, expect.objectContaining({ purchased_where: "E2E Store" }));
+    });
+  });
+
+  it("mark-purchased on the acting admin's own wish skips the confirm gate", async () => {
+    const user = userEvent.setup();
+    // The wish is already assigned to the signed-in admin (headerUser, id 1)
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: 1, assigned_to_name: "Header" }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    vi.spyOn(api, "adminGetWish").mockResolvedValue({ ...mockWishDetail, assigned_to_id: 1 });
+    const markSpy = vi.spyOn(api, "adminMarkPurchased").mockResolvedValue(mockWishDetail);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    const aliceRow = screen.getByText("Alice").closest("tr")!;
+    await user.click(within(aliceRow).getByRole("button", { name: "Mark purchased" }));
+    await screen.findByText(/Mark wish for/);
+    const markButtons = screen.getAllByRole("button", { name: "Mark purchased" });
+    await user.click(markButtons[markButtons.length - 1]!);
+
+    // No overwrite — the mutation fires directly with the dialog's default
+    // payload, no confirm dialog
+    await waitFor(() => {
+      expect(markSpy).toHaveBeenCalledWith(1, {
+        purchased_at: expect.any(String),
+        purchased_where: null,
+        purchaser_note: "",
+        received_at: "",
+      });
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
   it("mark-purchased dialog shows an error with retry when the detail fetch fails", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
@@ -747,7 +835,93 @@ describe("AdminWishes", () => {
     await user.click(within(bobRow!).getByRole("button", { name: "More actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Unassign" }));
 
+    // Confirm gate — names the current assignee before clearing it
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText("Unassign this wish?")).toBeInTheDocument();
+    expect(confirm).toHaveTextContent("assigned to Jane Admin");
+
+    // Cancel backs out without unassigning
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(unassignSpy).not.toHaveBeenCalled();
+
+    // Confirming on a second attempt clears the assignee
+    await user.click(within(bobRow!).getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Unassign" }));
+    const reopened = await screen.findByRole("alertdialog");
+    await user.click(within(reopened).getByRole("button", { name: "Yes, unassign" }));
+
     // 0 is the backend's clear-FK sentinel — the batch endpoint unassigns
+    await waitFor(() => {
+      expect(unassignSpy).toHaveBeenCalledWith({ wish_ids: [2], assigned_to_id: 0 });
+    });
+  });
+
+  it("batch assign confirms before overwriting existing assignees", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    // A second assignee so the re-assignment isn't a no-op on Jane's wish
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser, { id: 4, display_name: "Pete Purchaser" }]);
+    const assignSpy = vi.spyOn(api, "adminBatchAssignWishes").mockResolvedValue({ assigned_count: 1 });
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Bob")).toBeInTheDocument();
+    });
+
+    // Bob's wish is assigned to Jane — select it and re-assign to Pete
+    const bobRow = screen.getAllByRole("row").find((row) => row.textContent?.includes("Bob"))!;
+    await user.click(within(bobRow).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Batch assign (1)" }));
+
+    const batchDialog = (await screen.findByText("1 wish")).closest<HTMLElement>(".fixed.inset-0.z-50")!;
+    await user.selectOptions(within(batchDialog).getByRole("combobox"), "4");
+    await user.click(within(batchDialog).getByRole("button", { name: "Assign" }));
+
+    // Confirm gate — one of one selected wishes is already assigned
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText("Some of these wishes are already assigned")).toBeInTheDocument();
+    expect(confirm).toHaveTextContent("1 of 1 selected wish is assigned to someone else and will be re-assigned.");
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(assignSpy).not.toHaveBeenCalled();
+
+    // Confirming sends the assignment
+    await user.click(within(batchDialog).getByRole("button", { name: "Assign" }));
+    const reopened = await screen.findByRole("alertdialog");
+    await user.click(within(reopened).getByRole("button", { name: "Yes, assign" }));
+
+    await waitFor(() => {
+      expect(assignSpy).toHaveBeenCalledWith({ wish_ids: [2], assigned_to_id: 4 });
+    });
+  });
+
+  it("batch assign to Unassigned confirms with the unassign wording", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    const unassignSpy = vi.spyOn(api, "adminBatchAssignWishes").mockResolvedValue({ assigned_count: 1 });
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Bob")).toBeInTheDocument();
+    });
+
+    // Bob's wish is assigned to Jane — select it and unassign via the dialog
+    const bobRow = screen.getAllByRole("row").find((row) => row.textContent?.includes("Bob"))!;
+    await user.click(within(bobRow).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Batch assign (1)" }));
+
+    const batchDialog = (await screen.findByText("1 wish")).closest<HTMLElement>(".fixed.inset-0.z-50")!;
+    await user.selectOptions(within(batchDialog).getByRole("combobox"), "0");
+    await user.click(within(batchDialog).getByRole("button", { name: "Assign" }));
+
+    // Confirm gate — clearing wording and the "Yes, unassign" label
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText("Some of these wishes are already assigned")).toBeInTheDocument();
+    expect(confirm).toHaveTextContent("1 of 1 selected wish is assigned and will be unassigned.");
+    await user.click(within(confirm).getByRole("button", { name: "Yes, unassign" }));
+
     await waitFor(() => {
       expect(unassignSpy).toHaveBeenCalledWith({ wish_ids: [2], assigned_to_id: 0 });
     });
@@ -1075,8 +1249,15 @@ describe("AdminWishes", () => {
     const assignedSelect = screen.getByLabelText("Assigned To");
     await user.selectOptions(assignedSelect, assignedSelect.querySelector("option[value='']")!);
 
-    // Save
+    // Save — the assignee change on an assigned wish hits the confirm gate
     await user.click(screen.getByText("Update"));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText("Clear this wish's assignee?")).toBeInTheDocument();
+    // The list row shows the wish unassigned while the detail reports Jane —
+    // the stale name is never shown; the dialog falls back to generic wording
+    expect(confirm).toHaveTextContent("assigned to someone else");
+    await user.click(within(confirm).getByRole("button", { name: "Yes, save" }));
 
     await waitFor(() => {
       expect(api.adminUpdateWish).toHaveBeenCalled();
@@ -1084,6 +1265,51 @@ describe("AdminWishes", () => {
     const callArgs = (api.adminUpdateWish as ReturnType<typeof vi.spyOn>).mock.calls[0];
     // 0 is the backend sentinel for clearing FK to NULL
     expect(callArgs[1]).toHaveProperty("assigned_to_id", 0);
+  });
+
+  it("edit-form assignee change to another user confirms with the re-assign title", async () => {
+    const user = userEvent.setup();
+
+    // Wish detail assigned to Jane (3); the dropdown offers Pete (4)
+    const wishAssigned: WishDetail = {
+      ...mockWishDetail,
+      assigned_to_id: 3,
+    };
+
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser, { id: 4, display_name: "Pete Purchaser" }]);
+    vi.spyOn(api, "adminGetWish").mockResolvedValue(wishAssigned);
+    vi.spyOn(api, "adminUpdateWish").mockResolvedValue(wishAssigned);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    // Open edit form and re-assign from Jane to Pete
+    const editButtons = screen.getAllByText("Edit");
+    await user.click(editButtons[0]!);
+
+    await waitFor(() => {
+      expect(screen.getByText("Edit Wish")).toBeInTheDocument();
+    });
+
+    const assignedSelect = screen.getByLabelText("Assigned To");
+    await user.selectOptions(assignedSelect, "4");
+    await user.click(screen.getByText("Update"));
+
+    // Confirm gate — re-assign wording naming the new assignee
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText("Re-assign this wish?")).toBeInTheDocument();
+    expect(confirm).toHaveTextContent("assign it to Pete Purchaser");
+    await user.click(within(confirm).getByRole("button", { name: "Yes, save" }));
+
+    await waitFor(() => {
+      expect(api.adminUpdateWish).toHaveBeenCalled();
+    });
+    const callArgs = (api.adminUpdateWish as ReturnType<typeof vi.spyOn>).mock.calls[0];
+    expect(callArgs[1]).toHaveProperty("assigned_to_id", 4);
   });
 
   it("does not send unchanged fields in update payload", async () => {

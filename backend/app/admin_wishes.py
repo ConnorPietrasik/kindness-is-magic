@@ -422,7 +422,17 @@ def list_wishes(
     logger.info("Admin listed wishes (page=%d, total=%d)", page, total)
 
     return column_filtered_page(
-        items, columns, model=WishListSummary, key="wishes", total=total, page=page, page_size=page_size, always_include={"id"}
+        # assigned_to_id is always-include: the admin UI's overwrite-assignment
+        # confirm gates count assignees from list rows, and a column-filtered-out
+        # row would silently skip the gate. The display name stays conditional.
+        items,
+        columns,
+        model=WishListSummary,
+        key="wishes",
+        total=total,
+        page=page,
+        page_size=page_size,
+        always_include={"id", "assigned_to_id"},
     )
 
 

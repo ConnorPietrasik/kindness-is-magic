@@ -3,7 +3,10 @@
  *
  * Flat paginated list of all wishes with filters, inline edit, mark-purchased
  * dialog (with confirmation-gated unmark), and batch-assign with checkbox
- * selection.
+ * selection. Any action that would overwrite or clear an existing assignee —
+ * mark-purchased (which implicitly re-assigns to the acting admin), batch
+ * assign, unassign, or an edit-form assignee change — is gated behind a
+ * ConfirmDialog so the admin knows the gift is already assigned.
  *
  * Wishes of sponsored families (an active sponsorship/claim on the family)
  * are hidden by default; the "Sponsored by" dropdown (persisted with the
@@ -53,6 +56,7 @@ import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
 import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { WISH_APPROVAL_STATUS_LABELS, WishApprovalBadge } from "../components/WishApprovalBadge";
 import { WishTypeBadge } from "../components/WishTypeBadge";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
@@ -262,10 +266,23 @@ export default function AdminWishes() {
   const [unmarkId, setUnmarkId] = useState<number | null>(null);
   const [batchAssignOpen, setBatchAssignOpen] = useState(false);
   const [assignUserId, setAssignUserId] = useState<number | null>(null);
+  // Confirm gates for overwriting an existing assignment — set when
+  // mark-purchased / batch-assign / unassign / an edit-form assignee change
+  // would replace or clear someone's assignee; the mutation only fires after
+  // the admin confirms. Each gate snapshots what the dialog needs (assignee
+  // name, overwrite count) at open time, so a list refetch can't change the
+  // wording under the admin mid-confirm.
+  const [pendingMark, setPendingMark] = useState<{ id: number; data: WishPurchaseMark; assigneeName: string | null } | null>(null);
+  const [pendingAssign, setPendingAssign] = useState<{ payload: WishBatchAssign; overwriteCount: number } | null>(null);
+  const [pendingUnassign, setPendingUnassign] = useState<{ wishId: number; assigneeName: string | null } | null>(null);
+  const [pendingEditAssign, setPendingEditAssign] = useState<{ payload: Partial<AdminWishUpdate>; assigneeName: string | null } | null>(
+    null
+  );
 
   const pagination = usePagination({ storageKey: "adminWishes" });
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { user } = useAuth();
 
   // Sponsor options for the "Sponsored by" filter — donors with an active claim
   const sponsorsQuery = useQuery({ queryKey: adminClaimSponsors, queryFn: adminListClaimSponsors });
@@ -493,6 +510,7 @@ export default function AdminWishes() {
         queryClient.invalidateQueries({ queryKey: adminWishDetail(markPurchasedId) });
       }
       setMarkPurchasedId(null);
+      setPendingMark(null);
       toast.success("Wish marked as purchased");
     },
   });
@@ -546,6 +564,8 @@ export default function AdminWishes() {
       setSelectedIds(new Set());
       setBatchAssignOpen(false);
       setAssignUserId(null);
+      setPendingAssign(null);
+      setPendingUnassign(null);
       const verb = payload.assigned_to_id === 0 ? "unassigned" : "assigned";
       toast.success(`${data.assigned_count} wish${data.assigned_count > 1 ? "es" : ""} ${verb}`);
     },
@@ -560,11 +580,40 @@ export default function AdminWishes() {
     if ("assigned_to_id" in payload && payload.assigned_to_id === null) {
       payload.assigned_to_id = 0;
     }
-    updateMut.mutate({ id: editingId, data: payload as Partial<AdminWishUpdate> });
+    const typed = payload as Partial<AdminWishUpdate>;
+    // Assignee change on a wish someone currently holds (re-assign or clear)
+    // — confirm before overwriting. The gate reads the wish detail (never the
+    // column-filtered list row) and snapshots the assignee name only when the
+    // list row still agrees with it — a stale or hidden-column row falls back
+    // to generic wording in the dialog.
+    if ("assigned_to_id" in payload && detail.assigned_to_id != null && typed.assigned_to_id !== detail.assigned_to_id) {
+      setPendingEditAssign({ payload: typed, assigneeName: assigneeNameFor(editingId, detail.assigned_to_id) });
+      return;
+    }
+    updateMut.mutate({ id: editingId, data: typed });
   }
 
   // Checkbox selection helpers
   const wishes = listData?.wishes ?? [];
+
+  /**
+   * Assignee display name from the list row — but only when the row's
+   * `assigned_to_id` still matches `assigneeId`. A stale row (list and detail
+   * disagree), an unknown wish, or the assignee-name column filtered out of
+   * the response (the key is absent — coerced to null here) all yield null,
+   * so the confirm falls back to generic wording instead of naming the wrong
+   * assignee.
+   */
+  const assigneeNameFor = (wishId: number, assigneeId: number): string | null => {
+    const row = wishes.find((w) => w.id === wishId);
+    return row != null && row.assigned_to_id === assigneeId ? (row.assigned_to_name ?? null) : null;
+  };
+
+  /** How many of `wishIds` hold an assignee other than `targetId` — the count that would be overwritten (or cleared, for target 0). */
+  const overwritingAssignees = (wishIds: number[], targetId: number): number => {
+    const ids = new Set(wishIds);
+    return wishes.filter((w) => ids.has(w.id) && w.assigned_to_id != null && w.assigned_to_id !== targetId).length;
+  };
 
   const toggleSelectAll = useCallback(() => {
     setSelectedIds((prev) => {
@@ -991,9 +1040,8 @@ export default function AdminWishes() {
                                       {
                                         label: "Unassign",
                                         variant: "secondary" as const,
-                                        // 0 is the backend's clear-FK sentinel — the batch
-                                        // endpoint unassigns instead of assigning
-                                        onClick: () => batchAssignMut.mutate({ wish_ids: [w.id], assigned_to_id: 0 }),
+                                        // Gated behind a confirm — unassigning clears the current assignee
+                                        onClick: () => setPendingUnassign({ wishId: w.id, assigneeName: w.assigned_to_name ?? null }),
                                         disabled: batchAssignMut.isPending || editingId != null,
                                       },
                                     ]
@@ -1051,9 +1099,18 @@ export default function AdminWishes() {
             error={markWishQuery.isError && !markWishQuery.isFetching ? markWishQuery.error : undefined}
             onRetry={() => markWishQuery.refetch()}
             onSubmit={(data) => {
-              if (markPurchasedId != null) {
-                markPurchasedMut.mutate({ id: markPurchasedId, data });
+              if (markPurchasedId == null) return;
+              // Mark-purchased implicitly re-assigns the wish to the acting
+              // admin — confirm first when someone else currently holds it.
+              // The gate reads the wish detail (never the column-filtered
+              // list row) and snapshots the assignee name only when the list
+              // row still agrees with it.
+              const assigneeId = markWishQuery.data?.assigned_to_id;
+              if (assigneeId != null && assigneeId !== user?.id) {
+                setPendingMark({ id: markPurchasedId, data, assigneeName: assigneeNameFor(markPurchasedId, assigneeId) });
+                return;
               }
+              markPurchasedMut.mutate({ id: markPurchasedId, data });
             }}
             onCancel={() => setMarkPurchasedId(null)}
             loading={markPurchasedMut.isPending}
@@ -1073,6 +1130,80 @@ export default function AdminWishes() {
             onCancel={() => setUnmarkId(null)}
           />
 
+          {/* Overwrite-assignment confirm gates — every path that would
+            replace or clear an existing assignee confirms first. Non-
+            destructive overwrites confirm in amber (warning-soft); clearing
+            an assignee keeps the danger styling. */}
+          <ConfirmDialog
+            open={pendingMark != null}
+            title="This wish is already assigned"
+            description={
+              pendingMark != null
+                ? `It's assigned to ${pendingMark.assigneeName ?? "someone else"}. Marking it as purchased will re-assign it to you.`
+                : undefined
+            }
+            confirmLabel="Yes, mark purchased"
+            loadingLabel="Marking…"
+            loading={markPurchasedMut.isPending}
+            confirmVariant="warning-soft"
+            onConfirm={() => {
+              // Stays open (spinner) while the mutation runs; the mutation's
+              // onSuccess closes it, an error leaves it open for retry/cancel
+              if (pendingMark != null) markPurchasedMut.mutate({ id: pendingMark.id, data: pendingMark.data });
+            }}
+            onCancel={() => setPendingMark(null)}
+          />
+
+          <ConfirmDialog
+            open={pendingUnassign != null}
+            title="Unassign this wish?"
+            description={
+              pendingUnassign != null
+                ? `It's assigned to ${pendingUnassign.assigneeName ?? "someone"}. Unassigning clears the assignee.`
+                : undefined
+            }
+            confirmLabel="Yes, unassign"
+            loadingLabel="Unassigning…"
+            loading={batchAssignMut.isPending}
+            onConfirm={() => {
+              // 0 is the backend's clear-FK sentinel — the batch endpoint unassigns instead of assigning.
+              // Stays open (spinner) while the mutation runs; the mutation's
+              // onSuccess closes it, an error leaves it open for retry/cancel
+              if (pendingUnassign != null) batchAssignMut.mutate({ wish_ids: [pendingUnassign.wishId], assigned_to_id: 0 });
+            }}
+            onCancel={() => setPendingUnassign(null)}
+          />
+
+          <ConfirmDialog
+            open={pendingEditAssign != null}
+            title={pendingEditAssign?.payload.assigned_to_id ? "Re-assign this wish?" : "Clear this wish's assignee?"}
+            description={
+              pendingEditAssign != null && editingId != null
+                ? `It's assigned to ${pendingEditAssign.assigneeName ?? "someone else"}. Saving will ${
+                    pendingEditAssign.payload.assigned_to_id
+                      ? `assign it to ${users.find((u) => u.id === pendingEditAssign.payload.assigned_to_id)?.display_name ?? "another user"}.`
+                      : "clear the assignee."
+                  }`
+                : undefined
+            }
+            confirmLabel="Yes, save"
+            loadingLabel="Saving…"
+            loading={updateMut.isPending}
+            confirmVariant={pendingEditAssign?.payload.assigned_to_id ? "warning-soft" : "danger"}
+            onConfirm={() => {
+              // updateMut comes from useCrudManager (no per-call callbacks),
+              // so close on success via mutateAsync; an error keeps the gate
+              // open for retry/cancel (MutationErrors toasts the failure)
+              if (pendingEditAssign != null && editingId != null) {
+                updateMut
+                  .mutateAsync({ id: editingId, data: pendingEditAssign.payload })
+                  .then(() => setPendingEditAssign(null))
+                  .catch(() => {});
+              }
+            }}
+            onCancel={() => setPendingEditAssign(null)}
+          />
+
           {/* Batch-assign dialog */}
           <BatchAssignDialog
             open={batchAssignOpen}
@@ -1082,16 +1213,53 @@ export default function AdminWishes() {
             onAssignToChange={setAssignUserId}
             onSubmit={() => {
               if (assignUserId == null) return;
-              batchAssignMut.mutate({
-                wish_ids: Array.from(selectedIds),
-                assigned_to_id: assignUserId,
-              });
+              const payload: WishBatchAssign = { wish_ids: Array.from(selectedIds), assigned_to_id: assignUserId };
+              // Any selected wish holding a different assignee would be
+              // overwritten (or cleared, when unassigning) — confirm first.
+              // The count is snapshotted so the dialog wording can't drift
+              // from the pending payload if the list refetches.
+              const overwriteCount = overwritingAssignees(payload.wish_ids, payload.assigned_to_id);
+              if (overwriteCount > 0) {
+                setPendingAssign({ payload, overwriteCount });
+                return;
+              }
+              batchAssignMut.mutate(payload);
             }}
             onCancel={() => {
               setBatchAssignOpen(false);
               setAssignUserId(null);
             }}
             loading={batchAssignMut.isPending}
+          />
+
+          {/* Batch-assign overwrite confirm — must render AFTER the batch
+            dialog above: both are `fixed inset-0 z-50`, so the later sibling
+            wins stacking, and rendering it first would bury the confirm under
+            the batch dialog's backdrop where clicks can't reach it. Stays open
+            (spinner) while the mutation runs; the mutation's onSuccess closes
+            it, an error leaves it open for retry/cancel. */}
+          <ConfirmDialog
+            open={pendingAssign != null}
+            title="Some of these wishes are already assigned"
+            description={
+              pendingAssign != null
+                ? `${pendingAssign.overwriteCount} of ${pendingAssign.payload.wish_ids.length} selected wish${
+                    pendingAssign.payload.wish_ids.length > 1 ? "es" : ""
+                  } ${pendingAssign.overwriteCount === 1 ? "is" : "are"} ${
+                    pendingAssign.payload.assigned_to_id === 0
+                      ? "assigned and will be unassigned."
+                      : "assigned to someone else and will be re-assigned."
+                  }`
+                : undefined
+            }
+            confirmLabel={pendingAssign?.payload.assigned_to_id === 0 ? "Yes, unassign" : "Yes, assign"}
+            loadingLabel={pendingAssign?.payload.assigned_to_id === 0 ? "Unassigning…" : "Assigning…"}
+            loading={batchAssignMut.isPending}
+            confirmVariant={pendingAssign?.payload.assigned_to_id === 0 ? "danger" : "warning-soft"}
+            onConfirm={() => {
+              if (pendingAssign != null) batchAssignMut.mutate(pendingAssign.payload);
+            }}
+            onCancel={() => setPendingAssign(null)}
           />
 
           {/* Errors */}

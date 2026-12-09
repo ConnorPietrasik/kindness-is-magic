@@ -228,8 +228,9 @@ export default function HelpAdmin() {
                 The type badge tells you who the wish is for: a whole-family wish, an adult's wish, or a child's practical or fun wish. The
                 Size column carries the details a shopper needs. The Purchased column fills in as purchasers buy gifts, and Assigned to
                 shows which purchaser owns the wish. Rows tinted soft green have a received date. From a row you can mark a gift purchased
-                yourself, or unmark a gift that was marked by mistake — yours or a purchaser's — after a confirm prompt. The row's ⋮ menu
-                also marks the wish's card printed or unprinted (the sheet page does the same for a whole print).
+                yourself — marking one that belongs to a purchaser asks you to confirm taking it back first — or unmark a gift that was
+                marked by mistake, after a confirm prompt. The row's ⋮ menu also marks the wish's card printed or unprinted (the sheet page
+                does the same for a whole print).
               </p>
               <p>
                 Also hidden by default: <strong>Color</strong> (usually already in the description text), <strong>Printed</strong> (when the
@@ -243,8 +244,8 @@ export default function HelpAdmin() {
               <h3>Batch assign</h3>
               <p>
                 Check the boxes next to several wishes, then click <strong>Batch assign</strong> to give them all to one purchaser in a
-                single step. Use it when you are assigning a whole family's list to one person. Next to it,{" "}
-                <strong>Print wish cards</strong>
+                single step. Use it when you are assigning a whole family's list to one person. If any of the checked wishes are already
+                assigned, a prompt confirms before they're re-assigned. Next to it, <strong>Print wish cards</strong>
                 prints cards for just the checked wishes — assigned or not — when you want a card for a specific gift.
               </p>
             </>

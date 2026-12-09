@@ -660,8 +660,17 @@ class TestListWishesNewFields:
         resp = logged_in_admin.get("/api/admin/wishes?columns=family_name,referrer_name")
         assert resp.status_code == 200
         for item in resp.json()["wishes"]:
-            # Required fields (id/type/description/family_id) are always sent
-            assert set(item) == {"id", "type", "description", "family_id", "family_name", "referrer_name"}
+            # Required fields (id/type/description/family_id) and the
+            # always-included id/assigned_to_id (confirm-gate counts) are sent
+            assert set(item) == {
+                "id",
+                "assigned_to_id",
+                "type",
+                "description",
+                "family_id",
+                "family_name",
+                "referrer_name",
+            }
         # The gated referrer lookup still populates the values
         assert {w["referrer_name"] for w in resp.json()["wishes"]} == {"Wish Referrer"}
 
@@ -703,7 +712,15 @@ class TestOwnerFamilyStateFields:
         resp = logged_in_admin.get("/api/admin/wishes?columns=family_cash_only,family_wish_approval_status")
         assert resp.status_code == 200
         for item in resp.json()["wishes"]:
-            assert set(item) == {"id", "type", "description", "family_id", "family_cash_only", "family_wish_approval_status"}
+            assert set(item) == {
+                "id",
+                "assigned_to_id",
+                "type",
+                "description",
+                "family_id",
+                "family_cash_only",
+                "family_wish_approval_status",
+            }
 
     def test_filter_by_cash_only(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
         """cash-only filter matches across both owner paths (3 wishes per family)."""
@@ -934,7 +951,7 @@ class TestOwnerFamilySponsorship:
         resp = logged_in_admin.get("/api/admin/wishes?columns=family_sponsored")
         assert resp.status_code == 200
         for item in resp.json()["wishes"]:
-            assert set(item) == {"id", "type", "description", "family_id", "family_sponsored"}
+            assert set(item) == {"id", "assigned_to_id", "type", "description", "family_id", "family_sponsored"}
         values = [item["family_sponsored"] for item in resp.json()["wishes"]]
         assert {"claim_id": claim.id, "commitment_type": "gifts"} in values
         assert None in values
