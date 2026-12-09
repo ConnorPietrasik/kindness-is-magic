@@ -1,10 +1,11 @@
 /**
- * Admin — Emails (sent log · campaigns · unsubscribes)
+ * Admin — Emails (sent log · received inbox · campaigns · unsubscribes)
  *
- * One page, three tabs: the read-only sent-email audit log, batch email
- * campaigns, and the unsubscribe blocklist. The active tab is a URL query
- * param (?tab=campaigns | ?tab=unsubscribes; the log is the default), so
- * every tab deep-links.
+ * One page, four tabs: the read-only sent-email audit log, the received
+ * inbox (mirrored from the org mailbox), batch email campaigns, and the
+ * unsubscribe blocklist. The active tab is a URL query param
+ * (?tab=received | ?tab=campaigns | ?tab=unsubscribes; the log is the
+ * default), so every tab deep-links.
  *
  * The page owns the shell (header, tablist, per-tab table width) and the
  * generic compose dialog; each tab is a self-contained component under
@@ -19,20 +20,22 @@ import { EmailCampaignsTab } from "../components/EmailCampaignsTab";
 import { EmailUnsubscribesTab } from "../components/EmailUnsubscribesTab";
 import { FitWidthProvider } from "../components/FitWidthProvider";
 import { HeaderBar } from "../components/HeaderBar";
+import { ReceivedEmailsTab } from "../components/ReceivedEmailsTab";
 import { SentEmailsTab } from "../components/SentEmailsTab";
 import { useTableWidth } from "../hooks/useTableWidth";
 
-type EmailTab = "sent" | "campaigns" | "unsubscribes";
+type EmailTab = "sent" | "received" | "campaigns" | "unsubscribes";
 
 /** Tab order = display order. "sent" is the default (no query param). */
 const TABS: { key: EmailTab; label: string }[] = [
   { key: "sent", label: "Sent" },
+  { key: "received", label: "Received" },
   { key: "campaigns", label: "Campaigns" },
   { key: "unsubscribes", label: "Unsubscribes" },
 ];
 
 function parseTab(raw: string | null): EmailTab {
-  return raw === "campaigns" || raw === "unsubscribes" ? raw : "sent";
+  return raw === "received" || raw === "campaigns" || raw === "unsubscribes" ? raw : "sent";
 }
 
 export default function AdminEmails() {
@@ -42,11 +45,13 @@ export default function AdminEmails() {
   const tab = parseTab(searchParams.get("tab"));
 
   // Per-tab table width: each tab honors its Table settings menu's width preference
-  // (three resources, all hooked here so the page can size its wrapper).
+  // (four resources, all hooked here so the page can size its wrapper).
   const { widthClass: campaignWidthClass } = useTableWidth("adminEmailCampaigns");
   const { widthClass: sentWidthClass } = useTableWidth("adminSentEmails");
+  const { widthClass: receivedWidthClass } = useTableWidth("adminReceivedEmails");
   const { widthClass: unsubWidthClass } = useTableWidth("adminEmailUnsubscribes");
-  const widthClass = tab === "campaigns" ? campaignWidthClass : tab === "sent" ? sentWidthClass : unsubWidthClass;
+  const widthClass =
+    tab === "campaigns" ? campaignWidthClass : tab === "sent" ? sentWidthClass : tab === "received" ? receivedWidthClass : unsubWidthClass;
 
   const selectTab = (next: EmailTab) => {
     const params = new URLSearchParams(searchParams);
@@ -90,6 +95,7 @@ export default function AdminEmails() {
 
             <div role="tabpanel" id={`email-tabpanel-${tab}`} aria-labelledby={`email-tab-${tab}`}>
               {tab === "sent" && <SentEmailsTab />}
+              {tab === "received" && <ReceivedEmailsTab />}
               {tab === "campaigns" && <EmailCampaignsTab />}
               {tab === "unsubscribes" && <EmailUnsubscribesTab />}
             </div>

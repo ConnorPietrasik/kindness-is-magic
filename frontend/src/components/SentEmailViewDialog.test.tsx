@@ -28,6 +28,7 @@ const detail: SentEmailDetail = {
   body_html: "<p>Line one<br/>Line two</p>\n<p>Second paragraph</p>",
   cc_emails: ["cc@example.com"],
   bcc_emails: ["bcc@example.com"],
+  include_unsubscribe_link: true,
 };
 
 function wrap(props: Partial<React.ComponentProps<typeof SentEmailViewDialog>> = {}) {
@@ -84,6 +85,16 @@ describe("SentEmailViewDialog", () => {
     expect(await screen.findByText("No body saved — only custom messages keep their body.")).toBeInTheDocument();
     // No subject → the To line carries no "— Subject:" part
     expect(await screen.findByText("To: rec@example.com")).toBeInTheDocument();
+  });
+
+  it("omits the unsubscribe footer for sends logged without one (replies, internal notices)", async () => {
+    vi.spyOn(api, "adminGetSentEmail").mockResolvedValue({ ...detail, include_unsubscribe_link: false });
+    vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
+
+    wrap();
+
+    await screen.findByText("Second paragraph");
+    expect(screen.queryByText(/unsubscribe/i)).not.toBeInTheDocument();
   });
 
   it("with a dialog stacked on top, Escape closes only the topmost", async () => {

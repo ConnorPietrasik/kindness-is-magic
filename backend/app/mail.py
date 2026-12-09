@@ -137,8 +137,9 @@ def _record_sent_email(
     body_html: str | None = None,
     cc_emails: list[str] | None = None,
     bcc_emails: list[str] | None = None,
-) -> None:
-    """Insert + commit one ``SentEmail`` row for a send attempt.
+    include_unsubscribe_link: bool = True,
+) -> int:
+    """Insert + commit one ``SentEmail`` row for a send attempt; returns its id.
 
     Exception to the "no ``commit()`` in helper functions" rule: ``send_email``
     owns the send outcome, and the log row must persist independently of the
@@ -163,7 +164,7 @@ def _record_sent_email(
         bcc_emails = None
 
     db.add(
-        SentEmail(
+        row := SentEmail(
             user_id=user_id,
             recipient_email=to_addr,
             kind=kind,
@@ -173,9 +174,11 @@ def _record_sent_email(
             body_html=body_html,
             cc_emails=cc_emails or None,
             bcc_emails=bcc_emails or None,
+            include_unsubscribe_link=include_unsubscribe_link,
         )
     )
     db.commit()
+    return row.id
 
 
 def _normalize_cc_bcc(addresses: list[str]) -> list[str]:
@@ -292,6 +295,7 @@ async def send_email(
     include_unsubscribe_link: bool = True,
     cc: list[str] = (),
     bcc: list[str] = (),
+    headers: dict[str, str] | None = None,
 ) -> dict:
     """Send an email via SMTP.
 
@@ -314,6 +318,10 @@ async def send_email(
       here (pre brand-chrome), and the requested envelope — on every attempt,
       blocked ones included; the other kinds store NULL (their bodies are
       templates).
+    * ``headers`` — extra message headers (e.g. ``In-Reply-To`` /
+      ``References`` for replies to received email, so the reply threads in
+      the recipient's client). Never pass ``message-id``: the mail layer
+      would adopt it as the outgoing message's own Message-ID.
     * Never raises: the whole envelope (To + CC + BCC) is checked against
       the mail layer's strict validation before anything is built — an
       address it rejects (e.g. special-use domains like ``.test``, which the
@@ -326,9 +334,12 @@ async def send_email(
       error info. Escaping an exception here would wedge the campaign
       delivery worker on one recipient forever.
     * Returns ``{"sent": bool, "reason": str | None, "unsubscribed_emails":
-      list[str], "invalid_emails": list[{"part", "address"}]}`` —
-      ``unsubscribed_emails`` is non-empty only for an unsubscribed block,
-      ``invalid_emails`` only for an envelope validation failure.
+      list[str], "invalid_emails": list[{"part", "address"}],
+      "sent_email_id": int | None}`` — ``unsubscribed_emails`` is non-empty
+      only for an unsubscribed block, ``invalid_emails`` only for an
+      envelope validation failure, and ``sent_email_id`` is the logged
+      ``SentEmail`` row's id on success (None on every failure path) so a
+      caller can link the attempt (e.g. a reply pointing at its log row).
     """
     to_addr = to.lower()
     cc_addrs = _normalize_cc_bcc(cc)
@@ -351,8 +362,9 @@ async def send_email(
                 body_html=html_body,
                 cc_emails=cc_addrs,
                 bcc_emails=bcc_addrs,
+                include_unsubscribe_link=include_unsubscribe_link,
             )
-            return {"sent": False, "reason": "unsubscribed", "unsubscribed_emails": blocked, "invalid_emails": []}
+            return {"sent": False, "reason": "unsubscribed", "unsubscribed_emails": blocked, "invalid_emails": [], "sent_email_id": None}
 
     # Strict envelope validation — the same NameEmail check MessageSchema
     # runs at construction, run up front so a failing CC/BCC is named as such
@@ -377,12 +389,14 @@ async def send_email(
             body_html=html_body,
             cc_emails=cc_addrs,
             bcc_emails=bcc_addrs,
+            include_unsubscribe_link=include_unsubscribe_link,
         )
         return {
             "sent": False,
             "reason": "invalid_address",
             "unsubscribed_emails": [],
             "invalid_emails": [{"part": part, "address": address} for part, address, _ in offenders],
+            "sent_email_id": None,
         }
 
     # Build full HTML with branded header and optional unsubscribe footer.
@@ -408,10 +422,11 @@ async def send_email(
             subtype="html",
             cc=cc_addrs,
             bcc=bcc_addrs,
+            headers=headers,
         )
         await mail_manager.send_message(message)
         logger.info("Email sent: kind=%s", kind)
-        _record_sent_email(
+        sent_email_id = _record_sent_email(
             db,
             to_addr,
             kind,
@@ -422,8 +437,9 @@ async def send_email(
             body_html=html_body,
             cc_emails=cc_addrs,
             bcc_emails=bcc_addrs,
+            include_unsubscribe_link=include_unsubscribe_link,
         )
-        return {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": []}
+        return {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": [], "sent_email_id": sent_email_id}
     except ValidationError as exc:
         # Defensive fallback — the up-front envelope check runs the same
         # NameEmail validation MessageSchema applies, so this only fires if
@@ -445,12 +461,14 @@ async def send_email(
             body_html=html_body,
             cc_emails=cc_addrs,
             bcc_emails=bcc_addrs,
+            include_unsubscribe_link=include_unsubscribe_link,
         )
         return {
             "sent": False,
             "reason": "invalid_address",
             "unsubscribed_emails": [],
             "invalid_emails": [{"part": part, "address": address} for part, address in _construction_offenders(exc)],
+            "sent_email_id": None,
         }
     except Exception as exc:  # noqa: BLE001
         logger.error("SMTP error sending email (kind=%s): %s", kind, exc)
@@ -465,8 +483,9 @@ async def send_email(
             body_html=html_body,
             cc_emails=cc_addrs,
             bcc_emails=bcc_addrs,
+            include_unsubscribe_link=include_unsubscribe_link,
         )
-        return {"sent": False, "reason": "smtp_error", "unsubscribed_emails": [], "invalid_emails": []}
+        return {"sent": False, "reason": "smtp_error", "unsubscribed_emails": [], "invalid_emails": [], "sent_email_id": None}
 
 
 # ---------------------------------------------------------------------------

@@ -141,6 +141,7 @@ function SentEmailViewDialogBody({ email }: { email: SentEmailSummary }) {
       cc={detail.cc_emails.length > 0 ? detail.cc_emails : null}
       bcc={detail.bcc_emails.length > 0 ? detail.bcc_emails : null}
       subject={detail.subject ?? undefined}
+      showUnsubscribeFooter={detail.include_unsubscribe_link}
     >
       {detail.body_html ? (
         // Re-rendered as React nodes — the frontend never injects raw HTML

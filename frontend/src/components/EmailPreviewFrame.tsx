@@ -20,6 +20,12 @@ export interface EmailPreviewFrameProps {
   bcc?: string[] | null;
   /** Subject shown next to the recipient in the meta line (ignored without `to`). */
   subject?: string | null;
+  /**
+   * Render the gray unsubscribe footer (default). Set false for previews of
+   * sends that omit the link — e.g. replies to received email, which go to
+   * external senders with ``include_unsubscribe_link=False``.
+   */
+  showUnsubscribeFooter?: boolean;
   /** Email body content (between the branded header and the unsubscribe footer). */
   children: ReactNode;
 }
@@ -28,14 +34,22 @@ export interface EmailPreviewFrameProps {
  * EmailPreviewFrame — branded header + white content + gray unsubscribe
  * footer, mirroring app/mail.py::_wrap_email.
  *
- * Shared by InviteEmailPreview, AdminEmailComposer, AdminCampaignDialog, and
- * the sent-email history view so all previews show the same chrome as the
- * actual emails. The meta block (From / To / Cc / Bcc lines) sits ABOVE the
+ * Shared by InviteEmailPreview, AdminEmailComposer, AdminCampaignDialog,
+ * ReceivedEmailReplyDialog, and the sent-email history view so all previews
+ * show the same chrome as the actual emails. The meta block (From / To / Cc / Bcc lines) sits ABOVE the
  * frame — UI chrome, not part of the email — so it can't read as body
  * content. Each line renders only when its value is provided, so callers
  * that pass none render the frame unchanged.
  */
-export function EmailPreviewFrame({ to = null, from = null, cc = null, bcc = null, subject, children }: EmailPreviewFrameProps) {
+export function EmailPreviewFrame({
+  to = null,
+  from = null,
+  cc = null,
+  bcc = null,
+  subject,
+  showUnsubscribeFooter = true,
+  children,
+}: EmailPreviewFrameProps) {
   const ccList = cc ?? [];
   const bccList = bcc ?? [];
   const hasMeta = Boolean(from || to || ccList.length > 0 || bccList.length > 0);
@@ -67,9 +81,11 @@ export function EmailPreviewFrame({ to = null, from = null, cc = null, bcc = nul
         <div className="bg-white px-6 py-6 text-sm text-gray-800">{children}</div>
 
         {/* Gray unsubscribe footer (mirrors _wrap_email in app/mail.py) */}
-        <div className="border-t border-gray-100 px-6 py-4 text-center text-xs text-gray-400">
-          If you no longer wish to receive these emails, click here to unsubscribe.
-        </div>
+        {showUnsubscribeFooter && (
+          <div className="border-t border-gray-100 px-6 py-4 text-center text-xs text-gray-400">
+            If you no longer wish to receive these emails, click here to unsubscribe.
+          </div>
+        )}
       </div>
     </div>
   );

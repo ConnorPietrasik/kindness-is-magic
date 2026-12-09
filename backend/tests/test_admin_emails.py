@@ -43,6 +43,7 @@ def _seed(
     body_html: str | None = None,
     cc_emails: list[str] | None = None,
     bcc_emails: list[str] | None = None,
+    include_unsubscribe_link: bool = True,
 ):
     """Insert a SentEmail row (user=None → NULL actor) and return it."""
     from app.models import EmailKind, EmailStatus, SentEmail
@@ -57,6 +58,7 @@ def _seed(
         body_html=body_html,
         cc_emails=cc_emails,
         bcc_emails=bcc_emails,
+        include_unsubscribe_link=include_unsubscribe_link,
     )
     if sent_at is not None:
         row.sent_at = sent_at
@@ -373,6 +375,18 @@ class TestSentEmailDetail:
         assert body["body_html"] == "<p>Body</p>"
         assert body["cc_emails"] == ["cc@example.com"]
         assert body["bcc_emails"] == ["bcc@example.com"]
+        assert body["include_unsubscribe_link"] is True
+
+    def test_detail_reports_footerless_send(self, test_client: TestClient, admin_user, db: Session):
+        """include_unsubscribe_link=False rows (replies, internal notices)
+        report false — the history preview omits the footer accordingly."""
+        actor = _make_user(db, "actor_det3b@test.com", "referrer", "Actor Det3b")
+        row = _seed(db, actor, "to@example.com", "custom_message", subject="Re: Hey", include_unsubscribe_link=False)
+
+        _admin_login(test_client)
+        resp = test_client.get(f"/api/admin/emails/{row.id}")
+        assert resp.status_code == 200
+        assert resp.json()["include_unsubscribe_link"] is False
 
     def test_legacy_row_reports_null_body(self, test_client: TestClient, admin_user, db: Session):
         """Rows logged before recording began: subject/body null, envelope

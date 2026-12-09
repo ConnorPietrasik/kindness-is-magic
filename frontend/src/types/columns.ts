@@ -335,6 +335,16 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "sender_name", label: "Sender", visible: true },
     { key: "sent_at", label: "Sent", visible: true },
   ],
+  adminReceivedEmails: [
+    { key: "from_email", label: "From", visible: true },
+    { key: "subject", label: "Subject", visible: true },
+    { key: "received_at", label: "Received", visible: true },
+    // Hidden by default — status detail most rows don't need; both are
+    // always present in the payload (the list's always_include) so the
+    // toggle just decides whether the columns render.
+    { key: "read_at", label: "Read", visible: false },
+    { key: "replied_at", label: "Replied", visible: false },
+  ],
   adminEmailUnsubscribes: [
     { key: "email", label: "Email", visible: true },
     { key: "unsubscribed_at", label: "Unsubscribed", visible: true },

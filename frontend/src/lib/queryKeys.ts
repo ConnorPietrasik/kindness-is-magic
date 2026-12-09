@@ -91,6 +91,19 @@ export const adminSentEmails = ["adminSentEmails"] as const;
 /** One sent-email log row in full (history drill-in) — nested under the list key. */
 export const adminSentEmail = (id: number) => ["adminSentEmails", id] as const;
 
+// ---------------------------------------------------------------------------
+// Admin — Received Email Inbox
+// ---------------------------------------------------------------------------
+
+/** Admin received-email inbox list */
+export const adminReceivedEmails = ["adminReceivedEmails"] as const;
+
+/** One received email in full (inbox drill-in) — nested under the list key. */
+export const adminReceivedEmail = (id: number) => ["adminReceivedEmails", id] as const;
+
+/** Admin dashboard banner — unread received emails */
+export const adminReceivedUnreadSummary = ["adminReceivedUnreadSummary"] as const;
+
 /** The configured sending identity (From line) — env-driven, cache forever. */
 export const adminEmailSender = ["adminEmailSender"] as const;
 

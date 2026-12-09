@@ -16,6 +16,7 @@ import { useToast } from "../context/ToastContext";
 import { useDashboardTiles } from "../hooks/useDashboardTiles";
 import { useDeadlineBanner } from "../hooks/useDeadlineBanner";
 import {
+  adminGetReceivedUnreadSummary,
   adminListZeffyUnmatchedSummary,
   changePasswordRequest,
   donorListClaims,
@@ -27,6 +28,7 @@ import {
   updateMyProfile,
 } from "../lib/api";
 import {
+  adminReceivedUnreadSummary,
   adminReviewQueue,
   adminZeffyUnmatchedSummary,
   auth,
@@ -38,7 +40,7 @@ import {
 import { ROUTES } from "../lib/routes";
 import { formatDateTime, humanize, normalizeUpdatePayload } from "../lib/utils";
 import { validatePhoneNumber } from "../lib/validators";
-import type { ReferrerDetail, ReferrerPayload, UserRole } from "../types";
+import type { ReceivedUnreadSummary, ReferrerDetail, ReferrerPayload, UserRole } from "../types";
 
 const GIFT_CLAIM_CAP = 5;
 
@@ -76,6 +78,14 @@ export default function Dashboard() {
     queryFn: adminListZeffyUnmatchedSummary,
     enabled: user?.role === "admin",
     refetchInterval: 60_000, // webhook/sync land new rows without a reload
+  });
+
+  // Unread received emails (the admin inbox banner)
+  const { data: receivedUnreadSummary } = useQuery({
+    queryKey: adminReceivedUnreadSummary,
+    queryFn: adminGetReceivedUnreadSummary,
+    enabled: user?.role === "admin",
+    refetchInterval: 60_000, // the ingestion poller lands new mail without a reload
   });
 
   const { data: donorClaimsData, isLoading: donorClaimsLoading } = useQuery({
@@ -141,6 +151,11 @@ export default function Dashboard() {
         {/* Admin unmatched-payments alert (money first, above the review queue) */}
         {user?.role === "admin" && zeffyUnmatchedSummary && zeffyUnmatchedSummary.count > 0 && (
           <UnmatchedPaymentsAlert count={zeffyUnmatchedSummary.count} />
+        )}
+
+        {/* Admin unread-emails alert */}
+        {user?.role === "admin" && receivedUnreadSummary && receivedUnreadSummary.count > 0 && (
+          <NewEmailsAlert count={receivedUnreadSummary.count} newest={receivedUnreadSummary.newest} />
         )}
 
         {/* Admin wish review queue alert */}
@@ -1122,6 +1137,26 @@ function UnmatchedPaymentsAlert({ count }: { count: number }) {
       className={`mb-6 block rounded-xl border px-6 py-4 text-sm font-semibold shadow-sm transition-colors ${queueAlertTones.amber}`}
     >
       {count} unmatched Zeffy payment{count === 1 ? "" : "s"} waiting for a match →
+    </Link>
+  );
+}
+
+/**
+ * NewEmailsAlert — the admin inbox banner: unread received emails, naming
+ * the newest when the summary carries one (the fallback to a bare count is
+ * defensive — the newest arrival's subject may be empty and its sender may
+ * have no display name, in which case the banner falls through to the raw
+ * address, and `newest` itself is null when the count can't name one).
+ */
+function NewEmailsAlert({ count, newest }: { count: number; newest: ReceivedUnreadSummary["newest"] }) {
+  const detail = newest ? newest.subject || newest.from_name || newest.from_email : null;
+  return (
+    <Link
+      to={`${ROUTES.ADMIN_EMAILS}?tab=received`}
+      className={`mb-6 block rounded-xl border px-6 py-4 text-sm font-semibold shadow-sm transition-colors ${queueAlertTones.blue}`}
+    >
+      {count} new email{count === 1 ? "" : "s"}
+      {detail ? ` — latest: “${detail}”` : ""} →
     </Link>
   );
 }

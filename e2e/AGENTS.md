@@ -72,6 +72,18 @@ Setup and cleanup still run in full (the filtered captures need the scenario dat
   pollute shared lists (the sponsorships and emails shots filter their own
   scenario rows, but not everything can be filtered).
 
+## imap-mock (received-email inbox)
+
+`admin-received-emails.spec.ts` runs against the bundled `imap-mock`
+(`e2e/mock/imap_mock.py`, compose service): a plaintext IMAP server the
+backend's poller talks to (`MAIL_IMAP_HOST=imap-mock`, `MAIL_IMAP_SSL=false`
+— never point real deployments at plaintext) plus a tag-scoped control API on
+port 8932 the spec seeds its message through. Like the zeffy specs it
+self-skips when `.env` isn't wired to the mock (`imapMockGate()`), fatal on
+CI. Ingested rows persist in the DB (the mirror is append-only), so the spec
+marks its rows read in `afterAll` — the dashboard banner counts every unread
+row, and leaving ours would pollute other specs' banner assertions.
+
 ## Zeffy-dependent tests
 
 `donor-cart.spec.ts`, `admin-zeffy-payments.spec.ts`, and `admin-thank-you.spec.ts` run against the bundled `zeffy-mock` (see `helpers/zeffy-mock.ts`). They self-skip with a printed reason when the stack's `.env` is not wired to the mock — so with real Zeffy credentials configured, these specs skip by design. Don't work around it: the real API is org-rate-limited and tests must never hit it. A standard dev stack (`.env.example` values) runs them.

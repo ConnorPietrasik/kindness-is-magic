@@ -69,7 +69,10 @@ class TestSendEmail:
                 kind=EmailKind.password_reset,
             )
 
-        assert result == {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": []}
+        assert result["sent"] is True
+        assert result["reason"] is None
+        assert result["unsubscribed_emails"] == []
+        assert result["invalid_emails"] == []
 
     async def test_returns_unsubscribed_when_blocked(self, db: Session):
         from app.mail import send_email
@@ -95,6 +98,7 @@ class TestSendEmail:
             "reason": "unsubscribed",
             "unsubscribed_emails": ["test@example.com"],
             "invalid_emails": [],
+            "sent_email_id": None,
         }
         mock_send.assert_not_called()  # nothing is built or sent
 
@@ -116,7 +120,10 @@ class TestSendEmail:
                 exempt_unsubscribe=True,
             )
 
-        assert result == {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": []}
+        assert result["sent"] is True
+        assert result["reason"] is None
+        assert result["unsubscribed_emails"] == []
+        assert result["invalid_emails"] == []
 
     async def test_smtp_error_returns_failure(self, monkeypatch):
         from app.mail import send_email
@@ -134,7 +141,11 @@ class TestSendEmail:
                 kind=EmailKind.password_reset,
             )
 
-        assert result == {"sent": False, "reason": "smtp_error", "unsubscribed_emails": [], "invalid_emails": []}
+        assert result["sent"] is False
+        assert result["reason"] == "smtp_error"
+        assert result["unsubscribed_emails"] == []
+        assert result["invalid_emails"] == []
+        assert result["sent_email_id"] is None
 
     async def test_wraps_body_with_branding(self, monkeypatch):
         from app.mail import send_email
@@ -270,6 +281,7 @@ class TestSendEmail:
             "reason": "invalid_address",
             "unsubscribed_emails": [],
             "invalid_emails": [{"part": part, "address": address} for part, address in invalid],
+            "sent_email_id": None,
         }
         mock_send.assert_not_called()  # nothing is built or sent
 
@@ -297,6 +309,7 @@ class TestSendEmail:
             "reason": "invalid_address",
             "unsubscribed_emails": [],
             "invalid_emails": [{"part": "to", "address": "bad@example.test"}],
+            "sent_email_id": None,
         }
         mock_send.assert_not_called()
 
@@ -342,6 +355,7 @@ class TestSendEmail:
             "reason": "invalid_address",
             "unsubscribed_emails": [],
             "invalid_emails": [{"part": "cc", "address": "bad@example.test"}],
+            "sent_email_id": None,
         }
         mock_send.assert_not_called()
 
@@ -941,7 +955,10 @@ class TestSendEmailLogging:
                 kind=EmailKind.family_invite,
                 user_id=actor.id,
             )
-        assert result == {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": []}
+        assert result["sent"] is True
+        assert result["reason"] is None
+        assert result["unsubscribed_emails"] == []
+        assert result["invalid_emails"] == []
 
         rows = db.query(SentEmail).all()
         assert len(rows) == 1
@@ -978,7 +995,10 @@ class TestSendEmailLogging:
                 cc=["Cc@Example.com", "cc@example.com"],
                 bcc=["BCC@x.COM"],
             )
-        assert result == {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": []}
+        assert result["sent"] is True
+        assert result["reason"] is None
+        assert result["unsubscribed_emails"] == []
+        assert result["invalid_emails"] == []
 
         row = db.query(SentEmail).one()
         assert row.status == EmailStatus.sent
@@ -1006,6 +1026,7 @@ class TestSendEmailLogging:
             "reason": "unsubscribed",
             "unsubscribed_emails": ["nope@example.com"],
             "invalid_emails": [],
+            "sent_email_id": None,
         }
 
         rows = db.query(SentEmail).all()
@@ -1036,7 +1057,11 @@ class TestSendEmailLogging:
                 kind=EmailKind.admin_failure_notice,
                 user_id=actor.id,
             )
-        assert result == {"sent": False, "reason": "smtp_error", "unsubscribed_emails": [], "invalid_emails": []}
+        assert result["sent"] is False
+        assert result["reason"] == "smtp_error"
+        assert result["unsubscribed_emails"] == []
+        assert result["invalid_emails"] == []
+        assert result["sent_email_id"] is None
 
         rows = db.query(SentEmail).all()
         assert len(rows) == 1

@@ -27,7 +27,8 @@ import {
   loginViaApi,
 } from "../helpers/api";
 import { getBaseUrl, getEnvValue } from "../helpers/env";
-import { gateFail, getZeffyGeneralCampaignId, mockReset, mockSeedPayments, zeffyMockGate } from "../helpers/zeffy-mock";
+import { gateFail } from "../helpers/gate";
+import { getZeffyGeneralCampaignId, mockReset, mockSeedPayments, zeffyMockGate } from "../helpers/zeffy-mock";
 
 /** Tag scoping this spec's mock payments (the suite runs fully parallel). */
 const TAG = "admin-thank-you";

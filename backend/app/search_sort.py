@@ -23,6 +23,7 @@ from app.models import (
     Referrer,
     ReferrerApprovalStatus,
     ReferrerInviteToken,
+    ReceivedEmail,
     SentEmail,
     User,
     Wish,
@@ -700,6 +701,14 @@ EMAIL_SORT_FIELDS: dict[str, ColumnElement] = {
     "status": SentEmail.status,
     "sent_at": SentEmail.sent_at,
     "id": SentEmail.id,
+}
+
+RECEIVED_EMAIL_SORT_FIELDS: dict[str, ColumnElement] = {
+    "from_email": ReceivedEmail.from_email,
+    "subject": ReceivedEmail.subject,
+    "received_at": ReceivedEmail.received_at,
+    "read_at": ReceivedEmail.read_at,
+    "id": ReceivedEmail.id,
 }
 
 EMAIL_PREFERENCE_SORT_FIELDS: dict[str, ColumnElement] = {

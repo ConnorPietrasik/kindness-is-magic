@@ -28,6 +28,7 @@ from app.database import MAX_OVERFLOW, POOL_SIZE, get_db
 from app.deadlines import deadline_checks_loop
 from app.email_campaigns import campaign_worker_loop
 from app.payments import claim_expiry_loop, zeffy_payment_sync_loop
+from app.received_emails import received_email_poll_loop
 from app.models import User, UserRole, default_display_name_from_email
 
 
@@ -333,6 +334,7 @@ async def lifespan(app: FastAPI) -> Generator[None, None, None]:
     expiry_task: asyncio.Task | None = None
     campaign_task: asyncio.Task | None = None
     sync_task: asyncio.Task | None = None
+    received_task: asyncio.Task | None = None
 
     if leader_fd is not None:
         # Prune rotated log files past the retention window — leader-only
@@ -418,13 +420,17 @@ async def lifespan(app: FastAPI) -> Generator[None, None, None]:
             # by EMAIL_CAMPAIGN_INTERVAL_SECONDS (see email_campaigns.py).
             campaign_task = asyncio.create_task(campaign_worker_loop())
             logger.info("Email campaign worker started.")
+            # Received-email ingestion — polls the org mailbox over IMAP and
+            # mirrors new mail into received_emails (see received_emails.py).
+            received_task = asyncio.create_task(received_email_poll_loop())
+            logger.info("Received-email poll task started.")
     else:
         logger.info("Not the leader worker — skipping startup seed and background tasks.")
 
     try:
         yield
     finally:
-        for task in (deadline_task, expiry_task, campaign_task, sync_task):
+        for task in (deadline_task, expiry_task, campaign_task, sync_task, received_task):
             if task is not None:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):

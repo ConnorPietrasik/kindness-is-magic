@@ -58,6 +58,8 @@ class TestSendCustomEmail:
         # No envelope was requested — the columns stay NULL (not []).
         assert row.cc_emails is None
         assert row.bcc_emails is None
+        # Freeform sends carry the unsubscribe footer.
+        assert row.include_unsubscribe_link is True
 
     def test_blank_subject_uses_default_and_branded_wrap(self, test_client: TestClient, admin_user):
         """Blank (or missing) subject → default; body is escaped, paragraph-

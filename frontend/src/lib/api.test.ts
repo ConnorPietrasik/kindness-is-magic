@@ -1505,6 +1505,7 @@ describe("admin sent-email API functions", () => {
       body_html: "<p>Body</p>",
       cc_emails: ["cc@example.com"],
       bcc_emails: [],
+      include_unsubscribe_link: true,
       kind: "custom_message",
       status: "sent",
       failure_reason: null,

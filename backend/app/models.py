@@ -3,6 +3,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -554,6 +555,11 @@ class SentEmail(Base):
     # The rendered body as passed to send_email (pre brand-chrome — the
     # admin history view renders it inside the shared preview frame).
     body_html: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Whether the unsubscribe footer was included on the actual send (the
+    # footer-less kinds — replies, notifications — omit it). The history
+    # preview mirrors what went out, so it needs this even for kinds whose
+    # body isn't stored.
+    include_unsubscribe_link: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     # The requested CC / BCC envelope, normalized (strip + lower, deduped)
     # — stored even on blocked attempts so the log shows what was addressed;
     # NULL when nothing was requested.
@@ -562,6 +568,75 @@ class SentEmail(Base):
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     @validates("recipient_email")
+    def _normalize_email(self, _key: str, value: str) -> str:
+        return value.strip().lower()
+
+
+class EmailInboxState(Base):
+    """Single-row high-water mark for the received-email poller.
+
+    ``last_uid`` is the highest IMAP UID already processed — including UIDs
+    that were fetched but deliberately not stored (own-address senders, auto
+    replies), so those are never re-fetched. The row is created on the
+    poller's first run; a missing row means "baseline" — the poller records
+    the mailbox's current state and stores nothing, so mail that predates
+    the feature is never imported.
+    """
+
+    __tablename__ = "email_inbox_state"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False, default=1)
+    last_uid: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class ReceivedEmail(Base):
+    """Emails received at the org address, mirrored from the mailbox over IMAP.
+
+    Append-only mirror written by the ingestion poller (``received_emails``):
+    rows are never soft-deleted, and the mailbox itself is never modified
+    (messages are fetched without touching their flags). ``message_id`` is
+    the dedupe key — one row per Message-ID (a UID-derived fallback for the
+    rare message without one). ``read_at`` is the admin's read
+    acknowledgment (unread = NULL); ``replied_at``/``replied_sent_email_id``
+    link the reply through its ``SentEmail`` log row.
+
+    Column widths are deliberately generous and every stored value is
+    clamped at ingestion: senders control these headers and an over-long
+    value must never break the poll batch.
+    """
+
+    __tablename__ = "received_emails"
+    __table_args__ = (
+        Index("uq_received_emails_message_id", "message_id", unique=True),
+        Index("ix_received_emails_received_at", "received_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    # IMAP UID in the org mailbox (never reused by the server; not unique
+    # across mailboxes, hence the separate message_id dedupe key).
+    imap_uid: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    message_id: Mapped[str] = mapped_column(String(998), nullable=False)
+    from_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    from_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    to_email: Mapped[str] = mapped_column(String(120), nullable=False)
+    subject: Mapped[str | None] = mapped_column(String(998), nullable=True)
+    # Best plain-text part and the HTML part, as decoded by the ingestion
+    # poller. The UI renders ``text_body`` only — inbound HTML is untrusted
+    # and never rendered.
+    text_body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    html_body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Admin read acknowledgment; NULL means unread (banner shows the count).
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+    # The reply's SentEmail row (kind ``custom``) — NULL until replied.
+    replied_sent_email_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("sent_emails.id", ondelete="SET NULL"), nullable=True, default=None
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    @validates("from_email", "to_email")
     def _normalize_email(self, _key: str, value: str) -> str:
         return value.strip().lower()
 

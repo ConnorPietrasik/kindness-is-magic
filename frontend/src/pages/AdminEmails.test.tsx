@@ -17,6 +17,7 @@ import AdminEmails from "./AdminEmails";
 /* ------------------------------------------------------------------ */
 
 const emptyListResponse = { emails: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
+const emptyReceivedResponse = { emails: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
 const emptyCampaignsResponse = { campaigns: [] };
 const emptyUnsubscribesResponse = { preferences: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
 
@@ -217,6 +218,7 @@ describe("AdminEmails", () => {
       body_html: "<p>Welcome!</p>\n<p>See you soon</p>",
       cc_emails: ["cc@example.com"],
       bcc_emails: [],
+      include_unsubscribe_link: true,
       kind: "custom_message",
       status: "sent",
       failure_reason: null,
@@ -299,6 +301,7 @@ describe("AdminEmails", () => {
   it("shows the sent log by default and switches tabs via the ?tab= param", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListSentEmails").mockResolvedValue(emptyListResponse);
+    vi.spyOn(api, "adminListReceivedEmails").mockResolvedValue(emptyReceivedResponse);
     vi.spyOn(api, "adminListEmailCampaigns").mockResolvedValue(emptyCampaignsResponse);
     vi.spyOn(api, "adminListEmailUnsubscribes").mockResolvedValue(emptyUnsubscribesResponse);
 
@@ -314,6 +317,11 @@ describe("AdminEmails", () => {
     expect(screen.getByRole("tab", { name: "Campaigns" })).not.toHaveAttribute("aria-controls");
 
     // Tabs are exclusive: only the active tab's content is mounted
+    await user.click(screen.getByRole("tab", { name: "Received" }));
+    expect(await screen.findByText("No received emails found.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Received" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("No sent emails found.")).not.toBeInTheDocument();
+
     await user.click(screen.getByRole("tab", { name: "Campaigns" }));
     expect(await screen.findByText(/No email campaigns yet/)).toBeInTheDocument();
     expect(screen.queryByText("No sent emails found.")).not.toBeInTheDocument();
@@ -325,6 +333,17 @@ describe("AdminEmails", () => {
   });
 
   it("deep-links straight to a tab from the ?tab= param", async () => {
+    vi.spyOn(api, "adminListSentEmails").mockResolvedValue(emptyListResponse);
+    vi.spyOn(api, "adminListReceivedEmails").mockResolvedValue(emptyReceivedResponse);
+    vi.spyOn(api, "adminListEmailUnsubscribes").mockResolvedValue(emptyUnsubscribesResponse);
+
+    wrap("/admin/emails?tab=received");
+
+    expect(await screen.findByText("No received emails found.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Received" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("deep-links straight to the unsubscribes tab from the ?tab= param", async () => {
     vi.spyOn(api, "adminListSentEmails").mockResolvedValue(emptyListResponse);
     vi.spyOn(api, "adminListEmailUnsubscribes").mockResolvedValue(emptyUnsubscribesResponse);
 

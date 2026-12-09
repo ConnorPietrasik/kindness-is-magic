@@ -12,6 +12,7 @@
  */
 import { request as playwrightRequest } from "@playwright/test";
 import { getBaseUrl, getEnvValue } from "./env";
+import { gateFail } from "./gate";
 
 /** Port the zeffy-mock service publishes on the stack host (docker-compose.yml). */
 export const ZEFFY_MOCK_PORT = 8931;
@@ -46,20 +47,6 @@ export function getZeffyGeneralCampaignId(): string {
   const id = getEnvValue("ZEFFY_GENERAL_CAMPAIGN_ID");
   if (!id) throw new Error("ZEFFY_GENERAL_CAMPAIGN_ID is not set in .env — see e2e/AGENTS.md");
   return id;
-}
-
-/**
- * A gate failure: the reason to skip locally, fatal on CI (`process.env.CI`).
- * The e2e job is part of the CD gate deploy.yml consumes, so a dead or unwired
- * mock must fail the run — skipping would pass CI with the entire payment
- * surface unverified, and the likely trigger (a broken e2e/mock/zeffy_mock.py
- * or an env edit) is exactly what these tests exist to catch.
- */
-export function gateFail(reason: string): string {
-  if (process.env.CI) {
-    throw new Error(`zeffy-mock gate failed in CI (these specs must not skip there): ${reason}`);
-  }
-  return reason;
 }
 
 /**

@@ -1,4 +1,4 @@
-Either add full email capabilities or at least a notification whenever the email receives one
+Change number input stuff (especially referrer max families) so that it can be blank for a while so somebody can clear it before typing a new number
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page
 Check the google advertising thingy - checked, and it looks like the main /home stuff needs a bunch more added on
 A nice tablet mode or similar to easily mark gifts as arrived from sponsors

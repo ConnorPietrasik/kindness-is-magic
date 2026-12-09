@@ -57,8 +57,9 @@ export default function HelpAdmin() {
               />
               <h3>Queue alerts</h3>
               <p>
-                A banner appears when families are awaiting your wish approval, and it links straight to the queue. When the queue is empty,
-                the banner is gone.
+                A banner appears when work is waiting on you — families awaiting your wish approval, Zeffy payments waiting for a match, or
+                new unread emails in the inbox — and it links straight to where the work is. When there's nothing waiting, the banner is
+                gone.
               </p>
               <h3>Dashboard tiles</h3>
               <p>
@@ -525,13 +526,13 @@ export default function HelpAdmin() {
         },
         {
           id: "emails",
-          title: "Email log, campaigns, and unsubscribes",
+          title: "Email log, inbox, campaigns, and unsubscribes",
           body: (
             <>
               <p>
                 The app sends its own emails: invite links, verification notices, payment requests, and confirmations. The Emails page has
-                three tabs: the log of every send attempt, batch <strong>campaigns</strong>, and the <strong>unsubscribes</strong>{" "}
-                blocklist.
+                four tabs: the log of every send attempt, the <strong>received inbox</strong> for email sent <em>to</em> the org address,
+                batch <strong>campaigns</strong>, and the <strong>unsubscribes</strong> blocklist.
               </p>
               <h3>Sent emails</h3>
               <HelpImage
@@ -546,6 +547,15 @@ export default function HelpAdmin() {
                 email" unsubscribe link, since one shared footer can't carry a per-recipient link. Click <strong>View</strong> on a row to
                 see the recipient and envelope in the app's branded style — custom messages also keep their subject and body. Rows marked
                 Reset were cleared by an admin and no longer count toward invite limits.
+              </p>
+              <h3>Received inbox</h3>
+              <p>
+                Emails sent to the org address show up here — the app mirrors the mailbox in the background, and your dashboard banner
+                counts the unread ones. Unread rows carry a dot; opening an email marks it read (and you can flip it back with{" "}
+                <strong>Mark as unread</strong>). Search by sender or subject, or filter by read state. Inside an email,{" "}
+                <strong>Reply</strong> opens a composer addressed to the sender — the reply goes out from the app's address and lands in the
+                sender's original email thread, and the row then shows when it was replied. Only the plain-text version of an incoming email
+                is shown; rich HTML formatting is stored but never rendered.
               </p>
               <h3>Email campaigns</h3>
               <HelpImage

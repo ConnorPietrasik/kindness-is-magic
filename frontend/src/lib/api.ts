@@ -20,7 +20,9 @@ import type {
   AdminEmailsListParams,
   AdminFamiliesListParams,
   AdminPeopleListParams,
+  AdminReceivedEmailsListParams,
   AdminReferrersListParams,
+  AdminReplyEmailPayload,
   AdminSendEmailPayload,
   AdminSendEmailResult,
   AdminThankYouDonorsListParams,
@@ -74,6 +76,10 @@ import type {
   PublicFamilyListResponse,
   PurchaserWishListResponse,
   PurchaserWishUpdate,
+  ReceivedEmailDetail,
+  ReceivedEmailListResponse,
+  ReceivedReadResponse,
+  ReceivedUnreadSummary,
   ReferrerDetail,
   ReferrerDropdownItem,
   ReferrerFamilyInviteResponse,
@@ -140,8 +146,8 @@ function apiPut<T>(url: string, data: unknown): Promise<T> {
   return api.put<T>(url, data).then((res) => res.data);
 }
 
-function apiDelete(url: string): Promise<void> {
-  return api.delete(url).then(() => undefined);
+function apiDelete<T = void>(url: string): Promise<T> {
+  return api.delete<T>(url).then((res) => res.data);
 }
 
 // ---------------------------------------------------------------------------
@@ -552,6 +558,48 @@ export function adminGetEmailSender(): Promise<SenderInfo> {
 /** One sent-email log row in full — the saved subject, body, and envelope. */
 export function adminGetSentEmail(id: number): Promise<SentEmailDetail> {
   return apiGet(`/api/admin/emails/${id}`);
+}
+
+// ---------------------------------------------------------------------------
+// Admin — Received Email Inbox
+// ---------------------------------------------------------------------------
+
+/** List the received-email inbox (mirrored from the org mailbox). */
+export function adminListReceivedEmails(params?: AdminReceivedEmailsListParams): Promise<ReceivedEmailListResponse> {
+  const p = params ? { ...params, columns: params.columns?.join(",") } : undefined;
+  return apiGet("/api/admin/emails/received", p);
+}
+
+/** The admin dashboard banner payload: unread count + the newest unread email. */
+export function adminGetReceivedUnreadSummary(): Promise<ReceivedUnreadSummary> {
+  return apiGet("/api/admin/emails/received/unread-summary");
+}
+
+/** One received email in full — subject, bodies, and reply state. */
+export function adminGetReceivedEmail(id: number): Promise<ReceivedEmailDetail> {
+  return apiGet(`/api/admin/emails/received/${id}`);
+}
+
+/** Mark a received email read — clears it from the dashboard banner. */
+export function adminMarkReceivedEmailRead(id: number): Promise<ReceivedReadResponse> {
+  return apiPost(`/api/admin/emails/received/${id}/read`);
+}
+
+/** Clear the read acknowledgment — the email re-enters the banner as unread. */
+export function adminClearReceivedEmailRead(id: number): Promise<ReceivedReadResponse> {
+  return apiDelete(`/api/admin/emails/received/${id}/read`);
+}
+
+/**
+ * Admin replies to a received email.
+ *
+ * `subject` is passed through as-is: callers send `null` for a blank
+ * subject (the server applies "Re: <original>"), the same explicit handling
+ * `adminSendCustomEmail` does — `subject` isn't in `normalizePayload`'s
+ * NULLABLE_FIELDS whitelist.
+ */
+export function adminReplyToReceivedEmail(id: number, data: AdminReplyEmailPayload): Promise<AdminSendEmailResult> {
+  return apiPost(`/api/admin/emails/received/${id}/reply`, data);
 }
 
 /** List the unsubscribe blocklist (people who clicked an unsubscribe link). */

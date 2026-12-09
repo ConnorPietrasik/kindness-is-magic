@@ -8,6 +8,7 @@ import type {
   FamilyDetail,
   PersonDetail,
   PurchaserWishSummary,
+  ReceivedEmailSummary,
   ReferrerDetail,
   ReferrerInviteSummary,
   SentEmailSummary,
@@ -144,6 +145,14 @@ export interface AdminEmailsListParams extends AdminListParams {
   status?: EmailStatus;
 }
 
+/** Query params for the admin received-email inbox endpoint. */
+export interface AdminReceivedEmailsListParams extends AdminListParams {
+  /** Matches the sender address or the subject. */
+  search?: string;
+  /** Only unread / only read (default: both). */
+  unread?: boolean;
+}
+
 /** Query params for the admin unsubscribe-blocklist endpoint. */
 export interface EmailUnsubscribesListParams extends AdminListParams {
   search?: string;
@@ -240,6 +249,27 @@ export interface EmailListResponse {
   page: number;
   page_size: number;
   total_pages: number;
+}
+
+/** Mirrors ReceivedEmailListResponse — paginated admin received-email inbox. */
+export interface ReceivedEmailListResponse {
+  emails: ReceivedEmailSummary[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+/** Mirrors ReceivedUnreadSummary — the admin dashboard banner payload. */
+export interface ReceivedUnreadSummary {
+  count: number;
+  newest: ReceivedEmailSummary | null;
+}
+
+/** Mirrors ReceivedReadResponse — mark-read / clear-acknowledgment result. */
+export interface ReceivedReadResponse {
+  id: number;
+  read_at: string | null;
 }
 
 /** Mirrors PurchaserWishListResponse — paginated purchaser wish list. */

@@ -1,21 +1,27 @@
-"""Admin routes for the sent-email log.
+"""Admin routes for the email admin surface.
 
-All endpoints are guarded with ``require_admin``.
+The sent-email log, the received-email inbox (mirrored from the org mailbox
+by the ingestion poller — see ``received_emails.py``), and the unsubscribe
+blocklist. All endpoints are guarded with ``require_admin``.
 """
 
 import logging
+import re
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.database import get_db
 from app.mail import CUSTOM_EMAIL_DEFAULT_SUBJECT, MAIL_FROM, MAIL_FROM_NAME, render_custom_message_html, send_email
-from app.models import EmailKind, EmailPreference, EmailStatus, SentEmail, User
+from app.models import EmailKind, EmailPreference, EmailStatus, ReceivedEmail, SentEmail, User
 from app.permissions import require_admin
 from app.rate_limit import limiter
 from app.response_builders import get_or_404
 from app.schemas import (
+    AdminReplyEmailRequest,
     AdminResubscribeRequest,
     AdminSendEmailRequest,
     AdminSendEmailResult,
@@ -23,12 +29,31 @@ from app.schemas import (
     EmailPreferenceListResponse,
     EmailPreferenceSummary,
     EmailSenderInfo,
+    ReceivedEmailDetail,
+    ReceivedEmailListResponse,
+    ReceivedEmailSummary,
+    ReceivedReadResponse,
+    ReceivedUnreadSummary,
     SentEmailDetail,
     SentEmailSummary,
 )
-from app.search_sort import EMAIL_PREFERENCE_SORT_FIELDS, EMAIL_SORT_FIELDS, build_sort_clause, escape_like
+from app.search_sort import (
+    EMAIL_PREFERENCE_SORT_FIELDS,
+    EMAIL_SORT_FIELDS,
+    RECEIVED_EMAIL_SORT_FIELDS,
+    build_sort_clause,
+    escape_like,
+)
 
 logger = logging.getLogger(__name__)
+
+# SentEmail log column widths the reply path must respect (see
+# reply_to_received_email).
+_SENT_RECIPIENT_MAX = 120
+_SENT_SUBJECT_MAX = 200
+# Existing thread prefixes ("Re:", "RE:", "Re[2]:") — a generated reply
+# subject must not stack another "Re: " on top.
+_REPLY_PREFIX_RE = re.compile(r"(?i)^\s*re(\[\d+\])?\s*:")
 
 email_admin_router = APIRouter(
     prefix="/api/admin/emails",
@@ -128,6 +153,204 @@ async def send_custom_email(
         cc=body.cc_emails,
         bcc=body.bcc_emails,
     )
+    # Consume the mail layer's internal sent_email_id (the reply endpoint is
+    # its only consumer) — the freeform response doesn't model it.
+    result.pop("sent_email_id", None)
+    return AdminSendEmailResult(**result)
+
+
+# ---------------------------------------------------------------------------
+# Received-email inbox
+#
+# Registered before the /{email_id} sent-log route at the bottom of this
+# module — that route's int param would swallow the static /received
+# segment (the same ordering trap /unsubscribes and /sender avoid).
+# ---------------------------------------------------------------------------
+
+
+@email_admin_router.get("/received", response_model_exclude_unset=True)
+def list_received_emails(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    columns: str | None = Query(None),
+    search: str | None = Query(None),
+    unread: bool | None = Query(None, description="Only unread / only read (default: both)"),
+    sort: str | None = Query(None),
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+) -> ReceivedEmailListResponse:
+    """List the received-email inbox (newest first by default)."""
+    query = db.query(ReceivedEmail)
+
+    if search is not None:
+        pattern = f"%{escape_like(search)}%"
+        query = query.filter(ReceivedEmail.from_email.ilike(pattern, escape="\\") | ReceivedEmail.subject.ilike(pattern, escape="\\"))
+
+    if unread is True:
+        query = query.filter(ReceivedEmail.read_at.is_(None))
+    elif unread is False:
+        query = query.filter(ReceivedEmail.read_at.isnot(None))
+
+    total = query.count()
+
+    sort_clause = build_sort_clause(sort, RECEIVED_EMAIL_SORT_FIELDS, ReceivedEmail.received_at.desc())
+    emails = query.order_by(sort_clause, ReceivedEmail.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
+
+    items = [ReceivedEmailSummary.model_validate(e) for e in emails]
+
+    # read_at / replied_at drive the row's chips and actions, and from_name
+    # is the display half of the From cell (no column toggle controls it) —
+    # always_include guarantees them regardless of the column selection (a
+    # missing read_at would read as "unread" client-side and break the
+    # Unseen UI; a missing from_name would silently blank every sender name).
+    return column_filtered_page(
+        items,
+        columns,
+        model=ReceivedEmailSummary,
+        key="emails",
+        total=total,
+        page=page,
+        page_size=page_size,
+        always_include={"id", "from_name", "read_at", "replied_at"},
+    )
+
+
+@email_admin_router.get("/received/unread-summary", response_model=ReceivedUnreadSummary)
+def received_unread_summary(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+) -> ReceivedUnreadSummary:
+    """How many received emails are unread plus the newest — the admin
+    dashboard banner (the received-email analogue of the Zeffy
+    unmatched-summary)."""
+    count = db.query(func.count(ReceivedEmail.id)).filter(ReceivedEmail.read_at.is_(None)).scalar() or 0
+    newest = (
+        db.query(ReceivedEmail)
+        .filter(ReceivedEmail.read_at.is_(None))
+        .order_by(ReceivedEmail.received_at.desc(), ReceivedEmail.id.desc())
+        .first()
+    )
+    return ReceivedUnreadSummary(count=count, newest=ReceivedEmailSummary.model_validate(newest) if newest else None)
+
+
+@email_admin_router.get("/received/{email_id}", response_model=ReceivedEmailDetail)
+def get_received_email(
+    email_id: int,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+) -> ReceivedEmailDetail:
+    """One received email in full — the inbox drill-in.
+
+    ``text_body`` is what the UI renders; ``html_body`` is stored for
+    fidelity and deliberately not rendered (inbound markup is untrusted).
+    """
+    email = get_or_404(db, ReceivedEmail, email_id, "Received email not found")
+    return ReceivedEmailDetail.model_validate(email)
+
+
+@email_admin_router.post("/received/{email_id}/read", response_model=ReceivedReadResponse)
+def mark_received_email_read(
+    email_id: int,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+) -> ReceivedReadResponse:
+    """Mark a received email read — clears it from the dashboard banner.
+
+    Idempotent: re-marking keeps the first read timestamp.
+    """
+    email = get_or_404(db, ReceivedEmail, email_id, "Received email not found")
+    if email.read_at is None:
+        email.read_at = datetime.now(timezone.utc)
+        db.commit()
+    return ReceivedReadResponse(id=email.id, read_at=email.read_at)
+
+
+@email_admin_router.delete("/received/{email_id}/read", response_model=ReceivedReadResponse)
+def clear_received_email_read(
+    email_id: int,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+) -> ReceivedReadResponse:
+    """Clear the read acknowledgment — the email re-enters the banner as
+    unread. Idempotent: clearing a fresh email is a no-op."""
+    email = get_or_404(db, ReceivedEmail, email_id, "Received email not found")
+    if email.read_at is not None:
+        email.read_at = None
+        db.commit()
+    return ReceivedReadResponse(id=email.id, read_at=email.read_at)
+
+
+@email_admin_router.post("/received/{email_id}/reply")
+@limiter.limit("10/minute")
+async def reply_to_received_email(
+    request: Request,
+    email_id: int,
+    body: AdminReplyEmailRequest,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> AdminSendEmailResult:
+    """Reply to a received email.
+
+    Reuses the custom-send path (kind ``custom_message``; plain-text message
+    rendered to escaped HTML) with ``In-Reply-To``/``References`` threading
+    headers so the reply lands in the sender's original thread. Differences
+    from the freeform /send: the unsubscribe gate is exempt (the sender
+    initiated the conversation — they wrote to us), and no unsubscribe link
+    is appended (external senders are not app users). On success the row's
+    ``replied_at`` is stamped and linked to the reply's ``SentEmail`` log
+    row; a failed send changes nothing.
+    """
+    email = get_or_404(db, ReceivedEmail, email_id, "Received email not found")
+
+    # The SentEmail log caps the recipient at 120 chars and the subject at
+    # 200. An admin-typed subject is schema-capped, but the generated
+    # "Re: <subject>" is built from a subject of up to 998 chars and the
+    # mirrored sender address of up to 320 — and a log-insert failure *after*
+    # a successful SMTP send would misreport the reply and let a retry send
+    # it twice, so both are guarded up front.
+    if len(email.from_email) > _SENT_RECIPIENT_MAX:
+        raise HTTPException(
+            status_code=400,
+            detail="The sender's address is too long for the sent-email log — the reply was not sent.",
+        )
+    subject = (body.subject or "").strip()
+    if not subject:
+        if email.subject:
+            # Don't double-prefix a subject that is already threaded.
+            subject = email.subject if _REPLY_PREFIX_RE.match(email.subject) else f"Re: {email.subject}"
+        else:
+            # Keep replies in "Re:" form even without an original subject —
+            # the custom-send default would read as a fresh cold email.
+            subject = "Re: (no subject)"
+    subject = subject[:_SENT_SUBJECT_MAX]
+    html_body = render_custom_message_html(body.message)
+
+    # Threading headers only for a well-formed Message-ID — ingestion falls
+    # back to a "uid-N" placeholder for messages without one, which is not
+    # a valid header value.
+    headers = None
+    if email.message_id.startswith("<") and email.message_id.endswith(">"):
+        headers = {"In-Reply-To": email.message_id, "References": email.message_id}
+
+    result = await send_email(
+        to=email.from_email,
+        subject=subject,
+        html_body=html_body,
+        db=db,
+        kind=EmailKind.custom_message,
+        user_id=admin.id,
+        headers=headers,
+        exempt_unsubscribe=True,
+        include_unsubscribe_link=False,
+    )
+    # Consume and drop the mail layer's internal sent_email_id before the
+    # response is built — AdminSendEmailResult doesn't model it, and the
+    # link above is the only consumer.
+    sent_email_id = result.pop("sent_email_id", None)
+    if result["sent"]:
+        email.replied_at = datetime.now(timezone.utc)
+        email.replied_sent_email_id = sent_email_id
+        db.commit()
     return AdminSendEmailResult(**result)
 
 
@@ -244,4 +467,5 @@ def get_sent_email(
         body_html=email.body_html,
         cc_emails=list(email.cc_emails or []),
         bcc_emails=list(email.bcc_emails or []),
+        include_unsubscribe_link=email.include_unsubscribe_link,
     )

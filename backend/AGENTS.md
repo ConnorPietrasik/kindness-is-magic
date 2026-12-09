@@ -51,13 +51,14 @@ All app code lives under `app/` (flat, no subdirectories):
 | `search_sort.py` | Sort/search infrastructure (sort-clause parsing, LIKE escaping, sort/search field registries) |
 | `user_validation.py` | Shared user registration validation logic |
 | `mail.py` | Email sending (SMTP via fastapi-mail), templates, unsubscribe helpers |
+| `received_emails.py` | Received-email ingestion (IMAP poll worker mirroring the org mailbox into `received_emails`) |
 | `admin_referrers.py` | Admin CRUD for referrers + approve/reject |
 | `admin_invites.py` | Admin CRUD for referrer invite tokens (list/get/revoke/extend) |
 | `admin_families.py` | Admin CRUD for families |
 | `admin_people.py` | Admin CRUD for people |
 | `admin_users.py` | Admin CRUD for users + CSV import |
 | `admin_wishes.py` | Admin CRUD for wishes (list/detail/update/mark-purchased/batch-assign) |
-| `admin_emails.py` | Admin sent-email log (list/filter) |
+| `admin_emails.py` | Admin email surface: sent-email log (list/filter), received inbox (list/detail/read-toggle/reply + banner summary), freeform send, unsubscribe blocklist |
 | `admin_campaigns.py` | Admin email campaigns (batch email: create/preview/list/detail/cancel) |
 | `admin_deadlines.py` | Admin CRUD for event deadlines (no `columns`/pagination, hard delete) |
 | `admin_zeffy.py` | Admin Zeffy payment reconciliation (list payments, manual match/unmatch) |
@@ -102,7 +103,7 @@ Migrations live in `alembic/versions/`. Tests live in `tests/` (root-level, sibl
 
 ## Config
 
-See `.env` at the project root for runtime config: JWT secrets, token lifetimes, bootstrap admin credentials, `DEBUG`, invite expiry, SMTP mail settings, `APP_BASE_URL`, and Zeffy integration settings (`ZEFFY_*`). Cash-claim amounts are env-overridable in `config.py` (`CASH_CLAIM_AMOUNT_USD`, `CASH_CLAIM_GROCERIES_AMOUNT_USD`); the payment window (`CASH_CLAIM_PAYMENT_HOURS`) is a plain code constant.
+See `.env` at the project root for runtime config: JWT secrets, token lifetimes, bootstrap admin credentials, `DEBUG`, invite expiry, SMTP mail settings, `APP_BASE_URL`, and Zeffy integration settings (`ZEFFY_*`). Cash-claim amounts are env-overridable in `config.py` (`CASH_CLAIM_AMOUNT_USD`, `CASH_CLAIM_GROCERIES_AMOUNT_USD`); the payment window (`CASH_CLAIM_PAYMENT_HOURS`) is a plain code constant. Received-email ingestion (`received_emails.py`) reads `MAIL_IMAP_HOST`/`MAIL_IMAP_PORT` (default `imap.gmail.com:993`), `MAIL_IMAP_SSL` (default on; `false` = plaintext, only for the bundled e2e mock), and `RECEIVED_EMAIL_POLL_SECONDS` (default 60). IMAP logins reuse the SMTP `MAIL_USERNAME`/`MAIL_PASSWORD`, and the mirrored mailbox is always `INBOX`.
 
 ## Running Tests
 

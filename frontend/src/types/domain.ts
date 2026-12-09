@@ -735,12 +735,50 @@ export interface SentEmailDetail extends SentEmailSummary {
   body_html: string | null;
   cc_emails: string[];
   bcc_emails: string[];
+  /** Whether the actual send carried the unsubscribe footer (replies and internal notices omit it). */
+  include_unsubscribe_link: boolean;
 }
 
 /** The configured sending identity (the From line of every app email). Mirrors EmailSenderInfo. */
 export interface SenderInfo {
   from_name: string;
   from_email: string;
+}
+
+/** One row of the admin received-email inbox. Mirrors ReceivedEmailSummary. */
+export interface ReceivedEmailSummary {
+  id: number;
+  from_email: string;
+  /** The From cell always shows it (the list endpoint forces it into the payload). */
+  from_name: string | null;
+  /** Optional: the list endpoint omits the key when the column isn't requested. */
+  subject?: string | null;
+  received_at: string;
+  /** null = unread — the dashboard banner's population. */
+  read_at: string | null;
+  replied_at: string | null;
+}
+
+/**
+ * One received email in full — the admin inbox drill-in. Mirrors
+ * ReceivedEmailDetail. ``text_body`` is what the UI renders; ``html_body``
+ * is stored for fidelity and must never be rendered (inbound markup is
+ * untrusted and the stack has no sanitizer).
+ */
+export interface ReceivedEmailDetail extends ReceivedEmailSummary {
+  to_email: string;
+  text_body: string | null;
+  html_body: string | null;
+  /** The reply's sent-email log row, once replied. */
+  replied_sent_email_id: number | null;
+}
+
+/** Payload for an admin reply to a received email. Mirrors AdminReplyEmailRequest. */
+export interface AdminReplyEmailPayload {
+  /** Blank ("") subjects are sent as null — the server applies "Re: <original>". */
+  subject: string | null;
+  /** Plain text, never HTML. */
+  message: string;
 }
 
 /** Payload for an admin custom-email send. Mirrors AdminSendEmailRequest. */

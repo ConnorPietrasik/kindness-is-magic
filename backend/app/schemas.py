@@ -625,6 +625,9 @@ class SentEmailDetail(SentEmailSummary):
     body_html: str | None = None
     cc_emails: list[str] = Field(default_factory=list)
     bcc_emails: list[str] = Field(default_factory=list)
+    # Whether the actual send carried the unsubscribe footer (footer-less
+    # kinds — replies, internal notices — omit it; the preview mirrors it).
+    include_unsubscribe_link: bool = True
 
 
 class EmailSenderInfo(BaseModel):
@@ -642,6 +645,80 @@ class EmailListResponse(BaseModel):
     page: int = 1
     page_size: int = 50
     total_pages: int = 0
+
+
+class ReceivedEmailSummary(BaseModel):
+    """Received-email inbox entry for the admin inbox view."""
+
+    id: int
+    from_email: str
+    from_name: str | None = None
+    subject: str | None = None
+    received_at: datetime
+    # NULL read_at means unread (the dashboard banner's population).
+    read_at: datetime | None = None
+    replied_at: datetime | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class ReceivedEmailDetail(ReceivedEmailSummary):
+    """One received email in full — the admin inbox drill-in.
+
+    ``text_body`` is what the UI renders; ``html_body`` is stored for
+    fidelity only and must not be rendered (inbound markup is untrusted).
+    ``replied_sent_email_id`` links the reply's ``SentEmail`` log row.
+    """
+
+    to_email: str
+    text_body: str | None = None
+    html_body: str | None = None
+    replied_sent_email_id: int | None = None
+
+
+class ReceivedEmailListResponse(BaseModel):
+    emails: list[ReceivedEmailSummary]
+    total: int = 0
+    page: int = 1
+    page_size: int = 50
+    total_pages: int = 0
+
+
+class ReceivedUnreadSummary(BaseModel):
+    """The admin dashboard banner: how many received emails are unread and
+    the newest — ``newest`` names the latest arrival for the banner text."""
+
+    count: int = 0
+    newest: ReceivedEmailSummary | None = None
+
+
+class ReceivedReadResponse(BaseModel):
+    """Result of marking a received email read / clearing the acknowledgment."""
+
+    id: int
+    read_at: datetime | None = None
+
+
+class AdminReplyEmailRequest(BaseModel):
+    """Admin replies to a received email.
+
+    ``message`` is plain text, never HTML — rendered to escaped HTML
+    paragraphs like the custom send. A blank subject becomes
+    ``Re: <original subject>`` (or ``Re: (no subject)`` when the original
+    has none).
+    """
+
+    subject: str | None = Field(None, max_length=200)
+    message: str = Field(..., min_length=1, max_length=5000)
+
+    @field_validator("message")
+    @classmethod
+    def check_message_not_blank(cls, v: str) -> str:
+        # Whitespace-only would render as an empty HTML paragraph — reject
+        # it like the freeform send does.
+        if not v.strip():
+            raise ValueError("message must not be blank")
+        return v
 
 
 class AdminSendEmailRequest(BaseModel):
@@ -698,7 +775,9 @@ class AdminSendEmailResult(BaseModel):
 
     ``reason`` is ``"unsubscribed"``, ``"invalid_address"``, or
     ``"smtp_error"`` when ``sent`` is False — mirrors ``send_email``'s
-    return dict. ``unsubscribed_emails`` (non-empty only for an
+    return dict minus its internal ``sent_email_id`` (the reply endpoint
+    consumes that for linking; it isn't part of the HTTP response).
+    ``unsubscribed_emails`` (non-empty only for an
     ``unsubscribed`` block) names exactly which To/Cc/Bcc addresses
     matched the blocklist, and ``invalid_emails`` (non-empty only for an
     ``invalid_address`` failure) names exactly which To/Cc/Bcc address(es)

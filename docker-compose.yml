@@ -115,6 +115,24 @@ services:
     networks:
       - kindnet
 
+  # Local mock mailbox (e2e/mock/imap_mock.py): plaintext IMAP + a test
+  # control API so the received-email inbox is fully testable without real
+  # mailbox credentials. The dev/e2e .env points MAIL_IMAP_HOST here (with
+  # MAIL_IMAP_SSL=false — the mock speaks plaintext on the compose network
+  # only); real deployments set their provider's IMAP values with TLS on.
+  # Messages are in-memory only.
+  imap-mock:
+    image: python:3.14-slim
+    working_dir: /mock
+    command: python imap_mock.py
+    volumes:
+      - ./e2e/mock:/mock:ro
+    ports:
+      - "8932:8932" # test control, reachable from the host/LAN (IMAP itself stays compose-internal)
+    restart: unless-stopped
+    networks:
+      - kindnet
+
   test_db:
     profiles:
       - test
