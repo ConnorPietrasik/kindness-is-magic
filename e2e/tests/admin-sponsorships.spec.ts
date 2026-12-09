@@ -317,12 +317,13 @@ test.describe.serial("Admin — Sponsorships", () => {
       // families were deleted in afterAll — unrestorable (see the hygiene
       // loop in beforeAll), so they linger in the list as audit rows.
       await page.getByLabel("Sponsorship status filter").selectOption("cancelled");
-      await page.getByLabel("Donor email or family name").fill(`E2E Family ${SUFFIX}`);
+      await page.getByLabel("Donor name, email or family name").fill(`E2E Family ${SUFFIX}`);
 
-      // The cancelled claim is visible — the list is keyed by donor email.
-      // The search input debounces 1s before refetching, and toBeVisible
-      // strict-mode-fails on the pre-search render — wait for the narrowing.
-      const row = page.getByRole("row").filter({ hasText: getAdminEmail() });
+      // The cancelled claim is visible — the search above narrowed the list
+      // to this run's family name. The search input debounces 1s before
+      // refetching, and toBeVisible strict-mode-fails on the pre-search
+      // render — wait for the narrowing.
+      const row = page.getByRole("row").filter({ hasText: `E2E Family ${SUFFIX}` });
       await expect(row).toHaveCount(1);
       await expect(row).toBeVisible();
       await expect(row).toContainText("cash");
@@ -338,7 +339,7 @@ test.describe.serial("Admin — Sponsorships", () => {
 
       // Success toast + the row disappears from the list
       await expect(page.getByRole("alert")).toContainText("restored");
-      await expect(page.getByRole("row").filter({ hasText: getAdminEmail() })).toHaveCount(0);
+      await expect(page.getByRole("row").filter({ hasText: `E2E Family ${SUFFIX}` })).toHaveCount(0);
     } finally {
       await context.close();
     }
@@ -372,7 +373,9 @@ test.describe.serial("Admin — Sponsorships", () => {
       await page.goto("/admin/sponsorships");
       await page.getByLabel("Sponsorship status filter").selectOption("cancelled");
 
-      const row = page.getByRole("row").filter({ hasText: testData.donorEmail! });
+      // Anchor on the donor's display name (unique per run) — the Email
+      // column is hidden by default, so the row text has no email.
+      const row = page.getByRole("row").filter({ hasText: `Cancelled Donor ${SUFFIX}` });
       await expect(row).toBeVisible();
       await expect(row).toContainText("gifts");
       await expect(row).toContainText(`E2E Family ${SUFFIX}-gift`);
@@ -438,8 +441,8 @@ test.describe.serial("Admin — Sponsorships", () => {
       // The sponsorships row stays identifiable by the (now deleted)
       // family's name — the name, not the positional display ID, is stable.
       await page.goto("/admin/sponsorships");
-      await page.getByLabel("Donor email or family name").fill(FIXTURE_REFERRER_EMAIL);
-      const row = page.getByRole("row").filter({ hasText: FIXTURE_REFERRER_EMAIL });
+      await page.getByLabel("Donor name, email or family name").fill(FIXTURE_FAMILY_NAME);
+      const row = page.getByRole("row").filter({ hasText: FIXTURE_FAMILY_NAME });
       await expect(row).toHaveCount(1);
       await expect(row).toContainText(FIXTURE_FAMILY_NAME);
 

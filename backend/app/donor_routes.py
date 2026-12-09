@@ -578,8 +578,8 @@ def list_admin_claims(
 
     ``status`` narrows to ``active`` (not soft-deleted) or ``cancelled``
     (soft-deleted: donor/admin cancels and lapsed payment windows); omitted
-    means all. ``search`` matches the donor's email or the family name.
-    ``sort`` orders by any field in ``CLAIM_SORT_FIELDS`` (``-`` prefix for
+    means all. ``search`` matches the donor's name or email, or the family
+    name. ``sort`` orders by any field in ``CLAIM_SORT_FIELDS`` (``-`` prefix for
     descending); the default is newest first.
 
     Cancelled sponsorships are invisible to every other surface — GET-by-id
@@ -595,7 +595,13 @@ def list_admin_claims(
 
     if search is not None:
         pattern = f"%{escape_like(search)}%"
-        query = query.filter(or_(User.email.ilike(pattern, escape="\\"), Family.family_name.ilike(pattern, escape="\\")))
+        query = query.filter(
+            or_(
+                User.display_name.ilike(pattern, escape="\\"),
+                User.email.ilike(pattern, escape="\\"),
+                Family.family_name.ilike(pattern, escape="\\"),
+            )
+        )
 
     total = query.count()
     offset = (page - 1) * page_size
@@ -615,6 +621,7 @@ def list_admin_claims(
             **build_claim_summary(
                 c, family_info_map.get(c.family_id, FamilyInfo(id=c.family_id, display_id="0", bio=None, person_count=0))
             ).model_dump(),
+            donor_display_name=donors[c.donor_user_id].display_name,
             donor_email=donors[c.donor_user_id].email,
             family_name=families[c.family_id].family_name,
             deleted_at=c.deleted_at,

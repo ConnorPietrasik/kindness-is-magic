@@ -113,6 +113,9 @@ const CAPTURE_SLUGS = (process.env.CAPTURE ?? "").split(",").map((slug) => slug.
 const PASSWORD = "Password123!";
 /** The demo-CSV donor account (seeded, no storageState file). */
 const DONOR_EMAIL = "olivia.reynolds@example.com";
+// The seeded donor's display name — the sponsorships shot anchors rows on it
+// because the Email column is hidden by default (the row text has no email).
+const DONOR_NAME = "Olivia Reynolds";
 const REFERRER_EMAIL = "sarah.chen@example.com";
 /** Demo campaign for the admin email-campaigns capture (fixed subject so the
  * shot is recognizable; manual-only so its recipient set is exact). */
@@ -497,14 +500,14 @@ test.describe.serial("help page screenshots", () => {
         /* Keep only this run's active sponsorships (the seeded donor's);
            the page also lists cancelled history from earlier runs */
         await p.locator("table tbody tr").evaluateAll(
-          (rows, donorEmail) => {
+          (rows, donorName) => {
             for (const row of rows) {
               const text = row.textContent ?? "";
-              const keep = text.includes(donorEmail) && !text.includes("Cancelled");
+              const keep = text.includes(donorName) && !text.includes("Cancelled");
               if (!keep) row.style.display = "none";
             }
           },
-          DONOR_EMAIL,
+          DONOR_NAME,
         );
       } }],
       ["admin-thank-you", "/admin/thank-you", { heading: "Thank-You Emails", prep: async (p) => {

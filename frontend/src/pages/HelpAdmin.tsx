@@ -355,7 +355,7 @@ export default function HelpAdmin() {
               </p>
               <HelpImage
                 src={adminSponsorships}
-                alt="The sponsorships page with a table of donor, family, commitment, status, and actions"
+                alt="The sponsorships page with a table of donor name, family, commitment, status, and actions"
                 caption="Status shows the payment state: awaiting payment, active, fulfilled, or cancelled with its date."
               />
               <h3>What the statuses mean</h3>
@@ -376,7 +376,10 @@ export default function HelpAdmin() {
               </ul>
               <p>A paid sponsorship is final: once the payment lands, it stays attached to the family.</p>
               <h3>Finding a sponsorship</h3>
-              <p>Search by donor email or family name, and use the status filter to narrow the list to active or cancelled sponsorships.</p>
+              <p>
+                Search by donor name, donor email or family name, and use the status filter to narrow the list to active or cancelled
+                sponsorships.
+              </p>
             </>
           ),
         },

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
@@ -47,6 +47,7 @@ function makeClaim(overrides: Partial<AdminClaim> = {}): AdminClaim {
     payment_expires_at: null,
     zeffy_payment_id: null,
     includes_groceries: false,
+    donor_display_name: "Alice",
     donor_email: "alice@example.com",
     deleted_at: null,
     ...overrides,
@@ -63,23 +64,34 @@ const listWith = (...claims: AdminClaim[]): AdminClaimsResponse => ({
 
 const emptyList: AdminClaimsResponse = { claims: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
 
+// The Email column is hidden by default — these tests anchor rows on donor
+// email, so opt in explicitly. The default view is covered by the screenshot
+// capture and the e2e suite.
+const showAllColumns = () =>
+  localStorage.setItem(
+    "kim:columns:adminSponsorships",
+    JSON.stringify(["donor_name", "donor_email", "family", "commitment", "sponsorship_status"])
+  );
+
 /* ------------------------------------------------------------------ */
 /* Tests                                                               */
 /* ------------------------------------------------------------------ */
 
 describe("AdminSponsorships", () => {
+  beforeEach(showAllColumns);
   afterEach(() => {
     vi.restoreAllMocks();
     cleanup();
     localStorage.clear();
   });
 
-  it("renders active and cancelled rows with donor, family, status and the right action", async () => {
+  it("renders active and cancelled rows with donor name, family, status and the right action", async () => {
     vi.spyOn(api, "adminListClaims").mockResolvedValue(
       listWith(
         makeClaim({ id: 1, donor_email: "alice@example.com", deleted_at: null }),
         makeClaim({
           id: 2,
+          donor_display_name: "Bob",
           donor_email: "bob@example.com",
           commitment_type: "cash",
           payment_status: "pending",
@@ -92,8 +104,9 @@ describe("AdminSponsorships", () => {
 
     wrap();
 
-    // Active gift row: Active status + View link
+    // Active gift row: donor name + Active status + View link
     const aliceRow = (await screen.findByText("alice@example.com")).closest("tr")!;
+    expect(aliceRow).toHaveTextContent("Alice");
     expect(aliceRow).toHaveTextContent("2-1");
     expect(aliceRow).toHaveTextContent("The Example Family");
     expect(aliceRow).toHaveTextContent("Active");
@@ -102,8 +115,9 @@ describe("AdminSponsorships", () => {
     expect(within(aliceRow).getByRole("link", { name: "2" })).toHaveAttribute("href", "/admin/referrers/2/families");
     expect(within(aliceRow).getByRole("link", { name: "1" })).toHaveAttribute("href", "/admin/families/5/people");
 
-    // Cancelled cash row: name + cancellation date + Unpaid + Restore button
+    // Cancelled cash row: donor name + cancellation date + Unpaid + Restore button
     const bobRow = screen.getByText("bob@example.com").closest("tr")!;
+    expect(bobRow).toHaveTextContent("Bob");
     expect(bobRow).toHaveTextContent("2-2");
     expect(bobRow).toHaveTextContent("The Other Family");
     expect(bobRow).toHaveTextContent("Unpaid");
@@ -164,7 +178,7 @@ describe("AdminSponsorships", () => {
       });
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined, page: 1 }));
 
-      await user.type(screen.getByLabelText("Donor email or family name"), "test");
+      await user.type(screen.getByLabelText("Donor name, email or family name"), "test");
       await waitFor(() => {
         expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ search: "test", page: 1 }));
       });
@@ -270,6 +284,7 @@ describe("AdminSponsorships", () => {
 /* ------------------------------------------------------------------ */
 
 describe("AdminSponsorships — persisted view state", () => {
+  beforeEach(showAllColumns);
   afterEach(() => {
     vi.restoreAllMocks();
     cleanup();

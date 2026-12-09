@@ -69,6 +69,7 @@ export const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {
   locked_email: 170,
   email: 190,
   donor_email: 200,
+  donor_name: 160,
   buyer_email: 200,
   phone_number: 132,
   family_phone_number: 132,
@@ -369,7 +370,10 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "matched", label: "Matched", visible: true },
   ],
   adminSponsorships: [
-    { key: "donor_email", label: "Donor", visible: true },
+    { key: "donor_name", label: "Donor", visible: true },
+    // Hidden by default — the display name is the primary identifier; the
+    // email is one toggle away in Table settings when an operator needs it.
+    { key: "donor_email", label: "Email", visible: false },
     { key: "family", label: "Family", visible: true },
     { key: "commitment", label: "Commitment", visible: true },
     { key: "sponsorship_status", label: "Status", visible: true },
@@ -401,10 +405,13 @@ export const COLUMN_FIELD_MAP: Record<string, string[]> = {
   assigned_to: ["assigned_to_id", "assigned_to_name"],
   redeemed: ["redeemed", "redeemed_by_referrer_name"],
   status: ["status", "failure_reason"],
-  // Admin sponsorships — the Family column also shows the display ID under
+  // Admin sponsorships — the Donor column also needs the donor's display
+  // name (the column key names the display concept, not the field), the
+  // Family column also shows the display ID under
   // the name, and Commitment also shows the paid date, and the sponsorship
   // status is derived from the payment/fulfillment timestamps
   // ("sponsorship_status" avoids colliding with adminSentEmails' "status").
+  donor_name: ["donor_display_name"],
   family: ["family", "family_name"],
   commitment: ["commitment_type", "paid_at"],
   sponsorship_status: ["payment_status", "deleted_at", "fulfilled_at"],

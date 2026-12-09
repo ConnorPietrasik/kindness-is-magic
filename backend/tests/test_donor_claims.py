@@ -1264,6 +1264,7 @@ class TestAdminClaimsList:
         assert cancelled_body["total"] == 1
         item = cancelled_body["claims"][0]
         assert item["id"] == cancelled_id
+        assert item["donor_display_name"] == DONOR_DISPLAY_NAME
         assert item["donor_email"] == DONOR_EMAIL
         assert item["family_name"] == "Claimed Family"
         assert item["family"]["id"] == fam_id
@@ -1335,10 +1336,14 @@ class TestAdminClaimsList:
         assert "notes" not in item
         assert "zeffy_payment_id" not in item
 
-    def test_search_matches_donor_email_and_family_name(self, test_client: TestClient, db: Session, admin_user):
-        """Search hits the donor's email or the family name."""
+    def test_search_matches_donor_name_email_and_family_name(self, test_client: TestClient, db: Session, admin_user):
+        """Search hits the donor's name, the donor's email, or the family name."""
         claim_id, _ = self._gift_claim(test_client, db)
         _admin_login(test_client)
+
+        by_name = test_client.get("/api/admin/claims", params={"search": DONOR_DISPLAY_NAME}).json()
+        assert by_name["total"] == 1
+        assert by_name["claims"][0]["id"] == claim_id
 
         by_email = test_client.get("/api/admin/claims", params={"search": DONOR_EMAIL}).json()
         assert by_email["total"] == 1
@@ -1387,6 +1392,22 @@ class TestAdminClaimsList:
         asc = test_client.get("/api/admin/claims", params={"sort": "donor_email"}).json()
         assert [c["id"] for c in asc["claims"]] == [admin_claim, donor_claim]
         desc = test_client.get("/api/admin/claims", params={"sort": "-donor_email"}).json()
+        assert [c["id"] for c in desc["claims"]] == [donor_claim, admin_claim]
+
+    def test_sort_donor_display_name(self, test_client: TestClient, db: Session, admin_user):
+        """Join-based sort: orders across different donors by donor name."""
+        donor_claim, _ = self._gift_claim(test_client, db)
+
+        _admin_login(test_client)
+        data = _create_claimed_family(db)
+        resp = test_client.post(f"/api/families/{data['family'].id}/claim", json={"commitment_type": "cash"})
+        assert resp.status_code == 201
+        admin_claim = resp.json()["id"]
+
+        # Admin's derived display name ("Admin" from the email local-part) sorts before "Test Donor"
+        asc = test_client.get("/api/admin/claims", params={"sort": "donor_display_name"}).json()
+        assert [c["id"] for c in asc["claims"]] == [admin_claim, donor_claim]
+        desc = test_client.get("/api/admin/claims", params={"sort": "-donor_display_name"}).json()
         assert [c["id"] for c in desc["claims"]] == [donor_claim, admin_claim]
 
     def test_sort_unknown_field_falls_back_to_default(self, test_client: TestClient, db: Session, admin_user):

@@ -505,6 +505,7 @@ FAMILY_SORT_FIELDS_DELETED: dict[str, ColumnElement] = {
 }
 
 CLAIM_SORT_FIELDS: dict[str, ColumnElement] = {
+    "donor_display_name": User.display_name,
     "donor_email": User.email,
     "family_name": Family.family_name,
     "commitment_type": FamilyClaim.commitment_type,

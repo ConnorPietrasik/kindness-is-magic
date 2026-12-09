@@ -155,7 +155,8 @@ export default function AdminSponsorships() {
 
   // Header cells per column key.
   const sponsorshipHeaders: Record<string, React.ReactNode> = {
-    donor_email: "Donor",
+    donor_name: "Donor",
+    donor_email: "Email",
     family: "Family",
     commitment: "Commitment",
     sponsorship_status: "Status",
@@ -178,11 +179,11 @@ export default function AdminSponsorships() {
             clearView={{ isNonDefault: isViewNonDefault, onClear: handleClearView }}
             actions={<ViewControls isDefaultOrder={isDefaultOrder} onResetOrder={resetOrder} resourceKey="adminSponsorships" />}
           >
-            <FilterField label="Donor email or family name" className="min-w-56 flex-1">
+            <FilterField label="Donor name, email or family name" className="min-w-56 flex-1">
               <FilterInput
                 className="w-full"
-                placeholder="Donor email or family name…"
-                ariaLabel="Donor email or family name"
+                placeholder="Donor name, email or family name…"
+                ariaLabel="Donor name, email or family name"
                 value={view.search}
                 onChange={(search) => setView((v) => ({ ...v, search }))}
               />
@@ -226,7 +227,8 @@ export default function AdminSponsorships() {
               <TableBody>
                 {claims.map((claim) => {
                   const claimCells: Record<string, React.ReactNode> = {
-                    donor_email: <Td className="font-medium text-gray-900">{claim.donor_email}</Td>,
+                    donor_name: <Td className="font-medium text-gray-900">{claim.donor_display_name}</Td>,
+                    donor_email: <Td className="text-sm text-gray-700">{claim.donor_email}</Td>,
                     family: (
                       <Td className="text-sm">
                         <div className="text-gray-900">{claim.family_name}</div>

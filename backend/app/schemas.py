@@ -2079,14 +2079,16 @@ class FamilyClaimDetail(BaseModel):
 class AdminClaim(FamilyClaimSummary):
     """A claim row for the admin sponsorships view.
 
-    Adds the donor's email (operator contact point), the family name
-    (searchable here — ``FamilyInfo`` is deliberately PII-free for donors,
-    but admins see names elsewhere) and the deletion timestamp (null while
-    the sponsorship is active) to the standard claim summary. Covers active
-    and cancelled (soft-deleted) claims — the only admin surface where
-    cancelled sponsorships are readable.
+    Adds the donor's display name and email (name is the primary identifier,
+    email the operator contact point), the family name (searchable here —
+    ``FamilyInfo`` is deliberately PII-free for donors, but admins see names
+    elsewhere) and the deletion timestamp (null while the sponsorship is
+    active) to the standard claim summary. Covers active and cancelled
+    (soft-deleted) claims — the only admin surface where cancelled
+    sponsorships are readable.
     """
 
+    donor_display_name: str
     donor_email: str
     family_name: str
     deleted_at: datetime | None

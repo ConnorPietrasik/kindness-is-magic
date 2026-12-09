@@ -1077,6 +1077,8 @@ export interface FamilyClaimDetail {
 
 /** Claim row for the admin sponsorships view (active or cancelled). */
 export interface AdminClaim extends FamilyClaimSummary {
+  /** Donor's display name — the primary identifier in the admin list. */
+  donor_display_name: string;
   donor_email: string;
   /** Family name — admin-only field; the claim's FamilyInfo is deliberately PII-free. */
   family_name: string;
@@ -1088,7 +1090,7 @@ export interface AdminClaim extends FamilyClaimSummary {
 export interface AdminClaimsListParams extends AdminListParams {
   /** active = not soft-deleted, cancelled = soft-deleted. Omitted = all. */
   status?: "active" | "cancelled";
-  /** Donor email or family name. */
+  /** Donor name, email or family name. */
   search?: string;
 }
 
