@@ -32,6 +32,7 @@ import { ApprovalBadge } from "../components/ApprovalBadge";
 import { BulkActionsBar } from "../components/BulkActionsBar";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { CommitmentIcon, commitmentKind } from "../components/ClaimBadge";
 import { ColumnHeader } from "../components/ColumnHeader";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DateField } from "../components/DateField";
@@ -843,19 +844,10 @@ export default function AdminWishes() {
                         {w.family_sponsored ? (
                           <Link
                             to={route.donorClaimDetail(w.family_sponsored.claim_id)}
-                            title={
-                              w.family_sponsored.commitment_type === "gifts"
-                                ? "Gift-sponsored — view sponsorship"
-                                : "Cash-sponsored — view sponsorship"
-                            }
+                            title={`${commitmentKind(w.family_sponsored.commitment_type)}-sponsored — view sponsorship`}
                             className="hover:underline"
                           >
-                            <span
-                              role="img"
-                              aria-label={w.family_sponsored.commitment_type === "gifts" ? "Gift-sponsored" : "Cash-sponsored"}
-                            >
-                              {w.family_sponsored.commitment_type === "gifts" ? "🎁" : "💰"}
-                            </span>
+                            <CommitmentIcon commitmentType={w.family_sponsored.commitment_type} />
                           </Link>
                         ) : (
                           <span className="text-xs text-gray-400">—</span>

@@ -53,4 +53,44 @@ describe("ClaimBadge", () => {
 
     expect(screen.getByText("weird — full")).toHaveClass("bg-blue-100", "text-blue-800");
   });
+
+  describe("iconOnly", () => {
+    it("renders the gift emoji as a labeled link to the claim detail", () => {
+      wrap(<ClaimBadge status="active" commitmentType="gifts" claimId={5} iconOnly />);
+
+      const link = screen.getByRole("link", { name: "Gift-sponsored" });
+      expect(link).toHaveAttribute("href", "/donor/claims/5");
+      expect(link).toHaveAttribute("title", "Gift-sponsored — view sponsorship");
+      expect(link).toHaveTextContent("🎁");
+      expect(screen.getByRole("img", { name: "Gift-sponsored" })).toBeInTheDocument();
+    });
+
+    it("renders the cash emoji with the amber pending style and label", () => {
+      wrap(<ClaimBadge status="pending" commitmentType="cash" claimId={6} iconOnly />);
+
+      const link = screen.getByRole("link", { name: "Cash sponsorship awaiting payment" });
+      expect(link).toHaveClass("bg-amber-100");
+      expect(link).toHaveTextContent("💰");
+    });
+
+    it("renders the gray fulfilled style", () => {
+      wrap(<ClaimBadge status="fulfilled" commitmentType="gifts" claimId={7} iconOnly />);
+
+      expect(screen.getByRole("link", { name: "Gift-sponsored" })).toHaveClass("bg-gray-100");
+    });
+
+    it("treats any non-gift commitment as cash", () => {
+      wrap(<ClaimBadge status="active" commitmentType="" iconOnly />);
+
+      expect(screen.getByRole("img", { name: "Cash-sponsored" })).toBeInTheDocument();
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    });
+
+    it("renders a plain span when there is no claim id to link to", () => {
+      wrap(<ClaimBadge status="active" commitmentType="gifts" iconOnly />);
+
+      expect(screen.getByRole("img", { name: "Gift-sponsored" })).toBeInTheDocument();
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    });
+  });
 });

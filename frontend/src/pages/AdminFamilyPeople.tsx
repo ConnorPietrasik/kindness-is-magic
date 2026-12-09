@@ -12,6 +12,7 @@ import { ActionsDropdown } from "../components/ActionsDropdown";
 import { AdminEmailComposer, type EmailRecipientOption } from "../components/AdminEmailComposer";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { ClaimBadge } from "../components/ClaimBadge";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
@@ -426,6 +427,19 @@ function FamilyCard(
               <span className="inline-flex items-center rounded-full bg-btn-start px-2 py-0.5 text-xs font-semibold text-white">
                 {(data.person_count ?? 0) === 1 ? "1 person" : `${data.person_count ?? 0} people`}
               </span>
+            )}
+            {/* Sponsorship indicator — a live (non-cancelled) claim. The
+              badge's colors track the status (amber while a cash sponsorship
+              awaits payment). claim_id always accompanies claim_status on
+              this endpoint; the ?? undefined just narrows null → optional
+              prop for the type. */}
+            {data && data.claim_status != null && (
+              <ClaimBadge
+                iconOnly
+                status={data.claim_status}
+                commitmentType={data.claim_commitment_type ?? ""}
+                claimId={data.claim_id ?? undefined}
+              />
             )}
           </div>
           {data && data.referrer_id != null && data.referrer_id > 0 && (

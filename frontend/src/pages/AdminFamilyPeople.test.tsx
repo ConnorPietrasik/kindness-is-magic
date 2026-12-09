@@ -173,6 +173,55 @@ describe("AdminFamilyPeople", () => {
     expect(screen.getByRole("link", { name: "View wish list" })).toBeInTheDocument();
   });
 
+  it("shows no sponsorship pill for unsponsored families", async () => {
+    renderPage();
+
+    await screen.findAllByText("The Johnsons");
+    expect(screen.queryByRole("link", { name: /sponsored/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("🎁")).not.toBeInTheDocument();
+    expect(screen.queryByText("💰")).not.toBeInTheDocument();
+  });
+
+  it("shows a gift-sponsored pill linking to the claim detail for gift claims", async () => {
+    renderPage({ claim_status: "active", claim_commitment_type: "gifts", claim_donor_name: "Donor Dana", claim_id: 42 });
+
+    await screen.findAllByText("The Johnsons");
+    const pill = await screen.findByRole("link", { name: "Gift-sponsored" });
+    expect(pill).toHaveAttribute("href", "/donor/claims/42");
+    expect(pill).toHaveAttribute("title", "Gift-sponsored — view sponsorship");
+    expect(pill).toHaveTextContent("🎁");
+  });
+
+  it("shows a cash-sponsored pill linking to the claim detail for cash claims", async () => {
+    renderPage({ claim_status: "active", claim_commitment_type: "cash", claim_donor_name: "Donor Dana", claim_id: 43 });
+
+    await screen.findAllByText("The Johnsons");
+    const pill = await screen.findByRole("link", { name: "Cash-sponsored" });
+    expect(pill).toHaveAttribute("href", "/donor/claims/43");
+    expect(pill).toHaveAttribute("title", "Cash-sponsored — view sponsorship");
+    expect(pill).toHaveTextContent("💰");
+  });
+
+  it("marks an unpaid cash sponsorship with the pending (amber) style", async () => {
+    renderPage({ claim_status: "pending", claim_commitment_type: "cash", claim_id: 44 });
+
+    await screen.findAllByText("The Johnsons");
+    const pill = await screen.findByRole("link", { name: "Cash sponsorship awaiting payment" });
+    expect(pill).toHaveAttribute("href", "/donor/claims/44");
+    expect(pill).toHaveAttribute("title", "Cash sponsorship awaiting payment — view sponsorship");
+    expect(pill).toHaveClass("bg-amber-100");
+    expect(pill).toHaveTextContent("💰");
+  });
+
+  it("shows the fulfilled (gray) style for a fulfilled sponsorship", async () => {
+    renderPage({ claim_status: "fulfilled", claim_commitment_type: "gifts", claim_id: 45 });
+
+    await screen.findAllByText("The Johnsons");
+    const pill = await screen.findByRole("link", { name: "Gift-sponsored" });
+    expect(pill).toHaveClass("bg-gray-100");
+    expect(pill).toHaveTextContent("🎁");
+  });
+
   it("header Send email opens the composer prefilled with the family contact email", async () => {
     const user = userEvent.setup();
     renderPage();

@@ -1,7 +1,5 @@
 Either add full email capabilities or at least a notification whenever the email receives one
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page
-Add a flag + link for the family pages to see the sponsorship
-Admin sponsorship list make names the default instead of emails
 Add more guards against accidental assignment / marking wishes purchased if already assigned
 Check the google advertising thingy - checked, and it looks like the main /home stuff needs a bunch more added on
 A nice tablet mode or similar to easily mark gifts as arrived from sponsors
