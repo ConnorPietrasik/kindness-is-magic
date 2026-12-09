@@ -359,6 +359,53 @@ describe("AdminWishes", () => {
     expect(familyRow).not.toHaveClass("border-t-gray-800");
   });
 
+  it("keeps family separators under the ascending display_id sort (still grouped)", async () => {
+    // sort=display_id keeps the grouped layout — family wish first in its block
+    localStorage.setItem("kim:listView:adminWishes:filters", JSON.stringify({ sortField: "display_id" }));
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [mockFamilyWish, mockWish1, mockWish2],
+      total: 3,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("A weekend at the beach")).toBeInTheDocument();
+    });
+
+    const familyRow = screen.getByText("A weekend at the beach").closest("tr");
+    expect(familyRow).not.toBeNull();
+    expect(familyRow).toHaveClass("border-t-2");
+    expect(familyRow).toHaveClass("border-t-gray-800");
+  });
+
+  it("drops family separators under the descending display_id sort (family wish trails its block)", async () => {
+    localStorage.setItem("kim:listView:adminWishes:filters", JSON.stringify({ sortField: "-display_id" }));
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [mockFamilyWish, mockWish1, mockWish2],
+      total: 3,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("A weekend at the beach")).toBeInTheDocument();
+    });
+
+    const familyRow = screen.getByText("A weekend at the beach").closest("tr");
+    expect(familyRow).not.toBeNull();
+    expect(familyRow).not.toHaveClass("border-t-2");
+    expect(familyRow).not.toHaveClass("border-t-gray-800");
+  });
+
   it("hides the Color column by default (the color is usually already in the description)", async () => {
     vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
     vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
@@ -1375,8 +1422,58 @@ describe("AdminWishes", () => {
     await waitFor(() => expect(lastListParams()?.sort).toBeUndefined());
     expect(sortButton()).toHaveTextContent("⇅");
 
-    // The ID header is not sortable
-    expect(screen.queryByRole("button", { name: "Sort by ID" })).not.toBeInTheDocument();
+    // The ID header is sortable too (the display-ID hierarchy cycle has its
+    // own test below)
+    expect(screen.getByRole("button", { name: "Sort by ID" })).toBeInTheDocument();
+  });
+
+  it("cycles ID column sort display_id asc → desc → cleared on header click", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    const idButton = () => screen.getByRole("button", { name: /Sort by ID/ });
+    const lastListParams = () => {
+      const calls = (api.adminListWishes as ReturnType<typeof vi.spyOn>).mock.calls;
+      return calls[calls.length - 1]?.[0] as AdminWishesListParams | undefined;
+    };
+
+    // asc — the backend's special multi-key display-ID hierarchy order
+    await user.click(idButton());
+    await waitFor(() => expect(lastListParams()?.sort).toBe("display_id"));
+    expect(idButton()).toHaveTextContent("↑");
+
+    // desc
+    await user.click(idButton());
+    await waitFor(() => expect(lastListParams()?.sort).toBe("-display_id"));
+    expect(idButton()).toHaveTextContent("↓");
+
+    // cleared → back to the grouped default (idle double arrow)
+    await user.click(idButton());
+    await waitFor(() => expect(lastListParams()?.sort).toBeUndefined());
+    expect(idButton()).toHaveTextContent("⇅");
+  });
+
+  it("restores a persisted display_id sort from the saved view", async () => {
+    localStorage.setItem("kim:listView:adminWishes:filters", JSON.stringify({ sortField: "-display_id" }));
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    const calls = (api.adminListWishes as ReturnType<typeof vi.spyOn>).mock.calls;
+    expect((calls[calls.length - 1]?.[0] as AdminWishesListParams | undefined)?.sort).toBe("-display_id");
+    expect(screen.getByRole("button", { name: /Sort by ID/ })).toHaveTextContent("↓");
   });
 
   it("keeps Cash Only and Family Approval hidden by default, offers them in ColumnToggle", async () => {

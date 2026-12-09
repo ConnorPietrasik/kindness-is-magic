@@ -128,4 +128,4 @@ Changes should:
 - when `package-lock.json` changes: `npm audit --omit=dev` clean (CI enforces this on every PR)
 - follow existing project patterns
 - avoid introducing duplicate abstractions
-- make sure help pages are still accurate
+- make sure help pages are still accurate, including checking if screenshots should be updated

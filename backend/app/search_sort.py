@@ -116,6 +116,65 @@ def wish_grouped_order(direct_family: AliasedClass) -> list[ColumnElement]:
     ]
 
 
+def wish_display_order(direct_family: AliasedClass, *, descending: bool = False) -> list[ColumnElement]:
+    """Explicit display-ID sort order for wish list endpoints.
+
+    Orders rows by the wish's ``display_id`` hierarchy (see
+    ``display_ids.compute_display_ids``): the positions behind display IDs
+    are ROW_NUMBERs over active entities in DB-id order, so ordering by the
+    raw id keys reproduces the display-ID sequence:
+
+    * Rows whose owner is not enumerated — its owner display id would be
+      ``"0"`` (owner family unverified/rejected/soft-deleted, or person
+      missing/soft-deleted) — sort **last in both directions**.
+    * Enumerated rows: owner referrer (unassigned first, ``coalesce`` 0),
+      owner family, person — matching ``(ref, family position, person
+      position)``.
+    * Within one owner: family wish first, then type in display order
+      (practical, fun, adult) — the grouped default's block layout.
+
+    *descending* reverses the hierarchy keys and the block layout; the
+    un-enumerated-last rule and the ``Wish.id`` tie-breaker apply in both
+    directions.
+
+    Callers must outer-join Person, the person's Family, and *direct_family*
+    (an ``aliased(Family)`` on ``Wish.family_id``) — the same joins as
+    :func:`wish_grouped_order`. Note the Family joins carry no soft-delete
+    check, so the enumeration flags above test ``deleted_at`` explicitly.
+    """
+
+    def col(c: ColumnElement) -> ColumnElement:
+        return c.desc() if descending else c.asc()
+
+    # Enumeration mirrors compute_display_ids: a family is enumerated when
+    # it exists, is active, and is verified; a person wish is enumerated
+    # when its person exists and is active and its family is enumerated.
+    person_family_enumerated = and_(
+        Family.id.isnot(None),
+        Family.deleted_at.is_(None),
+        Family.verification_status == FamilyVerificationStatus.verified,
+    )
+    direct_family_enumerated = and_(
+        direct_family.id.isnot(None),
+        direct_family.deleted_at.is_(None),
+        direct_family.verification_status == FamilyVerificationStatus.verified,
+    )
+    owner_enumerated = case(
+        (Wish.person_id.is_(None), direct_family_enumerated),
+        else_=and_(Person.id.isnot(None), Person.deleted_at.is_(None), person_family_enumerated),
+    )
+    return [
+        # Un-enumerated owners last, in both directions.
+        owner_enumerated.desc(),
+        col(func.coalesce(Family.referrer_id, direct_family.referrer_id, 0)),
+        col(func.coalesce(Family.id, direct_family.id)),
+        col(case((Wish.person_id.is_(None), 0), else_=1)),
+        col(Wish.person_id),
+        col(case((Wish.type == WishType.practical, 0), (Wish.type == WishType.fun, 1), else_=2)),
+        Wish.id,
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Search-pattern helper
 # ---------------------------------------------------------------------------

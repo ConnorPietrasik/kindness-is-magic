@@ -61,6 +61,7 @@ from app.search_sort import (
     family_approval_status_condition,
     owner_family_sponsored,
     pacific_today,
+    wish_display_order,
     wish_global_search_terms,
     wish_grouped_order,
 )
@@ -176,8 +177,11 @@ def list_wishes(
     family wish first in each family block, then wish type in display order
     (practical, fun, adult) and wish id. An explicit ``sort`` naming a
     ``WISH_SORT_FIELDS`` column (``-`` prefix for descending) orders by that
-    single column instead, with NULLs last in both directions; unknown or
-    empty values fall back to the grouped default.
+    single column instead, with NULLs last in both directions. The special
+    value ``display_id`` orders by the display-ID hierarchy (see
+    ``wish_display_order``): the same grouping, but wishes whose owner isn't
+    enumerated (owner display id ``"0"``) sort last in both directions.
+    Unknown or empty values fall back to the grouped default.
     """
     # Base query: outer-join Wish → Person → Family (person's family), the
     # wish's direct family, the owner family's referrer, and the assigned
@@ -311,9 +315,13 @@ def list_wishes(
     # An explicit ``sort`` naming a WISH_SORT_FIELDS column keeps the
     # single-column order (+ id tie-breaker); unknown or empty values fall
     # back to the grouped default. NULLs sort last in both directions,
-    # uniformly for every sort field.
+    # uniformly for every sort field. ``display_id`` is the special
+    # multi-key display-ID hierarchy order (un-enumerated owners last in
+    # both directions).
     field = sort[1:] if sort and sort.startswith("-") else sort
-    if sort and field in WISH_SORT_FIELDS:
+    if field == "display_id":
+        order_by = wish_display_order(DIRECT_FAMILY, descending=bool(sort and sort.startswith("-")))
+    elif sort and field in WISH_SORT_FIELDS:
         column = WISH_SORT_FIELDS[field]
         order_by = [(column.desc() if sort.startswith("-") else column.asc()).nullslast(), Wish.id]
     else:

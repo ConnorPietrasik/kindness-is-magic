@@ -1562,6 +1562,116 @@ class TestDefaultOrder:
 
 
 # ---------------------------------------------------------------------------
+# Explicit display_id sort tests
+# ---------------------------------------------------------------------------
+
+
+class TestDisplayIdSort:
+    """sort=display_id orders by the display-ID hierarchy (wish_display_order)."""
+
+    @staticmethod
+    def _desc_order(tree):
+        """The descending display-ID order for the sort_tree fixture: reversed
+        family blocks (referrer/family/person reversed), and within a block
+        persons descending, fun before practical, family wish last."""
+        fw = tree["family_wishes"]
+        w = tree["wishes"]
+        return [
+            w["c2_fun"].id,
+            w["c2_practical"].id,
+            w["c1_fun"].id,
+            w["c1_practical"].id,
+            fw["c"].id,
+            w["b2_fun"].id,
+            w["b2_practical"].id,
+            w["b1_fun"].id,
+            w["b1_practical"].id,
+            fw["b"].id,
+            w["a2_fun"].id,
+            w["a2_practical"].id,
+            w["a1_fun"].id,
+            w["a1_practical"].id,
+            fw["a"].id,
+        ]
+
+    def test_display_id_asc_matches_grouped_default(self, logged_in_admin, sort_tree):
+        """Ascending display_id order is the grouped order for fully enumerated trees."""
+        resp = logged_in_admin.get("/api/admin/wishes?sort=display_id")
+        assert resp.status_code == 200
+        ids = [w["id"] for w in resp.json()["wishes"]]
+        assert ids == expected_sort_order(sort_tree)
+
+    def test_display_id_desc_reverses_hierarchy(self, logged_in_admin, sort_tree):
+        """Descending reverses the referrer/family/person blocks and the block layout."""
+        resp = logged_in_admin.get("/api/admin/wishes?sort=-display_id")
+        assert resp.status_code == 200
+        ids = [w["id"] for w in resp.json()["wishes"]]
+        assert ids == self._desc_order(sort_tree)
+
+    def test_display_id_unenumerated_owners_last_both_directions(self, logged_in_admin, sort_tree, db):
+        """Wishes whose owner display id would be "0" (pending family, deleted person) sort last in both directions."""
+        pending = make_family(
+            db,
+            family_wish="Pending family wish",
+            referrer_id=sort_tree["ref1"].id,
+            family_name="Pending Family",
+            contact_name="Pending Contact",
+            phone_number="555-3000-0006",
+            verification_status=FamilyVerificationStatus.pending,
+        )
+        db.flush()
+        pending_person = Person(family_id=pending.id, given_name="Pending Kid", age=8, role=PersonRole.son)
+        db.add(pending_person)
+        db.flush()
+        pending_wish = Wish(person_id=pending_person.id, type=WishType.practical, description="Pending kid wish")
+        db.add(pending_wish)
+
+        deleted_person = Person(family_id=sort_tree["fam_a"].id, given_name="Deleted Kid", age=9, role=PersonRole.son)
+        db.add(deleted_person)
+        db.flush()
+        deleted_person.deleted_at = datetime.now(timezone.utc)
+        deleted_person_wish = Wish(person_id=deleted_person.id, type=WishType.fun, description="Deleted kid wish")
+        db.add(deleted_person_wish)
+        db.commit()
+
+        pending_family_wish = db.query(Wish).filter(Wish.family_id == pending.id, Wish.type == WishType.family).first()
+        unenumerated = {pending_family_wish.id, pending_wish.id, deleted_person_wish.id}
+
+        enumerated_asc = expected_sort_order(sort_tree)
+        for sort_param, enumerated_expected in (("display_id", enumerated_asc), ("-display_id", self._desc_order(sort_tree))):
+            resp = logged_in_admin.get(f"/api/admin/wishes?sort={sort_param}")
+            assert resp.status_code == 200
+            items = resp.json()["wishes"]
+            ids = [w["id"] for w in items]
+            assert set(ids) == set(enumerated_asc) | unenumerated
+            # The enumerated rows keep their exact order; the three
+            # un-enumerated ones (display id "0…") occupy the tail.
+            assert ids[:15] == enumerated_expected
+            assert set(ids[15:]) == unenumerated
+            display_ids = {w["id"]: w["display_id"] for w in items}
+            assert display_ids[pending_family_wish.id] == "0-F"
+            assert display_ids[pending_wish.id] == "0A"
+            assert display_ids[deleted_person_wish.id] == "0B"
+
+    def test_display_id_pagination_consistency(self, logged_in_admin, sort_tree):
+        """The display_id order continues correctly across pages."""
+        full = logged_in_admin.get("/api/admin/wishes?sort=display_id")
+        assert full.status_code == 200
+        full_ids = [w["id"] for w in full.json()["wishes"]]
+
+        paged_ids = []
+        for page in (1, 2, 3, 4):
+            resp = logged_in_admin.get(f"/api/admin/wishes?sort=display_id&page={page}&page_size=4")
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["total"] == 15
+            assert data["total_pages"] == 4
+            paged_ids.extend(w["id"] for w in data["wishes"])
+
+        assert paged_ids == full_ids == expected_sort_order(sort_tree)
+
+
+# ---------------------------------------------------------------------------
 # Get endpoint tests
 # ---------------------------------------------------------------------------
 

@@ -13,7 +13,12 @@
  *
  * In the default grouped sort, each family block begins with its family
  * wish — that row gets a dark top border so family starts read at a glance.
- * An explicit column sort removes the grouping (and the separators).
+ * An explicit column sort removes the grouping (and the separators) — except
+ * the ID column's display-ID hierarchy sort (the backend's special
+ * ``sort=display_id`` order), which keeps the grouped layout with
+ * non-enumerated owners last; ascending keeps the separators (family wish
+ * still leads each block), descending does not (the family wish trails its
+ * block there, so the leading-row cue would be wrong).
  *
  * Wishes are created/deleted via person CRUD — this page only handles
  * list, detail, update, mark/unmark-purchased, mark/unmark-printed, and batch-assign.
@@ -152,12 +157,14 @@ const PRINTED_VALUES = ["all", "true", "false"] as const;
 const CASH_ONLY_VALUES = ["all", "true", "false"] as const;
 const APPROVAL_VALUES = ["", "entering_wishes", "waiting_referrer", "waiting_admin", "fully_approved"] as const;
 const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
-// Mirrors the backend's wish sort whitelist — an unknown field would only
-// silently fall back to the default sort, so stale values are dropped.
+// The sort fields this table can request: each column's sort field, plus
+// "display_id" — the backend's special multi-key display-ID hierarchy order
+// (not a registry column). Stale persisted values outside this list are
+// dropped: the backend would only silently fall back to the default sort.
 const WISH_SORT_FIELDS = [
   "description",
   "type",
-  "id",
+  "display_id",
   "size",
   "color",
   "purchased_at",
@@ -768,19 +775,15 @@ export default function AdminWishes() {
                 </Th>
                 {displayColumns.map((key) => (
                   <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, defByKey[key]?.label)}>
-                    {key === "display_id" ? (
-                      <span>ID</span>
-                    ) : (
-                      <ColumnHeader
-                        label={defByKey[key]?.label ?? key}
-                        field={searchFieldFor(key)}
-                        searchKind={WISH_COLUMN_SEARCH[key]}
-                        sortField={view.sortField}
-                        columnSearch={view.columnSearch}
-                        onSort={handleSortClick}
-                        onSearchChange={updateColumnSearch}
-                      />
-                    )}
+                    <ColumnHeader
+                      label={defByKey[key]?.label ?? key}
+                      field={searchFieldFor(key)}
+                      searchKind={WISH_COLUMN_SEARCH[key]}
+                      sortField={view.sortField}
+                      columnSearch={view.columnSearch}
+                      onSort={handleSortClick}
+                      onSearchChange={updateColumnSearch}
+                    />
                   </DraggableTh>
                 ))}
                 <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
@@ -903,10 +906,13 @@ export default function AdminWishes() {
                     received_at: <Td className="text-xs text-gray-500">{w.received_at ? formatDay(w.received_at) : "—"}</Td>,
                     purchaser_note: <Td className="text-xs">{w.purchaser_note || "—"}</Td>,
                   };
-                  // The grouped default sort (no explicit sort field) places
-                  // each family wish first in its family block — mark those
-                  // rows with a dark top border as the family separator.
-                  const isFamilyStart = view.sortField === "" && w.type === "family";
+                  // The grouped default sort and the ascending display-ID
+                  // hierarchy sort both place each family wish first in its
+                  // family block — mark those rows with a dark top border as
+                  // the family separator. The descending display-ID sort
+                  // trails the family wish in its block, so no separator.
+                  const groupedLayout = view.sortField === "" || view.sortField === "display_id";
+                  const isFamilyStart = groupedLayout && w.type === "family";
                   const rowClasses = [
                     isFamilyStart ? "border-t-2 border-t-gray-800" : undefined,
                     w.received_at != null ? "bg-green-50" : undefined,
@@ -1346,8 +1352,9 @@ function BatchAssignDialog({
 /**
  * Per-column search for the wishes table: column key → input kind.
  * Keys absent from the map get no search input ("type" is sortable only);
- * "display_id" is neither. Text inputs filter via the list-param field of the
- * same name (assigned_to → assigned_to_name); date columns send
+ * "display_id" is sortable only too — its sort field is the backend's
+ * display-ID hierarchy order. Text inputs filter via the list-param field of
+ * the same name (assigned_to → assigned_to_name); date columns send
  * `<field>_from` / `<field>_to`.
  */
 const WISH_COLUMN_SEARCH: Record<string, "text" | "date"> = {

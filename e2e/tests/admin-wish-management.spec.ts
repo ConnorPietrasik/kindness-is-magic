@@ -34,8 +34,11 @@ test.describe("Admin Wish Management — read-only", () => {
     // Wishes are grouped by family (family wish first in each family block) —
     // a seeded family name should appear
     await expect(page.getByRole("table")).toContainText("The Williams Family", { timeout: 10_000 });
-    // The ID column (wish display_id) is visible by default
-    await expect(page.getByRole("columnheader", { name: "ID", exact: true })).toBeVisible();
+    // The ID column (wish display_id) is visible by default. The header is a
+    // sort button, so the th's accessible name is composed from the button's
+    // aria-label ("Sort by ID") — match the cell by its text prefix instead
+    // (same trap as admin-assigned-gifts.spec.ts).
+    await expect(page.locator("thead").getByRole("columnheader").filter({ hasText: /^ID/ })).toBeVisible();
 
     await context.close();
   });
