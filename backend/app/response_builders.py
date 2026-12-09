@@ -58,6 +58,7 @@ from app.schemas import (
     WishCardPerson,
     WishCardWish,
     WishCreate,
+    WishSponsorship,
     WishSummary,
 )
 
@@ -824,7 +825,7 @@ def build_wish_list_item(
     display_id: str | None = None,
     assigned_users: dict[int, User] | None = None,
     referrer_map: dict[int, Referrer] | None = None,
-    sponsored_family_ids: set[int] | None = None,
+    sponsored_claims: dict[int, FamilyClaim] | None = None,
 ) -> dict:
     """Build a dict suitable for WishListSummary (flat admin list view).
 
@@ -848,12 +849,13 @@ def build_wish_list_item(
     display as None); omit or pass {} when the referrer columns are not
     requested.
 
-    Pass *sponsored_family_ids* as the set of owner family ids on the page
-    that have an active (non-deleted) claim — the ``family_sponsored``
-    column is True for those families' wishes, and None only when the set
-    was not loaded (the column was not requested): the owner family id
-    (the person's family, or the wish's own family) is never missing on an
-    active wish.
+    Pass *sponsored_claims* as a pre-loaded {owner_family_id: FamilyClaim}
+    map covering the page's owner families that have an active
+    (non-deleted) claim — the ``family_sponsored`` column reports that
+    claim (id + commitment type) for those families' wishes, and None
+    otherwise (including when the map was not loaded, i.e. the column was
+    not requested): the owner family id (the person's family, or the wish's
+    own family) is never missing on an active wish.
     """
     assigned_to_name: str | None = None
     if wish.assigned_to_id is not None:
@@ -867,8 +869,9 @@ def build_wish_list_item(
         referrer = referrer_map.get(owner_family.referrer_id)
 
     owner_family_id = person.family_id if person is not None else wish.family_id
-    family_sponsored: bool | None = (
-        owner_family_id in sponsored_family_ids if owner_family_id is not None and sponsored_family_ids is not None else None
+    claim = sponsored_claims.get(owner_family_id) if owner_family_id is not None and sponsored_claims is not None else None
+    family_sponsored: WishSponsorship | None = (
+        WishSponsorship(claim_id=claim.id, commitment_type=claim.commitment_type) if claim is not None else None
     )
 
     return {

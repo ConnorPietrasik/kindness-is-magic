@@ -71,6 +71,8 @@ from app.schemas import (
     AdminClaim,
     AdminClaimListResponse,
     AdminClaimMarkPaid,
+    AdminClaimSponsor,
+    AdminClaimSponsorListResponse,
     CartCheckoutRequest,
     CartCheckoutResponse,
     CartConfirmResponse,
@@ -623,6 +625,41 @@ def list_admin_claims(
     return column_filtered_page(
         items, columns, model=AdminClaim, key="claims", total=total, page=page, page_size=page_size, always_include={"id"}
     )
+
+
+# ---------------------------------------------------------------------------
+# GET /api/admin/claims/sponsors (admin only)
+# ---------------------------------------------------------------------------
+
+
+@claims_admin_router.get("/sponsors", response_model=AdminClaimSponsorListResponse)
+def list_claim_sponsors(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+) -> dict:
+    """Distinct donors holding at least one active (non-deleted) claim.
+
+    Feeds sponsor dropdowns (e.g. the admin wish list's "Sponsored by"
+    filter). Cancelled (soft-deleted) claims don't count, and neither do
+    claims on soft-deleted families — the wish-list filter can't match those
+    families anyway, so such a donor would be a dead dropdown option. A donor
+    whose only claims are cancelled or orphaned by a deleted family is
+    excluded even though the admin claims list still shows them. Donor
+    accounts themselves are not filtered — like the claims list, a
+    soft-deleted donor with an active claim still appears. Sorted by display
+    name, case-insensitive, id as tie-breaker.
+    """
+    rows = (
+        db.query(User.id, User.display_name, User.email)
+        .join(FamilyClaim, FamilyClaim.donor_user_id == User.id)
+        .join(Family, Family.id == FamilyClaim.family_id)
+        .filter(FamilyClaim.deleted_at.is_(None), Family.deleted_at.is_(None))
+        .group_by(User.id)
+        .order_by(func.lower(User.display_name), User.id)
+        .all()
+    )
+    sponsors = [AdminClaimSponsor(user_id=user_id, display_name=display_name, email=email) for user_id, display_name, email in rows]
+    return {"sponsors": sponsors}
 
 
 # ---------------------------------------------------------------------------

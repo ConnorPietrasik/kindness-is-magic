@@ -59,6 +59,21 @@ describe("FilterSelect", () => {
     expect(screen.getByRole("combobox", { name: "Sort" })).not.toHaveClass("bg-violet-50");
   });
 
+  it("shows the disabled tooltip only while disabled", () => {
+    const props = {
+      ariaLabel: "Status filter",
+      value: "" as const,
+      onChange: () => {},
+      options: OPTIONS,
+      disabledTitle: "Pick another filter first",
+    };
+    const { rerender } = render(<FilterSelect {...props} disabled />);
+    expect(screen.getByRole("combobox", { name: "Status filter" })).toHaveAttribute("title", "Pick another filter first");
+
+    rerender(<FilterSelect {...props} />);
+    expect(screen.getByRole("combobox", { name: "Status filter" })).not.toHaveAttribute("title");
+  });
+
   it("passes the selected value to onChange", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();

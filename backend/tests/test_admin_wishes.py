@@ -761,7 +761,7 @@ class TestOwnerFamilyStateFields:
 
 
 class TestOwnerFamilySponsorship:
-    """The family_sponsored field, filter, and sort (active claim = sponsored)."""
+    """The family_sponsored field, filters, and sort (active claim = sponsored)."""
 
     def _sponsor(self, db: Session, family: Family, commitment_type: CommitmentType = CommitmentType.gifts) -> FamilyClaim:
         """Create a donor user and its active claim on *family*."""
@@ -789,8 +789,8 @@ class TestOwnerFamilySponsorship:
         return claim
 
     def test_field_reflects_active_claim_on_both_owner_paths(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
-        """Sponsored flag is True on every wish (person and family) of a claimed family."""
-        self._sponsor(db, wish_tree["family"])
+        """Every wish (person and family) of a claimed family reports the active claim."""
+        claim = self._sponsor(db, wish_tree["family"])
 
         resp = logged_in_admin.get("/api/admin/wishes")
         assert resp.status_code == 200
@@ -801,9 +801,9 @@ class TestOwnerFamilySponsorship:
         assert len(by_family["Wish Family"]) == 3
         assert len(by_family["Second Family"]) == 3
         for item in by_family["Wish Family"]:
-            assert item["family_sponsored"] is True
+            assert item["family_sponsored"] == {"claim_id": claim.id, "commitment_type": "gifts"}
         for item in by_family["Second Family"]:
-            assert item["family_sponsored"] is False
+            assert item["family_sponsored"] is None
 
     def test_soft_deleted_claim_not_sponsored(self, logged_in_admin, wish_tree, db):
         """A soft-deleted claim no longer counts as a sponsorship."""
@@ -813,7 +813,7 @@ class TestOwnerFamilySponsorship:
 
         resp = logged_in_admin.get("/api/admin/wishes")
         assert resp.status_code == 200
-        assert all(item["family_sponsored"] is False for item in resp.json()["wishes"])
+        assert all(item["family_sponsored"] is None for item in resp.json()["wishes"])
 
     def test_pending_cash_claim_is_sponsored(self, logged_in_admin, wish_tree, db):
         """The sponsorship exists from claim creation, payment pending or not."""
@@ -821,7 +821,7 @@ class TestOwnerFamilySponsorship:
 
         resp = logged_in_admin.get("/api/admin/wishes?columns=family_sponsored,family_name")
         assert resp.status_code == 200
-        assert all(item["family_sponsored"] is True for item in resp.json()["wishes"])
+        assert all(item["family_sponsored"]["commitment_type"] == "cash" for item in resp.json()["wishes"])
 
     def test_filter_family_sponsored(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
         """Opt-in filter keeps only sponsored (or only unsponsored) families' wishes."""
@@ -842,6 +842,79 @@ class TestOwnerFamilySponsorship:
         assert resp.status_code == 200
         assert resp.json()["total"] == 6
 
+    def test_filter_family_sponsored_by(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
+        """Donor-scoped filter keeps only that donor's sponsored family's wishes."""
+        claim = self._sponsor(db, wish_tree["family"])
+
+        resp = logged_in_admin.get(f"/api/admin/wishes?family_sponsored_by={claim.donor_user_id}")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 3
+        assert {w["family_name"] for w in resp.json()["wishes"]} == {"Wish Family"}
+
+        # A donor id with no claims matches nothing
+        resp = logged_in_admin.get("/api/admin/wishes?family_sponsored_by=999999")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
+
+        # A cancelled claim by that donor no longer counts
+        claim.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        resp = logged_in_admin.get(f"/api/admin/wishes?family_sponsored_by={claim.donor_user_id}")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
+
+    def test_filter_family_sponsorship_type(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
+        """Type filter keeps only families whose active claim matches the commitment type."""
+        self._sponsor(db, wish_tree["family"], commitment_type=CommitmentType.cash)
+        self._sponsor(db, second_family_with_wishes["family"], commitment_type=CommitmentType.gifts)
+
+        resp = logged_in_admin.get("/api/admin/wishes?family_sponsorship_type=cash")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 3
+        assert {w["family_name"] for w in resp.json()["wishes"]} == {"Wish Family"}
+
+        resp = logged_in_admin.get("/api/admin/wishes?family_sponsorship_type=gifts")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 3
+        assert {w["family_name"] for w in resp.json()["wishes"]} == {"Second Family"}
+
+    def test_filter_invalid_sponsorship_type_422(self, logged_in_admin, wish_tree):
+        resp = logged_in_admin.get("/api/admin/wishes?family_sponsorship_type=bogus")
+        assert resp.status_code == 422
+
+    def test_filter_sponsorship_type_combined_with_donor(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
+        """Donor and type filters AND: matching pair keeps the family, mismatching empties."""
+        cash_claim = self._sponsor(db, wish_tree["family"], commitment_type=CommitmentType.cash)
+        self._sponsor(db, second_family_with_wishes["family"], commitment_type=CommitmentType.gifts)
+
+        # Same donor, matching type → the family's wishes
+        resp = logged_in_admin.get(f"/api/admin/wishes?family_sponsored_by={cash_claim.donor_user_id}&family_sponsorship_type=cash")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 3
+        assert {w["family_name"] for w in resp.json()["wishes"]} == {"Wish Family"}
+
+        # Same donor, mismatching type → nothing (the other family belongs to another donor)
+        resp = logged_in_admin.get(f"/api/admin/wishes?family_sponsored_by={cash_claim.donor_user_id}&family_sponsorship_type=gifts")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
+
+    def test_filter_family_sponsored_with_scope_422(self, logged_in_admin, wish_tree, db):
+        """family_sponsored + a scope param is contradictory and rejected."""
+        claim = self._sponsor(db, wish_tree["family"])
+
+        for qs in (
+            f"family_sponsored=true&family_sponsored_by={claim.donor_user_id}",
+            "family_sponsored=true&family_sponsorship_type=gifts",
+            f"family_sponsored=false&family_sponsored_by={claim.donor_user_id}",
+            "family_sponsored=false&family_sponsorship_type=gifts",
+        ):
+            resp = logged_in_admin.get(f"/api/admin/wishes?{qs}")
+            assert resp.status_code == 422, f"{qs} combination should 422"
+
+        # ...but each scope alone still works
+        assert logged_in_admin.get(f"/api/admin/wishes?family_sponsored_by={claim.donor_user_id}").status_code == 200
+        assert logged_in_admin.get("/api/admin/wishes?family_sponsored=true").status_code == 200
+
     def test_sort_family_sponsored(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
         """Asc: unsponsored families first; desc flips the order."""
         self._sponsor(db, wish_tree["family"])
@@ -856,13 +929,15 @@ class TestOwnerFamilySponsorship:
 
     def test_columns_selection_family_sponsored(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
         """family_sponsored is whitelisted in the columns param."""
-        self._sponsor(db, wish_tree["family"])
+        claim = self._sponsor(db, wish_tree["family"])
 
         resp = logged_in_admin.get("/api/admin/wishes?columns=family_sponsored")
         assert resp.status_code == 200
         for item in resp.json()["wishes"]:
             assert set(item) == {"id", "type", "description", "family_id", "family_sponsored"}
-        assert {item["family_sponsored"] for item in resp.json()["wishes"]} == {True, False}
+        values = [item["family_sponsored"] for item in resp.json()["wishes"]]
+        assert {"claim_id": claim.id, "commitment_type": "gifts"} in values
+        assert None in values
 
 
 class TestOwnerResolution:

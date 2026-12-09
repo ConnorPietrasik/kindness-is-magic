@@ -14,6 +14,7 @@ import type {
   AdminCampaignCreatePayload,
   AdminCampaignRecipientsListParams,
   AdminCampaignUpdatePayload,
+  AdminClaimSponsorListResponse,
   AdminClaimsListParams,
   AdminClaimsResponse,
   AdminEmailsListParams,
@@ -968,6 +969,11 @@ export function donorFulfillClaim(claimId: number): Promise<FamilyClaimSummary> 
 export function adminListClaims(params?: AdminClaimsListParams): Promise<AdminClaimsResponse> {
   const p = params ? { ...params, columns: params.columns?.join(",") } : undefined;
   return apiGet("/api/admin/claims", p);
+}
+
+/** Admin: distinct donors with at least one active claim (sponsor dropdown options). */
+export function adminListClaimSponsors(): Promise<AdminClaimSponsorListResponse> {
+  return apiGet("/api/admin/claims/sponsors");
 }
 
 /** Admin: restore a cancelled (soft-deleted) unpaid cash claim (fresh payment window). */

@@ -291,6 +291,14 @@ export const adminZeffyUnmatchedSummary = ["adminZeffyUnmatchedSummary"] as cons
 /** Admin sponsorships list (status + pagination params passed at call site) */
 export const adminClaims = ["adminClaims"] as const;
 
+/**
+ * Admin claim sponsors (distinct donors with active claims — dropdown
+ * options). Admin-only endpoint: donor-side mutations that change the
+ * sponsor set never fetch this query, so they don't invalidate it — the
+ * admin wish list just refetches on its own staleTime.
+ */
+export const adminClaimSponsors = ["adminClaimSponsors"] as const;
+
 // ---------------------------------------------------------------------------
 // Admin — Thank-you emails (fulfilled sponsors + general-donation donors)
 // ---------------------------------------------------------------------------

@@ -7,12 +7,13 @@ helper, and the correlated aggregate subqueries behind them.
 
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import ColumnElement, String, and_, case, func, or_, select
+from sqlalchemy import ColumnElement, Select, String, and_, case, func, or_, select
 from sqlalchemy.orm import Query, aliased
 from sqlalchemy.orm.util import AliasedClass
 
 from app.config import PACIFIC_UTC_OFFSET_HOURS
 from app.models import (
+    CommitmentType,
     EmailCampaignRecipient,
     EmailPreference,
     Family,
@@ -253,22 +254,39 @@ FAMILY_WISH_INCL_DELETED = (
     select(Wish.description).where(Wish.family_id == Family.id, Wish.type == WishType.family).correlate(Family).scalar_subquery()
 )
 
-# Family ids with an active (non-deleted) claim — i.e. sponsored families.
-# At most one active claim exists per family (partial unique index), so
-# membership is unambiguous. Used by the wish list's family_sponsored
-# filter and sort field.
-ACTIVE_CLAIM_FAMILY_IDS = select(FamilyClaim.family_id).where(FamilyClaim.deleted_at.is_(None))
+
+def active_claim_family_ids(*, donor_user_id: int | None = None, commitment_type: CommitmentType | None = None) -> Select[tuple[int]]:
+    """Family ids with an active (non-deleted) claim — i.e. sponsored families.
+
+    At most one active claim exists per family (partial unique index), so
+    membership is unambiguous. Optionally scoped to a donor and/or claim
+    commitment type. Used by the wish list's family_sponsored filter and sort
+    field — the scope keywords apply to the filter only; the sort ranks by
+    any active claim.
+    """
+    stmt = select(FamilyClaim.family_id).where(FamilyClaim.deleted_at.is_(None))
+    if donor_user_id is not None:
+        stmt = stmt.where(FamilyClaim.donor_user_id == donor_user_id)
+    if commitment_type is not None:
+        stmt = stmt.where(FamilyClaim.commitment_type == commitment_type)
+    return stmt
 
 
-def owner_family_sponsored() -> ColumnElement:
+def owner_family_sponsored(*, donor_user_id: int | None = None, commitment_type: CommitmentType | None = None) -> ColumnElement:
     """Boolean expression: the wish's owner family has an active claim.
 
     The owner family id is the person's family for person wishes, the
     wish's own family for family wishes (exactly one is set per wish, so
     the coalesce is never NULL on active wishes). Requires the shared
     Person/Wish joins of the wish list query.
+
+    The keyword scopes narrow the claim that counts as sponsorship — the
+    owner family must hold an active claim by *donor_user_id* and/or with
+    the given *commitment_type* (both when given).
     """
-    return func.coalesce(Person.family_id, Wish.family_id).in_(ACTIVE_CLAIM_FAMILY_IDS)
+    return func.coalesce(Person.family_id, Wish.family_id).in_(
+        active_claim_family_ids(donor_user_id=donor_user_id, commitment_type=commitment_type)
+    )
 
 
 # ---------------------------------------------------------------------------

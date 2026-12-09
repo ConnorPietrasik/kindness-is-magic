@@ -1,6 +1,7 @@
 /** API request/response wrapper shapes derived from backend/app/schemas.py */
 
 import type {
+  CommitmentType,
   Deadline,
   EmailKind,
   EmailStatus,
@@ -96,6 +97,10 @@ export interface AdminWishesListParams extends AdminListParams {
   /** Owner-family state filters (omitted = all). */
   family_cash_only?: boolean;
   family_sponsored?: boolean;
+  /** Donor user id — keep only wishes whose owner family holds an active claim by that donor (implies sponsored). */
+  family_sponsored_by?: number;
+  /** The owner family's active claim must have this commitment type (implies sponsored). */
+  family_sponsorship_type?: CommitmentType;
   family_wish_approval_status?: string;
   // Per-column text search
   description?: string;

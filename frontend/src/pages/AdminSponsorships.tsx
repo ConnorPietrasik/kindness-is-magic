@@ -38,7 +38,7 @@ import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagi
 import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { useTableWidth } from "../hooks/useTableWidth";
 import { adminListClaims, adminRestoreClaim } from "../lib/api";
-import { adminClaims, familyWishList, publicFamilies } from "../lib/queryKeys";
+import { adminClaimSponsors, adminClaims, familyWishList, publicFamilies } from "../lib/queryKeys";
 import { route } from "../lib/routes";
 import { formatDateTime } from "../lib/utils";
 import { type AdminClaim, type AdminClaimsListParams, isPendingCash } from "../types";
@@ -140,6 +140,8 @@ export default function AdminSponsorships() {
       queryClient.invalidateQueries({ queryKey: adminClaims });
       queryClient.invalidateQueries({ queryKey: publicFamilies });
       queryClient.invalidateQueries({ queryKey: familyWishList(restored.family.id) });
+      // Restoring re-activates the sponsorship — the donor is a sponsor again
+      queryClient.invalidateQueries({ queryKey: adminClaimSponsors });
     },
   });
 

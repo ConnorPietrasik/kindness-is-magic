@@ -222,7 +222,8 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "family_referrer_notes", label: "Referrer Notes", visible: false },
     { key: "family_cash_only", label: "Cash Only", visible: false },
     // New column — hidden by default (the default-visible set is today's
-    // table). True while the family has an active sponsorship (claim).
+    // table). The family's active sponsorship (claim): a linked gift 🎁 /
+    // cash 💰 emoji pointing at the claim detail.
     { key: "family_sponsored", label: "Sponsored", visible: false },
     // The family's wish_approval_status, shown under the approval workflow names
     { key: "family_wish_approval_status", label: "Family Approval", visible: false },

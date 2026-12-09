@@ -1402,3 +1402,97 @@ class TestAdminClaimsList:
         body = test_client.get("/api/admin/claims", params={"sort": "bogus"}).json()
         # Default: newest first, like no sort at all
         assert [c["id"] for c in body["claims"]] == [claim2, claim1]
+
+
+# =========================================================================
+# Admin — claim sponsors (distinct donors with active claims)
+# =========================================================================
+
+
+class TestAdminClaimSponsors:
+    """GET /api/admin/claims/sponsors — dropdown options for sponsor filters."""
+
+    def _register_donor(self, test_client: TestClient, email: str, display_name: str) -> None:
+        resp = test_client.post(
+            "/api/auth/register-donor",
+            json={"display_name": display_name, "email": email, "password": DONOR_PASSWORD},
+        )
+        assert resp.status_code == 201, f"Expected 201, got {resp.status_code}: {resp.json()}"
+
+    def _claim_family_as_current_donor(self, test_client: TestClient, db: Session) -> int:
+        """Claim a fresh family as the logged-in donor; return the family id."""
+        data = _create_claimed_family(db)
+        resp = test_client.post(f"/api/families/{data['family'].id}/claim", json={"commitment_type": "gifts"})
+        assert resp.status_code == 201
+        return data["family"].id
+
+    def test_unauthenticated(self, test_client: TestClient, db: Session):
+        resp = test_client.get("/api/admin/claims/sponsors")
+        assert resp.status_code == 401
+
+    def test_non_admin_forbidden(self, test_client: TestClient, db: Session, admin_user):
+        self._register_donor(test_client, DONOR_EMAIL, DONOR_DISPLAY_NAME)
+        resp = test_client.get("/api/admin/claims/sponsors")
+        assert resp.status_code == 403
+
+    def test_empty(self, test_client: TestClient, db: Session, admin_user):
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/claims/sponsors")
+        assert resp.status_code == 200
+        assert resp.json() == {"sponsors": []}
+
+    def test_distinct_donors_with_details(self, test_client: TestClient, db: Session, admin_user):
+        """One entry per donor, with display name and email."""
+        self._register_donor(test_client, "zed@example.com", "Zed")
+        self._claim_family_as_current_donor(test_client, db)
+        self._register_donor(test_client, "alice@example.com", "Alice")
+        self._claim_family_as_current_donor(test_client, db)
+
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/claims/sponsors")
+        assert resp.status_code == 200
+        sponsors = resp.json()["sponsors"]
+        # Sorted by display name, case-insensitive
+        assert [(s["display_name"], s["email"]) for s in sponsors] == [("Alice", "alice@example.com"), ("Zed", "zed@example.com")]
+        assert all(isinstance(s["user_id"], int) for s in sponsors)
+
+    def test_dedupe_per_donor(self, test_client: TestClient, db: Session, admin_user):
+        """A donor with claims on several families appears once."""
+        self._register_donor(test_client, DONOR_EMAIL, DONOR_DISPLAY_NAME)
+        self._claim_family_as_current_donor(test_client, db)
+        self._claim_family_as_current_donor(test_client, db)
+
+        _admin_login(test_client)
+        sponsors = test_client.get("/api/admin/claims/sponsors").json()["sponsors"]
+        assert len(sponsors) == 1
+        assert sponsors[0]["email"] == DONOR_EMAIL
+
+    def test_cancelled_only_claims_excluded(self, test_client: TestClient, db: Session, admin_user):
+        """Donors whose only claims are cancelled (soft-deleted) are excluded."""
+        self._register_donor(test_client, DONOR_EMAIL, DONOR_DISPLAY_NAME)
+        data = _create_claimed_family(db)
+        resp = test_client.post(f"/api/families/{data['family'].id}/claim", json={"commitment_type": "gifts"})
+        assert resp.status_code == 201
+        cancel = test_client.delete(f"/api/donor/claims/{resp.json()['id']}")
+        assert cancel.status_code == 204
+
+        _admin_login(test_client)
+        sponsors = test_client.get("/api/admin/claims/sponsors").json()["sponsors"]
+        assert sponsors == []
+
+    def test_claims_on_deleted_families_excluded(self, test_client: TestClient, db: Session, admin_user):
+        """A claim on a soft-deleted family doesn't make its donor a sponsor.
+
+        The wish-list filter can't match deleted families, so such a donor
+        would be a dead dropdown option.
+        """
+        self._register_donor(test_client, DONOR_EMAIL, DONOR_DISPLAY_NAME)
+        data = _create_claimed_family(db)
+        resp = test_client.post(f"/api/families/{data['family'].id}/claim", json={"commitment_type": "gifts"})
+        assert resp.status_code == 201
+        data["family"].deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+        _admin_login(test_client)
+        sponsors = test_client.get("/api/admin/claims/sponsors").json()["sponsors"]
+        assert sponsors == []

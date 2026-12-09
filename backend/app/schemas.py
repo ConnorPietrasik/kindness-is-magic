@@ -1343,6 +1343,18 @@ class WishBatchPrintMark(BaseModel):
     wish_ids: list[int] = Field(..., min_length=1)
 
 
+class WishSponsorship(BaseModel):
+    """The active sponsorship of a wish's owner family (admin wish list).
+
+    Carries the claim id (for linking to the sponsorship) and the donor's
+    commitment type (gift vs. cash) so the list can show the sponsorship
+    kind at a glance.
+    """
+
+    claim_id: int
+    commitment_type: CommitmentType
+
+
 class WishListSummary(BaseModel):
     """Flat wish summary for the admin list view.
 
@@ -1372,9 +1384,9 @@ class WishListSummary(BaseModel):
     family_bio: str | None = None
     family_referrer_notes: str | None = None
     family_cash_only: bool | None = None
-    # True while the owner family has an active (non-deleted) claim — i.e.
-    # is sponsored.
-    family_sponsored: bool | None = None
+    # The owner family's active (non-deleted) claim, or None when the family
+    # is unsponsored (and when the column was not requested).
+    family_sponsored: WishSponsorship | None = None
     family_wish_approval_status: WishApprovalStatus | None = None
     referrer_name: str | None = None
     referrer_phone_number: str | None = None
@@ -2086,6 +2098,22 @@ class AdminClaimListResponse(BaseModel):
     page: int = 1
     page_size: int = 50
     total_pages: int = 0
+
+
+class AdminClaimSponsor(BaseModel):
+    """A donor with at least one active (non-deleted) claim.
+
+    Dropdown option for filters that narrow by sponsor (e.g. the admin wish
+    list's "Sponsored by" filter).
+    """
+
+    user_id: int
+    display_name: str
+    email: str
+
+
+class AdminClaimSponsorListResponse(BaseModel):
+    sponsors: list[AdminClaimSponsor]
 
 
 class FamilyClaimCreate(BaseModel):

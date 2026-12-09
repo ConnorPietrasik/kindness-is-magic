@@ -13,7 +13,18 @@ from sqlalchemy.orm import Session, joinedload
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.database import get_db
 from app.display_ids import compute_display_ids, wish_display_id
-from app.models import Family, FamilyClaim, Person, Referrer, User, UserRole, Wish, WishApprovalStatus, WishType
+from app.models import (
+    CommitmentType,
+    Family,
+    FamilyClaim,
+    Person,
+    Referrer,
+    User,
+    UserRole,
+    Wish,
+    WishApprovalStatus,
+    WishType,
+)
 from app.permissions import require_admin
 from app.response_builders import (
     apply_purchase_fields,
@@ -100,6 +111,8 @@ def list_wishes(
     wish_type: WishType | None = Query(None),
     family_cash_only: bool | None = Query(None),
     family_sponsored: bool | None = Query(None),
+    family_sponsored_by: int | None = Query(None),
+    family_sponsorship_type: CommitmentType | None = Query(None),
     family_wish_approval_status: WishApprovalStatus | None = Query(None),
     columns: str | None = Query(None),
     sort: str | None = Query(None),
@@ -270,9 +283,21 @@ def list_wishes(
         query = query.filter(or_(Family.cash_only == family_cash_only, DIRECT_FAMILY.cash_only == family_cash_only))
     # Sponsored = the owner family holds an active (non-deleted) claim; the
     # filter is opt-in (omitted = all), so the page decides the default.
+    # ``family_sponsored_by`` / ``family_sponsorship_type`` narrow which
+    # claim counts (donor and/or commitment type) and imply sponsored, so
+    # combining them with an explicit ``family_sponsored`` is contradictory
+    # (``false`` could never match, ``true`` is redundant) — reject it.
+    if family_sponsored is not None and (family_sponsored_by is not None or family_sponsorship_type is not None):
+        raise HTTPException(
+            status_code=422,
+            detail="family_sponsored cannot be combined with family_sponsored_by or family_sponsorship_type",
+        )
     if family_sponsored is not None:
         sponsored = owner_family_sponsored()
         query = query.filter(sponsored if family_sponsored else ~sponsored)
+    if family_sponsored_by is not None or family_sponsorship_type is not None:
+        sponsored = owner_family_sponsored(donor_user_id=family_sponsored_by, commitment_type=family_sponsorship_type)
+        query = query.filter(sponsored)
     if family_wish_approval_status is not None:
         query = query.filter(
             or_(
@@ -334,30 +359,26 @@ def list_wishes(
                 referrer_map = {
                     r.id: r for r in db.query(Referrer).filter(Referrer.id.in_(owner_referrer_ids), Referrer.deleted_at.is_(None)).all()
                 }
-        # Batch-collect the page's sponsored owner families (conditional):
-        # owner family ids holding an active (non-deleted) claim. None when
-        # the column wasn't requested — the builder reports the column as
-        # None (stripped from the response before it ships).
-        sponsored_family_ids: set[int] | None = None
+        # Batch-collect the page's active claims (conditional): owner family
+        # ids holding an active (non-deleted) claim, mapped to the claim.
+        # None when the column wasn't requested — the builder reports the
+        # column as None (stripped from the response before it ships).
+        sponsored_claims: dict[int, FamilyClaim] | None = None
         if cols.needs("family_sponsored"):
-            sponsored_family_ids = set()
+            sponsored_claims = {}
             owner_family_ids: set[int] = set()
             for w in wishes_with_context:
                 fam_id = w.person.family_id if w.person is not None else w.family_id
                 if fam_id is not None:
                     owner_family_ids.add(fam_id)
             if owner_family_ids:
-                sponsored_family_ids = {
-                    c.family_id
-                    for c in db.query(FamilyClaim)
-                    .filter(FamilyClaim.family_id.in_(owner_family_ids), FamilyClaim.deleted_at.is_(None))
-                    .all()
-                }
+                for c in db.query(FamilyClaim).filter(FamilyClaim.family_id.in_(owner_family_ids), FamilyClaim.deleted_at.is_(None)).all():
+                    sponsored_claims[c.family_id] = c
     else:
         wishes_with_context = []
         assigned_users = {}
         referrer_map = {}
-        sponsored_family_ids = None
+        sponsored_claims = None
 
     # Batch-compute wish display ids (owner's flat display id + type suffix)
     # from the joinedload query's objects — the ones items are built from.
@@ -384,7 +405,7 @@ def list_wishes(
                 display_id=wish_display_map.get(w.id),
                 assigned_users=assigned_users,
                 referrer_map=referrer_map,
-                sponsored_family_ids=sponsored_family_ids,
+                sponsored_claims=sponsored_claims,
             )
         )
         for w in wishes_with_context

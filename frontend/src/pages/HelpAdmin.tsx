@@ -214,7 +214,9 @@ export default function HelpAdmin() {
               <p>
                 Wishes is the full list of every request in the program, one row per wish, across all families. It is the best place to see
                 the shopping workload at a glance. Wishes from sponsored families (an active sponsorship on the family) are hidden from this
-                list by default — check <strong>Show sponsored</strong> above the table to include them.
+                list by default — the <strong>Sponsored by</strong> filter above the table switches between unsponsored, any, or a single
+                sponsor, and <strong>Sponsorship type</strong> narrows to gift or cash commitments. The <strong>Sponsored</strong> column
+                (hidden by default) marks each sponsored wish with a linked gift 🎁 or cash 💰 icon that opens the sponsorship.
               </p>
               <HelpImage
                 src={adminWishes}

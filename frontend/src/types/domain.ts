@@ -308,6 +308,12 @@ export interface WishCardWish extends DonorWishSummary {
   printed_at: string | null;
 }
 
+/** The owner family's active sponsorship (claim), as carried on a wish-list row. */
+export interface WishSponsorship {
+  claim_id: number;
+  commitment_type: CommitmentType;
+}
+
 /** Mirrors WishListSummary — wish with person/family/assignee context for admin list.
  *
  * Person-wish rows resolve their family/referrer through the person; family-wish
@@ -346,8 +352,8 @@ export interface WishListSummary {
   family_referrer_notes: string | null;
   /** Null when the owner family doesn't exist (or the column is filtered out). */
   family_cash_only: boolean | null;
-  /** True while the owner family has an active sponsorship (claim). Null when the column is filtered out (or the owner family can't be resolved). */
-  family_sponsored: boolean | null;
+  /** The owner family's active sponsorship (claim) — id + commitment type; null when unsponsored (or the column is filtered out). */
+  family_sponsored: WishSponsorship | null;
   /** Null when the owner family doesn't exist (or the column is filtered out). */
   family_wish_approval_status: WishApprovalStatus | null;
   /** Null when the owner family has no referrer (or it is soft-deleted). */
@@ -1093,6 +1099,18 @@ export interface AdminClaimsResponse {
   page: number;
   page_size: number;
   total_pages: number;
+}
+
+/** A donor with at least one active (non-deleted) claim — dropdown option for sponsor filters. */
+export interface AdminClaimSponsor {
+  user_id: number;
+  display_name: string;
+  email: string;
+}
+
+/** Envelope for the admin claim-sponsors list. */
+export interface AdminClaimSponsorListResponse {
+  sponsors: AdminClaimSponsor[];
 }
 
 // ---------------------------------------------------------------------------

@@ -15,6 +15,10 @@ interface FilterSelectProps<T extends string> {
    * there would suggest data is being hidden out.
    */
   tint?: boolean;
+  /** Greyed-out and inert — e.g. when another filter makes this one inapplicable. */
+  disabled?: boolean;
+  /** Tooltip shown while disabled — explains why the control is inert. */
+  disabledTitle?: string;
 }
 
 /**
@@ -22,15 +26,27 @@ interface FilterSelectProps<T extends string> {
  * ClearViewButton resets). Tints violet while the selection differs from the
  * default (first) option, so active filters stand out at a glance.
  */
-export function FilterSelect<T extends string>({ value, onChange, options, ariaLabel, className = "", tint = true }: FilterSelectProps<T>) {
+export function FilterSelect<T extends string>({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+  className = "",
+  tint = true,
+  disabled = false,
+  disabledTitle,
+}: FilterSelectProps<T>) {
+  const controlClasses = filterControlClasses(tint && value !== (options[0]?.value ?? ""));
   return (
     <select
       aria-label={ariaLabel}
       value={value}
       onChange={(e) => onChange(e.target.value as T)}
-      className={`${className} rounded-lg border px-3 py-2 text-sm outline-none transition-colors focus:ring-2 ${filterControlClasses(
-        tint && value !== (options[0]?.value ?? "")
-      )}`}
+      disabled={disabled}
+      title={disabled ? disabledTitle : undefined}
+      className={`${className} rounded-lg border px-3 py-2 text-sm outline-none transition-colors focus:ring-2 ${controlClasses}${
+        disabled ? " cursor-not-allowed opacity-50" : ""
+      }`}
     >
       {options.map((option) => (
         <option key={option.value} value={option.value}>

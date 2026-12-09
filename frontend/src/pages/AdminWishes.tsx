@@ -6,8 +6,10 @@
  * selection.
  *
  * Wishes of sponsored families (an active sponsorship/claim on the family)
- * are hidden by default; the "Show sponsored" checkbox (persisted with the
- * view) reveals them and the Sponsored column flags them.
+ * are hidden by default; the "Sponsored by" dropdown (persisted with the
+ * view) switches between unsponsored, any, or a single sponsor, and a
+ * "Sponsorship type" dropdown narrows to gift or cash claims. The
+ * Sponsored column links each sponsorship (gift 🎁 / cash 💰).
  *
  * In the default grouped sort, each family block begins with its family
  * wish — that row gets a dark top border so family starts read at a glance.
@@ -59,6 +61,7 @@ import { useTableWidth } from "../hooks/useTableWidth";
 import {
   adminBatchAssignWishes,
   adminGetWish,
+  adminListClaimSponsors,
   adminListWishes,
   adminMarkPrinted,
   adminMarkPurchased,
@@ -66,7 +69,7 @@ import {
   adminUnmarkPurchased,
   adminUpdateWish,
 } from "../lib/api";
-import { adminPackingSlips, adminWishCards, adminWishDetail, adminWishes } from "../lib/queryKeys";
+import { adminClaimSponsors, adminPackingSlips, adminWishCards, adminWishDetail, adminWishes } from "../lib/queryKeys";
 import { ROUTES, route } from "../lib/routes";
 import { formatDateTime, formatDay, normalizeUpdatePayload } from "../lib/utils";
 import {
@@ -107,6 +110,12 @@ const WISH_APPROVAL_STATUS_FILTERS: FilterSelectOption[] = [
     label: WISH_APPROVAL_STATUS_LABELS[level],
   })),
 ];
+const SPONSORSHIP_TYPE_FILTERS: FilterSelectOption[] = [
+  // The caption above the select already says "Sponsorship type"
+  { value: "", label: "Any" },
+  { value: "gifts", label: "Gift commitment" },
+  { value: "cash", label: "Cash commitment" },
+];
 
 interface AdminWishesView {
   assignedTo: number | null;
@@ -115,7 +124,10 @@ interface AdminWishesView {
   wishType: string;
   cashOnly: string;
   approvalStatus: string;
-  showSponsored: boolean;
+  /** "none" (default, unsponsored) | "any" | sponsor user id as string. */
+  sponsoredBy: string;
+  /** "" (any) | "gifts" | "cash". */
+  sponsorshipType: string;
   sortField: string;
   search: string;
   columnSearch: Record<string, string>;
@@ -128,7 +140,8 @@ const DEFAULT_VIEW: AdminWishesView = {
   wishType: "",
   cashOnly: "all",
   approvalStatus: "",
-  showSponsored: false,
+  sponsoredBy: "none",
+  sponsorshipType: "",
   sortField: "",
   search: "",
   columnSearch: {},
@@ -202,6 +215,11 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
     const field = r.sortField.startsWith("-") ? r.sortField.slice(1) : r.sortField;
     if ((WISH_SORT_FIELDS as readonly string[]).includes(field)) sortField = r.sortField;
   }
+  // "none" is the default; otherwise "any" or a sponsor user id (> 0, no user has id 0)
+  const sponsoredBy =
+    r.sponsoredBy === "any" || (typeof r.sponsoredBy === "string" && Number.isInteger(Number(r.sponsoredBy)) && Number(r.sponsoredBy) > 0)
+      ? r.sponsoredBy
+      : undefined;
   return {
     // 0 is the unassigned sentinel (no user has id 0)
     assignedTo: typeof r.assignedTo === "number" && Number.isInteger(r.assignedTo) && r.assignedTo >= 0 ? r.assignedTo : null,
@@ -210,7 +228,14 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
     wishType: (WISH_TYPES as readonly string[]).includes(r.wishType as string) ? (r.wishType as string) : undefined,
     cashOnly: (CASH_ONLY_VALUES as readonly string[]).includes(r.cashOnly as string) ? (r.cashOnly as string) : undefined,
     approvalStatus: (APPROVAL_VALUES as readonly string[]).includes(r.approvalStatus as string) ? (r.approvalStatus as string) : undefined,
-    showSponsored: typeof r.showSponsored === "boolean" ? r.showSponsored : undefined,
+    sponsoredBy,
+    // The sponsorship type only applies to sponsored families — with
+    // sponsoredBy resolving to "none" (unset or explicit), the combination is
+    // contradictory (the backend rejects it), so drop the saved type.
+    sponsorshipType:
+      sponsoredBy !== undefined && sponsoredBy !== "none" && (r.sponsorshipType === "gifts" || r.sponsorshipType === "cash")
+        ? r.sponsorshipType
+        : undefined,
     sortField,
     search: typeof r.search === "string" ? r.search : undefined,
     columnSearch: Object.keys(columnSearch).length > 0 ? columnSearch : undefined,
@@ -233,6 +258,42 @@ export default function AdminWishes() {
   const pagination = usePagination({ storageKey: "adminWishes" });
   const queryClient = useQueryClient();
   const toast = useToast();
+
+  // Sponsor options for the "Sponsored by" filter — donors with an active claim
+  const sponsorsQuery = useQuery({ queryKey: adminClaimSponsors, queryFn: adminListClaimSponsors });
+  const sponsoredByOptions = useMemo<FilterSelectOption[]>(() => {
+    const sponsors = sponsorsQuery.data?.sponsors ?? [];
+    const options: FilterSelectOption[] = [
+      { value: "none", label: "Unsponsored" },
+      { value: "any", label: "Any" },
+      ...sponsors.map((s) => ({ value: String(s.user_id), label: `${s.display_name} (${s.email})` })),
+    ];
+    // A failed fetch can't confirm a saved sponsor id — render it as an
+    // explicit option so the select doesn't sit blank while the hidden
+    // filter stays active (the value is kept on error, not dropped).
+    const savedIsSponsorId =
+      view.sponsoredBy !== "none" && view.sponsoredBy !== "any" && !sponsors.some((s) => String(s.user_id) === view.sponsoredBy);
+    if (sponsorsQuery.isError && savedIsSponsorId) {
+      options.push({ value: view.sponsoredBy, label: "Sponsors unavailable" });
+    }
+    return options;
+  }, [sponsorsQuery.data, sponsorsQuery.isError, view.sponsoredBy]);
+
+  // A saved "Sponsored by" sponsor id can point at a donor that's since lost
+  // every claim — drop it once the sponsor list loads, so the select can't
+  // sit blank with an invisible active filter. A failed sponsors fetch is NOT
+  // evidence the sponsor is gone — keep the value. "none"/"any" are not
+  // sponsor ids — never drop them. Falling back to "none" also clears the
+  // sponsorship type: unsponsored families can't have a gift/cash claim.
+  useEffect(() => {
+    if (sponsorsQuery.isLoading || sponsorsQuery.isError) return;
+    const sponsorIds = new Set((sponsorsQuery.data?.sponsors ?? []).map((s) => String(s.user_id)));
+    setView((prev) =>
+      prev.sponsoredBy !== "none" && prev.sponsoredBy !== "any" && !sponsorIds.has(prev.sponsoredBy)
+        ? { ...prev, sponsoredBy: "none", sponsorshipType: "" }
+        : prev
+    );
+  }, [sponsorsQuery.data, sponsorsQuery.isLoading, sponsorsQuery.isError, setView]);
 
   // Debounce search so the list doesn't refetch on every keystroke
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
@@ -267,7 +328,8 @@ export default function AdminWishes() {
     view.wishType !== "" ||
     view.cashOnly !== "all" ||
     view.approvalStatus !== "" ||
-    view.showSponsored ||
+    view.sponsoredBy !== "none" ||
+    view.sponsorshipType !== "" ||
     view.sortField !== "" ||
     view.search !== "" ||
     Object.values(view.columnSearch).some((v) => v !== "") ||
@@ -333,9 +395,21 @@ export default function AdminWishes() {
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       printed: view.printed !== "all" ? view.printed : undefined,
       family_cash_only: view.cashOnly === "true" ? true : view.cashOnly === "false" ? false : undefined,
-      // Sponsored families' wishes are hidden by default; the checkbox lifts
-      // the filter (omitted = all).
-      family_sponsored: view.showSponsored ? undefined : false,
+      // Sponsored families' wishes are hidden by default. The dropdown picks
+      // the filter: "none" → unsponsored only, "any" → no filter (both
+      // omitted), a sponsor id → that donor's claims only. A sponsor id
+      // implies sponsored, so family_sponsored is not sent alongside it. The
+      // type filter rides along only for sponsored selections — the UI never
+      // lets a type be set alongside "none" (the select is disabled and
+      // switching to "none" clears it), so the rejected combination can't go out.
+      family_sponsored: view.sponsoredBy === "none" ? false : undefined,
+      family_sponsored_by: view.sponsoredBy !== "none" && view.sponsoredBy !== "any" ? Number(view.sponsoredBy) : undefined,
+      family_sponsorship_type:
+        view.sponsoredBy === "none"
+          ? undefined
+          : view.sponsorshipType === "gifts" || view.sponsorshipType === "cash"
+            ? view.sponsorshipType
+            : undefined,
       family_wish_approval_status: view.approvalStatus || undefined,
       search: debouncedSearch || undefined,
       wish_type: view.wishType || undefined,
@@ -349,7 +423,8 @@ export default function AdminWishes() {
       view.purchased,
       view.printed,
       view.cashOnly,
-      view.showSponsored,
+      view.sponsoredBy,
+      view.sponsorshipType,
       view.approvalStatus,
       debouncedSearch,
       view.wishType,
@@ -631,22 +706,33 @@ export default function AdminWishes() {
               />
             </FilterField>
 
-            {/* Sponsored families' wishes are hidden by default — the checkbox is its own
-              caption ("Show sponsored"), so it needs no FilterField label of its own */}
-            <div className="self-end pb-2">
-              <label className="flex cursor-pointer select-none items-center gap-2 whitespace-nowrap text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={view.showSponsored}
-                  onChange={(e) => {
-                    setView((v) => ({ ...v, showSponsored: e.target.checked }));
-                    resetPage();
-                  }}
-                  className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500"
-                />
-                Show sponsored
-              </label>
-            </div>
+            <FilterField label="Sponsored by">
+              <FilterSelect
+                ariaLabel="Sponsored by filter"
+                value={view.sponsoredBy}
+                onChange={(sponsoredBy) => {
+                  // Unsponsored means no claim, so no commitment type can apply:
+                  // clear it (visibly) and disable its select below.
+                  setView((v) => ({ ...v, sponsoredBy, sponsorshipType: sponsoredBy === "none" ? "" : v.sponsorshipType }));
+                  resetPage();
+                }}
+                options={sponsoredByOptions}
+              />
+            </FilterField>
+
+            <FilterField label="Sponsorship type">
+              <FilterSelect
+                ariaLabel="Sponsorship type filter"
+                value={view.sponsorshipType}
+                onChange={(sponsorshipType) => {
+                  setView((v) => ({ ...v, sponsorshipType }));
+                  resetPage();
+                }}
+                options={SPONSORSHIP_TYPE_FILTERS}
+                disabled={view.sponsoredBy === "none"}
+                disabledTitle={'Unsponsored families have no sponsorship — pick a "Sponsored by" filter first'}
+              />
+            </FilterField>
           </TableToolbar>
 
           {/* Bulk actions */}
@@ -752,9 +838,22 @@ export default function AdminWishes() {
                     family_sponsored: (
                       <Td>
                         {w.family_sponsored ? (
-                          <span title="Sponsored" role="img" aria-label="Sponsored">
-                            💝
-                          </span>
+                          <Link
+                            to={route.donorClaimDetail(w.family_sponsored.claim_id)}
+                            title={
+                              w.family_sponsored.commitment_type === "gifts"
+                                ? "Gift-sponsored — view sponsorship"
+                                : "Cash-sponsored — view sponsorship"
+                            }
+                            className="hover:underline"
+                          >
+                            <span
+                              role="img"
+                              aria-label={w.family_sponsored.commitment_type === "gifts" ? "Gift-sponsored" : "Cash-sponsored"}
+                            >
+                              {w.family_sponsored.commitment_type === "gifts" ? "🎁" : "💰"}
+                            </span>
+                          </Link>
                         ) : (
                           <span className="text-xs text-gray-400">—</span>
                         )}
