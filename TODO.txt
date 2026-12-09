@@ -1,6 +1,4 @@
-Add explicit sorting by ID for admin wishes page
 Either add full email capabilities or at least a notification whenever the email receives one
-Set a cutoff for the "email thanking" stuff; only ones past Nov 1 2026 should be shown.
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page
 Add a flag + link for the family pages to see the sponsorship
 Admin sponsorship list make names the default instead of emails

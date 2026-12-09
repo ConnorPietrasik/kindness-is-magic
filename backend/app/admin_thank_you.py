@@ -20,6 +20,12 @@ All endpoints are guarded with ``require_admin``.
     "seen" state is NOT filtered — it is the reconciliation page's
     "no action needed" acknowledgment, not a candidate signal.
 
+  Only donations on or after ``THANK_YOU_DONATION_CUTOFF`` (config) count:
+  the cutoff prunes individual donations, so a donor who gave both before
+  and after it still appears — with counts and totals covering only the
+  in-window donations — while a donor whose every donation predates the
+  cutoff is not a candidate at all.
+
   Standard page envelope, ``columns`` supported. Local read — works
   unconfigured.
 * ``POST /thanked`` / ``POST /unthanked`` — the per-donor thanked state
@@ -40,6 +46,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
+from app.config import THANK_YOU_DONATION_CUTOFF
 from app.database import get_db
 from app.models import DonorThank, Family, FamilyClaim, User, ZeffyPaymentRecord
 from app.permissions import require_admin
@@ -80,8 +87,8 @@ _EPOCH_MIN = datetime.min.replace(tzinfo=timezone.utc)
 
 
 def _fulfilled_claim_rows(db: Session):
-    """One row per fulfilled active claim: donor (email, display name),
-    family name, fulfillment time — oldest first.
+    """One row per fulfilled active claim on or after the donation cutoff:
+    donor (email, display name), family name, fulfillment time — oldest first.
 
     Deliberate exceptions to the soft-delete rule: the donor account and
     the family are read even when soft-deleted — the claim is the
@@ -97,22 +104,27 @@ def _fulfilled_claim_rows(db: Session):
         )
         .join(User, User.id == FamilyClaim.donor_user_id)
         .join(Family, Family.id == FamilyClaim.family_id)
-        .filter(FamilyClaim.deleted_at.is_(None), FamilyClaim.fulfilled_at.isnot(None))
+        .filter(
+            FamilyClaim.deleted_at.is_(None),
+            FamilyClaim.fulfilled_at.isnot(None),
+            FamilyClaim.fulfilled_at >= THANK_YOU_DONATION_CUTOFF,
+        )
         .order_by(FamilyClaim.fulfilled_at, FamilyClaim.id)
         .all()
     )
 
 
 def _general_donation_rows(db: Session):
-    """One row per candidate general-donation payment: lowercased buyer
-    email, buyer name, amount, Zeffy time — oldest first.
+    """One row per candidate general-donation payment on or after the
+    donation cutoff: lowercased buyer email, buyer name, amount, Zeffy time
+    — oldest first.
 
     Candidate = a buyer email is present, the payment id is stored on no
     live claim (same match semantics as the Zeffy reconciliation — a
-    soft-deleted claim does not count), and the payment is not fully
-    refunded (a partial refund is still a donation). The mirror's
-    ``buyer_email`` is stored as received, so the grouping key is
-    lowercased here.
+    soft-deleted claim does not count), the payment is not fully refunded
+    (a partial refund is still a donation), and it is within the cutoff
+    window. The mirror's ``buyer_email`` is stored as received, so the
+    grouping key is lowercased here.
     """
     live_payment_ids = db.query(FamilyClaim.zeffy_payment_id).filter(
         FamilyClaim.deleted_at.is_(None),
@@ -129,6 +141,7 @@ def _general_donation_rows(db: Session):
             ZeffyPaymentRecord.buyer_email.isnot(None),
             ZeffyPaymentRecord.refund_status != "full",
             ZeffyPaymentRecord.payment_id.notin_(live_payment_ids),
+            ZeffyPaymentRecord.created_at >= THANK_YOU_DONATION_CUTOFF,
         )
         .order_by(ZeffyPaymentRecord.created_at, ZeffyPaymentRecord.id)
         .all()
@@ -231,18 +244,20 @@ def _sort_key(candidate: dict, thanks: DonorThank | None, field: str):
 
 def _is_current_candidate(db: Session, email: str) -> bool:
     """Whether a lowercased *email* is a current candidate — the list's own
-    two candidate definitions (an active fulfilled claim on an account with
-    this email, or a candidate general-donation payment under it), checked
-    with targeted queries instead of re-running the list page's full row
-    scans. The filters intentionally mirror :func:`_fulfilled_claim_rows`
-    and :func:`_general_donation_rows` so the mark endpoints can't drift
-    from what the list shows."""
+    two candidate definitions (an active fulfilled claim on or after the
+    donation cutoff on an account with this email, or a candidate
+    general-donation payment within the cutoff under it), checked with
+    targeted queries instead of re-running the list page's full row scans.
+    The filters intentionally mirror :func:`_fulfilled_claim_rows` and
+    :func:`_general_donation_rows` (cutoff included) so the mark endpoints
+    can't drift from what the list shows."""
     has_claim = (
         db.query(FamilyClaim.id)
         .join(User, User.id == FamilyClaim.donor_user_id)
         .filter(
             FamilyClaim.deleted_at.is_(None),
             FamilyClaim.fulfilled_at.isnot(None),
+            FamilyClaim.fulfilled_at >= THANK_YOU_DONATION_CUTOFF,
             func.lower(User.email) == email,
         )
         .first()
@@ -260,6 +275,7 @@ def _is_current_candidate(db: Session, email: str) -> bool:
             func.lower(ZeffyPaymentRecord.buyer_email) == email,
             ZeffyPaymentRecord.refund_status != "full",
             ZeffyPaymentRecord.payment_id.notin_(live_payment_ids),
+            ZeffyPaymentRecord.created_at >= THANK_YOU_DONATION_CUTOFF,
         )
         .first()
         is not None

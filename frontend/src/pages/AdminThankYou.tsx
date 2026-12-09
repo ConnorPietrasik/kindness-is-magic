@@ -2,8 +2,9 @@
  * Admin — Thank-You Emails
  *
  * The donors owed a personal thank-you: sponsors with fulfilled
- * sponsorships, plus people who gave through the general donation link
- * (campaign payments not tied to a sponsorship). Each row offers a
+ * sponsorships since Nov 1, 2026, plus people who gave through the general
+ * donation link (campaign payments not tied to a sponsorship) since then.
+ * Each row offers a
  * personalized draft — the shared email composer opens pre-filled and a
  * successful send auto-marks the donor thanked — and a manual
  * "Mark thanked" / "Mark unthanked" for out-of-band thanking (a card in
@@ -298,8 +299,9 @@ export default function AdminThankYou() {
 
           {/* Info note */}
           <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
-            Sponsors whose sponsorships are fulfilled, plus people who gave through the general donation link. Draft a personalized
-            thank-you from any row — sending it marks the donor as thanked — or use “Mark thanked” when you thanked them out-of-band.
+            Sponsors whose sponsorships were fulfilled since Nov 1, 2026, plus people who gave through the general donation link since then.
+            Draft a personalized thank-you from any row — sending it marks the donor as thanked — or use “Mark thanked” when you thanked
+            them out-of-band.
           </div>
 
           {/* Table */}

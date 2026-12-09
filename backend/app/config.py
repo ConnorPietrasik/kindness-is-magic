@@ -5,6 +5,7 @@ imported wherever needed.
 """
 
 import os
+from datetime import datetime, timedelta, timezone
 
 # Base URL for the application (used in emails, CORS, redirect links).
 # Trailing slash is stripped: CORSMiddleware compares origins by exact string
@@ -100,6 +101,18 @@ ZEFFY_WEBHOOK_SECRET = os.environ.get("ZEFFY_WEBHOOK_SECRET", "")
 # so the filters bucket by the same day the rows display in).
 # ---------------------------------------------------------------------------
 PACIFIC_UTC_OFFSET_HOURS = -8
+
+# ---------------------------------------------------------------------------
+# Thank-you list cutoff
+#
+# The admin thank-you-emails section only considers donations made on or
+# after this day (inclusive) — claims by ``fulfilled_at``, general-donation
+# payments by the Zeffy mirror's ``created_at``. The start of that Pacific
+# calendar day, per the day convention above. Applied per-donation in
+# admin_thank_you.py: a donor's aggregates count only in-window donations,
+# and a donor whose every donation predates the cutoff is not a candidate.
+# ---------------------------------------------------------------------------
+THANK_YOU_DONATION_CUTOFF = datetime(2026, 11, 1, tzinfo=timezone(timedelta(hours=PACIFIC_UTC_OFFSET_HOURS)))
 
 # ---------------------------------------------------------------------------
 # Event deadline enforcement timing

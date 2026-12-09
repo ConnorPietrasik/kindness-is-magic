@@ -24,9 +24,12 @@ from app.models import (
 )
 from app import zeffy
 from app.auth import get_password_hash
+from app.config import THANK_YOU_DONATION_CUTOFF
 from tests.conftest import login_as, make_family
 
 NOW = datetime.now(timezone.utc)
+# A donation just before the cutoff — excluded from the thank-you population.
+BEFORE = THANK_YOU_DONATION_CUTOFF - timedelta(days=1)
 
 
 # ---------------------------------------------------------------------------
@@ -354,6 +357,73 @@ class TestListCandidates:
         assert item["claim_count"] == 2
         assert item["claim_family_names"] == ["The Firsts", "The Seconds"]  # fulfillment order
         assert item["latest_fulfilled_at"] is not None
+
+
+# ---------------------------------------------------------------------------
+# Donation cutoff — only donations on/after THANK_YOU_DONATION_CUTOFF count
+# ---------------------------------------------------------------------------
+
+
+class TestDonationCutoff:
+    def test_pre_cutoff_claim_excluded(self, test_client: TestClient, admin_user, db: Session):
+        donor = _donor(db, "old-claim@test.com")
+        _claim(db, donor, _family(db, "The Oldest"), fulfilled=BEFORE)
+        _login_admin(test_client)
+
+        assert test_client.get("/api/admin/thank-you").json()["total"] == 0
+
+    def test_claim_at_cutoff_included(self, test_client: TestClient, admin_user, db: Session):
+        """The cutoff day is inclusive."""
+        donor = _donor(db, "edge-claim@test.com")
+        _claim(db, donor, _family(db, "The Edges"), fulfilled=THANK_YOU_DONATION_CUTOFF)
+        _login_admin(test_client)
+
+        body = test_client.get("/api/admin/thank-you").json()
+        assert body["total"] == 1
+        assert body["donors"][0]["email"] == "edge-claim@test.com"
+
+    def test_pre_cutoff_payment_excluded(self, test_client: TestClient, admin_user, db: Session):
+        _payment(db, "old-gen", "old-gen@test.com", name="Old Giver", created=BEFORE)
+        _login_admin(test_client)
+
+        assert test_client.get("/api/admin/thank-you").json()["total"] == 0
+
+    def test_payment_at_cutoff_included(self, test_client: TestClient, admin_user, db: Session):
+        _payment(db, "edge-gen", "edge-gen@test.com", name="Edge Giver", created=THANK_YOU_DONATION_CUTOFF)
+        _login_admin(test_client)
+
+        body = test_client.get("/api/admin/thank-you").json()
+        assert body["total"] == 1
+        assert body["donors"][0]["email"] == "edge-gen@test.com"
+
+    def test_mixed_donor_counts_only_in_window(self, test_client: TestClient, admin_user, db: Session):
+        """A donor who gave before and after the cutoff still appears — with
+        counts and totals covering only the in-window donations."""
+        donor = _donor(db, "mixed@test.com", "Mixed Donor")
+        _claim(db, donor, _family(db, "The Olds"), fulfilled=BEFORE)
+        _claim(db, donor, _family(db, "The News"), fulfilled=NOW)
+        _payment(db, "mix-old", "mixed@test.com", name="Mixed Donor", amount_cents=70_000, created=BEFORE)
+        _payment(db, "mix-new", "mixed@test.com", name="Mixed Donor", amount_cents=20_000, created=NOW)
+        _login_admin(test_client)
+
+        body = test_client.get("/api/admin/thank-you").json()
+        assert body["total"] == 1
+        item = body["donors"][0]
+        assert item["source"] == "both"
+        assert item["claim_count"] == 1
+        assert item["claim_family_names"] == ["The News"]
+        assert item["general_payment_count"] == 1
+        assert item["general_total_cents"] == 20_000
+
+    def test_pre_cutoff_only_donor_not_markable(self, test_client: TestClient, admin_user, db: Session):
+        """The mark endpoint mirrors the list: a donor whose every donation
+        predates the cutoff is not a current candidate."""
+        donor = _donor(db, "stale@test.com")
+        _claim(db, donor, _family(db, "The Stales"), fulfilled=BEFORE)
+        _login_admin(test_client)
+
+        resp = test_client.post("/api/admin/thank-you/thanked", json={"email": "stale@test.com"})
+        assert resp.status_code == 404
 
 
 # ---------------------------------------------------------------------------

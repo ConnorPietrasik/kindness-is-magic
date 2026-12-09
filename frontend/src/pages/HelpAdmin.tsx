@@ -386,8 +386,9 @@ export default function HelpAdmin() {
           body: (
             <>
               <p>
-                After an event, this page collects everyone who is owed a personal thank-you: sponsors whose sponsorships are fulfilled,
-                plus the people who gave through the general donation link. Each donor appears once, even if they did both.
+                After an event, this page collects everyone who is owed a personal thank-you: sponsors whose sponsorships were fulfilled
+                since Nov 1, 2026, plus the people who gave through the general donation link since then. Each donor appears once, even if
+                they did both.
               </p>
               <HelpImage
                 src={adminThankYou}
