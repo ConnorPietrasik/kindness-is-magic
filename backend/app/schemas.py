@@ -2185,7 +2185,7 @@ class AdminClaimSponsor(BaseModel):
     """A donor with at least one active (non-deleted) claim.
 
     Dropdown option for filters that narrow by sponsor (e.g. the admin wish
-    list's "Sponsored by" filter).
+    list's "Sponsorship" filter).
     """
 
     user_id: int

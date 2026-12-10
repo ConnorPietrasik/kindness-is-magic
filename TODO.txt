@@ -1,3 +1,5 @@
+Make marking purchased not change the assigned owner; a purchaser doesn't want to mark stuff themselves so the admin did it
+Improve the email reading init efficiency
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page
 Check the google advertising thingy - checked, and it looks like the main /home stuff needs a bunch more added on
 A nice tablet mode or similar to easily mark gifts as arrived from sponsors
@@ -15,3 +17,4 @@ NEXT SEASON - Hash reset / session tokens
 NEXT SEASON - A separate pet wish category so they only get one
 NEXT SEASON - Allow users to have multiple roles; for example, a referrer that is also a purchaser (admin-set only)
 NEXT SEASON - Change "given name" to "first name"
+NEXT SEASON - Referrer part of ID changed to a letter instead of a number

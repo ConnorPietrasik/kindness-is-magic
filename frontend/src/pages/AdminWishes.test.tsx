@@ -202,7 +202,7 @@ const wrapWithPrintRoute = () => {
 
 describe("AdminWishes", () => {
   beforeEach(() => {
-    // Default: no sponsors for the "Sponsored by" dropdown (individual tests
+    // Default: no sponsors for the "Sponsorship" dropdown (individual tests
     // re-spy when they need options)
     vi.spyOn(api, "adminListClaimSponsors").mockResolvedValue({ sponsors: [] });
   });
@@ -1806,9 +1806,9 @@ describe("AdminWishes", () => {
       expect(screen.getByText("Alice")).toBeInTheDocument();
     });
 
-    // The "Sponsored by" select defaults to "Unsponsored" and the list
+    // The "Sponsorship" select defaults to "Unsponsored" and the list
     // requests only unsponsored wishes
-    expect(screen.getByLabelText("Sponsored by filter")).toHaveValue("none");
+    expect(screen.getByLabelText("Sponsorship filter")).toHaveValue("none");
     expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored: false }));
 
     // The Sponsored column itself is hidden by default (new column)…
@@ -1828,7 +1828,7 @@ describe("AdminWishes", () => {
     expect(screen.getByText("🎁")).toBeInTheDocument();
   });
 
-  it("the Sponsored by dropdown switches between unsponsored, any, and a single sponsor", async () => {
+  it("the Sponsorship dropdown switches between unsponsored, sponsored, both, and a single sponsor", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
     vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
@@ -1849,16 +1849,25 @@ describe("AdminWishes", () => {
     // filter change swaps the query key, so the page briefly shows the
     // loading spinner (remounting the toolbar) — re-query the select for
     // every interaction instead of holding a stale reference.
-    const sponsoredBySelect = () => screen.getByLabelText("Sponsored by filter");
+    const sponsoredBySelect = () => screen.getByLabelText("Sponsorship filter");
     await waitFor(() => {
       expect(
         within(sponsoredBySelect() as HTMLElement).getByRole("option", { name: "Alice Donor (alice@example.com)" })
       ).toBeInTheDocument();
     });
     expect(within(sponsoredBySelect() as HTMLElement).getByRole("option", { name: "Unsponsored" })).toBeInTheDocument();
-    expect(within(sponsoredBySelect() as HTMLElement).getByRole("option", { name: "Any" })).toBeInTheDocument();
+    expect(within(sponsoredBySelect() as HTMLElement).getByRole("option", { name: "Sponsored" })).toBeInTheDocument();
+    expect(within(sponsoredBySelect() as HTMLElement).getByRole("option", { name: "Sponsored or not" })).toBeInTheDocument();
 
-    // "Any" lifts the filter entirely
+    // "Sponsored" asks for any active claim, from any donor
+    await user.selectOptions(sponsoredBySelect(), "sponsored");
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(
+        expect.objectContaining({ family_sponsored: true, family_sponsored_by: undefined })
+      );
+    });
+
+    // "Sponsored or not" lifts the sponsorship filter entirely
     await user.selectOptions(sponsoredBySelect(), "any");
     await waitFor(() => {
       expect(api.adminListWishes).toHaveBeenLastCalledWith(
@@ -1897,13 +1906,13 @@ describe("AdminWishes", () => {
     // Unsponsored families can't have a claim, so the type filter is disabled
     // while "Unsponsored" is selected (the backend rejects the combination)
     const typeSelect = () => screen.getByLabelText("Sponsorship type filter");
-    const sponsoredBySelect = () => screen.getByLabelText("Sponsored by filter");
+    const sponsoredBySelect = () => screen.getByLabelText("Sponsorship filter");
     expect(typeSelect()).toBeDisabled();
     // …and explains itself while greyed out
-    expect(typeSelect()).toHaveAttribute("title", 'Unsponsored families have no sponsorship — pick a "Sponsored by" filter first');
+    expect(typeSelect()).toHaveAttribute("title", 'Unsponsored families have no sponsorship — pick a "Sponsorship" filter first');
     expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsorship_type: undefined }));
 
-    // "Any" makes it applicable again — re-query per interaction, the toolbar
+    // A sponsorship selection makes it applicable again — re-query per interaction, the toolbar
     // remounts while the new query loads
     await user.selectOptions(sponsoredBySelect(), "any");
     await waitFor(() => {
@@ -1923,7 +1932,48 @@ describe("AdminWishes", () => {
     });
   });
 
-  it("switching Sponsored by back to Unsponsored clears and disables the type filter", async () => {
+  it("a commitment type replaces the sponsored flag instead of pairing with it", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    // "Sponsored" alone asks for any active claim
+    const sponsoredBySelect = () => screen.getByLabelText("Sponsorship filter");
+    const typeSelect = () => screen.getByLabelText("Sponsorship type filter");
+    await user.selectOptions(sponsoredBySelect(), "sponsored");
+    await waitFor(() => {
+      expect(typeSelect()).toBeEnabled();
+    });
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored: true }));
+    });
+
+    // Adding a type: a claim of that type already implies sponsored, and the
+    // backend rejects family_sponsored alongside family_sponsorship_type (422)
+    // — so the flag drops out and only the type goes out.
+    await user.selectOptions(typeSelect(), "gifts");
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(
+        expect.objectContaining({ family_sponsored: undefined, family_sponsored_by: undefined, family_sponsorship_type: "gifts" })
+      );
+    });
+
+    // Clearing the type brings the flag back
+    await user.selectOptions(typeSelect(), "");
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(
+        expect.objectContaining({ family_sponsored: true, family_sponsorship_type: undefined })
+      );
+    });
+  });
+
+  it("switching Sponsorship back to Unsponsored clears and disables the type filter", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
     vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
@@ -1938,7 +1988,7 @@ describe("AdminWishes", () => {
     });
 
     const typeSelect = () => screen.getByLabelText("Sponsorship type filter");
-    await user.selectOptions(screen.getByLabelText("Sponsored by filter"), "7");
+    await user.selectOptions(screen.getByLabelText("Sponsorship filter"), "7");
     await waitFor(() => {
       expect(typeSelect()).toBeEnabled();
     });
@@ -1951,7 +2001,7 @@ describe("AdminWishes", () => {
 
     // Back to "Unsponsored": the type visibly resets to "Any" and the select
     // greys out — the rejected family_sponsored=false + type combination never goes out
-    await user.selectOptions(screen.getByLabelText("Sponsored by filter"), "none");
+    await user.selectOptions(screen.getByLabelText("Sponsorship filter"), "none");
     await waitFor(() => {
       expect(typeSelect()).toHaveValue("");
       expect(typeSelect()).toBeDisabled();
@@ -2053,7 +2103,7 @@ describe("AdminWishes", () => {
       });
     });
 
-    it("keeps a saved sponsored-by / sponsorship-type view", async () => {
+    it("keeps a saved sponsorship / sponsorship-type view", async () => {
       vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
       vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
       localStorage.setItem(
@@ -2067,7 +2117,7 @@ describe("AdminWishes", () => {
         expect(screen.getByText("Alice")).toBeInTheDocument();
       });
       // The saved selections survive (and the stale showSponsored key is dropped)
-      expect(screen.getByLabelText("Sponsored by filter")).toHaveValue("any");
+      expect(screen.getByLabelText("Sponsorship filter")).toHaveValue("any");
       expect(screen.getByLabelText("Sponsorship type filter")).toHaveValue("cash");
       await waitFor(() => {
         expect(api.adminListWishes).toHaveBeenLastCalledWith(
@@ -2076,7 +2126,27 @@ describe("AdminWishes", () => {
       });
     });
 
-    it("drops a stale saved sponsored-by value back to the default", async () => {
+    it("keeps a saved sponsorship token (a non-donor selection is never dropped with the sponsor list)", async () => {
+      vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+      vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+      localStorage.setItem("kim:listView:adminWishes:filters", JSON.stringify({ sponsoredBy: "sponsored" }));
+
+      wrap(<AdminWishes />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Alice")).toBeInTheDocument();
+      });
+      // "Sponsored" is not a donor id, so the (empty) sponsor list can't
+      // invalidate it the way a stale donor id gets dropped
+      expect(screen.getByLabelText("Sponsorship filter")).toHaveValue("sponsored");
+      await waitFor(() => {
+        expect(api.adminListWishes).toHaveBeenLastCalledWith(
+          expect.objectContaining({ family_sponsored: true, family_sponsored_by: undefined })
+        );
+      });
+    });
+
+    it("drops a stale saved sponsorship value back to the default", async () => {
       vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
       vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
       localStorage.setItem("kim:listView:adminWishes:filters", JSON.stringify({ sponsoredBy: "not-a-sponsor", sponsorshipType: "bogus" }));
@@ -2086,14 +2156,14 @@ describe("AdminWishes", () => {
       await waitFor(() => {
         expect(screen.getByText("Alice")).toBeInTheDocument();
       });
-      expect(screen.getByLabelText("Sponsored by filter")).toHaveValue("none");
+      expect(screen.getByLabelText("Sponsorship filter")).toHaveValue("none");
       expect(screen.getByLabelText("Sponsorship type filter")).toHaveValue("");
       await waitFor(() => {
         expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored: false }));
       });
     });
 
-    it("keeps a saved sponsored-by id while that donor is still a sponsor", async () => {
+    it("keeps a saved sponsorship donor id while that donor is still a sponsor", async () => {
       vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
       vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
       vi.spyOn(api, "adminListClaimSponsors").mockResolvedValue({
@@ -2107,13 +2177,13 @@ describe("AdminWishes", () => {
         expect(screen.getByText("Alice")).toBeInTheDocument();
       });
       // The saved id is in the loaded sponsor list — it survives
-      expect(screen.getByLabelText("Sponsored by filter")).toHaveValue("7");
+      expect(screen.getByLabelText("Sponsorship filter")).toHaveValue("7");
       await waitFor(() => {
         expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored_by: 7 }));
       });
     });
 
-    it("drops a saved sponsored-by id once the sponsor list shows the donor is no longer a sponsor", async () => {
+    it("drops a saved sponsorship donor id once the sponsor list shows the donor is no longer a sponsor", async () => {
       vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
       vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
       // Default sponsor list is empty — the saved id has no matching option
@@ -2128,7 +2198,7 @@ describe("AdminWishes", () => {
       // invisible active filter — and the fallback to "none" also clears the
       // (now-inapplicable) sponsorship type
       await waitFor(() => {
-        expect(screen.getByLabelText("Sponsored by filter")).toHaveValue("none");
+        expect(screen.getByLabelText("Sponsorship filter")).toHaveValue("none");
       });
       expect(screen.getByLabelText("Sponsorship type filter")).toHaveValue("");
       await waitFor(() => {
@@ -2159,7 +2229,7 @@ describe("AdminWishes", () => {
       });
     });
 
-    it("keeps a saved sponsored-by id when the sponsors fetch fails (an error is not evidence the sponsor is gone)", async () => {
+    it("keeps a saved sponsorship donor id when the sponsors fetch fails (an error is not evidence the sponsor is gone)", async () => {
       vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
       vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
       vi.spyOn(api, "adminListClaimSponsors").mockRejectedValue(new Error("boom"));
@@ -2176,10 +2246,10 @@ describe("AdminWishes", () => {
         expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored_by: 7 }));
       });
       await waitFor(() => {
-        expect(screen.getByLabelText("Sponsored by filter")).toHaveValue("7");
+        expect(screen.getByLabelText("Sponsorship filter")).toHaveValue("7");
       });
       expect(
-        within(screen.getByLabelText("Sponsored by filter") as HTMLElement).getByRole("option", { name: "Sponsors unavailable" })
+        within(screen.getByLabelText("Sponsorship filter") as HTMLElement).getByRole("option", { name: "Sponsors unavailable" })
       ).toBeInTheDocument();
     });
   });

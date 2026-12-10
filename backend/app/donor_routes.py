@@ -646,7 +646,7 @@ def list_claim_sponsors(
 ) -> dict:
     """Distinct donors holding at least one active (non-deleted) claim.
 
-    Feeds sponsor dropdowns (e.g. the admin wish list's "Sponsored by"
+    Feeds sponsor dropdowns (e.g. the admin wish list's "Sponsorship"
     filter). Cancelled (soft-deleted) claims don't count, and neither do
     claims on soft-deleted families — the wish-list filter can't match those
     families anyway, so such a donor would be a dead dropdown option. A donor
