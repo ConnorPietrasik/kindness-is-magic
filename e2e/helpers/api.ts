@@ -289,20 +289,20 @@ export function pacificToday(): string {
 /**
  * Mark a wish purchased with purchase details (admin API).
  *
- * Uses the partial update rather than the mark-purchased endpoint — the
- * endpoint would reassign the wish to the calling admin. The PATCH stamps
- * nothing by itself, so ``purchased_at`` is sent explicitly (today); without
- * it the wish would stay unpurchased (tracking fields set, no date).
+ * Goes through the mark-purchased endpoint the admin UI uses, so setup
+ * exercises the real path instead of faking a purchase through the partial
+ * update. ``purchased_at`` is left out entirely — the endpoint defaults it to
+ * today on the app's Pacific day.
  */
 export async function markWishPurchasedViaApi(
   request: APIRequestContext,
   wishId: number,
   opts: { purchasedWhere?: string; purchaserNote?: string },
 ): Promise<void> {
-  const data: Record<string, string> = { purchased_at: pacificToday() };
+  const data: Record<string, string> = {};
   if (opts.purchasedWhere !== undefined) data.purchased_where = opts.purchasedWhere;
   if (opts.purchaserNote !== undefined) data.purchaser_note = opts.purchaserNote;
-  const resp = await request.patch(`/api/admin/wishes/${wishId}`, { data });
+  const resp = await request.post(`/api/admin/wishes/${wishId}/mark-purchased`, { data });
   if (!resp.ok()) {
     const body = await resp.text();
     throw new Error(`markWishPurchasedViaApi(${wishId}) failed (${resp.status()}): ${body}`);

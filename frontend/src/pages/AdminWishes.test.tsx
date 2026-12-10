@@ -671,9 +671,11 @@ describe("AdminWishes", () => {
     });
   });
 
-  it("mark-purchased on an assigned wish confirms before re-assigning to the admin", async () => {
+  it("mark-purchased on someone else's wish fires straight through — no confirm gate", async () => {
     const user = userEvent.setup();
-    // The row carries the current assignee and the detail reports the wish assigned to Jane
+    // The row carries the current assignee and the detail reports the wish
+    // assigned to Jane. Marking purchased records the purchase and leaves the
+    // assignee alone, so there is nothing for the admin to confirm.
     vi.spyOn(api, "adminListWishes").mockResolvedValue({
       wishes: [{ ...mockWish1, assigned_to_id: 3, assigned_to_name: "Jane Admin" }],
       total: 1,
@@ -703,55 +705,10 @@ describe("AdminWishes", () => {
     };
     await user.click(submit());
 
-    // Confirm gate — the wish is assigned to Jane, not the acting admin
-    const confirm = await screen.findByRole("alertdialog");
-    expect(within(confirm).getByText("This wish is already assigned")).toBeInTheDocument();
-    expect(confirm).toHaveTextContent("assigned to Jane Admin. Marking it as purchased will re-assign it to you.");
-    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
-    expect(markSpy).not.toHaveBeenCalled();
-
-    // Resubmitting and confirming fires the mutation with the form payload
-    await user.click(submit());
-    const reopened = await screen.findByRole("alertdialog");
-    await user.click(within(reopened).getByRole("button", { name: "Yes, mark purchased" }));
-
-    await waitFor(() => {
-      expect(markSpy).toHaveBeenCalledWith(1, expect.objectContaining({ purchased_where: "E2E Store" }));
-    });
-  });
-
-  it("mark-purchased on the acting admin's own wish skips the confirm gate", async () => {
-    const user = userEvent.setup();
-    // The wish is already assigned to the signed-in admin (headerUser, id 1)
-    vi.spyOn(api, "adminListWishes").mockResolvedValue({
-      wishes: [{ ...mockWish1, assigned_to_id: 1, assigned_to_name: "Header" }],
-      total: 1,
-      page: 1,
-      page_size: 20,
-      total_pages: 1,
-    });
-    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
-    vi.spyOn(api, "adminGetWish").mockResolvedValue({ ...mockWishDetail, assigned_to_id: 1 });
-    const markSpy = vi.spyOn(api, "adminMarkPurchased").mockResolvedValue(mockWishDetail);
-
-    wrap(<AdminWishes />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Alice")).toBeInTheDocument();
-    });
-
-    const aliceRow = screen.getByText("Alice").closest("tr")!;
-    await user.click(within(aliceRow).getByRole("button", { name: "Mark purchased" }));
-    await screen.findByText(/Mark wish for/);
-    const markButtons = screen.getAllByRole("button", { name: "Mark purchased" });
-    await user.click(markButtons[markButtons.length - 1]!);
-
-    // No overwrite — the mutation fires directly with the dialog's default
-    // payload, no confirm dialog
     await waitFor(() => {
       expect(markSpy).toHaveBeenCalledWith(1, {
         purchased_at: expect.any(String),
-        purchased_where: null,
+        purchased_where: "E2E Store",
         purchaser_note: "",
         received_at: "",
       });

@@ -250,33 +250,16 @@ class TestUpdateWishAudit:
         assert _assignment_events(caplog) == []
 
 
-class TestMarkPurchasedAudit:
-    def test_single_mark_purchased_logs_assignment_to_admin(self, test_client, admin_user, wish_tree, caplog):
-        login_as(test_client, admin_user.email, "AdminPass123!")
-        w1 = wish_tree["wishes"][0]
+class TestMarkPurchasedNotAnAssignment:
+    """Mark-purchased is not an assignment change, so it must not disturb the audit trail.
 
-        with caplog.at_level(logging.INFO, logger="app.admin_wishes"):
-            resp = test_client.post(f"/api/admin/wishes/{w1.id}/mark-purchased", json={})
-        assert resp.status_code == 200
-        assert _assignment_events(caplog) == [(w1.id, None, admin_user.id)]
+    The endpoints used to hand the wish to the acting admin, which logged a
+    ``wish_assigned`` line for every purchase an admin recorded. That is gone;
+    these guard the invariant from both sides — no phantom line, and the
+    assignee genuinely untouched in the row.
+    """
 
-    def test_batch_mark_purchased_logs_assignment_per_wish(self, test_client, admin_user, wish_tree, caplog):
-        login_as(test_client, admin_user.email, "AdminPass123!")
-        w1, w2 = wish_tree["wishes"]
-
-        with caplog.at_level(logging.INFO, logger="app.admin_wishes"):
-            resp = test_client.post(
-                "/api/admin/wishes/batch-mark-purchased",
-                json={"wish_ids": [w1.id, w2.id]},
-            )
-        assert resp.status_code == 200
-        assert _assignment_events(caplog) == [
-            (w1.id, None, admin_user.id),
-            (w2.id, None, admin_user.id),
-        ]
-
-    def test_mark_purchased_already_assigned_logs_no_line(self, test_client, admin_user, wish_tree, db, caplog):
-        """Marking purchased when the acting admin already holds the wish logs no assignment line."""
+    def test_single_mark_purchased_leaves_assignment_alone(self, test_client, admin_user, wish_tree, db, caplog):
         login_as(test_client, admin_user.email, "AdminPass123!")
         w1 = wish_tree["wishes"][0]
         w1.assigned_to_id = admin_user.id
@@ -286,6 +269,23 @@ class TestMarkPurchasedAudit:
             resp = test_client.post(f"/api/admin/wishes/{w1.id}/mark-purchased", json={})
         assert resp.status_code == 200
         assert _assignment_events(caplog) == []
+        db.refresh(w1)
+        assert w1.assigned_to_id == admin_user.id
+
+    def test_batch_mark_purchased_leaves_assignment_alone(self, test_client, admin_user, wish_tree, db, caplog):
+        login_as(test_client, admin_user.email, "AdminPass123!")
+        w1, w2 = wish_tree["wishes"]
+
+        with caplog.at_level(logging.INFO, logger="app.admin_wishes"):
+            resp = test_client.post(
+                "/api/admin/wishes/batch-mark-purchased",
+                json={"wish_ids": [w1.id, w2.id]},
+            )
+        assert resp.status_code == 200
+        assert _assignment_events(caplog) == []
+        for w in (w1, w2):
+            db.refresh(w)
+            assert w.assigned_to_id is None
 
 
 class TestBulkUnassignAudit:

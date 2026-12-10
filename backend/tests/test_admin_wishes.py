@@ -2126,7 +2126,7 @@ class TestPatchWish:
 
 class TestMarkPurchased:
     def test_normal_case(self, test_client, admin_user, wish_tree):
-        """Normal mark-purchased sets purchased_at, purchased_where, and assigns to admin."""
+        """Normal mark-purchased sets purchased_at and purchased_where."""
         test_client.post(
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
@@ -2139,7 +2139,6 @@ class TestMarkPurchased:
         data = resp.json()
         assert data["purchased_at"] is not None
         assert data["purchased_where"] == "Walmart"
-        assert data["assigned_to_id"] == admin_user.id
 
     def test_purchased_at_explicit(self, test_client, admin_user, wish_tree):
         """An explicit purchased_at is used as-is."""
@@ -2215,11 +2214,10 @@ class TestMarkPurchased:
         data = resp.json()
         assert data["purchased_at"] is not None
         assert data["purchased_where"] == "Walmart"
-        assert data["assigned_to_id"] == admin_user.id
         assert data["person_id"] is None
 
-    def test_auto_reassign(self, test_client, admin_user, wish_tree, db):
-        """Mark-purchased reassigns wish to calling admin even if assigned to someone else."""
+    def test_assignment_preserved(self, test_client, admin_user, wish_tree, db):
+        """Mark-purchased leaves someone else's wish with them — it is not an assignment change."""
         from app.auth import get_password_hash
 
         # Create another user and assign the wish to them
@@ -2246,10 +2244,11 @@ class TestMarkPurchased:
             json={"purchased_where": "Target"},
         )
         assert resp.status_code == 200
-        assert resp.json()["assigned_to_id"] == admin_user.id
+        assert resp.json()["purchased_at"] is not None
+        assert resp.json()["assigned_to_id"] == other_user.id
 
-    def test_auto_assign_unassigned(self, test_client, admin_user, wish_tree):
-        """Mark-purchased assigns to admin when wish is unassigned."""
+    def test_unassigned_stays_unassigned(self, test_client, admin_user, wish_tree):
+        """Mark-purchased does not assign an unassigned wish to the acting admin."""
         test_client.post(
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
@@ -2262,7 +2261,7 @@ class TestMarkPurchased:
             json={"purchased_where": None},
         )
         assert resp.status_code == 200
-        assert resp.json()["assigned_to_id"] == admin_user.id
+        assert resp.json()["assigned_to_id"] is None
 
     def test_note_preservation_omit(self, test_client, admin_user, wish_tree, db):
         """Omitting purchaser_note keeps existing note."""
@@ -2587,7 +2586,7 @@ class TestBatchMarkPurchased:
             assert fresh[w.id].purchased_at is not None
             assert fresh[w.id].purchased_where == "Walmart"
             assert fresh[w.id].received_at is not None
-            assert fresh[w.id].assigned_to_id == admin_user.id
+            assert fresh[w.id].assigned_to_id is None
 
     def test_batch_mark_purchased_at_explicit(self, test_client, admin_user, wish_tree, db):
         """An explicit purchased_at is applied to every wish in the batch."""
@@ -2675,10 +2674,9 @@ class TestBatchMarkPurchased:
         fresh = db.query(Wish).filter(Wish.id == w.id).first()
         assert fresh.purchased_at is not None
         assert fresh.purchased_where == "Target"
-        assert fresh.assigned_to_id == admin_user.id
 
-    def test_batch_mark_reassigns_to_admin(self, test_client, admin_user, wish_tree, db):
-        """Batch mark assigns each wish to the calling admin, even if assigned elsewhere."""
+    def test_batch_mark_preserves_assignment(self, test_client, admin_user, wish_tree, db):
+        """Batch mark leaves each wish's assignee alone, even when someone else holds it."""
         from app.auth import get_password_hash
 
         other_user = User(
@@ -2707,7 +2705,8 @@ class TestBatchMarkPurchased:
         assert resp.json() == {"marked_count": 1}
 
         fresh = db.query(Wish).filter(Wish.id == wish.id).first()
-        assert fresh.assigned_to_id == admin_user.id
+        assert fresh.purchased_at is not None
+        assert fresh.assigned_to_id == other_user.id
 
     def test_batch_mark_null_purchased_where_clears(self, test_client, admin_user, wish_tree, db):
         """purchased_where=null clears any existing value."""

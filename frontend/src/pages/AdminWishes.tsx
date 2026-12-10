@@ -4,9 +4,10 @@
  * Flat paginated list of all wishes with filters, inline edit, mark-purchased
  * dialog (with confirmation-gated unmark), and batch-assign with checkbox
  * selection. Any action that would overwrite or clear an existing assignee —
- * mark-purchased (which implicitly re-assigns to the acting admin), batch
- * assign, unassign, or an edit-form assignee change — is gated behind a
- * ConfirmDialog so the admin knows the gift is already assigned.
+ * batch assign, unassign, or an edit-form assignee change — is gated behind a
+ * ConfirmDialog so the admin knows the gift is already assigned. Marking a
+ * wish purchased is not one of them: it records the purchase and leaves the
+ * assignee alone.
  *
  * Wishes of sponsored families (an active sponsorship/claim on the family)
  * are hidden by default; the "Sponsorship" dropdown (persisted with the view)
@@ -57,7 +58,6 @@ import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
 import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { WISH_APPROVAL_STATUS_LABELS, WishApprovalBadge } from "../components/WishApprovalBadge";
 import { WishTypeBadge } from "../components/WishTypeBadge";
-import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
@@ -285,12 +285,11 @@ export default function AdminWishes() {
   const [batchAssignOpen, setBatchAssignOpen] = useState(false);
   const [assignUserId, setAssignUserId] = useState<number | null>(null);
   // Confirm gates for overwriting an existing assignment — set when
-  // mark-purchased / batch-assign / unassign / an edit-form assignee change
-  // would replace or clear someone's assignee; the mutation only fires after
-  // the admin confirms. Each gate snapshots what the dialog needs (assignee
-  // name, overwrite count) at open time, so a list refetch can't change the
-  // wording under the admin mid-confirm.
-  const [pendingMark, setPendingMark] = useState<{ id: number; data: WishPurchaseMark; assigneeName: string | null } | null>(null);
+  // batch-assign / unassign / an edit-form assignee change would replace or
+  // clear someone's assignee; the mutation only fires after the admin
+  // confirms. Each gate snapshots what the dialog needs (assignee name,
+  // overwrite count) at open time, so a list refetch can't change the wording
+  // under the admin mid-confirm.
   const [pendingAssign, setPendingAssign] = useState<{ payload: WishBatchAssign; overwriteCount: number } | null>(null);
   const [pendingUnassign, setPendingUnassign] = useState<{ wishId: number; assigneeName: string | null } | null>(null);
   const [pendingEditAssign, setPendingEditAssign] = useState<{ payload: Partial<AdminWishUpdate>; assigneeName: string | null } | null>(
@@ -300,7 +299,6 @@ export default function AdminWishes() {
   const pagination = usePagination({ storageKey: "adminWishes" });
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { user } = useAuth();
 
   // Sponsor options for the "Sponsorship" filter — donors with an active claim
   const sponsorsQuery = useQuery({ queryKey: adminClaimSponsors, queryFn: adminListClaimSponsors });
@@ -526,7 +524,6 @@ export default function AdminWishes() {
         queryClient.invalidateQueries({ queryKey: adminWishDetail(markPurchasedId) });
       }
       setMarkPurchasedId(null);
-      setPendingMark(null);
       toast.success("Wish marked as purchased");
     },
   });
@@ -1116,16 +1113,8 @@ export default function AdminWishes() {
             onRetry={() => markWishQuery.refetch()}
             onSubmit={(data) => {
               if (markPurchasedId == null) return;
-              // Mark-purchased implicitly re-assigns the wish to the acting
-              // admin — confirm first when someone else currently holds it.
-              // The gate reads the wish detail (never the column-filtered
-              // list row) and snapshots the assignee name only when the list
-              // row still agrees with it.
-              const assigneeId = markWishQuery.data?.assigned_to_id;
-              if (assigneeId != null && assigneeId !== user?.id) {
-                setPendingMark({ id: markPurchasedId, data, assigneeName: assigneeNameFor(markPurchasedId, assigneeId) });
-                return;
-              }
+              // No confirm gate: marking purchased only records the purchase,
+              // so whoever holds the wish keeps it.
               markPurchasedMut.mutate({ id: markPurchasedId, data });
             }}
             onCancel={() => setMarkPurchasedId(null)}
@@ -1150,26 +1139,6 @@ export default function AdminWishes() {
             replace or clear an existing assignee confirms first. Non-
             destructive overwrites confirm in amber (warning-soft); clearing
             an assignee keeps the danger styling. */}
-          <ConfirmDialog
-            open={pendingMark != null}
-            title="This wish is already assigned"
-            description={
-              pendingMark != null
-                ? `It's assigned to ${pendingMark.assigneeName ?? "someone else"}. Marking it as purchased will re-assign it to you.`
-                : undefined
-            }
-            confirmLabel="Yes, mark purchased"
-            loadingLabel="Marking…"
-            loading={markPurchasedMut.isPending}
-            confirmVariant="warning-soft"
-            onConfirm={() => {
-              // Stays open (spinner) while the mutation runs; the mutation's
-              // onSuccess closes it, an error leaves it open for retry/cancel
-              if (pendingMark != null) markPurchasedMut.mutate({ id: pendingMark.id, data: pendingMark.data });
-            }}
-            onCancel={() => setPendingMark(null)}
-          />
-
           <ConfirmDialog
             open={pendingUnassign != null}
             title="Unassign this wish?"

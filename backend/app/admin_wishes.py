@@ -509,9 +509,9 @@ def batch_mark_purchased(
     Mirrors the single mark-purchased semantics for every selected wish:
     ``purchased_at`` from the body (omitted/null defaults to today, ``''``
     clears), ``purchased_where`` overwritten (None or ``''`` clears),
-    ``received_at`` per the partial-update sentinel convention, and
-    ``assigned_to_id`` set to the calling admin.  ``purchaser_note`` is
-    not touched.
+    ``received_at`` per the partial-update sentinel convention.
+    ``purchaser_note`` and ``assigned_to_id`` are not touched — notes are
+    per-item, and marking purchased is not an assignment change.
     """
     # Deduplicate so repeated IDs don't inflate the count
     seen: set[int] = set()
@@ -527,11 +527,9 @@ def batch_mark_purchased(
         if wish_map[wid].deleted_at is not None:
             raise HTTPException(status_code=400, detail=f"Wish {wid} is deleted")
 
-    # All valid — mark each wish. Capture the previous assignee per wish:
-    # marking purchased assigns the wish to the acting admin, and that is
-    # audited like any other assignment change (skipped when the acting
-    # admin already holds the wish).
-    previous_assignee = {wid: wish_map[wid].assigned_to_id for wid in wish_ids}
+    # All valid — mark each wish. Assignment is deliberately untouched: an
+    # admin marking a purchaser's gift bought is recording the purchase,
+    # not taking the wish back.
     purchased_at = body.purchased_at or pacific_today()
     for wid in wish_ids:
         wish = wish_map[wid]
@@ -544,23 +542,7 @@ def batch_mark_purchased(
             received_at=body.received_at,
         )
 
-        # Assign to the calling admin
-        wish.assigned_to_id = admin.id
-
     db.commit()
-
-    for wid in wish_ids:
-        if previous_assignee[wid] == admin.id:
-            continue  # already the acting admin's — no-op
-        logger.info(
-            "Wish assignment changed",
-            extra={
-                "event": "wish_assigned",
-                "wish_id": wid,
-                "from_assignee": previous_assignee[wid],
-                "to_assignee": admin.id,
-            },
-        )
 
     logger.info("Admin batch-marked %d wishes as purchased", len(wish_ids))
     return {"marked_count": len(wish_ids)}
@@ -745,7 +727,13 @@ def mark_purchased(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ) -> WishDetail:
-    """Mark a wish as purchased. Sets purchased_at (body value; omitted/null defaults to today, ``''`` clears) and assigned_to_id=admin."""
+    """Mark a wish as purchased.
+
+    Sets purchased_at (body value; omitted/null defaults to today, ``''``
+    clears), overwrites purchased_where, sets purchaser_note.
+    ``assigned_to_id`` is not touched — marking a purchaser's gift bought
+    is not an assignment change.
+    """
     wish = get_active_or_404(db, Wish, wish_id, "Wish not found")
     person = get_or_404(db, Person, wish.person_id, "Person not found") if wish.person_id is not None else None
 
@@ -758,27 +746,10 @@ def mark_purchased(
         received_at=body.received_at,
     )
 
-    # Assign to the calling admin — capture the previous assignee first so
-    # the implicit assignment change is audited like any other.
-    previous_assignee = wish.assigned_to_id
-    wish.assigned_to_id = admin.id
-
     db.commit()
     db.refresh(wish)
 
     logger.info("Admin marked wish (id=%d) as purchased", wish_id)
-    if previous_assignee != admin.id:
-        # The implicit re-assignment to the acting admin is audited like any
-        # other change — except when the admin already held the wish (no-op).
-        logger.info(
-            "Wish assignment changed",
-            extra={
-                "event": "wish_assigned",
-                "wish_id": wish_id,
-                "from_assignee": previous_assignee,
-                "to_assignee": admin.id,
-            },
-        )
     return WishDetail(**build_wish_detail(wish, person, db))
 
 
