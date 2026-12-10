@@ -13,6 +13,7 @@ import { useToast } from "../context/ToastContext";
 import { createReferrerInvite } from "../lib/api";
 import { adminInvites } from "../lib/queryKeys";
 import { formatApiError, formatDateTime, safeGetItem, safeSetItem } from "../lib/utils";
+import { FAMILY_LIMIT_ERROR, FAMILY_LIMIT_MAX, FAMILY_LIMIT_MIN, parseFamilyLimit } from "../lib/validators";
 import type { ReferrerInviteCreatePayload, ReferrerInviteResponse } from "../types";
 import { Button } from "./Button";
 import { Card } from "./Card";
@@ -42,11 +43,7 @@ export function InviteGenerator() {
   const hasEmail = email.trim().length > 0;
 
   // Parsed limit for the email preview; null while the field is empty/invalid.
-  const parsedLimit = useMemo(() => {
-    if (familyLimit === "") return null;
-    const n = parseInt(familyLimit, 10);
-    return Number.isNaN(n) || n < 1 || n > 999 ? null : n;
-  }, [familyLimit]);
+  const parsedLimit = useMemo(() => parseFamilyLimit(familyLimit), [familyLimit]);
 
   // Inviter name for the email preview — mirrors _get_inviter_name (backend/app/auth_routes.py).
   // This route is admin-only, so only the admin branch is reachable: the display name, falling
@@ -71,14 +68,15 @@ export function InviteGenerator() {
     e.preventDefault();
     setInvite(null);
 
-    const limit = parseInt(familyLimit, 10);
-    if (Number.isNaN(limit) || limit < 1 || limit > 999) {
-      toast.error("Family limit must be between 1 and 999.");
+    // Same range check the referrer form runs; the input's min/max make a browser block
+    // submission first, so this is the backstop rather than the primary path.
+    if (parsedLimit === null) {
+      toast.error(`${FAMILY_LIMIT_ERROR}.`);
       return;
     }
 
     createMut.mutate({
-      family_limit: limit,
+      family_limit: parsedLimit,
       email: email.trim() || null,
       email_message: message.trim() || null,
     });
@@ -112,8 +110,8 @@ export function InviteGenerator() {
               value: familyLimit,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => setFamilyLimit(e.target.value),
               required: true,
-              min: 1,
-              max: 999,
+              min: FAMILY_LIMIT_MIN,
+              max: FAMILY_LIMIT_MAX,
               placeholder: "e.g. 10",
               autoComplete: "off",
             }}

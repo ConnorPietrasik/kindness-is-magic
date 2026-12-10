@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PersonDetail } from "../types";
@@ -103,11 +103,119 @@ describe("PersonForm", () => {
     expect(screen.getByText("Select family…")).toBeInTheDocument();
   });
 
+  it("shows a Family ID input instead of the dropdown when there are no families", () => {
+    render(<PersonForm {...defaultProps} familyMap={{}} title="Add Person" isEdit={false} initial={{}} />);
+
+    expect(screen.getByLabelText("Family ID")).toBeInTheDocument();
+    expect(screen.queryByText("Select family…")).not.toBeInTheDocument();
+  });
+
+  it("allows the Family ID input to be cleared and re-typed", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<PersonForm {...defaultProps} familyMap={{}} title="Add Person" isEdit={false} initial={{ age: 8 }} onSubmit={onSubmit} />);
+
+    const familyId = screen.getByLabelText("Family ID");
+    await user.type(familyId, "7");
+    await user.clear(familyId);
+
+    // Stays blank instead of snapping back to 0
+    expect(familyId).toHaveValue(null);
+
+    await user.type(familyId, "42");
+    await user.selectOptions(screen.getByLabelText("Role"), "daughter");
+    await user.type(screen.getByLabelText("Given Name"), "Eve");
+    await user.type(screen.getByLabelText("Practical Wish"), "Book");
+    await user.type(screen.getByLabelText("Size (if clothing requested)"), "0");
+    await user.type(screen.getByLabelText("Color"), "0");
+    await user.type(screen.getByLabelText("Fun Wish"), "Puzzle");
+    await user.click(screen.getByText("Create"));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ family_id: 42 }));
+  });
+
   it("does not show family dropdown on edit mode", () => {
     render(<PersonForm {...defaultProps} title="Edit Person" isEdit={true} initial={mockChildPerson} />);
 
     expect(screen.queryByLabelText("Family")).not.toBeInTheDocument();
     expect(screen.queryByText("Select family…")).not.toBeInTheDocument();
+  });
+
+  /* ── Family required ──────────────────────────────────────── */
+
+  /* fireEvent (not user.click) in the tests below: jsdom runs each field's HTML constraint
+     validation on submit-button clicks and shows the browser's own message instead of the
+     app's, so dispatching submit directly is how we reach the app-level check. */
+
+  it("does not submit without choosing a family", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(
+      <PersonForm {...defaultProps} title="Add Person" isEdit={false} initial={{ age: 8 }} onSubmit={onSubmit} />
+    );
+
+    fireEvent.submit(container.querySelector("form")!);
+
+    expect(screen.getByText("Family is required")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("clears the family error once a family is chosen", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<PersonForm {...defaultProps} title="Add Person" isEdit={false} initial={{ age: 8 }} />);
+
+    fireEvent.submit(container.querySelector("form")!);
+    expect(screen.getByText("Family is required")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Family"), "5");
+    expect(screen.queryByText("Family is required")).not.toBeInTheDocument();
+  });
+
+  it("does not submit without a family ID", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(
+      <PersonForm {...defaultProps} familyMap={{}} title="Add Person" isEdit={false} initial={{ age: 8 }} onSubmit={onSubmit} />
+    );
+
+    fireEvent.submit(container.querySelector("form")!);
+
+    expect(screen.getByText("Family ID is required")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("does not submit an out-of-range family ID", async () => {
+    const onSubmit = vi.fn();
+    const { container } = render(
+      <PersonForm {...defaultProps} familyMap={{}} title="Add Person" isEdit={false} initial={{ age: 8 }} onSubmit={onSubmit} />
+    );
+
+    await userEvent.type(screen.getByLabelText("Family ID"), "0");
+    fireEvent.submit(container.querySelector("form")!);
+
+    expect(screen.getByText("Family ID must be a whole number")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("does not submit while the family options are still loading", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(
+      <PersonForm {...defaultProps} familyOptionsLoading title="Add Person" isEdit={false} initial={{ age: 8 }} onSubmit={onSubmit} />
+    );
+
+    fireEvent.submit(container.querySelector("form")!);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("does not require a family in edit mode, where the field isn't rendered", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<PersonForm {...defaultProps} title="Edit Person" isEdit={true} initial={mockChildPerson} onSubmit={onSubmit} />);
+
+    await user.type(screen.getByLabelText("Given Name"), "x");
+    await user.click(screen.getByText("Update"));
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Family is required")).not.toBeInTheDocument();
   });
 
   /* ── Form submission basics ─────────────────────────────── */

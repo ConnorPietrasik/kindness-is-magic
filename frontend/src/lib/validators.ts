@@ -18,6 +18,35 @@ export function validatePhoneNumber(value: string): string | null {
 }
 
 /**
+ * Family-limit bounds. Mirrors `family_limit` on `ReferrerCreate` /
+ * `ReferrerInviteCreate` (backend/app/schemas.py) and the `min`/`max` attributes on
+ * both family-limit inputs, so the range is stated once for the whole app.
+ */
+export const FAMILY_LIMIT_MIN = 1;
+export const FAMILY_LIMIT_MAX = 999;
+
+/**
+ * Message for a family limit outside `FAMILY_LIMIT_MIN`..`FAMILY_LIMIT_MAX`, shared by the
+ * referrer form (inline field error) and the invite generator (toast) so both word it the
+ * same. Deliberately period-free — inline field errors don't carry one; callers that show
+ * it in a toast append the period themselves.
+ */
+export const FAMILY_LIMIT_ERROR = `Family limit must be a whole number between ${FAMILY_LIMIT_MIN} and ${FAMILY_LIMIT_MAX}`;
+
+/**
+ * Parse a family-limit form value into a number, or `null` when it isn't a whole number in
+ * range. Accepts the raw field text (controls that keep it in string state) or an
+ * already-parsed number. Pair with `FAMILY_LIMIT_ERROR` for the user-facing message.
+ */
+export function parseFamilyLimit(value: number | string | null | undefined): number | null {
+  // Digit strings only — `Number()` would also accept hex ("0x10"), signs, and padding.
+  if (typeof value === "string" && !/^\d+$/.test(value)) return null;
+  const limit = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(limit) || limit < FAMILY_LIMIT_MIN || limit > FAMILY_LIMIT_MAX) return null;
+  return limit;
+}
+
+/**
  * Parse a free-text email field into a normalized, deduped email list.
  * Accepts comma, semicolon, or whitespace (incl. newlines) as separators;
  * trims, lowercases, and drops empties. Shared by the campaign dialog's

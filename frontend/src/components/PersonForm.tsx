@@ -31,7 +31,8 @@ interface FormState {
   wish_color: string;
   fun_wish_description: string;
   note: string;
-  family_id: number;
+  /** Raw field text; `""` means no family chosen yet. */
+  family_id: string;
 }
 
 /** Map existing wishes into the flat form fields. */
@@ -101,7 +102,7 @@ function formStateFromInitial(initial: PersonFormProps["initial"]): FormState {
     age: initial?.age !== undefined ? initial.age : "",
     role: initial?.role ?? "",
     note: initial?.note ?? "",
-    family_id: initial?.family_id ?? 0,
+    family_id: initial?.family_id != null ? String(initial.family_id) : "",
   };
   // If editing, populate wish fields from existing wishes
   if (initial?.wishes && initial.wishes.length > 0) {
@@ -122,6 +123,7 @@ function formStateFromInitial(initial: PersonFormProps["initial"]): FormState {
  */
 export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoading, onSubmit, onCancel, loading }: PersonFormProps) {
   const [form, setForm] = useState<FormState>(() => formStateFromInitial(initial));
+  const [familyError, setFamilyError] = useState<string | null>(null);
 
   // Re-populate only when the *person* being edited changes — not on every new
   // `initial` object identity, which happens on background refetches of the same
@@ -132,9 +134,11 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
     if (personId === loadedId) return;
     setLoadedId(personId);
     setForm(formStateFromInitial(initial));
+    // The error describes the person we just navigated away from.
+    setFamilyError(null);
   }, [initial, personId, loadedId]);
 
-  const update = (key: keyof FormState, val: string | number) => setForm((prev) => ({ ...prev, [key]: val }));
+  const update = <K extends keyof FormState>(key: K, val: FormState[K]) => setForm((prev) => ({ ...prev, [key]: val }));
 
   const ageValue = form.age === "" ? 0 : form.age;
   const hasEnteredAge = form.age !== "";
@@ -142,11 +146,32 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
 
   // Only shown on admin create when familyMap is provided
   const familyOptions = familyMap ? Object.entries(familyMap) : [];
-  const hasFamilyMap = !!familyMap;
+  const showFamilyArea = !isEdit && !!familyMap;
+  const showFamilySelect = showFamilyArea && !familyOptionsLoading && familyOptions.length > 0;
+  const showFamilyIdInput = showFamilyArea && !familyOptionsLoading && familyOptions.length === 0;
+  // A family field is on screen, so the admin has to pick one before the form can submit.
+  const familyFieldVisible = showFamilySelect || showFamilyIdInput;
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
+      // Families are still loading — the field the admin must fill isn't on screen yet.
+      if (showFamilyArea && familyOptionsLoading) return;
+      // `family_id` is required to create a person (backend `PersonCreate`), so a blank field
+      // has to surface an error — dropping it from the payload just trades that for an opaque
+      // 422. Skipped in edit mode, where the field isn't rendered and the family is fixed.
+      const familyId = form.family_id === "" ? null : Number(form.family_id);
+      if (familyFieldVisible) {
+        if (familyId === null) {
+          setFamilyError(showFamilySelect ? "Family is required" : "Family ID is required");
+          return;
+        }
+        if (!Number.isInteger(familyId) || familyId < 1) {
+          setFamilyError("Family ID must be a whole number");
+          return;
+        }
+      }
+      setFamilyError(null);
       const ageNum = form.age === "" ? 0 : form.age;
       const wishes = buildWishes({ ...form, age: ageNum });
       const payload: PersonPayload = {
@@ -155,11 +180,11 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
         role: form.role || undefined,
         note: form.note || null,
         wishes,
-        ...(form.family_id > 0 ? { family_id: form.family_id } : {}),
+        ...(familyId !== null && familyId > 0 ? { family_id: familyId } : {}),
       };
       onSubmit(payload);
     },
-    [form, onSubmit]
+    [form, onSubmit, familyFieldVisible, showFamilySelect, showFamilyArea, familyOptionsLoading]
   );
 
   // Memoize label text for the primary wish field
@@ -171,19 +196,23 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
       <form onSubmit={handleSubmit}>
         <div className="flex flex-col gap-4">
           {/* Family select (admin create only) */}
-          {!isEdit && hasFamilyMap && familyOptionsLoading && (
+          {showFamilyArea && familyOptionsLoading && (
             <div className="flex items-center gap-2 text-btn-start">
               <Spinner size="sm" />
               <span className="text-sm">Loading families…</span>
             </div>
           )}
-          {!isEdit && hasFamilyMap && !familyOptionsLoading && familyOptions.length > 0 && (
+          {showFamilySelect && (
             <FormField
               label="Family"
               as="select"
+              error={familyError}
               fieldProps={{
-                value: form.family_id || "",
-                onChange: (e: React.ChangeEvent<HTMLSelectElement>) => update("family_id", parseInt(e.target.value, 10)),
+                value: form.family_id,
+                onChange: (e: React.ChangeEvent<HTMLSelectElement>) => {
+                  update("family_id", e.target.value);
+                  setFamilyError(null);
+                },
                 required: true,
               }}
             >
@@ -196,14 +225,17 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
             </FormField>
           )}
 
-          {!isEdit && hasFamilyMap && !familyOptionsLoading && familyOptions.length === 0 && (
+          {showFamilyIdInput && (
             <FormField
               label="Family ID"
               type="number"
+              error={familyError}
               fieldProps={{
-                value: form.family_id ?? "",
-                onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-                  update("family_id", e.target.value ? parseInt(e.target.value, 10) : 0),
+                value: form.family_id,
+                onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                  update("family_id", e.target.value);
+                  setFamilyError(null);
+                },
                 required: true,
                 min: 1,
                 autoComplete: "off",
@@ -244,7 +276,7 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
               as="select"
               fieldProps={{
                 value: form.role,
-                onChange: (e: React.ChangeEvent<HTMLSelectElement>) => update("role", e.target.value),
+                onChange: (e: React.ChangeEvent<HTMLSelectElement>) => update("role", e.target.value as PersonRole | ""),
                 required: true,
               }}
             >

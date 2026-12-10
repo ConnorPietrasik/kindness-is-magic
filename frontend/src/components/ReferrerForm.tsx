@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { validatePhoneNumber } from "../lib/validators";
+import { FAMILY_LIMIT_ERROR, FAMILY_LIMIT_MAX, FAMILY_LIMIT_MIN, parseFamilyLimit, validatePhoneNumber } from "../lib/validators";
 import type { ReferrerDetail, ReferrerPayload } from "../types";
 import { Button } from "./Button";
 import { Card } from "./Card";
@@ -17,6 +17,34 @@ import { PhoneInput } from "./PhoneInput";
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
+
+/**
+ * The four fields this form edits. Written out rather than derived from `ReferrerPayload`
+ * so detail-only fields (id, approval_status, …) can't leak in and `deleted_at` — which is
+ * not a form field — isn't implied to be one.
+ *
+ * `family_limit` holds the raw field *text*: a controlled number input can't hold a
+ * half-typed value, and
+ * coercing on every keystroke snaps the field back the moment it's cleared. It's parsed to
+ * a number on submit by `parseFamilyLimit`.
+ */
+interface ReferrerFormState {
+  name?: string;
+  phone_number?: string;
+  family_limit: string;
+  pickup_window?: string | null;
+}
+
+/** Pick the payload fields out of an `initial` detail so ReferrerDetail extras
+ *  (id, approval_status, …) don't leak into form state. */
+function formStateFrom(initial: Partial<ReferrerDetail>): ReferrerFormState {
+  return {
+    name: initial.name,
+    phone_number: initial.phone_number,
+    family_limit: initial.family_limit != null ? String(initial.family_limit) : "",
+    pickup_window: initial.pickup_window,
+  };
+}
 
 export interface ReferrerFormProps {
   /** Form title (rendered above the form). Omit for no title. */
@@ -40,14 +68,9 @@ export interface ReferrerFormProps {
 // ---------------------------------------------------------------------------
 
 export function ReferrerForm({ title, initial, isEdit = false, onSubmit, onCancel, loading = false, wrapper = true }: ReferrerFormProps) {
-  // Extract only payload-relevant fields so ReferrerDetail extras (id, approval_status, etc.) don't leak through
-  const [form, setForm] = useState<ReferrerPayload>(() => ({
-    name: initial.name,
-    phone_number: initial.phone_number,
-    family_limit: initial.family_limit,
-    pickup_window: initial.pickup_window,
-  }));
+  const [form, setForm] = useState<ReferrerFormState>(() => formStateFrom(initial));
   const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [limitError, setLimitError] = useState<string | null>(null);
 
   // Re-populate only when the *referrer* being edited changes, not on every new
   // `initial` object identity (background refetches of the same detail).
@@ -56,26 +79,29 @@ export function ReferrerForm({ title, initial, isEdit = false, onSubmit, onCance
   useEffect(() => {
     if (referrerId === loadedId) return;
     setLoadedId(referrerId);
-    setForm({
-      name: initial.name,
-      phone_number: initial.phone_number,
-      family_limit: initial.family_limit,
-      pickup_window: initial.pickup_window,
-    });
+    setForm(formStateFrom(initial));
+    // Field errors describe the referrer we just navigated away from — drop them
+    // rather than leaving one sitting under a valid field.
+    setPhoneError(null);
+    setLimitError(null);
   }, [initial, referrerId, loadedId]);
 
-  const update = (key: string, val: unknown) => setForm((p) => ({ ...p, [key]: val }));
+  const update = <K extends keyof ReferrerFormState>(key: K, val: ReferrerFormState[K]) => setForm((p) => ({ ...p, [key]: val }));
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
+      // Validate every field, not just the first that fails, so fixing one can't leave
+      // the other's stale error on screen.
       const phoneErr = validatePhoneNumber(form.phone_number || "");
-      if (phoneErr) {
-        setPhoneError(phoneErr);
-        return;
-      }
-      setPhoneError(null);
-      onSubmit(form);
+      // The input's required/min/max make a browser block submission before this runs and
+      // show its own message; this is the backstop that keeps "" (or a non-integer) out of
+      // the payload when constraint validation is bypassed.
+      const limit = parseFamilyLimit(form.family_limit);
+      setPhoneError(phoneErr);
+      setLimitError(limit === null ? FAMILY_LIMIT_ERROR : null);
+      if (phoneErr !== null || limit === null) return;
+      onSubmit({ ...form, family_limit: limit });
     },
     [form, onSubmit]
   );
@@ -98,12 +124,18 @@ export function ReferrerForm({ title, initial, isEdit = false, onSubmit, onCance
           <FormField
             label="Family Limit"
             type="number"
+            error={limitError}
             fieldProps={{
               value: form.family_limit,
-              onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("family_limit", parseInt(e.target.value, 10) || 1),
+              // Raw text — see ReferrerFormState. Empty stays empty so the field can be
+              // cleared and re-typed instead of snapping back to a coerced number.
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                update("family_limit", e.target.value);
+                setLimitError(null);
+              },
               required: true,
-              min: 1,
-              max: 999,
+              min: FAMILY_LIMIT_MIN,
+              max: FAMILY_LIMIT_MAX,
               autoComplete: "off",
             }}
           />

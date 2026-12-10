@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReferrerDetail, ReferrerPayload } from "../types";
 import { ReferrerForm } from "./ReferrerForm";
 
+/** `FAMILY_LIMIT_ERROR` from lib/validators, spelled out so a wording change has to be deliberate. */
+const LIMIT_ERROR = "Family limit must be a whole number between 1 and 999";
+
 const mockReferrerDetail: ReferrerDetail = {
   id: 1,
   name: "Jane Smith",
@@ -116,6 +119,104 @@ describe("ReferrerForm", () => {
     expect("approval_status" in payload).toBe(false);
     expect("family_invite_code" in payload).toBe(false);
     expect("family_count" in payload).toBe(false);
+  });
+
+  /* ── Family limit ───────────────────────────────────────── */
+
+  it("allows the family limit field to be cleared", async () => {
+    const user = userEvent.setup();
+    render(<ReferrerForm {...defaultProps} initial={mockReferrerDetail} isEdit={true} />);
+
+    const limitInput = screen.getByLabelText("Family Limit");
+    await user.clear(limitInput);
+
+    // Stays blank instead of snapping back to the previous value
+    expect(limitInput).toHaveValue(null);
+  });
+
+  it("clears then re-types a family limit and submits the new value", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<ReferrerForm {...defaultProps} initial={mockReferrerDetail} isEdit={true} onSubmit={onSubmit} />);
+
+    const limitInput = screen.getByLabelText("Family Limit");
+    await user.clear(limitInput);
+    await user.type(limitInput, "12");
+    expect(limitInput).toHaveValue(12);
+
+    await user.click(screen.getByText("Update"));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ family_limit: 12 }));
+  });
+
+  it("does not submit an empty family limit", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const { container } = render(<ReferrerForm {...defaultProps} initial={mockReferrerDetail} isEdit={true} onSubmit={onSubmit} />);
+
+    await user.clear(screen.getByLabelText("Family Limit"));
+    /* fireEvent (not user.click): jsdom runs the input's HTML constraint validation
+       (required/min/max) on submit-button clicks, and the browser's own message replaces
+       the app's — dispatching submit directly reaches the app-level backstop. */
+    fireEvent.submit(container.querySelector("form")!);
+
+    expect(screen.getByText(LIMIT_ERROR)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("does not submit an out-of-range family limit", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const { container } = render(<ReferrerForm {...defaultProps} initial={mockReferrerDetail} isEdit={true} onSubmit={onSubmit} />);
+
+    await user.clear(screen.getByLabelText("Family Limit"));
+    await user.type(screen.getByLabelText("Family Limit"), "1000");
+    fireEvent.submit(container.querySelector("form")!);
+
+    expect(screen.getByText(LIMIT_ERROR)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("reports every invalid field at once rather than one per submit", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const { container } = render(<ReferrerForm {...defaultProps} initial={{ name: "Test" }} onSubmit={onSubmit} />);
+
+    await user.clear(screen.getByLabelText("Family Limit"));
+    await user.clear(screen.getByLabelText("Phone Number"));
+    fireEvent.submit(container.querySelector("form")!);
+
+    expect(screen.getByText("Phone number is required")).toBeInTheDocument();
+    expect(screen.getByText(LIMIT_ERROR)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("clears the family limit error once the field is filled in", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ReferrerForm {...defaultProps} initial={mockReferrerDetail} isEdit={true} />);
+
+    await user.clear(screen.getByLabelText("Family Limit"));
+    fireEvent.submit(container.querySelector("form")!);
+    expect(screen.getByText(LIMIT_ERROR)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Family Limit"), "7");
+    expect(screen.queryByText(LIMIT_ERROR)).not.toBeInTheDocument();
+  });
+
+  it("clears field errors when the edited referrer changes", async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(<ReferrerForm {...defaultProps} initial={mockReferrerDetail} isEdit={true} />);
+
+    await user.clear(screen.getByLabelText("Family Limit"));
+    fireEvent.submit(container.querySelector("form")!);
+    expect(screen.getByText(LIMIT_ERROR)).toBeInTheDocument();
+
+    // A background navigation to a different referrer repopulates the form
+    rerender(<ReferrerForm {...defaultProps} initial={{ ...mockReferrerDetail, id: 99, name: "Other Referrer" }} isEdit={true} />);
+
+    expect(screen.getByLabelText("Name")).toHaveValue("Other Referrer");
+    expect(screen.getByLabelText("Family Limit")).toHaveValue(5);
+    expect(screen.queryByText(LIMIT_ERROR)).not.toBeInTheDocument();
   });
 
   /* ── Submission ─────────────────────────────────────────── */

@@ -3,6 +3,9 @@
  * type. Centralised so pages don't drift apart.
  */
 
+/** Empty create-mode shape for the person form. `family_id` is deliberately absent:
+ *  PersonForm models "no family chosen" as `""` in its own state, and a second `0`
+ *  sentinel here would just be normalized away. */
 export const defaultPersonForm = {
   given_name: "",
   role: "",
@@ -11,7 +14,6 @@ export const defaultPersonForm = {
   wish_color: "",
   fun_wish_description: "",
   note: "",
-  family_id: 0,
 } as const;
 
 export const defaultFamilyForm: FamilyFormState = {

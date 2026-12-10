@@ -75,7 +75,7 @@ describe("InviteGenerator", () => {
     fireEvent.submit(screen.getByRole("button", { name: "Generate" }).closest("form")!);
 
     await waitFor(() => {
-      expect(screen.getByText("Family limit must be between 1 and 999.")).toBeInTheDocument();
+      expect(screen.getByText("Family limit must be a whole number between 1 and 999.")).toBeInTheDocument();
     });
     expect(createSpy).not.toHaveBeenCalled();
   });
