@@ -449,6 +449,60 @@ describe("AdminWishes", () => {
     expect(screen.getByText("Red")).toBeInTheDocument();
   });
 
+  it("hides the Raw Database ID column by default and offers it in ColumnToggle", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    // The database key is hidden by default — no header, and its own sort
+    // affordance (the display-ID "ID" header is a separate button)
+    expect(screen.queryByRole("columnheader", { name: "Raw Database ID" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sort by Raw Database ID" })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "ID" })).toBeInTheDocument();
+
+    // …but available in the ColumnToggle popover
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
+    expect(screen.getByLabelText("Raw Database ID")).toBeInTheDocument();
+  });
+
+  it("renders the Raw Database ID column with the database key and sorts by it when enabled", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "kim:columns:adminWishes",
+      JSON.stringify(["display_id", "id", "person_given_name", "family_name", "type", "description", "size", "assigned_to", "purchased_at"])
+    );
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    // Header and cell share one index — the display ID stays its own column
+    const header = screen.getByRole("columnheader", { name: "Raw Database ID" });
+    const headers = within(header.closest("tr")!).getAllByRole("columnheader");
+    const rawIdIndex = headers.indexOf(header);
+    expect(rawIdIndex).toBeGreaterThan(0);
+    const row = screen.getByText("Winter jacket").closest("tr");
+    expect(row).not.toBeNull();
+    expect(within(row!).getAllByRole("cell")[rawIdIndex]).toHaveTextContent("1");
+
+    // Sorting on the column requests the backend's raw-key order
+    await user.click(screen.getByRole("button", { name: "Sort by Raw Database ID" }));
+    await waitFor(() => {
+      const calls = (api.adminListWishes as ReturnType<typeof vi.spyOn>).mock.calls;
+      expect((calls[calls.length - 1]?.[0] as AdminWishesListParams | undefined)?.sort).toBe("id");
+    });
+  });
+
   it("edit form round-trips color", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);

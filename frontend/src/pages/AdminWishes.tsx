@@ -187,6 +187,7 @@ const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
 const WISH_SORT_FIELDS = [
   "description",
   "type",
+  "id",
   "display_id",
   "size",
   "color",
@@ -859,6 +860,8 @@ export default function AdminWishes() {
                         <DisplayId displayId={w.display_id} familyId={w.family_id} />
                       </Td>
                     ),
+                    // The raw database key, de-emphasized next to the display ID
+                    id: <Td className="font-mono text-xs text-gray-500">{w.id}</Td>,
                     person_given_name: (
                       <Td>
                         {/* person_given_name is null only for family wishes — person_id is

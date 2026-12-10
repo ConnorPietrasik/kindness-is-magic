@@ -22,6 +22,9 @@ export const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {
   age: 72,
   person_age: 80,
   person_count: 96,
+  // Raw database key (adminWishes only — the display ID has its own entry
+  // above). Sized for the wrapping header label rather than the short cell.
+  id: 128,
   family_limit: 96,
   amount_cents: 110,
   currency: 96,
@@ -208,6 +211,11 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
   // layout; the default-visible set keeps today's relative order).
   adminWishes: [
     { key: "display_id", label: "ID", visible: true },
+    // The wish's raw database key — what the API, the logs, and a support
+    // ticket refer to — beside the presentational display ID above it. Hidden
+    // by default (the ID column covers day-to-day use), and already in every
+    // list request for mutations, so toggling it only changes the layout.
+    { key: "id", label: "Raw Database ID", visible: false },
     // Person (owner) fields
     { key: "person_given_name", label: "Person", visible: true },
     { key: "person_role", label: "Role", visible: false },
@@ -250,10 +258,10 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
   // Assigned-gifts pages — the family column key differs per page (admin:
   // family_name, purchaser: family_display_id), so each page gets its own
   // entry rather than sharing adminWishes. Same column set and grouping as
-  // adminWishes except family_verification_status and family_sponsored
-  // (not useful in the assigned context); the purchaser registry
-  // additionally drops family PII, referrer identity/notes, and assigned_to
-  // (always the purchaser).
+  // adminWishes except family_verification_status, family_sponsored, and the
+  // raw database id (none useful in the assigned context); the purchaser
+  // registry additionally drops family PII, referrer identity/notes, and
+  // assigned_to (always the purchaser).
   // New columns default hidden — the default-visible set is today's table.
   adminAssignedGifts: [
     { key: "display_id", label: "ID", visible: true },

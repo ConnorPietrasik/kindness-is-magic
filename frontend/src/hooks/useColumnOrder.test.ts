@@ -18,19 +18,10 @@ const DEFAULT_REFERRER_ORDER = [
   "created_at",
 ];
 
-// adminWishes columns visible by default — the registry contains additional
-// hidden-by-default columns interleaved with these.
-const WISHES_VISIBLE = [
-  "display_id",
-  "person_given_name",
-  "family_name",
-  "type",
-  "description",
-  "size",
-  "color",
-  "assigned_to",
-  "purchased_at",
-];
+// The adminWishes registry's default-visible set (in registry order) — the
+// registry contains additional hidden-by-default columns interleaved with
+// these (the raw database id, color, and the family/referrer fields).
+const WISHES_VISIBLE = ["display_id", "person_given_name", "family_name", "type", "description", "size", "assigned_to", "purchased_at"];
 
 describe("useColumnOrder", () => {
   it("returns the full registry order when localStorage is empty", () => {
@@ -162,8 +153,8 @@ describe("useColumnOrder", () => {
     const order = result.current.orderedKeys;
     // "type" is now directly left of "family_name" (which shifted one right).
     expect(order.indexOf("type")).toBe(order.indexOf("family_name") - 1);
-    expect(order.indexOf("family_name")).toBe(6);
-    expect(order).toHaveLength(29);
+    expect(order.indexOf("family_name")).toBe(7);
+    expect(order).toHaveLength(30);
   });
 
   it("moveBy skips hidden columns when visibleKeys is provided (right)", () => {
