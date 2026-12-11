@@ -854,6 +854,12 @@ export interface PublicFamilyListResponse {
   total_pages: number;
   /** Number of families whose sponsorship is fulfilled (global, filter-independent). */
   fulfilled_count: number;
+  /** Every in-scope family, sponsored or not — zero means nothing has been reviewed yet (the season hasn't started). */
+  in_scope_count: number;
+  /** Families with no live claim (global, filter-independent) — zero with a nonzero in_scope_count means every family has a sponsor. */
+  available_count: number;
+  /** The available families still open to gift sponsorship, i.e. not locked to cash (global, filter-independent). */
+  open_gift_count: number;
 }
 
 // ---------------------------------------------------------------------------

@@ -97,6 +97,11 @@ const mockResponse = {
   page_size: 12,
   total_pages: 1,
   fulfilled_count: 0,
+  in_scope_count: 3,
+  // All three mock families are available and open to gift sponsorships —
+  // the normal-season state (see the end-of-season tests further down).
+  available_count: 3,
+  open_gift_count: 3,
 };
 
 const mockUser: User = {
@@ -507,6 +512,104 @@ describe("PublicFamilies", () => {
     expect(screen.queryByText(/families fully sponsored so far/)).not.toBeInTheDocument();
   });
 
+  /* End-of-season banners + the ways-to-help block keyed off the same counts */
+
+  it("shows no end-of-season banner while gift sponsorships are open", async () => {
+    vi.spyOn(api, "listPublicFamilies").mockResolvedValue(mockResponse);
+
+    wrap(<PublicFamilies />);
+
+    await waitFor(() => expect(screen.getByText("0-1")).toBeInTheDocument());
+    expect(screen.queryByText(/shopping for all the remaining families/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/All families have been sponsored/)).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Three ways to help" })).toBeInTheDocument();
+  });
+
+  it("announces cash-only sponsorships once shopping has started for every remaining family", async () => {
+    vi.spyOn(api, "listPublicFamilies").mockResolvedValue({ ...mockResponse, available_count: 3, open_gift_count: 0 });
+
+    wrap(<PublicFamilies />);
+
+    // The banner is a live region (role="status") whose text is its whole
+    // content, so it is matched on the copy rather than by accessible name.
+    const banner = await screen.findByText(
+      /We've started shopping for all the remaining families, but we still welcome cash sponsorships\./
+    );
+    expect(banner).toHaveAttribute("role", "status");
+
+    // The gift path is gone; cash keeps the "already being shopped for" framing
+    const note = screen.getByRole("region", { name: "Two ways to help" });
+    expect(within(note).queryByText(/Gifts you buy yourself/)).not.toBeInTheDocument();
+    expect(within(note).getByText(/every family below is already being shopped for/)).toBeInTheDocument();
+    expect(within(note).getByRole("link", { name: "Make a general donation" })).toBeInTheDocument();
+  });
+
+  it("celebrates when nothing is left to sponsor", async () => {
+    // available_count is global, so it stays 0 even though sponsored families
+    // still fill the grid below the banner
+    vi.spyOn(api, "listPublicFamilies").mockResolvedValue({
+      ...mockResponse,
+      in_scope_count: 3,
+      available_count: 0,
+      open_gift_count: 0,
+      families: [
+        { ...mockFamilies[0]!, claim_status: "active" },
+        { ...mockFamilies[1]!, claim_status: "fulfilled" },
+        { ...mockFamilies[2]!, claim_status: "active" },
+      ],
+    });
+
+    wrap(<PublicFamilies />);
+
+    await waitFor(() => expect(screen.getByText("0-1")).toBeInTheDocument());
+
+    expect(screen.getByText(/All families have been sponsored!/)).toHaveAttribute("role", "status");
+    // Neither sponsorship path is open any more — donations only
+    const note = screen.getByRole("region", { name: "Ways to help" });
+    expect(within(note).queryByText(/Gifts you buy yourself/)).not.toBeInTheDocument();
+    expect(within(note).queryByText(/Cash sponsorship/)).not.toBeInTheDocument();
+    expect(within(note).getByRole("link", { name: "Make a general donation" })).toBeInTheDocument();
+  });
+
+  it("does not confuse the all-sponsored banner with the milestone count", async () => {
+    vi.spyOn(api, "listPublicFamilies").mockResolvedValue({
+      ...mockResponse,
+      in_scope_count: 3,
+      available_count: 0,
+      open_gift_count: 0,
+      fulfilled_count: 7,
+    });
+
+    wrap(<PublicFamilies />);
+
+    await waitFor(() => expect(screen.getByText("0-1")).toBeInTheDocument());
+    expect(screen.getByText(/All families have been sponsored!/)).toBeInTheDocument();
+    expect(screen.getByText(/7 families fully sponsored so far/)).toBeInTheDocument();
+  });
+
+  it("does not celebrate before the season starts", async () => {
+    // Nothing has been reviewed yet: zero in-scope families. "All families
+    // have been sponsored" must not fire over an empty in-scope set — the
+    // season hasn't begun, it isn't over.
+    vi.spyOn(api, "listPublicFamilies").mockResolvedValue({
+      ...mockResponse,
+      in_scope_count: 0,
+      available_count: 0,
+      open_gift_count: 0,
+      families: [],
+      total: 0,
+      total_pages: 0,
+    });
+
+    wrap(<PublicFamilies />);
+
+    await waitFor(() => expect(screen.getByText("No families available yet.")).toBeInTheDocument());
+
+    expect(screen.queryByText(/All families have been sponsored/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/shopping for all the remaining families/)).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Three ways to help" })).toBeInTheDocument();
+  });
+
   it("shows empty state when no families", async () => {
     vi.spyOn(api, "listPublicFamilies").mockResolvedValue({
       families: [],
@@ -515,6 +618,9 @@ describe("PublicFamilies", () => {
       page_size: 12,
       total_pages: 0,
       fulfilled_count: 0,
+      in_scope_count: 0,
+      available_count: 0,
+      open_gift_count: 0,
     });
 
     wrap(<PublicFamilies />);

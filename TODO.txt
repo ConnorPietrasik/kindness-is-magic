@@ -1,3 +1,5 @@
+Fix date picker!!! Time is broken
+Add a "to avoid gift envy, please try to keep gifts between $25-50" line to the donor email
 Improve the email reading init efficiency
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page
 Check the google advertising thingy - checked, and it looks like the main /home stuff needs a bunch more added on

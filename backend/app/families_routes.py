@@ -99,6 +99,13 @@ def list_public_families(
     * ``fulfilled_count`` is the global count of families whose sponsorship
       was completed (non-deleted fulfilled claim on a non-deleted family);
       it is not affected by the list filters.
+    * ``in_scope_count`` is the total number of in-scope families, sponsored
+      or not — zero means nothing has been reviewed yet (the season hasn't
+      started), which the browse page must not read as "all sponsored".
+      ``available_count`` / ``open_gift_count`` are the same kind of global,
+      filter-independent counts over the in-scope families the list can
+      return, and drive the browse page's end-of-season banner. See the
+      comment where they are computed.
     """
     # Extract current user id from the access token (no DB lookup) — scopes
     # the owner-only "pending" claim status on the browse page. Accepted
@@ -111,14 +118,19 @@ def list_public_families(
         except Exception:
             pass
 
-    # Base query: active, verified, admin-locked families — sponsored
-    # families included too; the tier below sorts them to the end of the
-    # list instead of hiding them.
-    query = db.query(Family).filter(
+    # Scope every in-scope query shares: active, verified, admin-locked
+    # families. The page query below additionally applies the filters and the
+    # viewer's own-claim exclusion; ``available_count`` / ``open_gift_count``
+    # use it as-is so the banner counts can't drift from the list's tiering.
+    in_scope = (
         Family.deleted_at.is_(None),
         Family.verification_status == FamilyVerificationStatus.verified,
         Family.wish_lock_level == WishLockLevel.admin,
     )
+
+    # Base query: the scope above — sponsored families included too; the tier
+    # below sorts them to the end of the list instead of hiding them.
+    query = db.query(Family).filter(*in_scope)
 
     # Tier: 0 = available, open to gift sponsorship; 1 = available,
     # cash-only; 2 = sponsored (any non-deleted claim — the reservation
@@ -242,6 +254,30 @@ def list_public_families(
         .scalar()
     )
 
+    # End-of-season counts for the browse page's banner, read off the same
+    # tiering: "available" is tiers 0 + 1 (no live claim), "open_gift" is the
+    # tier 0 subset — the families not locked to cash sponsorships. Global and
+    # filter-independent, like ``fulfilled_count``, because they describe the
+    # season rather than the page on screen (a filtered view or a donor's own
+    # sponsored families leaving the list must not trip the banner):
+    #
+    #   in_scope_count  == 0                        → nothing reviewed yet;
+    #                                                 the season hasn't started
+    #   available_count == 0 (in_scope_count > 0)   → every family is sponsored
+    #   open_gift_count == 0 (available_count > 0)  → shopping has started for
+    #                                                 all of them; cash only
+    #
+    # One query, FILTER clauses per count, so the three can't disagree.
+    in_scope_count, available_count, open_gift_count = (
+        db.query(
+            func.count(Family.id),
+            func.count().filter(Family.id.notin_(claimed_family_ids)),
+            func.count().filter(Family.id.notin_(claimed_family_ids), Family.cash_only.is_(False)),
+        )
+        .filter(*in_scope)
+        .one()
+    )
+
     return PublicFamilyListResponse(
         families=result_families,
         total=total,
@@ -249,6 +285,9 @@ def list_public_families(
         page_size=page_size,
         total_pages=total_pages,
         fulfilled_count=fulfilled_count,
+        in_scope_count=in_scope_count,
+        available_count=available_count,
+        open_gift_count=open_gift_count,
     )
 
 

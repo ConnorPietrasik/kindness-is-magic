@@ -6,6 +6,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Card } from "../components/Card";
 import { ClearViewButton } from "../components/ClearViewButton";
@@ -34,6 +35,50 @@ import { type FamilyClaimSummary, isPendingCash, type PublicFamilySummary } from
 
 /** Show the milestone banner once this many families are fully sponsored. */
 const FULLY_SPONSORED_MILESTONE = 5;
+
+/* ------------------------------------------------------------------ */
+/* End-of-season state                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Which sponsorship paths are still open, derived from the list's global
+ * counts (the same tiering the card markers use):
+ *
+ * * `starting` — nothing has been fully reviewed yet: no families to list,
+ *   none sponsored. The season hasn't begun, so no banner — an empty
+ *   in-scope set must not read as "all sponsored".
+ * * `open` — the normal season: gift sponsorships are available.
+ * * `cashOnly` — families remain, but shopping has started for every one of
+ *   them, so only cash sponsorships (and general donations) are.
+ * * `allSponsored` — nothing is left to sponsor; gift *and* cash claims are
+ *   both refused once a family has a claim, leaving general donations.
+ */
+type Season = "starting" | "open" | "cashOnly" | "allSponsored";
+
+function seasonFor(inScopeCount: number, availableCount: number, openGiftCount: number): Season {
+  if (inScopeCount === 0) return "starting";
+  if (availableCount === 0) return "allSponsored";
+  return openGiftCount === 0 ? "cashOnly" : "open";
+}
+
+/* ------------------------------------------------------------------ */
+/* Status banner                                                       */
+/* ------------------------------------------------------------------ */
+
+/** `celebrate` for milestone news; `note` for the "already shopping" state —
+ *  the sky tone the wish list uses for its "(already shopping)" marker. */
+const STATUS_TONES = {
+  celebrate: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  note: "border-sky-200 bg-sky-50 text-sky-800",
+} as const;
+
+function StatusBanner({ tone, children }: { tone: keyof typeof STATUS_TONES; children: ReactNode }) {
+  return (
+    <div role="status" className={`mb-6 rounded-xl border px-4 py-3 text-sm font-medium ${STATUS_TONES[tone]}`}>
+      {children}
+    </div>
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /* Sort options                                                        */
@@ -169,6 +214,10 @@ export default function PublicFamilies() {
     pagination.page !== pagination.defaultPage ||
     pagination.pageSize !== pagination.defaultPageSize;
 
+  // End-of-season state drives both the banner and the ways-to-help block —
+  // one condition, so the two can never disagree.
+  const season = seasonFor(data.in_scope_count, data.available_count, data.open_gift_count);
+
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <HeaderBar />
@@ -180,32 +229,15 @@ export default function PublicFamilies() {
           <p className="mt-1 text-sm text-gray-500">Browse families and view their wish lists to help this holiday season.</p>
         </div>
 
-        {/* How to help — three paths: gift sponsorship, cash sponsorship, or a general donation */}
-        <section aria-label="Three ways to help" className="mb-6 rounded-lg bg-slate-100 px-4 py-2.5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Three ways to help</p>
-          <ul className="mt-1.5 space-y-1 text-sm leading-snug text-gray-600">
-            <li>
-              <strong className="font-semibold text-gray-900">Gifts you buy yourself:</strong> browse below and sponsor a family with the
-              gifts from their wish list.
-            </li>
-            <li>
-              <strong className="font-semibold text-gray-900">Cash sponsorship:</strong> give ${CASH_CLAIM_AMOUNT_USD} that our volunteers
-              use to buy the family's gifts.
-            </li>
-            <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <strong className="font-semibold text-gray-900">General donation:</strong>
-              <a
-                href={DONATE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-md border border-btn-start/40 bg-btn-start/5 px-3 py-1.5 text-sm font-medium text-btn-start hover:bg-btn-start/10"
-              >
-                Make a general donation
-              </a>
-              that goes 100% to gifts.
-            </li>
-          </ul>
-        </section>
+        {/* End-of-season banner — above the ways-to-help block it explains */}
+        {season === "allSponsored" && <StatusBanner tone="celebrate">🎉 All families have been sponsored! 🎉</StatusBanner>}
+        {season === "cashOnly" && (
+          <StatusBanner tone="note">
+            We've started shopping for all the remaining families, but we still welcome cash sponsorships.
+          </StatusBanner>
+        )}
+
+        <WaysToHelp season={season} />
 
         {/* Gift drop-off deadline (shared display banner; null renders nothing) */}
         <DeadlineBanner result={giftDropoffDeadline} />
@@ -224,12 +256,7 @@ export default function PublicFamilies() {
 
         {/* Milestone banner — shown once enough families are fully sponsored */}
         {data.fulfilled_count >= FULLY_SPONSORED_MILESTONE && (
-          <div
-            role="status"
-            className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
-          >
-            🎉 {data.fulfilled_count} families fully sponsored so far
-          </div>
+          <StatusBanner tone="celebrate">🎉 {data.fulfilled_count} families fully sponsored so far</StatusBanner>
         )}
 
         {/* Filter bar */}
@@ -316,6 +343,63 @@ export default function PublicFamilies() {
 
       <SiteFooter />
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Ways to help                                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The sponsorship paths still open, keyed off the page's {@link Season}. The
+ * gift bullet drops out as soon as shopping has started for every remaining
+ * family (a gift claim on such a family is refused), and the cash bullet drops
+ * out with it once nothing is left to sponsor — leaving the general donation.
+ * `starting` follows the open playbook: nothing is closed, there's just
+ * nothing to sponsor yet (the empty grid says so).
+ */
+function WaysToHelp({ season }: { season: Season }) {
+  const giftOpen = season === "open" || season === "starting";
+  const cashOpen = season !== "allSponsored";
+  const heading = giftOpen && cashOpen ? "Three ways to help" : cashOpen ? "Two ways to help" : "Ways to help";
+
+  return (
+    <section aria-label={heading} className="mb-6 rounded-lg bg-slate-100 px-4 py-2.5">
+      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{heading}</p>
+      <ul className="mt-1.5 space-y-1 text-sm leading-snug text-gray-600">
+        {giftOpen && (
+          <li>
+            <strong className="font-semibold text-gray-900">Gifts you buy yourself:</strong> browse below and sponsor a family with the
+            gifts from their wish list.
+          </li>
+        )}
+        {cashOpen && (
+          <li>
+            <strong className="font-semibold text-gray-900">Cash sponsorship:</strong>{" "}
+            {season === "cashOnly" ? (
+              <>
+                every family below is already being shopped for — give ${CASH_CLAIM_AMOUNT_USD} and our volunteers put it toward their
+                gifts.
+              </>
+            ) : (
+              <>give ${CASH_CLAIM_AMOUNT_USD} that our volunteers use to buy the family's gifts.</>
+            )}
+          </li>
+        )}
+        <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <strong className="font-semibold text-gray-900">General donation:</strong>
+          <a
+            href={DONATE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-md border border-btn-start/40 bg-btn-start/5 px-3 py-1.5 text-sm font-medium text-btn-start hover:bg-btn-start/10"
+          >
+            Make a general donation
+          </a>
+          that goes 100% to gifts.
+        </li>
+      </ul>
+    </section>
   );
 }
 

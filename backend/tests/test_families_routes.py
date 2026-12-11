@@ -1041,3 +1041,88 @@ def test_list_families_fulfilled_count(db, test_client: TestClient, family_recor
     _make_claim(db, donor_id, deleted_fam.id, fulfilled=True)  # family is soft-deleted — doesn't count
 
     assert test_client.get("/api/families").json()["fulfilled_count"] == 1
+
+
+def test_list_families_availability_counts(db, test_client: TestClient):
+    """available_count is every in-scope family with no live claim; open_gift_count
+    is the subset not locked to cash sponsorships. Claimed families (available
+    or not), unreviewed families, and soft-deleted families are in neither."""
+    from app.models import WishLockLevel
+
+    for i in range(2):
+        _eligible_family(db, f"Open Family {i}")
+    _eligible_family(db, "Cash Only Family", cash_only=True)
+    claimed_fam = _eligible_family(db, "Claimed Family")
+
+    unreviewed = _eligible_family(db, "Unreviewed Family")
+    unreviewed.wish_lock_level = WishLockLevel.referrer
+    deleted = _eligible_family(db, "Deleted Family")
+    deleted.deleted_at = datetime.now(timezone.utc)
+    db.commit()
+
+    donor_id = _make_donor_user(db, "avail@test.com")
+    _make_claim(db, donor_id, claimed_fam.id)
+
+    data = test_client.get("/api/families").json()
+    assert data["in_scope_count"] == 4  # open + cash-only + claimed (not unreviewed/deleted)
+    assert data["available_count"] == 3  # the two open families + the cash-only one
+    assert data["open_gift_count"] == 2
+
+
+def test_list_families_availability_counts_at_season_boundaries(db, test_client: TestClient):
+    """The two available_count == 0 states are distinct: in_scope_count == 0
+    means nothing has been reviewed yet (the season hasn't started — the browse
+    page must not read it as "all sponsored"); available_count == 0 with a
+    nonzero in_scope_count is the genuine end of the season."""
+    from app.models import WishLockLevel
+
+    # Nothing reviewed yet: no in-scope families at all.
+    unreviewed = _eligible_family(db, "Unreviewed Family")
+    unreviewed.wish_lock_level = WishLockLevel.referrer
+    db.commit()
+
+    data = test_client.get("/api/families").json()
+    assert data["in_scope_count"] == 0
+    assert data["available_count"] == 0
+    assert data["open_gift_count"] == 0
+
+    # Every in-scope family sponsored: available drops to 0, in_scope stays.
+    fam_a = _eligible_family(db, "Sponsored A")
+    fam_b = _eligible_family(db, "Sponsored B")
+    donor_id = _make_donor_user(db, "sponsor-all@test.com")
+    _make_claim(db, donor_id, fam_a.id)
+    _make_claim(db, donor_id, fam_b.id)
+
+    data = test_client.get("/api/families").json()
+    assert data["in_scope_count"] == 2
+    assert data["available_count"] == 0
+    assert data["open_gift_count"] == 0
+
+
+def test_list_families_availability_counts_are_global(db, test_client: TestClient):
+    """Both counts describe the season rather than the page on screen: list
+    filters don't touch them, and neither does the viewer's own-claim
+    exclusion (the claim removes the family from the list, not from the
+    counts)."""
+    from tests.conftest import login_as
+
+    open_fam = _eligible_family(db, "Open Family")
+    _eligible_family(db, "Cash Only Family", cash_only=True)
+
+    # No eligible family here has people, so a min-person-count of 1 empties
+    # the list while the season is unchanged.
+    data = test_client.get("/api/families?min_person_count=1").json()
+    assert data["total"] == 0
+    assert data["available_count"] == 2
+    assert data["open_gift_count"] == 1
+
+    # The claiming donor sponsors the only gift-eligible family: the browse
+    # page's end-of-season banner is the cash-only tier for them too.
+    donor_id = _make_donor_user(db, "sponsor@test.com")
+    _make_claim(db, donor_id, open_fam.id)
+
+    login_as(test_client, "sponsor@test.com", "DonorPass1234!")
+    data = test_client.get("/api/families").json()
+    assert data["total"] == 1  # the cash-only family only
+    assert data["available_count"] == 1
+    assert data["open_gift_count"] == 0

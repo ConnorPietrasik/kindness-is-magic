@@ -1899,6 +1899,18 @@ class PublicFamilyListResponse(BaseModel):
     total_pages: int = 0
     # Number of families whose sponsorship is fulfilled (global, filter-independent)
     fulfilled_count: int = 0
+    # Every in-scope family, sponsored or not — zero means nothing has been
+    # reviewed yet (the season hasn't started), which must not read as "all
+    # sponsored".
+    in_scope_count: int = 0
+    # Families with no live claim — the browse list's "available" tiers, gift-
+    # eligible and cash-only alike (global, filter-independent). Zero with a
+    # nonzero ``in_scope_count`` means every in-scope family has a sponsor.
+    available_count: int = 0
+    # The families in ``available_count`` that are still open to gift
+    # sponsorships, i.e. not locked to cash because shopping has started
+    # (global, filter-independent).
+    open_gift_count: int = 0
 
 
 # ---------------------------------------------------------------------------
