@@ -72,6 +72,46 @@ jobs:
       - name: Ruff format check
         working-directory: backend
         run: ../.venv/bin/ruff format --check .
+      - name: Alembic drift check
+        working-directory: backend
+        # Catches model<->migration drift: a column, unique index or foreign
+        # key in app/models.py that no revision under alembic/versions/
+        # creates. The pytest step can't catch it: it builds its schema with
+        # Base.metadata.create_all (tests/conftest.py), so a constraint the
+        # models declare but no migration adds passes every test and is
+        # simply absent in prod. The e2e job does run
+        # `alembic upgrade head` — the dev container's CMD, on a fresh
+        # volume — so a migration that *fails* already turns CI red there.
+        #
+        # Known blind spot, deliberately left alone: autogenerate compares
+        # column defaults only with compare_server_default=True, which
+        # alembic/env.py doesn't set, so a dropped server_default passes here.
+        #
+        # The "Cannot correctly sort tables; ... unresolvable cycles between
+        # tables family, referrer, users" warning alembic prints is cosmetic:
+        # it concerns the ORDER of emitted DDL, not what gets compared
+        # (measured: dropping fk_users_family_id is still reported, as add_fk,
+        # with a non-zero exit).
+        run: |
+          # Throwaway database: the suite's DB carries per-worker schemas, and
+          # this comparison only means anything against a schema built purely
+          # from the migration chain. Created with psycopg (already a dependency).
+          ../.venv/bin/python - <<'PY'
+          import psycopg
+
+          with psycopg.connect(
+              "postgresql://KindDB:testpassword@localhost:5433/postgres",
+              autocommit=True,
+          ) as conn:
+              conn.execute("DROP DATABASE IF EXISTS kindness_is_magic_migrations")
+              conn.execute("CREATE DATABASE kindness_is_magic_migrations")
+          PY
+          # Same service credentials as the pytest step below; only the
+          # database differs. env.py overrides alembic.ini's placeholder URL
+          # with DATABASE_URL.
+          export DATABASE_URL="postgresql+psycopg://KindDB:testpassword@localhost:5433/kindness_is_magic_migrations"
+          ../.venv/bin/alembic upgrade head
+          ../.venv/bin/alembic check
       - name: Pytest suite
         working-directory: backend
         # Service Postgres matches run_tests.sh/conftest.py defaults exactly

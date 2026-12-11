@@ -108,8 +108,10 @@ containers, volumes, and networks, including the database (`DEBUG=true` only).
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `master` and
 on pull requests, with three parallel jobs: **backend** (pip-audit on the
-pinned requirements, ruff check + format, pytest against an ephemeral
-Postgres service container), **frontend** (npm audit on the locked
+pinned requirements, ruff check + format, an Alembic drift gate — `upgrade
+head` + `check` on a throwaway database, so a model column no migration
+creates fails here rather than in production — then pytest against an
+ephemeral Postgres service container), **frontend** (npm audit on the locked
 production tree, typecheck, lint, Vitest, production build), and **e2e**
 (npm audit, typecheck, Playwright suite). The e2e job spins up its own
 disposable dev stack at `http://localhost` from the repo — nothing to prepare
