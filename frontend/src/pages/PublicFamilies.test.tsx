@@ -533,7 +533,7 @@ describe("PublicFamilies", () => {
     // The banner is a live region (role="status") whose text is its whole
     // content, so it is matched on the copy rather than by accessible name.
     const banner = await screen.findByText(
-      /We've started shopping for all the remaining families, but we still welcome cash sponsorships\./
+      /We've started shopping for all the remaining families, but we still welcome cash sponsorships 💰/
     );
     expect(banner).toHaveAttribute("role", "status");
 

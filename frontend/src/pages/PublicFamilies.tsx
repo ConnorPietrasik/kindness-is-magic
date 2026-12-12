@@ -233,7 +233,7 @@ export default function PublicFamilies() {
         {season === "allSponsored" && <StatusBanner tone="celebrate">🎉 All families have been sponsored! 🎉</StatusBanner>}
         {season === "cashOnly" && (
           <StatusBanner tone="note">
-            We've started shopping for all the remaining families, but we still welcome cash sponsorships.
+            We've started shopping for all the remaining families, but we still welcome cash sponsorships 💰
           </StatusBanner>
         )}
 
