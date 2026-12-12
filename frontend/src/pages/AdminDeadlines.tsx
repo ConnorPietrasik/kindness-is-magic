@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { DatePicker } from "../components/DatePicker";
+import { DateField } from "../components/DateField";
 import { FormField } from "../components/FormField";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
@@ -73,31 +73,6 @@ const STATUS_META: Record<RowStatus, { label: string; className: string }> = {
 function getRowStatus(dueDate: string): RowStatus {
   if (!dueDate) return "undated";
   return dueDate >= localDateKey(new Date()) ? "scheduled" : "past";
-}
-
-/* ------------------------------------------------------------------ */
-/* Date-only value helpers (create form's DatePicker)                  */
-/* ------------------------------------------------------------------ */
-
-/**
- * The shared DatePicker round-trips values through UTC ISO — a bare
- * date-only string would parse as UTC midnight and render the previous day
- * in western timezones. So the picker is fed a naive local-midnight value
- * (`YYYY-MM-DDT00:00:00`) and the saved due_date is derived from the picker
- * value's *local* date components.
- */
-function toPickerValue(dueDate: string): string {
-  return dueDate ? `${dueDate}T00:00:00` : "";
-}
-
-function fromPickerValue(iso: string): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -274,7 +249,7 @@ function CreateDeadlineForm({ onSubmit, loading }: CreateDeadlineFormProps) {
           }}
         />
 
-        <DatePicker label="Due date" isOptional value={toPickerValue(dueDate)} onChange={(iso) => setDueDate(fromPickerValue(iso))} />
+        <DateField label="Due date" isOptional value={dueDate} onChange={setDueDate} />
 
         <FormField
           label="Mode"

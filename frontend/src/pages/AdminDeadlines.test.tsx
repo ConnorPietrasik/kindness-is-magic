@@ -110,9 +110,9 @@ describe("AdminDeadlines", () => {
     await screen.findByLabelText("Label");
 
     await user.selectOptions(screen.getByLabelText("Type"), "gift_dropoff");
-    // The picker always produces a full local value (date + time)
-    const picker = document.querySelector('input[type="datetime-local"]') as HTMLInputElement;
-    await user.type(picker, "2026-12-15T00:00");
+    // The create form's date input is date-only (no rows are rendered here)
+    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+    await user.type(dateInput, "2026-12-15");
     await user.selectOptions(screen.getByLabelText("Mode"), "enforced");
 
     await user.click(screen.getByRole("button", { name: "Add deadline" }));

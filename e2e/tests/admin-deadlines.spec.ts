@@ -86,8 +86,8 @@ test.describe.serial("Admin Deadlines — settings page", () => {
 
     /* Unique label + future due date; mode stays Display only */
     await form.getByLabel("Label").fill(LABEL);
-    /* The create form's date picker is a datetime-local input (rows use type="date") */
-    await form.locator('input[type="datetime-local"]').fill(`${FUTURE_DATE}T00:00`);
+    /* The create form's due-date input is date-only, like the rows' */
+    await form.locator('input[type="date"]').fill(FUTURE_DATE);
 
     await form.getByRole("button", { name: "Add deadline" }).click();
     await expect(page.getByText("Deadline added", { exact: true })).toBeVisible();
