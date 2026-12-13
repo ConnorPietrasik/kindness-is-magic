@@ -553,8 +553,9 @@ class SentEmail(Base):
     # one — NULL elsewhere, incl. pre-recording rows).
     subject: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # The rendered body as passed to send_email (pre brand-chrome — the
-    # admin history view renders it inside the shared preview frame).
-    body_html: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # admin history view renders it inside the shared preview frame). Deferred:
+    # only the drill-in reads it.
+    body_html: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     # Whether the unsubscribe footer was included on the actual send (the
     # footer-less kinds — replies, notifications — omit it). The history
     # preview mirrors what went out, so it needs this even for kinds whose
@@ -621,11 +622,10 @@ class ReceivedEmail(Base):
     from_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     to_email: Mapped[str] = mapped_column(String(120), nullable=False)
     subject: Mapped[str | None] = mapped_column(String(998), nullable=True)
-    # Best plain-text part and the HTML part, as decoded by the ingestion
-    # poller. The UI renders ``text_body`` only — inbound HTML is untrusted
-    # and never rendered.
-    text_body: Mapped[str | None] = mapped_column(Text, nullable=True)
-    html_body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Best plain-text part, as decoded by the ingestion poller; inbound HTML
+    # parts are dropped there (untrusted markup, no sanitizer in the stack).
+    # Deferred: only the drill-in reads it.
+    text_body: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # Admin read acknowledgment; NULL means unread (banner shows the count).
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)

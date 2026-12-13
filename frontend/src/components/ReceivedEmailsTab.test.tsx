@@ -45,7 +45,6 @@ function makeDetail(overrides: Partial<ReceivedEmailDetail>): ReceivedEmailDetai
     ...makeEmail(overrides),
     to_email: "donotreply@kindnessismagic.love",
     text_body: "This is a test email",
-    html_body: "<div>This is a test email</div>",
     replied_sent_email_id: null,
     ...overrides,
   };
@@ -97,8 +96,7 @@ describe("ReceivedEmailsTab", () => {
     await userEvent.click(screen.getByRole("button", { name: "View" }));
 
     await waitFor(() => expect(markSpy.mock.calls[0]?.[0]).toBe(7));
-    // The view dialog opened with the fetched body (plain text; the HTML
-    // part is never rendered).
+    // The view dialog opened with the fetched body.
     const dialog = await screen.findByRole("dialog", { name: "Email from connor@example.com" });
     await waitFor(() => expect(within(dialog).getByText("This is a test email")).toBeInTheDocument());
     expect(listSpy).toHaveBeenCalled();

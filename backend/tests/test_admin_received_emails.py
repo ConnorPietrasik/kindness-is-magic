@@ -40,7 +40,6 @@ def _seed_received(
         to_email="donotreply@kindnessismagic.love",
         subject=subject,
         text_body="plain body",
-        html_body="<p>html body</p>",
         received_at=now,
         read_at=now if read else None,
     )
@@ -129,14 +128,13 @@ class TestReceivedUnreadSummary:
 
 
 class TestReceivedDetail:
-    def test_detail_includes_bodies(self, test_client: TestClient, admin_user, db: Session):
+    def test_detail_returns_the_text_body(self, test_client: TestClient, admin_user, db: Session):
         _admin_login(test_client)
         email = _seed_received(db)
         resp = test_client.get(f"{BASE}/{email.id}")
         assert resp.status_code == 200
         body = resp.json()
         assert body["text_body"] == "plain body"
-        assert body["html_body"] == "<p>html body</p>"
         assert body["to_email"] == "donotreply@kindnessismagic.love"
 
     def test_detail_404(self, test_client: TestClient, admin_user):

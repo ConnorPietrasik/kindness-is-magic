@@ -665,14 +665,12 @@ class ReceivedEmailSummary(BaseModel):
 class ReceivedEmailDetail(ReceivedEmailSummary):
     """One received email in full — the admin inbox drill-in.
 
-    ``text_body`` is what the UI renders; ``html_body`` is stored for
-    fidelity only and must not be rendered (inbound markup is untrusted).
+    The summary plus the stored body and the reply link:
     ``replied_sent_email_id`` links the reply's ``SentEmail`` log row.
     """
 
     to_email: str
     text_body: str | None = None
-    html_body: str | None = None
     replied_sent_email_id: int | None = None
 
 

@@ -759,16 +759,10 @@ export interface ReceivedEmailSummary {
   replied_at: string | null;
 }
 
-/**
- * One received email in full — the admin inbox drill-in. Mirrors
- * ReceivedEmailDetail. ``text_body`` is what the UI renders; ``html_body``
- * is stored for fidelity and must never be rendered (inbound markup is
- * untrusted and the stack has no sanitizer).
- */
+/** One received email in full — the inbox drill-in. Mirrors ReceivedEmailDetail. */
 export interface ReceivedEmailDetail extends ReceivedEmailSummary {
   to_email: string;
   text_body: string | null;
-  html_body: string | null;
   /** The reply's sent-email log row, once replied. */
   replied_sent_email_id: number | null;
 }

@@ -50,8 +50,6 @@ test.describe.serial("Admin received emails", () => {
         from_name: FROM_NAME,
         subject: SUBJECT,
         text: `The e2e inbox body ${suffix}.`,
-        // Distinct from `text` so the view dialog can prove the HTML part is stored but never rendered.
-        html: `<p>The e2e inbox html-only part ${suffix}.</p>`,
       },
       {
         // No subject: the mock sends no Subject header, so the row exercises
@@ -116,8 +114,6 @@ test.describe.serial("Admin received emails", () => {
     const dialog = page.getByRole("dialog", { name: `Email from ${SENDER}` });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(`The e2e inbox body ${suffix}.`);
-    // The HTML part is stored for fidelity but never rendered.
-    await expect(dialog).not.toContainText("html-only part");
 
     // Read-state filter flips: the row leaves "unread" and joins "read".
     await page.getByLabel("Close").click();

@@ -242,8 +242,8 @@ def get_received_email(
 ) -> ReceivedEmailDetail:
     """One received email in full — the inbox drill-in.
 
-    ``text_body`` is what the UI renders; ``html_body`` is stored for
-    fidelity and deliberately not rendered (inbound markup is untrusted).
+    The plain-text body is the only body stored, so it is the only one the UI
+    can render.
     """
     email = get_or_404(db, ReceivedEmail, email_id, "Received email not found")
     return ReceivedEmailDetail.model_validate(email)

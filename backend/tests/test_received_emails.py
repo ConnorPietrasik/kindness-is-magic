@@ -23,7 +23,6 @@ def _msg(
     subject: str = "Hello",
     message_id: str = "<abc@example.com>",
     text: str | None = "plain body",
-    html: str | None = "<p>html body</p>",
     date: datetime | None = None,
     auto_submitted: str | None = None,
     from_values="__default__",
@@ -43,7 +42,6 @@ def _msg(
         to_values=(FakeAddress("", to_email),),
         subject=subject,
         text=text,
-        html=html,
         date=date if date is not None else datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc),
     )
 
@@ -63,7 +61,6 @@ def test_parse_message_normal():
     assert parsed.to_email == "org@example.com"
     assert parsed.subject == "Hello"
     assert parsed.text_body == "plain body"
-    assert parsed.html_body == "<p>html body</p>"
     assert parsed.received_at == datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
 
 
@@ -161,7 +158,6 @@ def test_ingest_stores_and_dedupes(db):
             to_email="org@example.com",
             subject="Hi",
             text_body="body",
-            html_body=None,
             received_at=datetime(2026, 12, 8, tzinfo=timezone.utc),
         )
     ]
@@ -187,7 +183,6 @@ def test_ingest_reports_lowest_failed_uid(db, monkeypatch):
             to_email="org@example.com",
             subject=None,
             text_body=None,
-            html_body=None,
             received_at=datetime(2026, 12, 8, tzinfo=timezone.utc),
         ),
         received_emails.ParsedEmail(
@@ -198,7 +193,6 @@ def test_ingest_reports_lowest_failed_uid(db, monkeypatch):
             to_email="org@example.com",
             subject=None,
             text_body=None,
-            html_body=None,
             received_at=datetime(2026, 12, 8, tzinfo=timezone.utc),
         ),
     ]

@@ -2,10 +2,8 @@
  * ReceivedEmailViewDialog — the received-email inbox drill-in.
  *
  * Shows one mirrored email: sender, subject, date, and the plain-text body.
- * The body is rendered as text only — ``html_body`` is stored for fidelity
- * but never rendered (inbound markup is untrusted and the stack has no
- * sanitizer). Offers a reply action (opens the reply dialog stacked on top)
- * and an unread toggle mirroring the Zeffy Seen/Unseen pattern.
+ * Offers a reply action (opens the reply dialog stacked on top) and an unread
+ * toggle mirroring the Zeffy Seen/Unseen pattern.
  *
  * The read/unread state lives on the detail fetch (the list row may be
  * stale — opening an unread row from the list fires the mark-read
@@ -159,7 +157,7 @@ function ReceivedEmailViewDialogBody({ email }: { email: ReceivedEmailSummary })
       {/* Subject */}
       <p className="mb-3 text-sm font-semibold text-gray-900">{detail.subject ?? "(no subject)"}</p>
 
-      {/* Body — plain text only; html_body is stored but never rendered */}
+      {/* Body */}
       <div className="mb-6 max-h-[45vh] overflow-y-auto whitespace-pre-wrap rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800">
         {detail.text_body ?? <span className="italic text-gray-400">No plain-text body was saved for this email.</span>}
       </div>

@@ -73,7 +73,6 @@ class ParsedEmail:
     to_email: str
     subject: str | None
     text_body: str | None
-    html_body: str | None
     received_at: datetime
 
 
@@ -107,7 +106,7 @@ def parse_message(msg) -> ParsedEmail | None:
     """Normalize one imap-tools message; None means "skip this message".
 
     Reads only the documented ``MailMessage`` surface (``uid``, ``headers``,
-    ``from_values``/``to_values``, ``subject``, ``text``/``html``, ``date``)
+    ``from_values``/``to_values``, ``subject``, ``text``, ``date``)
     so tests can pass stand-ins. ``msg.headers`` is a lowercase-keyed dict;
     ``from_values`` is a single ``EmailAddress`` (or None), ``to_values`` a
     tuple.
@@ -159,7 +158,6 @@ def parse_message(msg) -> ParsedEmail | None:
         to_email=to_email[:_TO_EMAIL_MAX],
         subject=(msg.subject or "")[:_SUBJECT_MAX] or None,
         text_body=msg.text,
-        html_body=msg.html,
         received_at=received_at,
     )
 
@@ -195,7 +193,6 @@ def ingest_parsed_emails(db: Session, parsed: list[ParsedEmail]) -> tuple[int, i
                 to_email=p.to_email,
                 subject=p.subject,
                 text_body=p.text_body,
-                html_body=p.html_body,
                 received_at=p.received_at,
             )
         )

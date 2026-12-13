@@ -27,7 +27,7 @@ Two listeners:
                                         (omitted → no Subject header at
                                         all — the no-subject display path),
                                         message_id (auto-generated when
-                                        missing), text, html, tag
+                                        missing), text, tag
   - ``POST /__control/reset?tag=X``   — delete that tag's messages (no tag
                                         = clear everything)
   - ``GET  /__control/messages?tag=X``— dump messages (debug)
@@ -83,7 +83,7 @@ def _next_uid() -> int:
 
 
 def build_raw_message(spec: dict) -> bytes:
-    """One seeded-message spec -> RFC 822 bytes (multipart/alternative when both parts given)."""
+    """One seeded-message spec -> RFC 822 bytes (single-part plain text)."""
     msg = EmailMessage()
     msg["Date"] = format_datetime(datetime.now(timezone.utc))
     from_email = spec["from_email"]
@@ -97,13 +97,7 @@ def build_raw_message(spec: dict) -> bytes:
     if subject is not None:
         msg["Subject"] = subject
     msg["Message-ID"] = spec.get("message_id") or f"<{uuid.uuid4().hex}@imap-mock.e2e>"
-    text = spec.get("text") or ""
-    html = spec.get("html")
-    if html:
-        msg.set_content(text)
-        msg.add_alternative(html, subtype="html")
-    else:
-        msg.set_content(text)
+    msg.set_content(spec.get("text") or "")
     return msg.as_bytes()
 
 
