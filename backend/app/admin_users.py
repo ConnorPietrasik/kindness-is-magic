@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_password_hash
 from app.column_filter import ColumnRequest, column_filtered_page
+from app.config import MAX_PAGE_SIZE
 from app.database import get_db
 from app.models import Family, RefreshToken, Referrer, User, UserRole, Wish
 from app.permissions import require_admin
@@ -195,7 +196,7 @@ def get_users_dropdown(
 @user_admin_router.get("", response_model_exclude_unset=True)
 def list_users(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     roles: str | None = Query(None),
     search: str | None = Query(None),
     columns: str | None = Query(None),
@@ -243,7 +244,7 @@ def list_users(
 @user_admin_router.get("/deleted", response_model_exclude_unset=True)
 def list_deleted_users(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     roles: str | None = Query(None),
     search: str | None = Query(None),
     columns: str | None = Query(None),

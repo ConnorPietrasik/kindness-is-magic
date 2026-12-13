@@ -11,6 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
+from app.config import MAX_PAGE_SIZE
 from app.database import get_db
 from app.display_ids import compute_display_ids
 from app.models import (
@@ -81,7 +82,7 @@ def get_families_dropdown(
 @family_admin_router.get("", response_model_exclude_unset=True)
 def list_families(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     referrer_id: int | None = Query(None),
     columns: str | None = Query(None),
     search: str | None = Query(None),
@@ -164,7 +165,7 @@ def list_families(
 @family_admin_router.get("/deleted", response_model_exclude_unset=True)
 def list_deleted_families(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     referrer_id: int | None = Query(None),
     columns: str | None = Query(None),
     search: str | None = Query(None),

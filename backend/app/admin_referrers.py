@@ -13,6 +13,7 @@ from sqlalchemy import func
 
 from app.auth import generate_unique_family_invite_code
 from app.column_filter import ColumnRequest, column_filtered_page
+from app.config import MAX_PAGE_SIZE
 from app.database import get_db
 from app.models import (
     EmailKind,
@@ -63,7 +64,7 @@ def get_referrers_dropdown(
 @referrer_admin_router.get("", response_model_exclude_unset=True)
 def list_referrers(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     columns: str | None = Query(None),
     search: str | None = Query(None),
     approval_status: ReferrerApprovalStatus | None = Query(None),
@@ -130,7 +131,7 @@ def list_referrers(
 @referrer_admin_router.get("/deleted", response_model_exclude_unset=True)
 def list_deleted_referrers(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     columns: str | None = Query(None),
     search: str | None = Query(None),
     approval_status: ReferrerApprovalStatus | None = Query(None),

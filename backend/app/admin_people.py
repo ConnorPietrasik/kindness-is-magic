@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
+from app.config import MAX_PAGE_SIZE
 from app.database import get_db
 from app.display_ids import compute_display_ids
 from app.models import Family, FamilyVerificationStatus, Person, User, Wish
@@ -58,7 +59,7 @@ people_admin_router = APIRouter(
 @people_admin_router.get("", response_model_exclude_unset=True)
 def list_people(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     family_id: int | None = Query(None),
     columns: str | None = Query(None),
     search: str | None = Query(None),
@@ -138,7 +139,7 @@ def list_people(
 @people_admin_router.get("/deleted", response_model_exclude_unset=True)
 def list_deleted_people(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     family_id: int | None = Query(None),
     columns: str | None = Query(None),
     search: str | None = Query(None),

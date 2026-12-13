@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import MAX_PAGE_SIZE
 from app.database import get_db
 from app.display_ids import compute_display_ids, wish_display_id
 from app.models import Family, Person, Referrer, User, Wish, WishType
@@ -113,7 +114,7 @@ def get_assigned_wish_or_403(db: Session, wish_id: int, user: User) -> Wish:
 @purchaser_router.get("/wishes")
 def list_wishes(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     purchased: str | None = Query(None),
     printed: str | None = Query(None),
     search: str | None = Query(None),

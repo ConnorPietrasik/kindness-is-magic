@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.config import MAX_PAGE_SIZE
 from tests.conftest import login_as
 
 
@@ -134,10 +135,11 @@ class TestAdminEmailsList:
         assert body["total_pages"] == 3
         assert len(body["emails"]) == 2
 
-    def test_page_size_capped_at_200(self, test_client: TestClient, admin_user):
+    def test_page_size_capped_at_max(self, test_client: TestClient, admin_user):
+        """The largest tier the UI offers is served; anything past it is rejected."""
         _admin_login(test_client)
-        resp = test_client.get("/api/admin/emails", params={"page_size": 500})
-        assert resp.status_code == 422
+        assert test_client.get("/api/admin/emails", params={"page_size": MAX_PAGE_SIZE}).status_code == 200
+        assert test_client.get("/api/admin/emails", params={"page_size": MAX_PAGE_SIZE + 1}).status_code == 422
 
     def test_search_recipient_ilike(self, test_client: TestClient, admin_user, db: Session):
         actor = _make_user(db, "actor_ref@test.com", "referrer", "Actor Ref")
@@ -475,10 +477,11 @@ class TestEmailUnsubscribesList:
         assert body["total_pages"] == 3
         assert len(body["preferences"]) == 2
 
-    def test_page_size_capped_at_200(self, test_client: TestClient, admin_user):
+    def test_page_size_capped_at_max(self, test_client: TestClient, admin_user):
+        """The largest tier the UI offers is served; anything past it is rejected."""
         _admin_login(test_client)
-        resp = test_client.get("/api/admin/emails/unsubscribes", params={"page_size": 500})
-        assert resp.status_code == 422
+        assert test_client.get("/api/admin/emails/unsubscribes", params={"page_size": MAX_PAGE_SIZE}).status_code == 200
+        assert test_client.get("/api/admin/emails/unsubscribes", params={"page_size": MAX_PAGE_SIZE + 1}).status_code == 422
 
     def test_search_ilike(self, test_client: TestClient, admin_user, db: Session):
         _seed_pref(db, "alice@family.org")

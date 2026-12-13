@@ -14,6 +14,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
+from app.config import MAX_PAGE_SIZE
 from app.database import get_db
 from app.mail import CUSTOM_EMAIL_DEFAULT_SUBJECT, MAIL_FROM, MAIL_FROM_NAME, render_custom_message_html, send_email
 from app.models import EmailKind, EmailPreference, EmailStatus, ReceivedEmail, SentEmail, User
@@ -64,7 +65,7 @@ email_admin_router = APIRouter(
 @email_admin_router.get("", response_model_exclude_unset=True)
 def list_sent_emails(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     columns: str | None = Query(None),
     search: str | None = Query(None),
     kind: EmailKind | None = Query(None),
@@ -171,7 +172,7 @@ async def send_custom_email(
 @email_admin_router.get("/received", response_model_exclude_unset=True)
 def list_received_emails(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     columns: str | None = Query(None),
     search: str | None = Query(None),
     unread: bool | None = Query(None, description="Only unread / only read (default: both)"),
@@ -362,7 +363,7 @@ async def reply_to_received_email(
 @email_admin_router.get("/unsubscribes", response_model_exclude_unset=True)
 def list_unsubscribes(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     columns: str | None = Query(None),
     search: str | None = Query(None),
     sort: str | None = Query(None),

@@ -157,7 +157,7 @@ function SourceChips({ donor }: { donor: ThankYouDonor }) {
 export default function AdminThankYou() {
   const toast = useToast();
   const queryClient = useQueryClient();
-  const pagination = usePagination({ storageKey: "adminThankYou", defaultPageSize: 50, pageSizeOptions: [20, 50, 100, 200] });
+  const pagination = usePagination({ storageKey: "adminThankYou", defaultPageSize: 50 });
   const [view, setView] = usePersistentState(listViewKey("adminThankYou", "filters"), DEFAULT_VIEW, sanitizeView);
 
   // Column visibility + user column order

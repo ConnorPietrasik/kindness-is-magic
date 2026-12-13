@@ -44,7 +44,7 @@ const STATIC_COLUMN_WIDTHS = { actions: 170 };
 export function EmailUnsubscribesTab() {
   const toast = useToast();
   const queryClient = useQueryClient();
-  const pagination = usePagination({ defaultPageSize: 50, pageSizeOptions: [20, 50, 100, 200] });
+  const pagination = usePagination({ defaultPageSize: 50 });
 
   const [searchQuery, setSearchQuery] = useState("");
   // Row email whose "Re-subscribe" action is awaiting confirmation (null = closed)

@@ -2370,7 +2370,7 @@ class AdminZeffyPaymentsResponse(BaseModel):
     payments: list[AdminZeffyPayment]
     total: int = 0
     page: int = 1
-    page_size: int = 25
+    page_size: int = 20
     total_pages: int = 0
 
 

@@ -31,6 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
+from app.config import MAX_PAGE_SIZE
 from app.database import get_db
 from app.email_campaigns import (
     CampaignResolutionError,
@@ -220,7 +221,7 @@ def list_email_campaigns(
 def get_email_campaign(
     campaign_id: int,
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     columns: str | None = Query(None),
     search: str | None = Query(None),
     sort: str | None = Query(None),

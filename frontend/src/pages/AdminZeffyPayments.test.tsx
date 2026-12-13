@@ -76,7 +76,7 @@ const partiallyRefundedPayment: ZeffyPayment = {
 /** Standard page envelope for a mocked list response. */
 function pageResponse(payments: ZeffyPayment[], page = 1, total?: number): ZeffyPaymentsResponse {
   const t = total ?? payments.length;
-  return { payments, total: t, page, page_size: 25, total_pages: Math.max(1, Math.ceil(t / 25)) };
+  return { payments, total: t, page, page_size: 20, total_pages: Math.max(1, Math.ceil(t / 20)) };
 }
 
 const pendingClaims: ZeffyPendingClaimsResponse = {
@@ -200,13 +200,13 @@ describe("AdminZeffyPayments", () => {
       ["created_at", "buyer_name", "buyer_email", "amount_cents", "currency", "matched", "id"].sort()
     );
     expect(params?.page).toBe(1);
-    expect(params?.page_size).toBe(25);
+    expect(params?.page_size).toBe(20);
     expect(params?.show_matched).toBe(false);
   });
 
   it("navigates pages with the shared pagination controls", async () => {
     const user = userEvent.setup();
-    // 30 rows at 25/page → two pages
+    // 30 rows at 20/page → two pages
     const all = Array.from({ length: 30 }, (_, i) => ({
       ...unmatchedPayment,
       id: `page-item-${i}`,
@@ -216,8 +216,8 @@ describe("AdminZeffyPayments", () => {
       .spyOn(api, "adminListZeffyPayments")
       .mockImplementation((params) =>
         params?.page === 2
-          ? Promise.resolve({ payments: all.slice(25), total: 30, page: 2, page_size: 25, total_pages: 2 })
-          : Promise.resolve({ payments: all.slice(0, 25), total: 30, page: 1, page_size: 25, total_pages: 2 })
+          ? Promise.resolve({ payments: all.slice(20), total: 30, page: 2, page_size: 20, total_pages: 2 })
+          : Promise.resolve({ payments: all.slice(0, 20), total: 30, page: 1, page_size: 20, total_pages: 2 })
       );
 
     wrap();

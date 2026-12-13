@@ -46,7 +46,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
-from app.config import THANK_YOU_DONATION_CUTOFF
+from app.config import MAX_PAGE_SIZE, THANK_YOU_DONATION_CUTOFF
 from app.database import get_db
 from app.models import DonorThank, Family, FamilyClaim, User, ZeffyPaymentRecord
 from app.permissions import require_admin
@@ -293,7 +293,7 @@ def _require_thank_you_candidate(db: Session, email: str) -> None:
 @thank_you_admin_router.get("", response_model=ThankYouDonorsResponse, response_model_exclude_unset=True)
 def list_thank_you_donors(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     columns: str | None = Query(None),
     search: str | None = Query(None),
     source: Literal["claims", "general", "both"] | None = Query(None),

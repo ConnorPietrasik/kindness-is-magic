@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { PAGE_SIZE_OPTIONS } from "../hooks/usePagination";
 import { Button } from "./Button";
 
 // ---------------------------------------------------------------------------
@@ -70,7 +71,7 @@ export const Pagination = memo(function Pagination({
   totalPages,
   total,
   pageSize,
-  pageSizeOptions = [10, 20, 50, 100],
+  pageSizeOptions = PAGE_SIZE_OPTIONS,
   onPageChange,
   onPageSizeChange,
 }: PaginationProps) {

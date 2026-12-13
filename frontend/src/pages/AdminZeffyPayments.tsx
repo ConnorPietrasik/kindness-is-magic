@@ -77,7 +77,7 @@ function sanitizeView(raw: unknown): Partial<AdminZeffyPaymentsView> {
 export default function AdminZeffyPayments() {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const pagination = usePagination({ storageKey: "adminZeffyPayments", defaultPageSize: 25, pageSizeOptions: [20, 25, 50, 100] });
+  const pagination = usePagination({ storageKey: "adminZeffyPayments", defaultPageSize: 20 });
 
   // Unmatched-only by default (the banner's population); the toggle shows
   // the full history (matched + seen rows).

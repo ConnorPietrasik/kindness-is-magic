@@ -19,6 +19,14 @@ MAX_FAMILY_PERSONS = 10
 # Maximum active gift-claims per user
 GIFT_CLAIM_CAP = 5
 
+# Largest page a paginated list endpoint will serve — the ceiling on the
+# ``page_size`` query param. Mirrors the biggest tier in the frontend's
+# per-page selector (``PAGE_SIZE_OPTIONS`` in
+# ``src/hooks/usePagination.ts``); change the two together. Endpoints that
+# aren't driven by that selector (e.g. the public family browse grid) keep
+# their own, lower ceiling.
+MAX_PAGE_SIZE = 1000
+
 # After a refresh token is rotated, how long (seconds) the pre-rotation token
 # is still accepted. The browser cookie jar is shared across tabs, so two tabs
 # can legitimately present the same refresh token at the same moment; the

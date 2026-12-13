@@ -43,7 +43,7 @@ const STATUS_OPTIONS: EmailStatus[] = ["sent", "failed", "reset"];
 /* Tab                                                                 */
 /* ------------------------------------------------------------------ */
 export function SentEmailsTab() {
-  const pagination = usePagination({ defaultPageSize: 50, pageSizeOptions: [20, 50, 100, 200] });
+  const pagination = usePagination({ defaultPageSize: 50 });
 
   const [searchQuery, setSearchQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<EmailKind | "">("");

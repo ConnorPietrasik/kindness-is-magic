@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import INVITE_EXPIRY_HOURS
 from app.column_filter import ColumnRequest, column_filtered_page
+from app.config import MAX_PAGE_SIZE
 from app.database import get_db
 from app.mail import build_invite_reminder_email, send_email
 from app.models import EmailKind, Referrer, ReferrerInviteToken, User
@@ -79,7 +80,7 @@ def _resolve_invite_relations(invite: ReferrerInviteToken, db: Session):
 @invite_admin_router.get("")
 def list_invites(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     redeemed: bool | None = Query(None),
     expired: bool | None = Query(None),
     search: str | None = Query(None),

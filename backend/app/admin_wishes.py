@@ -11,6 +11,7 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.column_filter import ColumnRequest, column_filtered_page
+from app.config import MAX_PAGE_SIZE
 from app.database import get_db
 from app.display_ids import compute_display_ids, wish_display_id
 from app.models import (
@@ -102,7 +103,7 @@ def _validate_assign_target(db: Session, user_id: int) -> None:
 @admin_wishes_router.get("", response_model_exclude_unset=True)
 def list_wishes(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     family_id: int | None = Query(None),
     person_id: int | None = Query(None),
     assigned_to_id: int | None = Query(None),

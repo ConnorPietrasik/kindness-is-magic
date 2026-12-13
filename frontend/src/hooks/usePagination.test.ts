@@ -171,7 +171,7 @@ describe("usePagination", () => {
   it("exposes default pageSizeOptions", () => {
     const { result } = renderHook(() => usePagination());
 
-    expect(result.current.pageSizeOptions).toEqual([10, 20, 50, 100]);
+    expect(result.current.pageSizeOptions).toEqual([10, 20, 50, 100, 200, 500, 1000]);
   });
 
   it("uses custom pageSizeOptions when provided", () => {

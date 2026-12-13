@@ -135,7 +135,7 @@ function CampaignProgress({ sent, failed, total }: { sent: number; failed: numbe
 
 function CampaignDetail({ campaignId, onBack }: { campaignId: number; onBack: () => void }) {
   const queryClient = useQueryClient();
-  const pagination = usePagination({ defaultPageSize: 50, pageSizeOptions: [20, 50, 100, 200] });
+  const pagination = usePagination({ defaultPageSize: 50 });
   const [searchQuery, setSearchQuery] = useState("");
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);

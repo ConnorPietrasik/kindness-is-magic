@@ -21,6 +21,7 @@ from app.config import (
     CASH_CLAIM_PAYMENT_HOURS,
     GIFT_CLAIM_CAP,
     LARGE_CASH_CLAIM_NOTIFY_THRESHOLD,
+    MAX_PAGE_SIZE,
     ZEFFY_FORM_URL,
 )
 from app.column_filter import column_filtered_page
@@ -567,7 +568,7 @@ def list_claims(
 def list_admin_claims(
     status: Literal["active", "cancelled"] | None = Query(None),
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     columns: str | None = Query(None),
     search: str | None = Query(None),
     sort: str | None = Query(None),

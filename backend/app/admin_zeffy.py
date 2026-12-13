@@ -37,7 +37,7 @@ from sqlalchemy.orm import Session
 
 from app import zeffy
 from app.column_filter import column_filtered_page
-from app.config import CASH_CLAIM_PAYMENT_HOURS
+from app.config import CASH_CLAIM_PAYMENT_HOURS, MAX_PAGE_SIZE
 from app.database import get_db
 from app.models import ClaimPaymentStatus, CommitmentType, Family, FamilyClaim, User, ZeffyPaymentRecord
 from app.payments import (
@@ -155,7 +155,7 @@ def _unmatched_conditions(db: Session) -> list:
 @zeffy_admin_router.get("/payments", response_model=AdminZeffyPaymentsResponse, response_model_exclude_unset=True)
 def list_zeffy_payments(
     page: int = Query(1, ge=1),
-    page_size: int = Query(25, ge=1, le=100),
+    page_size: int = Query(20, ge=1, le=MAX_PAGE_SIZE),
     show_matched: bool = Query(False, description="Include matched and seen payments (default: unmatched only)"),
     columns: str | None = Query(None),
     db: Session = Depends(get_db),

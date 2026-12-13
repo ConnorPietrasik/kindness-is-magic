@@ -46,7 +46,7 @@ const STATIC_COLUMN_WIDTHS = { actions: 100 };
 /* ------------------------------------------------------------------ */
 export function ReceivedEmailsTab() {
   const queryClient = useQueryClient();
-  const pagination = usePagination({ defaultPageSize: 50, pageSizeOptions: [20, 50, 100, 200] });
+  const pagination = usePagination({ defaultPageSize: 50 });
 
   const [searchQuery, setSearchQuery] = useState("");
   const [readFilter, setReadFilter] = useState<"all" | "unread" | "read">("all");

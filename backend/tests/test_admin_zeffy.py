@@ -303,7 +303,7 @@ class TestPaymentsList:
         _login_admin(test_client)
         resp = test_client.get("/api/admin/zeffy/payments")
         assert resp.status_code == 200
-        assert resp.json() == {"payments": [], "total": 0, "page": 1, "page_size": 25, "total_pages": 0}
+        assert resp.json() == {"payments": [], "total": 0, "page": 1, "page_size": 20, "total_pages": 0}
 
         resp = test_client.get("/api/admin/zeffy/unmatched-summary")
         assert resp.status_code == 200

@@ -36,6 +36,22 @@ import type { PaginationParams } from "../types";
 import { listViewKey } from "./usePersistentState";
 
 // ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+/**
+ * The page-size tiers offered by every "Per page" selector that doesn't
+ * override them. Single source of truth: `usePagination` defaults to it and
+ * `<Pagination>` defaults to it, so the selector's options and the hook's
+ * stored-value validation can't drift apart.
+ *
+ * The largest tier must stay within the API's `page_size` ceiling
+ * (`MAX_PAGE_SIZE` in `backend/app/config.py`) — a tier the API rejects is a
+ * 422 for whoever picks it.
+ */
+export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200, 500, 1000];
+
+// ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
@@ -63,7 +79,7 @@ export interface UsePaginationOptions {
   defaultPage?: number;
   /** Default page size. Default: 20 */
   defaultPageSize?: number;
-  /** Allowed page size options for the selector. Default: [10, 20, 50, 100] */
+  /** Allowed page size options for the selector. Default: `PAGE_SIZE_OPTIONS` */
   pageSizeOptions?: number[];
   /**
    * Resource id for localStorage persistence of `{ page, pageSize }`
@@ -113,7 +129,7 @@ export function usePagination(options: UsePaginationOptions = {}): {
   params: PaginationParams;
   pageSizeOptions: number[];
 } & PaginationControls {
-  const { defaultPage = 1, defaultPageSize = 20, pageSizeOptions = [10, 20, 50, 100], storageKey } = options;
+  const { defaultPage = 1, defaultPageSize = 20, pageSizeOptions = PAGE_SIZE_OPTIONS, storageKey } = options;
   const pageKey = storageKey != null ? listViewKey(storageKey, "page") : null;
 
   const [page, setPage] = useState(() =>

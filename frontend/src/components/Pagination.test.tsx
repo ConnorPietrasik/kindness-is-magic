@@ -232,6 +232,14 @@ describe("Pagination — page size selector", () => {
     expect(select).toHaveValue("20");
   });
 
+  it("defaults to the shared page-size tiers when none are passed", () => {
+    render(<Pagination page={1} totalPages={1} total={50} pageSize={1000} onPageChange={vi.fn()} onPageSizeChange={vi.fn()} />);
+
+    const select = screen.getByLabelText("Items per page") as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(["10", "20", "50", "100", "200", "500", "1000"]);
+    expect(select).toHaveValue("1000");
+  });
+
   it("does not render page size selector when onPageSizeChange is omitted", () => {
     render(<Pagination page={1} totalPages={5} total={50} pageSize={10} onPageChange={vi.fn()} />);
 
