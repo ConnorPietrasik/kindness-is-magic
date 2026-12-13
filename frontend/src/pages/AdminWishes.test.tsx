@@ -1066,6 +1066,32 @@ describe("AdminWishes", () => {
     expect(screen.getByTestId("location")).toHaveTextContent("/admin/wishes/wish-cards?wish_ids=1,2");
   });
 
+  it("batch unmarks the checkbox selection printed and reports the cleared count", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    // The server clears only the wishes that were actually stamped — one of the two here
+    const batchSpy = vi.spyOn(api, "adminBatchUnmarkPrinted").mockResolvedValue({ unprinted_count: 1 });
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await user.click(await screen.findByLabelText("Select all wishes on this page"));
+    await user.click(await screen.findByRole("button", { name: "Mark unprinted (2)" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith({ wish_ids: [1, 2] });
+    });
+    // Success toast + selection cleared
+    await waitFor(() => {
+      expect(screen.getByText("1 wish marked unprinted")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Mark unprinted (0)" })).toBeDisabled();
+    });
+  });
+
   it("renders mutation errors", async () => {
     const error = new Error("API error") as { response?: { data?: { detail?: string } } };
     error.response = { data: { detail: "Validation failed" } };

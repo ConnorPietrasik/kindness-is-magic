@@ -222,7 +222,7 @@ export default function HelpAdmin() {
               </p>
               <HelpImage
                 src={adminWishes}
-                alt="The manage wishes page with type badges, a size column, and a batch assign button"
+                alt="The manage wishes page with type badges, a size column, and the bulk actions bar"
                 caption="Type badges mark each wish as family, adult, practical, or fun."
               />
               <h3>Reading a row</h3>
@@ -243,12 +243,13 @@ export default function HelpAdmin() {
                 filters above the table to narrow the list. The <strong>Printed</strong> filter narrows the list to cards that were — or
                 were not yet — printed, a quick way to see what's left to print before a card run.
               </p>
-              <h3>Batch assign</h3>
+              <h3>Batch actions</h3>
               <p>
                 Check the boxes next to several wishes, then click <strong>Batch assign</strong> to give them all to one purchaser in a
                 single step. Use it when you are assigning a whole family's list to one person. If any of the checked wishes are already
-                assigned, a prompt confirms before they're re-assigned. Next to it, <strong>Print wish cards</strong>
-                prints cards for just the checked wishes — assigned or not — when you want a card for a specific gift.
+                assigned, a prompt confirms before they're re-assigned. Next to it, <strong>Print wish cards</strong> prints cards for just
+                the checked wishes — assigned or not — when you want a card for a specific gift. <strong>Mark unprinted</strong> clears the
+                print date off the checked wishes when you want to redo a card run.
               </p>
             </>
           ),

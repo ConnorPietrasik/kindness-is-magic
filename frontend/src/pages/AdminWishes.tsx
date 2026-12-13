@@ -25,8 +25,11 @@
  * still leads each block), descending does not (the family wish trails its
  * block there, so the leading-row cue would be wrong).
  *
- * Wishes are created/deleted via person CRUD — this page only handles
- * list, detail, update, mark/unmark-purchased, mark/unmark-printed, and batch-assign.
+ * Wishes are created/deleted via person CRUD — this page only handles list,
+ * detail, update, mark/unmark-purchased, mark/unmark-printed, batch-assign,
+ * and batch unmark-printed. Print marks are set per-row (kebab menu) or on
+ * the wish-card sheets; the bulk bar here offers only the unmark, for
+ * redoing a card run.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -71,6 +74,7 @@ import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { useTableWidth } from "../hooks/useTableWidth";
 import {
   adminBatchAssignWishes,
+  adminBatchUnmarkPrinted,
   adminGetWish,
   adminListClaimSponsors,
   adminListWishes,
@@ -568,6 +572,19 @@ export default function AdminWishes() {
     },
   });
 
+  // Batch unmark-printed mutation (bulk bar — clears only wishes actually marked)
+  const batchUnmarkPrintedMut = useMutation({
+    mutationFn: (wishIds: number[]) => adminBatchUnmarkPrinted({ wish_ids: wishIds }),
+    onSuccess: (data, wishIds) => {
+      queryClient.invalidateQueries({ queryKey: adminWishes });
+      queryClient.invalidateQueries({ queryKey: adminPackingSlips });
+      queryClient.invalidateQueries({ queryKey: adminWishCards });
+      wishIds.forEach((id) => queryClient.invalidateQueries({ queryKey: adminWishDetail(id) }));
+      setSelectedIds(new Set());
+      toast.success(`${data.unprinted_count} wish${data.unprinted_count > 1 ? "es" : ""} marked unprinted`);
+    },
+  });
+
   // Batch-assign mutation
   const batchAssignMut = useMutation({
     mutationFn: (payload: WishBatchAssign) => adminBatchAssignWishes(payload),
@@ -817,6 +834,13 @@ export default function AdminWishes() {
               disabled={selectedIds.size === 0}
             >
               Print wish cards ({selectedIds.size})
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => batchUnmarkPrintedMut.mutate(Array.from(selectedIds))}
+              disabled={selectedIds.size === 0 || batchUnmarkPrintedMut.isPending}
+            >
+              Mark unprinted ({selectedIds.size})
             </Button>
           </BulkActionsBar>
 
@@ -1251,7 +1275,9 @@ export default function AdminWishes() {
           />
 
           {/* Errors */}
-          <MutationErrors mutations={[updateMut, markPurchasedMut, unmarkMut, batchAssignMut, markPrintedMut, unmarkPrintedMut]} />
+          <MutationErrors
+            mutations={[updateMut, markPurchasedMut, unmarkMut, batchAssignMut, markPrintedMut, unmarkPrintedMut, batchUnmarkPrintedMut]}
+          />
         </FitWidthProvider>
       </main>
     </div>
