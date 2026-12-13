@@ -28,7 +28,7 @@ import { formatApiError, formatDateTime, formatEmailStatus, KIND_LABELS } from "
 import type { SentEmailSummary } from "../types";
 import { Button } from "./Button";
 import { EmailPreviewFrame } from "./EmailPreviewFrame";
-import { PageSpinner } from "./Spinner";
+import { InlineSpinner } from "./Spinner";
 
 export interface SentEmailViewDialogProps {
   /** The row to view (null = closed). */
@@ -119,7 +119,7 @@ function SentEmailViewDialogBody({ email }: { email: SentEmailSummary }) {
     staleTime: Infinity,
   });
 
-  if (isLoading) return <PageSpinner />;
+  if (isLoading) return <InlineSpinner />;
 
   if (isError || !detail) {
     // Without this branch a failed fetch would spin forever (sent-email rows

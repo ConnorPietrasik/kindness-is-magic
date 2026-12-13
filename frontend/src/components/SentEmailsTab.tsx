@@ -30,7 +30,7 @@ import { FilterSelect } from "./FilterSelect";
 import { Pagination } from "./Pagination";
 import { ResizeTh } from "./ResizeTh";
 import { SentEmailViewDialog } from "./SentEmailViewDialog";
-import { PageSpinner } from "./Spinner";
+import { InlineSpinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Tr } from "./Table";
 import { FilterField, TableToolbar, ViewControls } from "./TableToolbar";
 
@@ -87,7 +87,7 @@ export function SentEmailsTab() {
 
   const emails = listData?.emails ?? [];
 
-  if (isLoading) return <PageSpinner />;
+  if (isLoading) return <InlineSpinner />;
 
   // Header cells per column key.
   const emailHeaders: Record<string, React.ReactNode> = {

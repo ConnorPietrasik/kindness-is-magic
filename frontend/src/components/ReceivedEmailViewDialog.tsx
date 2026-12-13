@@ -24,7 +24,7 @@ import type { ReceivedEmailSummary } from "../types";
 import { Button } from "./Button";
 import { MutationErrors } from "./MutationErrors";
 import { ReceivedEmailReplyDialog } from "./ReceivedEmailReplyDialog";
-import { PageSpinner } from "./Spinner";
+import { InlineSpinner } from "./Spinner";
 
 export interface ReceivedEmailViewDialogProps {
   /** The row to view (null = closed). */
@@ -122,7 +122,7 @@ function ReceivedEmailViewDialogBody({ email }: { email: ReceivedEmailSummary })
     },
   });
 
-  if (isLoading) return <PageSpinner />;
+  if (isLoading) return <InlineSpinner />;
 
   if (isError || !detail) {
     return (

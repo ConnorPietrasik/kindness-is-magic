@@ -63,7 +63,7 @@ import { MutationErrors } from "./MutationErrors";
 import { OptionalLabel } from "./OptionalLabel";
 import { Pagination } from "./Pagination";
 import { ResizeTh } from "./ResizeTh";
-import { PageSpinner, Spinner } from "./Spinner";
+import { InlineSpinner, Spinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "./Table";
 import { FilterField, TableToolbar, ViewControls } from "./TableToolbar";
 import { WishApprovalBadge } from "./WishApprovalBadge";
@@ -762,7 +762,7 @@ export function AssignedGiftsView<
     pagination.goToPage(1);
   };
 
-  if (listLoading) return <PageSpinner />;
+  if (listLoading) return <InlineSpinner />;
 
   return (
     <>

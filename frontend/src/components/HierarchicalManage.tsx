@@ -39,7 +39,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { CrudTabs } from "./CrudTabs";
 import { MutationErrors } from "./MutationErrors";
 import { Pagination } from "./Pagination";
-import { PageSpinner } from "./Spinner";
+import { InlineSpinner } from "./Spinner";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -500,7 +500,7 @@ export function HierarchicalManage<
 
   /* ── Loading gate ──────────────────────────────────────── */
   if (parentLoading || crud.listLoading) {
-    return <PageSpinner />;
+    return <InlineSpinner />;
   }
 
   // A failed parent fetch would otherwise render a blank parent card with

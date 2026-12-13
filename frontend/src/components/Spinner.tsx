@@ -36,6 +36,11 @@ export const Spinner = memo(({ size = "md", color = "text-btn-start", className 
 
 /**
  * PageSpinner — full-screen centred spinner for route loading.
+ *
+ * Route-level only: it fills the viewport (`min-h-screen`) and paints the page
+ * background, so nesting it inside a page shell, tab panel, or dialog renders a
+ * second viewport-tall grey block that collapses the moment the fetch resolves.
+ * Anything section-level uses `InlineSpinner`.
  */
 export function PageSpinner() {
   return (
@@ -51,6 +56,10 @@ interface InlineSpinnerProps {
 
 /**
  * InlineSpinner — small centred block for section-level loading.
+ *
+ * The counterpart to `PageSpinner` for loading states that render inside a
+ * shell the caller already owns: a tab panel, a dialog body, or any part of a
+ * page with its own layout.
  */
 export function InlineSpinner({ className = "" }: InlineSpinnerProps) {
   return (

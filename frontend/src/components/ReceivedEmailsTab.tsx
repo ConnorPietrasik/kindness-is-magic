@@ -34,7 +34,7 @@ import { MutationErrors } from "./MutationErrors";
 import { Pagination } from "./Pagination";
 import { ReceivedEmailViewDialog } from "./ReceivedEmailViewDialog";
 import { ResizeTh } from "./ResizeTh";
-import { PageSpinner } from "./Spinner";
+import { InlineSpinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Tr } from "./Table";
 import { FilterField, TableToolbar, ViewControls } from "./TableToolbar";
 
@@ -106,7 +106,7 @@ export function ReceivedEmailsTab() {
 
   const emails = listData?.emails ?? [];
 
-  if (isLoading) return <PageSpinner />;
+  if (isLoading) return <InlineSpinner />;
 
   // Header cells per column key.
   const emailHeaders: Record<string, React.ReactNode> = {

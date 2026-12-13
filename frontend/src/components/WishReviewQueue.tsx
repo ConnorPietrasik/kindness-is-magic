@@ -19,7 +19,7 @@ import { Card } from "./Card";
 import { DisplayId } from "./DisplayId";
 import { MutationErrors } from "./MutationErrors";
 import { RejectReasonModal } from "./RejectReasonModal";
-import { PageSpinner } from "./Spinner";
+import { InlineSpinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "./Table";
 
 /* ------------------------------------------------------------------ */
@@ -131,7 +131,7 @@ export function WishReviewQueue({
     setRejectingName("");
   }
 
-  if (isLoading) return <PageSpinner />;
+  if (isLoading) return <InlineSpinner />;
 
   const items = queue ?? [];
 

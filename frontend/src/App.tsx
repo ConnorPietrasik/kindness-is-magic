@@ -5,7 +5,7 @@ import { HelpRedirect } from "./components/HelpRedirect";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { PublicRoute } from "./components/PublicRoute";
 import { ScrollToTop } from "./components/ScrollToTop";
-import { PageSpinner, Spinner } from "./components/Spinner";
+import { PageSpinner } from "./components/Spinner";
 import { useAuth } from "./context/AuthContext";
 import { useVersionCheck } from "./hooks/useVersionCheck";
 import { lazyPage } from "./lib/lazyPage";
@@ -95,9 +95,7 @@ function DashboardRedirect() {
 const AppLoadingFallback = () => (
   <Fragment>
     <HeaderBar />
-    <div className="flex min-h-screen items-center justify-center bg-slate-50">
-      <Spinner size="lg" />
-    </div>
+    <PageSpinner />
   </Fragment>
 );
 

@@ -47,7 +47,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { DraggableTh } from "./DraggableTh";
 import { MutationErrors } from "./MutationErrors";
 import { Pagination } from "./Pagination";
-import { PageSpinner } from "./Spinner";
+import { InlineSpinner } from "./Spinner";
 import { Table, TableBody, TableHead, Td, Tr } from "./Table";
 import { TableToolbar, ViewControls } from "./TableToolbar";
 
@@ -204,7 +204,7 @@ function CampaignDetail({ campaignId, onBack }: { campaignId: number; onBack: ()
     },
   });
 
-  if (isLoading) return <PageSpinner />;
+  if (isLoading) return <InlineSpinner />;
   if (!data) return null;
 
   const { campaign } = data;
@@ -441,7 +441,7 @@ export function EmailCampaignsTab() {
     return <CampaignDetail campaignId={selectedId} onBack={() => setSelectedId(null)} />;
   }
 
-  if (isLoading) return <PageSpinner />;
+  if (isLoading) return <InlineSpinner />;
 
   const campaigns = data?.campaigns ?? [];
 

@@ -28,7 +28,7 @@ import { MutationErrors } from "../components/MutationErrors";
 import { PageError } from "../components/PageError";
 import { Pagination } from "../components/Pagination";
 import { ResizeTh } from "../components/ResizeTh";
-import { PageSpinner } from "../components/Spinner";
+import { InlineSpinner, PageSpinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
 import { FilterGroup, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { useToast } from "../context/ToastContext";
@@ -481,7 +481,7 @@ function MatchPaymentModal({ payment, onClose, onMatched }: { payment: ZeffyPaym
         </p>
 
         <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
-          {isLoading && <PageSpinner />}
+          {isLoading && <InlineSpinner />}
           {isError && <p className="text-sm text-red-600">{formatApiError(error, "Could not load pending sponsorships.")}</p>}
           {!isLoading && !isError && (data?.donors.length ?? 0) === 0 && (
             <p className="text-sm text-gray-500">No pending cash sponsorships to match.</p>
