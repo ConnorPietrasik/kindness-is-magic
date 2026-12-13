@@ -182,7 +182,14 @@ jobs:
         # Playwright's own installer, not an app dependency.
         run: npx playwright install --with-deps chromium
       - name: Create .env from committed test values
-        run: cp .env.example .env
+        # Also moves traefik's published HTTPS port off 443: some hosted runner
+        # hosts already have 443 bound before any step runs, which fails the
+        # traefik bind and aborts `up` after the (expensive) build. Nothing in
+        # the suite talks HTTPS to the stack — the base URL is http://localhost
+        # — so a high port is fine. See TRAEFIK_HTTPS_HOST_PORT in .env.example.
+        run: |
+          cp .env.example .env
+          echo "TRAEFIK_HTTPS_HOST_PORT=8443" >> .env
       - name: Start dev stack
         # -d is mandatory: bare `up` runs in the foreground and never returns.
         run: ./run-compose.sh up -d --build

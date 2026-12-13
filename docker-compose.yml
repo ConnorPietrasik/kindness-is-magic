@@ -15,7 +15,11 @@ services:
       - "--log.level=ERROR"
     ports:
       - "80:80"
-      - "443:443"
+      # Host port is overridable (TRAEFIK_HTTPS_HOST_PORT in .env, default 443).
+      # CI moves it to a high port: some hosted runner hosts already have 443
+      # bound before any job step runs, and nothing in the e2e suite talks
+      # HTTPS to the stack (the base URL is http://localhost).
+      - "${TRAEFIK_HTTPS_HOST_PORT:-443}:443"
       - "8099:8080" # Traefik dashboard
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
