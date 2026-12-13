@@ -176,7 +176,8 @@ describe("ReferrerFamilies — Submit for admin review", () => {
     expect(screen.getAllByRole("button", { name: "Submit" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Re-submit" })).toHaveLength(1);
 
-    // The awaiting-admin and admin-locked rows keep only Manage/Edit/Delete
+    // The awaiting-admin row keeps only Manage/Submit-less Edit/Delete; the
+    // admin-locked row is covered by the lock tests below
     const brownRow = screen.getByRole("row", { name: /The Browns/ });
     expect(within(brownRow).queryByRole("button", { name: /submit/i })).not.toBeInTheDocument();
     const greenRow = screen.getByRole("row", { name: /The Greens/ });
@@ -235,5 +236,51 @@ describe("ReferrerFamilies — Submit for admin review", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(api.referrerApproveWishes).not.toHaveBeenCalled();
+  });
+});
+
+describe("ReferrerFamilies — admin-approved families are locked", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("offers no edit/delete controls on an admin-approved row", async () => {
+    renderPage();
+
+    const greenRow = await screen.findByRole("row", { name: /The Greens/ });
+    await waitFor(() => {
+      expect(within(greenRow).getByText("Locked", { exact: true })).toBeInTheDocument();
+    });
+    expect(within(greenRow).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(within(greenRow).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+
+    // Manage stays available — the family is still readable
+    expect(within(greenRow).getByRole("link", { name: "Manage" })).toBeInTheDocument();
+  });
+
+  it("keeps edit/delete on rows the admin has not approved", async () => {
+    renderPage([familyEditable, familyAwaitingAdmin]);
+
+    for (const name of [/The Smiths/, /The Browns/]) {
+      const row = await screen.findByRole("row", { name });
+      expect(within(row).getByRole("button", { name: "Edit" })).toBeInTheDocument();
+      expect(within(row).getByRole("button", { name: "Delete" })).toBeInTheDocument();
+      expect(within(row).queryByText("Locked", { exact: true })).not.toBeInTheDocument();
+    }
+  });
+
+  it("deletes an unlocked family through the confirm dialog", async () => {
+    const user = userEvent.setup();
+    renderPage([familyEditable]);
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(screen.getByText(/Delete family/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Yes, delete" }));
+
+    await waitFor(() => {
+      expect(api.deleteReferrerFamily).toHaveBeenCalledWith(1, expect.anything());
+    });
   });
 });

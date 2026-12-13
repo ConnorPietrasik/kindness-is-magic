@@ -143,6 +143,10 @@ export default function HelpReferrer() {
                 <li>
                   <strong>Delete</strong> removes the family from your list.
                 </li>
+                <li>
+                  Both disappear once an admin approves a family: its row then reads <strong>Locked</strong>, and only an admin can change
+                  or remove it from there.
+                </li>
               </ul>
               <p>
                 While you are under your family limit, the <strong>Invite family</strong> button next to the counter opens the Family

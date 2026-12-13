@@ -734,6 +734,44 @@ describe("HierarchicalManage", () => {
     });
   });
 
+  it("hides create button when isReadonly is a function of the parent data", async () => {
+    const fns = makeApiFns();
+    const props = baseProps(fns);
+    const overrideProps = {
+      ...props,
+      child: {
+        ...props.child,
+        isReadonly: (parentData: unknown) => (parentData as TestParent | undefined)?.count === 3,
+      },
+    };
+
+    render(<HierarchicalManage {...overrideProps} />, { wrapper: wrap() });
+
+    // The parent renders; the predicate reads its data, so the create button never appears
+    await waitFor(() => {
+      expect(screen.getByTestId("parent-card")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("button", { name: "+ Add child" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the create button when the isReadonly function returns false", async () => {
+    const fns = makeApiFns();
+    const props = baseProps(fns);
+    const overrideProps = {
+      ...props,
+      child: {
+        ...props.child,
+        isReadonly: (parentData: unknown) => (parentData as TestParent | undefined)?.count === 99,
+      },
+    };
+
+    render(<HierarchicalManage {...overrideProps} />, { wrapper: wrap() });
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "+ Add child" })).toBeInTheDocument();
+    });
+  });
+
   /* ── Pagination ────────────────────────────────────────── */
 
   it("renders pagination when pagination.enabled is true", async () => {

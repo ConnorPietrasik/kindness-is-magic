@@ -293,3 +293,25 @@ describe("ReferrerFamilyDetail — Submit for admin review", () => {
     expect(api.referrerApproveWishes).not.toHaveBeenCalled();
   });
 });
+
+describe("ReferrerFamilyDetail — admin-locked controls", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("hides the Add person button for an admin-approved family", async () => {
+    renderPage(mockFamilyAdminLocked);
+
+    await waitFor(() => {
+      expect(screen.getByText("Admin-approved:")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("button", { name: "+ Add person" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the Add person button for an editable family", async () => {
+    renderPage(mockFamily);
+
+    expect(await screen.findByRole("button", { name: "+ Add person" })).toBeInTheDocument();
+  });
+});

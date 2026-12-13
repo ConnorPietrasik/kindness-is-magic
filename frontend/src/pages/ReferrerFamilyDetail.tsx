@@ -9,7 +9,8 @@
  * - "Submit for admin review" while entering wishes or awaiting the referrer
  * - "Re-submit for admin review" when the admin rejected (rejection reason set)
  * - Show rejection reason banner if present
- * - Disable family/people edit controls when fully approved
+ * - Drop family/people edit and create controls when fully approved (the API
+ *   answers referrer mutations on locked families with 403)
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -52,7 +53,7 @@ import {
   referrerReviewQueue,
 } from "../lib/queryKeys";
 import { ROUTES, route } from "../lib/routes";
-import { getWishSubmitAction, normalizeUpdatePayload } from "../lib/utils";
+import { getWishSubmitAction, isFamilyAdminApproved, normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload, PersonDetail, PersonPayload } from "../types";
 
 /* ------------------------------------------------------------------ */
@@ -99,11 +100,7 @@ export default function ReferrerFamilyDetail() {
             formDefault: defaultPersonForm as unknown as PersonPayload,
             formComponent: PersonForm,
             render: (rows, callbacks, ctx) => (
-              <PeopleTable
-                rows={rows as PersonDetail[]}
-                callbacks={callbacks}
-                approvalStatus={(ctx?.parentData as FamilyDetail | undefined)?.wish_approval_status}
-              />
+              <PeopleTable rows={rows as PersonDetail[]} callbacks={callbacks} family={ctx?.parentData as FamilyDetail | undefined} />
             ),
             title: "People",
             createButtonLabel: "+ Add person",
@@ -112,7 +109,9 @@ export default function ReferrerFamilyDetail() {
             // family, reachable only by direct URL) the pending list.
             invalidationKeys: [peopleKey, familyKey, referrerFamilies, PENDING_FAMILIES_KEY, referrerReviewQueue],
             entityName: "Person",
-            isReadonly: false,
+            // Admin-approved families are locked — the API rejects person
+            // create/update/delete with 403, so the controls are not offered.
+            isReadonly: (parentData) => isFamilyAdminApproved(parentData as FamilyDetail | undefined),
           }}
         />
       </main>
@@ -154,7 +153,7 @@ function FamilyCard(props: HierarchicalManageParentRenderProps<FamilyDetail> & {
   // Approval state
   const approvalStatus = data?.wish_approval_status ?? "entering_wishes";
   const rejectionReason = data?.wish_rejection_reason ?? null;
-  const isLockedByAdmin = approvalStatus === "fully_approved";
+  const isLockedByAdmin = isFamilyAdminApproved(data);
 
   // Determine action button (shared rules with the referrer families list)
   const submitAction = getWishSubmitAction(data ?? undefined);
@@ -164,7 +163,7 @@ function FamilyCard(props: HierarchicalManageParentRenderProps<FamilyDetail> & {
   return (
     <Card className="mb-6">
       {/* Wish lock state banner */}
-      {data && approvalStatus === "fully_approved" && (
+      {isLockedByAdmin && (
         <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-700">
           <span className="font-medium">Admin-approved:</span> This family is fully approved and visible to donors. Editing is locked.
         </div>
@@ -193,7 +192,7 @@ function FamilyCard(props: HierarchicalManageParentRenderProps<FamilyDetail> & {
         </div>
         <div className="flex items-center gap-2">
           {/* View wish list link (only when locked) */}
-          {approvalStatus === "fully_approved" && (
+          {isLockedByAdmin && (
             <Link
               to={route.familyWishList(famId)}
               target="_blank"
@@ -298,13 +297,13 @@ function FamilyCard(props: HierarchicalManageParentRenderProps<FamilyDetail> & {
 function PeopleTable({
   rows,
   callbacks,
-  approvalStatus,
+  family,
 }: {
   rows: PersonDetail[];
   callbacks: HierarchicalManageChildCallbacks;
-  approvalStatus?: string;
+  family?: FamilyDetail;
 }) {
-  const isLockedByAdmin = approvalStatus === "fully_approved";
+  const isLockedByAdmin = isFamilyAdminApproved(family);
 
   return (
     <Table className="mb-6">

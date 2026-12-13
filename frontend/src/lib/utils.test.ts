@@ -12,6 +12,7 @@ import {
   getWishSubmitAction,
   humanize,
   isExpiredInvite,
+  isFamilyAdminApproved,
   isFamilyLocked,
   normalizeKeyOrder,
   normalizePayload,
@@ -674,6 +675,20 @@ describe("isFamilyLocked", () => {
 
   it("returns true for fully_approved", () => {
     expect(isFamilyLocked({ wish_approval_status: "fully_approved" })).toBe(true);
+  });
+});
+
+describe("isFamilyAdminApproved", () => {
+  it("returns false for null/undefined input", () => {
+    expect(isFamilyAdminApproved(null)).toBe(false);
+    expect(isFamilyAdminApproved(undefined)).toBe(false);
+  });
+
+  it("returns true only for fully_approved", () => {
+    expect(isFamilyAdminApproved({ wish_approval_status: "fully_approved" })).toBe(true);
+    expect(isFamilyAdminApproved({ wish_approval_status: "waiting_admin" })).toBe(false);
+    expect(isFamilyAdminApproved({ wish_approval_status: "waiting_referrer" })).toBe(false);
+    expect(isFamilyAdminApproved({ wish_approval_status: "entering_wishes" })).toBe(false);
   });
 });
 

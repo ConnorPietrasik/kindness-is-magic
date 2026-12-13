@@ -2,7 +2,8 @@
  * Referrer Families — verified families CRUD page.
  *
  * Extracted from the old ReferrerDashboard. Shows the families table
- * with Manage / Edit / Delete actions, plus the inline add/edit forms.
+ * with Manage / Edit / Delete actions (admin-approved rows are locked and
+ * show "Locked" instead), plus the inline add/edit forms.
  * Also shows a pending verification alert when there are pending families.
  */
 
@@ -38,7 +39,7 @@ import {
   referrerReviewQueue,
 } from "../lib/queryKeys";
 import { ROUTES, route } from "../lib/routes";
-import { getApprovalStatusRowClass, getWishSubmitAction, normalizeUpdatePayload } from "../lib/utils";
+import { getApprovalStatusRowClass, getWishSubmitAction, isFamilyAdminApproved, normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload } from "../types";
 
 export default function ReferrerFamilies() {
@@ -192,6 +193,9 @@ export default function ReferrerFamilies() {
               <TableBody>
                 {families.map((f) => {
                   const submitAction = getWishSubmitAction(f);
+                  // Admin-approved families are locked: the API rejects referrer
+                  // edits/deletes with 403, so the controls are not offered.
+                  const lockedByAdmin = isFamilyAdminApproved(f);
                   return (
                     <React.Fragment key={f.id}>
                       <Tr className={getApprovalStatusRowClass(f)}>
@@ -203,7 +207,7 @@ export default function ReferrerFamilies() {
                               📝
                             </span>
                           )}
-                          {f.wish_approval_status === "fully_approved" && (
+                          {lockedByAdmin && (
                             <Link
                               to={route.familyWishList(f.id)}
                               target="_blank"
@@ -238,21 +242,29 @@ export default function ReferrerFamilies() {
                                 {submitAction === "resubmit" ? "Re-submit" : "Submit"}
                               </Button>
                             )}
-                            <Button
-                              variant="secondary"
-                              className="h-7 px-2 text-xs"
-                              onClick={() => (editingId === f.id ? cancelForm() : openEdit(f.id))}
-                            >
-                              {editingId === f.id ? "Done" : "Edit"}
-                            </Button>
-                            <Button
-                              variant="danger"
-                              className="h-7 px-2 text-xs"
-                              onClick={() => confirmDelete(f.id)}
-                              disabled={deleteFamMut?.isPending}
-                            >
-                              Delete
-                            </Button>
+                            {lockedByAdmin ? (
+                              <span className="text-xs text-gray-400" title="Admin-approved — only an admin can edit or delete this family">
+                                Locked
+                              </span>
+                            ) : (
+                              <>
+                                <Button
+                                  variant="secondary"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => (editingId === f.id ? cancelForm() : openEdit(f.id))}
+                                >
+                                  {editingId === f.id ? "Done" : "Edit"}
+                                </Button>
+                                <Button
+                                  variant="danger"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => confirmDelete(f.id)}
+                                  disabled={deleteFamMut?.isPending}
+                                >
+                                  Delete
+                                </Button>
+                              </>
+                            )}
                           </div>
                         </Td>
                       </Tr>

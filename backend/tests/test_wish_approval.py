@@ -520,11 +520,14 @@ class TestReferrerLockEnforcement:
         assert resp.status_code == 403
 
     def test_referrer_cannot_delete_at_admin_lock(self, test_client, referrer_user, family, db):
+        """Admin-approved families are off-limits to the referrer — the family survives."""
         family.wish_lock_level = "admin"
         db.commit()
         _login(test_client, referrer_user.email, "RefPass1234!")
         resp = test_client.delete(f"/api/referrer/families/{family.id}")
         assert resp.status_code == 403
+        db.refresh(family)
+        assert family.deleted_at is None
 
     def test_referrer_cannot_create_person_at_admin_lock(self, test_client, referrer_user, family, db):
         family.wish_lock_level = "admin"

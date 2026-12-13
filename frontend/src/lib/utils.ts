@@ -369,6 +369,24 @@ export function isFamilyLocked(family: FamilyLockFields | null | undefined): boo
 }
 
 /**
+ * isFamilyAdminApproved — whether an admin has fully approved a family's wishes.
+ *
+ * The backend's `admin` wish lock level, sent as `fully_approved`. From there
+ * only an admin can change anything, so referrer screens drop their
+ * edit/delete controls — the API answers those with 403 (`check_wish_edit_lock`
+ * in `permissions.py`). Narrower than `isFamilyLocked`, the family's own lock,
+ * which already trips at the referrer level.
+ */
+export interface FamilyApprovalFields {
+  wish_approval_status: string;
+}
+
+export function isFamilyAdminApproved(family: FamilyApprovalFields | null | undefined): boolean {
+  if (family == null) return false;
+  return family.wish_approval_status === "fully_approved";
+}
+
+/**
  * isExpiredInvite — whether an invite code reads as "expired".
  *
  * Single source of truth for the badge in the admin invite views, mirroring the

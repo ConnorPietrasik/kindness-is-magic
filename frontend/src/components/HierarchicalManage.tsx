@@ -187,8 +187,13 @@ export interface HierarchicalManageChildConfig<
    * the button label ("Edit" for the edit form).
    */
   entityName?: string;
-  /** If true, disable create/edit/delete operations (read-only mode). */
-  isReadonly?: boolean;
+  /**
+   * If true, disable create/edit/delete operations (read-only mode). Pass a
+   * function to decide from the fetched parent data (e.g. a lock state) — it
+   * receives `undefined` until the parent has loaded, and is re-evaluated on
+   * every parent refetch.
+   */
+  isReadonly?: boolean | ((parentData: unknown) => boolean);
   /**
    * Optional sort toggle in the children header (e.g. { label: "Newest first",
    * value: "-created_at" }). When enabled, `sort: value` is merged into the
@@ -343,7 +348,6 @@ export function HierarchicalManage<
   const deletedTab = tabs?.deleted;
   const currentRootKey = isDeletedView && deletedTab ? deletedTab.queryKey : childConfig.queryKey;
   const currentListFn = isDeletedView && deletedTab ? deletedTab.listFn : childConfig.listFn;
-  const isReadonly = (isDeletedView && deletedTab ? (deletedTab.readonly ?? false) : false) || (childConfig.isReadonly ?? false);
 
   /* ── Parent query ──────────────────────────────────────── */
   const {
@@ -355,6 +359,11 @@ export function HierarchicalManage<
     queryKey: parent.queryKey as string[],
     queryFn: () => parent.fetchFn(parent.id),
   });
+
+  /* ── Derived readonly state (may depend on the parent data) ── */
+  const childReadonly =
+    typeof childConfig.isReadonly === "function" ? childConfig.isReadonly(parentData) : (childConfig.isReadonly ?? false);
+  const isReadonly = (isDeletedView && deletedTab ? (deletedTab.readonly ?? false) : false) || childReadonly;
 
   /* ── Parent update mutation ────────────────────────────── */
   const parentUpdateMut = useMutation({

@@ -13,6 +13,7 @@
  *     detail page and re-submits → admin approves (hands off: fully
  *     approved).
  *  4. Family people page is read-only once fully approved.
+ *  5. Referrer loses the family's edit/delete controls once fully approved.
  *
  * Setup is API-only; every assertion in the tests goes through the UI.
  */
@@ -268,5 +269,22 @@ test.describe.serial("Review reject loops", () => {
     await expect(personRow.getByText("Locked", { exact: true })).toBeVisible();
     await expect(personRow.getByRole("button", { name: "Edit" })).toHaveCount(0);
     await expect(personRow.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  });
+
+  test("referrer has no edit or delete controls once the family is admin-approved", async ({ browser }) => {
+    const refPage = await uiLogin(browser, REFERRER_EMAIL, PASSWORD);
+    await refPage.waitForURL(/\/dashboard/, { timeout: 15_000 });
+    await refPage.goto("/referrer/families");
+
+    const row = refPage.getByRole("row").filter({ hasText: FAMILY_NAME });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+
+    /* Locked row — the API answers a referrer edit or delete with 403 */
+    await expect(row.getByText("Locked", { exact: true })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Edit" })).toHaveCount(0);
+    await expect(row.getByRole("button", { name: "Delete" })).toHaveCount(0);
+
+    /* The family is still readable */
+    await expect(row.getByRole("link", { name: "Manage" })).toBeVisible();
   });
 });
