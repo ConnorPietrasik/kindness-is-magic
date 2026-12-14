@@ -19,11 +19,21 @@ updates:
       backend:
         patterns:
           - "*"
-    # ruff is deliberately pinned (see requirements-test.txt): 0.16+ changed
-    # the default lint rule set, so any bump is a re-baseline decision, not a
-    # routine update. Bump it by hand.
+    # Deliberately pinned; bump by hand (rationale in requirements*.txt).
     ignore:
+      # ruff: 0.16+ changed the default lint rule set, so any bump is a
+      # re-baseline decision, not a routine update.
       - dependency-name: "ruff"
+      # cryptography: fastapi-mail 1.6.8 requires <51, so proposing 51+ makes the
+      # whole file unresolvable and CI (and the prod image) fail at install.
+      # Nothing here imports it directly. The pip-audit CI step still fails on a
+      # real advisory against the pinned version, so this only defers the bump.
+      # Scoped to 51+ on purpose: a bare dependency-name rule expands to
+      # ">= 0" and applies to security updates too, so it would also silence a
+      # 50.x fix (ignore.versions filters security updates; ignore.update-types
+      # does not).
+      - dependency-name: "cryptography"
+        versions: [">=51.0.0"]
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:

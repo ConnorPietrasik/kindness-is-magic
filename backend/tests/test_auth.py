@@ -284,7 +284,11 @@ class TestChangePassword:
         )
         assert resp.status_code == 200
 
-        # Old refresh token should no longer work
+        # Old refresh token should no longer work. Drop the entry the login
+        # response left first: it shares this name, so with both in the jar the
+        # server sees whichever the jar emits last (see the note in
+        # test_refresh_replay_within_grace_window_succeeds).
+        test_client.cookies.delete("refresh_token")
         test_client.cookies.set("refresh_token", refresh_before)
         resp = test_client.post("/api/auth/refresh")
         assert resp.status_code == 401
