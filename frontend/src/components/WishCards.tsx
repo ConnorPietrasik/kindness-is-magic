@@ -31,7 +31,7 @@
 
 import type { ReactNode } from "react";
 import type { DonorWishSummary, PersonRole, WishCardFamily, WishType } from "../types";
-import { personRoleLabel } from "../types";
+import { personRoleLabel, wishTypeLabel } from "../types";
 import { Logo } from "./Logo";
 import { wishText } from "./WishCell";
 
@@ -97,10 +97,6 @@ export type CardWishSource = DonorWishSummary & {
 
 /** Wish types that appear on person cards, in card order (adults have only "adult"). */
 const PERSON_WISH_ORDER: WishType[] = ["practical", "fun", "adult"];
-
-function wishTypeLabel(type: WishType): string {
-  return type.charAt(0).toUpperCase() + type.slice(1);
-}
 
 /** A person's wishes in card order (practical → fun → adult), dropping wish
     types that don't appear on person cards. */

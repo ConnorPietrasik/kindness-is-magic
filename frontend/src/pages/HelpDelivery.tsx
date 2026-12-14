@@ -55,17 +55,18 @@ export default function HelpDelivery() {
           body: (
             <>
               <p>
-                Packing slips are the reference sheets to see what each person gets. One slip per family, with every person's wishes listed
-                out.
+                Packing slips are the checklists for filling each family's bag. One slip per family, with every gift on a line of its own.
               </p>
               <HelpImage
                 src={deliveryPackingSlips}
-                alt="Printable packing slips for your assigned families, one table per family"
-                caption="Each slip lists the family's display ID and each person's name, age, and wishes."
+                alt="Printable packing slip checklists for your assigned families, one per family"
+                caption="Tick a box as each gift goes in the bag."
               />
               <p>
-                Each slip has the family's display ID, the family wish, and a row per person with their name, age, and practical and fun
-                wishes. The family's name and address stay off the slip.
+                Each slip leads with the family's display ID and the family wish, then lists every gift — practical, fun, and adult — on a
+                line of its own with a box on the left to tick. Every line is labelled with the gift's ID — the family wish is{" "}
+                <strong>F</strong>, and a person's wishes are their position plus a letter (A practical, B fun, X adult) — plus the person's
+                name and age. The family's name and address stay off the slip.
               </p>
             </>
           ),

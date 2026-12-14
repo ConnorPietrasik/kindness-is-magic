@@ -1,11 +1,35 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { PackingSlipItem } from "../types";
+import type { PackingSlipItem, WishSummary } from "../types";
 import { PackingSlipsView } from "./PackingSlips";
 
 /* ------------------------------------------------------------------ */
 // Fixtures
 /* ------------------------------------------------------------------ */
+
+function wish(
+  id: number,
+  display_id: string,
+  type: WishSummary["type"],
+  description: string,
+  extra: Partial<WishSummary> = {}
+): WishSummary {
+  return {
+    id,
+    display_id,
+    type,
+    description,
+    size: null,
+    color: null,
+    assigned_to_id: null,
+    purchased_at: null,
+    purchased_where: null,
+    received_at: null,
+    purchaser_note: null,
+    printed_at: null,
+    ...extra,
+  };
+}
 
 const mockFamily: PackingSlipItem = {
   id: 5,
@@ -18,36 +42,8 @@ const mockFamily: PackingSlipItem = {
       role: "daughter",
       note: null,
       age: 10,
-      wishes: [
-        {
-          id: 1,
-          display_id: "1A",
-          type: "practical",
-          description: "Coat",
-          size: "S",
-          color: "Blue",
-          assigned_to_id: null,
-          purchased_at: null,
-          purchased_where: null,
-          received_at: null,
-          purchaser_note: null,
-          printed_at: null,
-        },
-        {
-          id: 2,
-          display_id: "1B",
-          type: "fun",
-          description: "LEGO",
-          size: null,
-          color: null,
-          assigned_to_id: null,
-          purchased_at: null,
-          purchased_where: null,
-          received_at: null,
-          purchaser_note: null,
-          printed_at: null,
-        },
-      ],
+      // Declared fun-first on purpose — the slip prints practical before fun
+      wishes: [wish(2, "1B", "fun", "LEGO"), wish(1, "1A", "practical", "Coat", { size: "S", color: "Blue" })],
     },
     {
       display_id: "2",
@@ -55,22 +51,7 @@ const mockFamily: PackingSlipItem = {
       role: "son",
       note: null,
       age: 7,
-      wishes: [
-        {
-          id: 4,
-          display_id: "2X",
-          type: "adult",
-          description: "Jacket",
-          size: null,
-          color: null,
-          assigned_to_id: null,
-          purchased_at: null,
-          purchased_where: null,
-          received_at: null,
-          purchaser_note: null,
-          printed_at: null,
-        },
-      ],
+      wishes: [wish(4, "2X", "adult", "Jacket")],
     },
   ],
 };
@@ -86,22 +67,7 @@ const mockFamilyNoFun: PackingSlipItem = {
       role: "mother",
       note: null,
       age: 30,
-      wishes: [
-        {
-          id: 5,
-          display_id: "1A",
-          type: "practical",
-          description: "Rice",
-          size: null,
-          color: null,
-          assigned_to_id: null,
-          purchased_at: null,
-          purchased_where: null,
-          received_at: null,
-          purchaser_note: null,
-          printed_at: null,
-        },
-      ],
+      wishes: [wish(5, "1A", "practical", "Rice")],
     },
   ],
 };
@@ -115,6 +81,26 @@ function renderView(props: { data?: PackingSlipItem[] | undefined; isError?: boo
       emptyMessage={props.emptyMessage ?? "No families are fully approved yet."}
     />
   );
+}
+
+/** Table rows of the rendered slips, header row first. */
+function slipRows(): HTMLElement[] {
+  return screen.getAllByRole("row");
+}
+
+/** One table row by index — the `!` is safe: tests assert the row count. */
+function rowAt(index: number): HTMLElement {
+  return slipRows()[index]!;
+}
+
+/** One cell of a table row by index. */
+function cellFor(rowIndex: number, cellIndex: number): HTMLElement {
+  return within(rowAt(rowIndex)).getAllByRole("cell")[cellIndex]!;
+}
+
+/** Tick boxes rendered in the document. */
+function tickBoxes(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(".packing-slip-check"));
 }
 
 /* ------------------------------------------------------------------ */
@@ -140,35 +126,122 @@ describe("PackingSlipsView", () => {
     expect(screen.getByText("None of the selected families are ready for packing.")).toBeInTheDocument();
   });
 
-  it("renders one card per family with person rows and wish text", async () => {
-    renderView({ data: [mockFamily] });
-
-    expect(screen.getByText("2-1")).toBeInTheDocument();
-    expect(screen.getByText("A weekend trip")).toBeInTheDocument();
-    // Family wish sits on its own line below the display_id header, in black, with a label
-    expect(screen.getByText("Family Wish:")).toBeInTheDocument();
-    const familyWish = screen.getByText("A weekend trip");
-    expect(familyWish.closest("h2")).toBeNull();
-    expect(familyWish).toHaveClass("text-black");
-    expect(screen.getByText("Alice")).toBeInTheDocument();
-    expect(screen.getByText("Bob")).toBeInTheDocument();
-    // Wish text is black for readability; practical wish renders with size/color in parentheses
-    expect(screen.getByText("Coat (S, Blue)")).toHaveClass("text-black");
-    expect(screen.getByText("Jacket")).toBeInTheDocument();
-    // Wish display_ids (e.g. "1A") are not rendered — person row + column already identify them
-    expect(screen.queryByText("1A")).not.toBeInTheDocument();
-    expect(screen.queryByText("1B")).not.toBeInTheDocument();
-    expect(screen.queryByText("2X")).not.toBeInTheDocument();
+  it("renders one card per family with the family display ID", () => {
+    renderView({ data: [mockFamily, mockFamilyNoFun] });
+    expect(screen.getByRole("heading", { name: "2-1", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2-2", level: 2 })).toBeInTheDocument();
   });
 
-  it("only shows the Fun column when at least one active fun wish exists", () => {
-    const withFun = renderView({ data: [mockFamily] });
-    expect(withFun.getByText("Fun")).toBeInTheDocument();
-    expect(withFun.getByText("LEGO")).toBeInTheDocument();
-    cleanup();
+  it("leads the list with the family wish as its own line", () => {
+    renderView({ data: [mockFamily] });
 
-    const withoutFun = renderView({ data: [mockFamilyNoFun] });
-    expect(withoutFun.queryByText("Fun")).not.toBeInTheDocument();
+    // Row 0 is the header; the family wish is the first checklist line
+    expect(within(rowAt(0)).getByRole("columnheader", { name: "Gift" })).toBeInTheDocument();
+    expect(rowAt(1)).toHaveTextContent("Family wish");
+    expect(rowAt(1)).toHaveTextContent("A weekend trip");
+    expect(rowAt(1).querySelector("h2")).toBeNull();
+  });
+
+  it("gives each gift its own line, practical before fun", () => {
+    renderView({ data: [mockFamily] });
+
+    // header + family wish + Alice's two gifts + Bob's gift
+    expect(slipRows()).toHaveLength(5);
+    expect(rowAt(2)).toHaveTextContent("Coat (S, Blue)");
+    expect(rowAt(2)).toHaveTextContent("Practical");
+    expect(rowAt(3)).toHaveTextContent("LEGO");
+    expect(rowAt(3)).toHaveTextContent("Fun");
+    expect(rowAt(4)).toHaveTextContent("Jacket");
+    expect(rowAt(4)).toHaveTextContent("Adult");
+  });
+
+  it("puts a tick box on the left of every line, including the family wish", () => {
+    const { container } = renderView({ data: [mockFamily] });
+    // Family wish + Alice (2) + Bob (1)
+    expect(tickBoxes(container)).toHaveLength(4);
+    // Each box sits in the line's own leading cell
+    expect(cellFor(1, 0).querySelector(".packing-slip-check")).toBeInTheDocument();
+    expect(cellFor(3, 0).querySelector(".packing-slip-check")).toBeInTheDocument();
+    expect(cellFor(1, 3)).toHaveTextContent("A weekend trip");
+  });
+
+  it("labels each line with the gift's family-scoped ID, not the person's", () => {
+    renderView({ data: [mockFamily] });
+
+    // The family wish owns the "F" slot; a person's wishes are their position
+    // plus the type letter — the same IDs the wish cards and purchaser list use
+    expect(cellFor(1, 1)).toHaveTextContent("F");
+    expect(cellFor(2, 1)).toHaveTextContent("1A");
+    expect(cellFor(3, 1)).toHaveTextContent("1B");
+    expect(cellFor(4, 1)).toHaveTextContent("2X");
+  });
+
+  it("repeats the owner on every one of a person's lines", () => {
+    renderView({ data: [mockFamily] });
+
+    // Alice's two lines each carry her name and age — no blank gap down the
+    // column, and both lines are complete (box, ID, person, gift)
+    for (const row of [rowAt(2), rowAt(3)]) {
+      expect(within(row).getAllByRole("cell")).toHaveLength(4);
+      const person = within(row).getAllByRole("cell")[2]!;
+      expect(person).toHaveTextContent("Alice");
+      expect(person).toHaveTextContent("10");
+    }
+    expect(rowAt(3)).toHaveTextContent("LEGO");
+    expect(within(rowAt(3)).getAllByRole("cell")[0]!.querySelector(".packing-slip-check")).toBeInTheDocument();
+  });
+
+  it("lists every wish a person has, not just one per type", () => {
+    renderView({
+      data: [
+        {
+          id: 7,
+          display_id: "2-3",
+          family_wish: "",
+          people: [
+            {
+              display_id: "1",
+              given_name: "Dave",
+              role: "son",
+              note: null,
+              age: 12,
+              wishes: [wish(1, "1A", "practical", "Boots"), wish(2, "1A", "practical", "Gloves")],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(screen.getByText("Boots")).toBeInTheDocument();
+    expect(screen.getByText("Gloves")).toBeInTheDocument();
+  });
+
+  it("shows a dash row with an empty ID slot for a person with no wishes", () => {
+    renderView({
+      data: [
+        {
+          id: 8,
+          display_id: "2-4",
+          family_wish: "",
+          people: [
+            {
+              display_id: "1",
+              given_name: "Erin",
+              role: "daughter",
+              note: null,
+              age: 5,
+              wishes: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(screen.getByText("Erin")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+    // Nothing to pack, so no wish ID to reference
+    expect(screen.queryByText("1A")).not.toBeInTheDocument();
+    expect(within(rowAt(1)).getAllByRole("cell")[1]).toHaveTextContent("");
   });
 
   it("shows a placeholder for families with no people", () => {
@@ -176,6 +249,16 @@ describe("PackingSlipsView", () => {
       data: [{ id: 9, display_id: "3-9", family_wish: "", people: [] }],
     });
     expect(screen.getByText("No family members.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("still lists the family wish when the family has no people", () => {
+    renderView({
+      data: [{ id: 10, display_id: "3-10", family_wish: "Blanket", people: [] }],
+    });
+    expect(screen.getByText("No family members.")).toBeInTheDocument();
+    expect(screen.getByText("Blanket")).toBeInTheDocument();
+    expect(screen.queryByText("A weekend trip")).not.toBeInTheDocument();
   });
 
   it("falls back to the error box when data is missing without an error flag", () => {
@@ -185,7 +268,7 @@ describe("PackingSlipsView", () => {
     expect(screen.getByText(/Unable to load packing slips/)).toBeInTheDocument();
   });
 
-  it("print CSS packs families per page instead of forcing a page break per card", () => {
+  it("print CSS packs families per page and leaves a cutting gap between them", () => {
     const { container } = renderView({ data: [mockFamily, mockFamilyNoFun] });
     const styleEl = container.querySelector("style");
     expect(styleEl).toBeTruthy();
@@ -195,5 +278,12 @@ describe("PackingSlipsView", () => {
     // ...but cards no longer force a page break after each family
     expect(css).not.toContain("break-after: page");
     expect(css).not.toContain("page-break-after: always");
+    // ...and the gap between slips is wide enough to cut in
+    expect(css).toContain("margin-top: 24px !important");
+    expect(css).toContain("border: 1px solid #000 !important");
+    // No cell grid — the slip's outline is the only printed rule, so the
+    // sheet reads as a list rather than a spreadsheet
+    expect(css).toContain(".packing-slip-td { border: none !important; }");
+    expect(css).not.toContain(".packing-slip-th, .packing-slip-td { border: 1px solid #000 !important; }");
   });
 });

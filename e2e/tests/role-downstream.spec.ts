@@ -662,8 +662,10 @@ test.describe.serial("Role Downstream — delivery", () => {
     await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
     await page.goto("/delivery/packing-slips");
     await expect(page.locator(".packing-slip-card").first()).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByRole("columnheader", { name: "Name" }).first()).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: "Age" }).first()).toBeVisible();
+    // A checklist: Person and Gift head the list, and every line has a tick box
+    await expect(page.getByRole("columnheader", { name: "Person" }).first()).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Gift" }).first()).toBeVisible();
+    await expect(page.locator(".packing-slip-card").first().locator(".packing-slip-check").first()).toBeVisible();
 
     await context.close();
   });

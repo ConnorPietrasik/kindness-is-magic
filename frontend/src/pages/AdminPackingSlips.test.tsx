@@ -128,10 +128,10 @@ describe("AdminPackingSlips", () => {
     // Family wish shown inline
     expect(screen.getByText("A magical holiday season")).toBeInTheDocument();
 
-    // People rendered in table
-    expect(screen.getByText("Alex")).toBeInTheDocument();
+    // People rendered, one line per wish — Alex's label repeats on both
+    expect(screen.getAllByText("Alex")).toHaveLength(2);
     expect(screen.getByText("Sam")).toBeInTheDocument();
-    expect(screen.getByText("8")).toBeInTheDocument();
+    expect(screen.getAllByText("8")).toHaveLength(2);
     expect(screen.getByText("42")).toBeInTheDocument();
 
     // Wishes inline with size and color

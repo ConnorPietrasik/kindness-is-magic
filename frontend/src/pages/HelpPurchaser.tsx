@@ -38,8 +38,8 @@ export default function HelpPurchaser() {
               <h3>Reading a row</h3>
               <ul>
                 <li>
-                  <strong>ID</strong>: the wish's reference — the person's ID from the packing slip, plus a letter for the wish type (A
-                  practical, B fun, X adult; family wishes end in -F).
+                  <strong>ID</strong>: the wish's reference — the person's position plus a letter for the wish type (A practical, B fun, X
+                  adult; family wishes end in -F), the same IDs the packing slips show.
                 </li>
                 <li>
                   <strong>PERSON</strong>: who the gift is for, or Family for a whole-household wish.

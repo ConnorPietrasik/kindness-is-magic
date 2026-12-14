@@ -263,6 +263,11 @@ export const WISH_TYPE = {
   family: "family" as const,
 };
 
+/** Capitalized wish type ("Practical") — the display form of `WishType`. */
+export function wishTypeLabel(type: WishType): string {
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
+
 /** Mirrors WishSummary — compact wish embedded in person responses. */
 export interface WishSummary {
   id: number;

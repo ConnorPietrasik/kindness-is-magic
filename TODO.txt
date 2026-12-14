@@ -1,4 +1,4 @@
-Packing slip redesign - each gift its own row with a box next to them so volunteers can check them off consistently. Also a bit more space between families for easier cutting
+Add a "no wishes" mode for wish tag print; to allow easy labeling of a gift but keep it as a surprise without having to cut each one
 Maybe have selected stuff persist between table pages on a page?
 Add a "to avoid gift envy, please try to keep gifts between $25-50" line to the donor email
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page
