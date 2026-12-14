@@ -1,3 +1,4 @@
+Packing slip redesign - each gift its own row with a box next to them so volunteers can check them off consistently. Also a bit more space between families for easier cutting
 Maybe have selected stuff persist between table pages on a page?
 Add a "to avoid gift envy, please try to keep gifts between $25-50" line to the donor email
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page
@@ -7,6 +8,7 @@ Be even more explicit on family signup about bio / family_wish not being a spot 
 Maybe go straight to the help page on signup instead of dashboard? For families / referrers, not donors
 Bump Ruff?
 Make a way for families to upload thank you pictures / cards if they want to (which admins can forward to their donor)
+Add row-sign printing for admins. FAMILY #x-x big, with small "n gifts" counts. Also a mark to show if a family is sponsored
 EVENTUALLY - Fine-tune a 1B model or something for automatically classifying wishes
 EVENTUALLY - Referrer "change code" button in case of leak
 AT SEASON END - Data anonymization + archiving so we can keep track of wish history and such without all that PII

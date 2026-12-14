@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD
 from tests.conftest import login_as, make_family
 
 # ---------------------------------------------------------------------------
@@ -194,6 +195,22 @@ class TestClaimCreation:
             f"/api/families/{fam.id}/claim",
             json={"commitment_type": "cash"},
         )
+        assert resp.status_code == 403
+
+    def test_claim_family_cash_referrer_forbidden(self, test_client: TestClient, db: Session, referrer_user):
+        """Referrer cash claim POST → 403 — recording cash sponsorships is
+        admin-only (money is admin territory); referrers facilitate payments,
+        they don't create the claims themselves."""
+        resp = login_as(test_client, "referrer@test.com", "RefPass1234!")
+        assert resp.get("user", {}).get("role") == "referrer", f"referrer login failed: {resp}"
+        data = _create_claimed_family(db)
+        fam = data["family"]
+
+        resp = test_client.post(
+            f"/api/families/{fam.id}/claim",
+            json={"commitment_type": "cash"},
+        )
+        # 403, not 401 — the referrer session is real; the cash door refuses it
         assert resp.status_code == 403
 
     def test_claim_family_cash_admin_recovery(self, test_client: TestClient, db: Session, admin_user):
@@ -414,7 +431,7 @@ class TestClaimCreation:
 
     def test_claim_cash_no_cap(self, test_client: TestClient, db: Session, admin_user):
         """Admin claims 6th family with cash (no cap) → 201 (cash is the
-        admin/referrer recovery path — no GIFT_CLAIM_CAP)."""
+        admin recovery path — no GIFT_CLAIM_CAP)."""
         _admin_login(test_client)
 
         for i in range(6):
@@ -1517,3 +1534,176 @@ class TestAdminClaimSponsors:
         _admin_login(test_client)
         sponsors = test_client.get("/api/admin/claims/sponsors").json()["sponsors"]
         assert sponsors == []
+
+
+# =========================================================================
+# Cancellation notice to staff
+# =========================================================================
+
+
+class TestCancellationNotice:
+    """The ops mailbox hears about cancellations it didn't cause itself."""
+
+    # Distinct from any admin address on purpose — a notice that drifted back
+    # to ADMIN_EMAIL would fail these tests rather than pass quietly.
+    OPS_ADDRESS = "ops@example.com"
+
+    def _notice_rows(self, db: Session) -> list:
+        from app.models import SentEmail
+
+        return db.query(SentEmail).filter(SentEmail.recipient_email == self.OPS_ADDRESS).all()
+
+    def _capture_notice(self, monkeypatch) -> list:
+        """Capture sends instead of letting them reach the mail layer.
+
+        Template kinds don't persist their body or subject (only freeform
+        sends do), so this is the only way to check what a notice says. The
+        stub sees every send in the flow — the claim confirmation included —
+        so callers pick the cancellation back out by kind.
+        """
+        import app.mail as mail_mod
+
+        sent: list[dict] = []
+
+        async def _capture(to, subject, html_body, db=None, kind=None, **kwargs) -> None:
+            sent.append({"to": to, "subject": subject, "body": html_body, "kind": kind})
+
+        monkeypatch.setattr(mail_mod, "OPS_NOTIFICATION_EMAIL", self.OPS_ADDRESS)
+        monkeypatch.setattr(mail_mod, "send_email", _capture)
+        return sent
+
+    def _claim_and_cancel(self, test_client: TestClient, db: Session) -> int:
+        """Register a donor, claim a family as gifts, and cancel it."""
+        _create_donor(test_client)
+        data = _create_claimed_family(db)
+        resp = test_client.post(f"/api/families/{data['family'].id}/claim", json={"commitment_type": "gifts"})
+        assert resp.status_code == 201, resp.text
+        claim_id = resp.json()["id"]
+        assert test_client.delete(f"/api/donor/claims/{claim_id}").status_code == 204
+        return claim_id
+
+    def test_donor_cancellation_notifies_staff(self, test_client: TestClient, db: Session, monkeypatch):
+        """One notice to the ops address, attributed to the cancelling donor."""
+        from app.models import EmailKind, EmailStatus, User
+
+        import app.mail as mail_mod
+
+        monkeypatch.setattr(mail_mod, "OPS_NOTIFICATION_EMAIL", self.OPS_ADDRESS)
+        self._claim_and_cancel(test_client, db)
+
+        rows = self._notice_rows(db)
+        assert len(rows) == 1
+        row = rows[0]
+        assert row.kind == EmailKind.claim_cancellation_notice
+        assert row.status == EmailStatus.sent
+        # The actor is the donor's own account id — never an address (PII rule).
+        assert row.user_id == db.query(User).filter(User.email == DONOR_EMAIL).one().id
+        # Template kinds hold no stored body or subject.
+        assert row.body_html is None
+        assert row.subject is None
+
+    def test_notice_body_names_donor_family_and_actor(self, test_client: TestClient, db: Session, monkeypatch):
+        """The notice says who dropped which family, and what they committed to."""
+        from app.models import EmailKind
+
+        sent = self._capture_notice(monkeypatch)
+        self._claim_and_cancel(test_client, db)
+
+        notices = [s for s in sent if s["kind"] == EmailKind.claim_cancellation_notice]
+        assert len(notices) == 1, f"expected one cancellation notice, got {[s['kind'] for s in sent]}"
+        notice = notices[0]
+        assert notice["to"] == self.OPS_ADDRESS
+        assert notice["subject"].startswith("[Kindness Is Magic] Sponsorship cancelled — Family ")
+        body = notice["body"]
+        assert DONOR_DISPLAY_NAME in body  # the donor, and — as actor — who cancelled
+        assert DONOR_EMAIL in body
+        assert "Claimed Family" in body
+        assert "(Donor)" in body
+        assert "Gifts" in body
+        assert "/admin/sponsorships" in body
+
+    def test_no_notice_when_ops_email_unset(self, test_client: TestClient, db: Session, monkeypatch):
+        """Unconfigured ops address: the cancellation still succeeds, silently."""
+        import app.mail as mail_mod
+
+        monkeypatch.setattr(mail_mod, "OPS_NOTIFICATION_EMAIL", "")
+        self._claim_and_cancel(test_client, db)
+
+        assert self._notice_rows(db) == []
+
+    def test_admin_cancellation_sends_nothing(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
+        """An admin cancelling is the recipient learning about their own action."""
+        import app.mail as mail_mod
+
+        monkeypatch.setattr(mail_mod, "OPS_NOTIFICATION_EMAIL", self.OPS_ADDRESS)
+        _create_donor(test_client)
+        data = _create_claimed_family(db)
+        claim_id = test_client.post(f"/api/families/{data['family'].id}/claim", json={"commitment_type": "gifts"}).json()["id"]
+
+        _admin_login(test_client)
+        assert test_client.delete(f"/api/donor/claims/{claim_id}").status_code == 204
+        assert self._notice_rows(db) == []
+
+    def test_paid_claim_cancellation_never_notifies(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
+        """The 400-for-paid guard fires before any notice."""
+        from app.models import FamilyClaim, User
+
+        import app.mail as mail_mod
+
+        monkeypatch.setattr(mail_mod, "OPS_NOTIFICATION_EMAIL", self.OPS_ADDRESS)
+        _create_donor(test_client)
+        donor_id = db.query(User).filter(User.email == DONOR_EMAIL).one().id
+
+        # Only admins may POST a cash claim, so create it as admin and re-home
+        # it to the donor — otherwise the cancel attempt would come from an
+        # admin, and the admin guard would mask the paid-claim one.
+        _admin_login(test_client)
+        data = _create_claimed_family(db)
+        claim_id = test_client.post(f"/api/families/{data['family'].id}/claim", json={"commitment_type": "cash"}).json()["id"]
+        assert test_client.post(f"/api/donor/claims/{claim_id}/mark-paid", json={}).status_code == 200
+
+        claim = db.get(FamilyClaim, claim_id)
+        claim.donor_user_id = donor_id
+        db.commit()
+
+        _donor_login(test_client)
+        assert test_client.delete(f"/api/donor/claims/{claim_id}").status_code == 400
+        assert self._notice_rows(db) == []
+
+    def test_soft_deleted_family_still_notifies(self, test_client: TestClient, db: Session, monkeypatch):
+        """A family deleted out from under its claim still frees up."""
+        import app.mail as mail_mod
+
+        monkeypatch.setattr(mail_mod, "OPS_NOTIFICATION_EMAIL", self.OPS_ADDRESS)
+        _create_donor(test_client)
+        first_family = _create_claimed_family(db)["family"]
+        first = test_client.post(f"/api/families/{first_family.id}/claim", json={"commitment_type": "gifts"}).json()["id"]
+        second_family = _create_claimed_family(db)["family"]
+        second = test_client.post(f"/api/families/{second_family.id}/claim", json={"commitment_type": "gifts"}).json()["id"]
+
+        # Deleted after the claim exists — the claim survives, the family doesn't.
+        second_family.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+        assert test_client.delete(f"/api/donor/claims/{first}").status_code == 204
+        assert test_client.delete(f"/api/donor/claims/{second}").status_code == 204
+        assert len(self._notice_rows(db)) == 2
+
+
+class TestCommitmentLabel:
+    """The notice's commitment line — cash shows its cart price, gifts don't."""
+
+    def test_cash_shows_amount_and_groceries(self):
+        from app.mail import _format_usd, commitment_label
+        from app.models import CommitmentType
+
+        assert commitment_label(CommitmentType.cash, False) == f"Cash ({_format_usd(CASH_CLAIM_AMOUNT_USD)})"
+        assert commitment_label(CommitmentType.cash, True) == (
+            f"Cash ({_format_usd(CASH_CLAIM_AMOUNT_USD + CASH_CLAIM_GROCERIES_AMOUNT_USD)}, incl. groceries)"
+        )
+
+    def test_gifts_has_no_price(self):
+        from app.mail import commitment_label
+        from app.models import CommitmentType
+
+        assert commitment_label(CommitmentType.gifts, False) == "Gifts"

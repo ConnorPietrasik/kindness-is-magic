@@ -497,6 +497,10 @@ class EmailKind(str, enum.Enum):
     # intentionally uncapped — this is the large-cart tripwire, see
     # donor_routes checkout).
     large_cash_claim_notice = "large_cash_claim_notice"
+    # Staff notice: a donor (or another claim-capable actor) cancelled a
+    # sponsorship, freeing the family for someone else to sponsor. An admin
+    # cancelling their own work sends nothing — see mail.py.
+    claim_cancellation_notice = "claim_cancellation_notice"
     # Freeform email an admin hand-wrote and sent to any recipient.
     custom_message = "custom_message"
     # Admin email campaign: one slow-drip batch send to selected roles /

@@ -380,6 +380,10 @@ export default function HelpAdmin() {
                 </li>
               </ul>
               <p>A paid sponsorship is final: once the payment lands, it stays attached to the family.</p>
+              <p>
+                When a sponsorship is cancelled, the org address gets a <strong>Sponsorship cancelled</strong> email naming the family and
+                the donor, so an opening is noticed without watching this page. Cancelling your own work sends nothing — you already know.
+              </p>
               <h3>Finding a sponsorship</h3>
               <p>
                 Search by donor name, donor email or family name, and use the status filter to narrow the list to active or cancelled

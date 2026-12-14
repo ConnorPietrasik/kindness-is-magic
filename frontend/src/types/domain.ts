@@ -583,6 +583,7 @@ export type EmailKind =
   | "payment_confirmed"
   | "payment_expired"
   | "large_cash_claim_notice"
+  | "claim_cancellation_notice"
   | "custom_message"
   | "campaign";
 

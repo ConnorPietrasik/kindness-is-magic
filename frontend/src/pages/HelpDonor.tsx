@@ -202,6 +202,7 @@ export default function HelpDonor() {
                 The detail page shows the status, the commitment (gifts or cash), when the sponsorship was created, the family wish, and
                 every person's wishes. The menu in the top right holds <strong>Edit details</strong> (your notes, and the sponsorship type
                 while it is still unpaid) and <strong>Cancel sponsorship</strong>, which is available while the sponsorship is unpaid.
+                Cancelling puts the family back up for other donors to sponsor, and lets our team know right away.
               </p>
             </>
           ),

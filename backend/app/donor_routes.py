@@ -29,7 +29,7 @@ from app.search_sort import CLAIM_SORT_FIELDS, build_sort_clause, escape_like
 from app.database import get_db, is_active_claim_race
 from app.deadlines import CASH_ONLY_GIFT_BLOCKED_DETAIL, GIFT_CLAIM_BLOCKED_DETAIL, is_type_armed
 from app.display_ids import compute_display_ids
-from app.mail import large_order_notice_already_sent, send_large_cash_claim_notice
+from app.mail import large_order_notice_already_sent, send_claim_cancellation_notice, send_large_cash_claim_notice
 from app.models import (
     ClaimPaymentStatus,
     CommitmentType,
@@ -867,7 +867,7 @@ async def update_claim(
 
 
 @router.delete("/claims/{claim_id}", status_code=204)
-def cancel_claim(
+async def cancel_claim(
     claim_id: int,
     db: Session = Depends(get_db),
     user: User = Depends(require_claim_capable),
@@ -876,6 +876,10 @@ def cancel_claim(
 
     400 for paid claims — money was taken, so cancellation (which makes the
     claim invisible and unrestorable) is not a self-serve action.
+
+    Staff are emailed about the cancellation once it is committed (see
+    ``send_claim_cancellation_notice``) — best-effort, and silent when the
+    actor is an admin, so it never changes this 204.
     """
     claim = get_claim_or_403(db, claim_id, user)
 
@@ -888,6 +892,8 @@ def cancel_claim(
     claim.deleted_at = datetime.now(timezone.utc)
     db.commit()
     logger.info("User %s cancelled claim %s", user.id, claim_id)
+
+    await send_claim_cancellation_notice(db, claim, user)
 
 
 # ---------------------------------------------------------------------------

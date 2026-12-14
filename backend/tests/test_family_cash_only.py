@@ -344,13 +344,22 @@ class TestGiftClaimGate:
 
 class TestCashPathsUnaffected:
     @pytest.mark.parametrize("role", ["admin", "referrer"])
-    def test_recovery_cash_claim_allowed(self, test_client: TestClient, db: Session, admin_user, role: str):
+    def test_cash_claim_door_by_role(self, test_client: TestClient, db: Session, admin_user, referrer_user, role: str):
         _admin_login(test_client)
         fam = _claimable_family(db, f"Recovery {role} Family")
         _set_cash_only(test_client, fam, True)
 
         if role == "referrer":
-            login_as(test_client, "referrer@test.com", "RefPass1234!")
+            resp = login_as(test_client, "referrer@test.com", "RefPass1234!")
+            # A failed login leaves the admin session in place (login_as never
+            # asserts) — verify the switch actually happened before trusting
+            # the 403 below.
+            assert resp.get("user", {}).get("role") == "referrer", f"referrer login failed: {resp}"
+            # Recording cash sponsorships is admin-only — a referrer's cash
+            # claim is refused even on a cash-only family.
+            resp = test_client.post(f"/api/families/{fam.id}/claim", json={"commitment_type": "cash"})
+            assert resp.status_code == 403
+            return
         # Admin recovery cash claim on a cash-only family succeeds.
         resp = test_client.post(f"/api/families/{fam.id}/claim", json={"commitment_type": "cash"})
         assert resp.status_code == 201

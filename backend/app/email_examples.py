@@ -16,12 +16,13 @@ Nothing in this module sends, stores, or reads anything.
 
 import enum
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.config import APP_BASE_URL, CASH_CLAIM_GROCERIES_AMOUNT_USD, CASH_CLAIM_PAYMENT_HOURS, LARGE_CASH_CLAIM_NOTIFY_THRESHOLD
 from app.mail import (
     _wrap_email,
     build_admin_email_failure_notice,
+    build_claim_cancellation_notice,
     build_claim_confirmation_email,
     build_family_invite_email,
     build_family_pending_email,
@@ -37,8 +38,9 @@ from app.mail import (
     build_payment_request_email,
     build_referrer_approved_email,
     build_referrer_rejected_email,
+    commitment_label,
 )
-from app.models import EmailKind
+from app.models import CommitmentType, EmailKind
 
 # A fake unsubscribe token — real links are signed per recipient
 # (``mail._unsubscribe_url``); examples only need to show the footer exists.
@@ -380,6 +382,27 @@ _EXAMPLES: list[TemplateExample] = [
             family_count=len(_LARGE_ORDER_IDS),
             total_usd=8500,
             display_ids=_LARGE_ORDER_IDS,
+        ),
+    ),
+    TemplateExample(
+        key="sponsorship-cancellation-notice",
+        label="Sponsorship cancelled",
+        kind=EmailKind.claim_cancellation_notice,
+        audience=TemplateAudience.staff,
+        trigger="A donor cancels an unpaid sponsorship.",
+        subject="[Kindness Is Magic] Sponsorship cancelled — Family 3-2",
+        include_unsubscribe_link=False,
+        notes="Staff notice, not a donor email — an admin cancelling their own work sends nothing.",
+        body=build_claim_cancellation_notice(
+            donor_name="Alex Thompson",
+            donor_email="alex.thompson@example.com",
+            family_display_id="3-2",
+            family_name="The Nguyen family",
+            claim_id=42,
+            commitment=commitment_label(CommitmentType.cash, True),
+            sponsored_since=datetime(2026, 11, 18, 21, 5, tzinfo=timezone.utc),
+            cancelled_by="Alex Thompson",
+            cancelled_by_role="Donor",
         ),
     ),
 ]

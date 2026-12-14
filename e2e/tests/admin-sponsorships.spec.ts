@@ -14,9 +14,9 @@
  *
  * Paths 1–2 create isolated donor + family scenarios so parallel workers
  * don't collide with each other or with CSV-seeded data. Paths 3–4 share a
- * PERSISTENT fixture (a paid cash claim under a fixed-named referrer): paid
+ * PERSISTENT fixture (a paid cash claim under the admin account): paid
  * sponsorships cannot be cancelled, so the fixture is created once and
- * reused on every run (found by donor-email search) instead of leaking one
+ * reused on every run (found by family-name search) instead of leaking one
  * orphan claim row per run.
  */
 import { test, expect, request as playwrightRequest } from "@playwright/test";
@@ -40,8 +40,11 @@ const STORAGE_ADMIN = "storage/admin.json";
 const SUFFIX = Math.random().toString(36).slice(2, 8);
 
 // Persistent paid-claim fixture (see ensurePaidFixture) — fixed identifiers
-// so the claim is findable on every run.
-const FIXTURE_TAG = "paid-sponsorship";
+// so the claim is findable on every run. v2: the original fixture's claim was
+// referrer-owned (cash claims used to be creatable by referrers); paid claims
+// can't be cancelled or re-homed, so the identity moves instead of migrating
+// — the old rows linger as harmless orphans in the admin lists.
+const FIXTURE_TAG = "paid-sponsorship-v2";
 const FIXTURE_REFERRER_NAME = `E2E Ref ${FIXTURE_TAG}`;
 const FIXTURE_REFERRER_EMAIL = `e2e-ref-${FIXTURE_TAG}@example.com`;
 const FIXTURE_REFERRER_PASSWORD = "Password123!";
@@ -62,7 +65,7 @@ const testData: {
   giftFamilyId?: number;
   giftClaimId?: number;
   // scenario 3: the PAID cash claim (cancel must not be offered) — PERSISTENT
-  // fixture (not cleaned up in afterAll; its referrer/user ids are not tracked)
+  // fixture (not cleaned up in afterAll; its ids are not tracked)
   paidFamilyId?: number;
   paidClaimId?: number;
 } = {};
@@ -93,12 +96,12 @@ async function seedFamily(api: Parameters<typeof createIsolatedFamilyScenario>[0
  * Paid sponsorships cannot be cancelled, so a per-run paid claim would
  * outlive its cleanup (afterAll can only delete the family around it) and
  * leak one orphan row on the Sponsorships page per run. Instead the fixture
- * uses fixed identifiers: the claim's donor is a persistent referrer user
- * (cash claims belong to whoever creates them, and only admin/referrer can
- * create them directly), and it is found on later runs by the donor-email
- * search. Its family is hidden from the public browse while claimed, and
+ * uses fixed identifiers: the claim's donor is the admin account (only
+ * admins can create cash claims directly), and it is found on later runs by
+ * the family-name search. Its family — owned by a persistent fixed-named
+ * referrer — is hidden from the public browse while claimed, and
  * once the deleted-family test (the last one) deletes it and orphans the
- * claim, the claim is still found by donor-email — so steady state is one
+ * claim, the claim is still found — so steady state is one
  * claim + one donor + one (deleted) family, forever, instead of one more
  * per run.
  *
@@ -109,8 +112,8 @@ async function seedFamily(api: Parameters<typeof createIsolatedFamilyScenario>[0
  * earlier run's deleted-family test is restored in place.
  */
 async function ensurePaidFixture(api: Parameters<typeof createIsolatedFamilyScenario>[0]): Promise<{ claimId: number; familyId: number }> {
-  // 1. Existing fixture claim (found by the persistent donor's email)
-  const claimsResp = await api.get("/api/admin/claims", { params: { search: FIXTURE_REFERRER_EMAIL, page_size: 200 } });
+  // 1. Existing fixture claim (found by the fixture family's name)
+  const claimsResp = await api.get("/api/admin/claims", { params: { search: FIXTURE_FAMILY_NAME, page_size: 200 } });
   if (claimsResp.ok()) {
     const claims = ((await claimsResp.json()).claims ?? []) as Array<{
       id: number;
@@ -185,21 +188,14 @@ async function ensurePaidFixture(api: Parameters<typeof createIsolatedFamilyScen
     familyId = family.familyId;
   }
 
-  // 3. The claim belongs to its creator — create it as the fixture referrer,
-  // then mark it paid as admin (mark-paid is admin-only).
-  const fixtureApi = await playwrightRequest.newContext();
-  try {
-    const login = await fixtureApi.post("/api/auth/login", { data: { email: FIXTURE_REFERRER_EMAIL, password: FIXTURE_REFERRER_PASSWORD } });
-    if (!login.ok()) throw new Error(`fixture login failed (${login.status()})`);
-    const claim = await fixtureApi.post(`/api/families/${familyId}/claim`, { data: { commitment_type: "cash" } });
-    if (!claim.ok()) throw new Error(`fixture claim failed (${claim.status()})`);
-    const claimId = (await claim.json()).id;
-    const marked = await api.post(`/api/donor/claims/${claimId}/mark-paid`, { data: {} });
-    if (!marked.ok()) throw new Error(`fixture mark-paid failed (${marked.status()})`);
-    return { claimId, familyId };
-  } finally {
-    await fixtureApi.dispose();
-  }
+  // 3. Only admins may create cash claims, so the fixture claim's donor is
+  // the admin account — create it and mark it paid, both as admin.
+  const claim = await api.post(`/api/families/${familyId}/claim`, { data: { commitment_type: "cash" } });
+  if (!claim.ok()) throw new Error(`fixture claim failed (${claim.status()})`);
+  const claimId = (await claim.json()).id;
+  const marked = await api.post(`/api/donor/claims/${claimId}/mark-paid`, { data: {} });
+  if (!marked.ok()) throw new Error(`fixture mark-paid failed (${marked.status()})`);
+  return { claimId, familyId };
 }
 
 test.describe.serial("Admin — Sponsorships", () => {
@@ -394,27 +390,17 @@ test.describe.serial("Admin — Sponsorships", () => {
       return;
     }
 
-    // Owner view: the claim belongs to the fixture referrer (claims belong
-    // to their creator) — Edit details is offered, cancel is not
-    const owner = await loginUser(browser, FIXTURE_REFERRER_EMAIL, FIXTURE_REFERRER_PASSWORD);
-    try {
-      await owner.page.goto(`/donor/claims/${testData.paidClaimId}`);
-      await expect(owner.page.getByText("Paid", { exact: true })).toBeVisible();
-
-      await owner.page.getByRole("button", { name: "More actions" }).click();
-      await expect(owner.page.getByRole("menuitem", { name: "Edit details" })).toBeVisible();
-      await expect(owner.page.getByRole("menuitem", { name: "Cancel sponsorship" })).toHaveCount(0);
-    } finally {
-      await owner.context.close();
-    }
-
-    // Admin view (non-owner): Mark fulfilled is offered, cancel still isn't
+    // The fixture claim's donor is the admin account (only admins create
+    // cash claims) — as its owner Edit details is offered, but cancel is not
+    // offered on a paid claim.
     const context = await browser.newContext({ storageState: STORAGE_ADMIN });
     const page = await context.newPage();
     try {
       await page.goto(`/donor/claims/${testData.paidClaimId}`);
+      await expect(page.getByText("Paid", { exact: true })).toBeVisible();
+
       await page.getByRole("button", { name: "More actions" }).click();
-      await expect(page.getByRole("menuitem", { name: "Mark fulfilled" })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Edit details" })).toBeVisible();
       await expect(page.getByRole("menuitem", { name: "Cancel sponsorship" })).toHaveCount(0);
     } finally {
       await context.close();

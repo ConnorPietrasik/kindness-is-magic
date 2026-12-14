@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import app.zeffy as zeffy
-from app.config import CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD, CASH_CLAIM_PAYMENT_HOURS, LARGE_CASH_CLAIM_NOTIFY_EMAIL
+from app.config import CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD, CASH_CLAIM_PAYMENT_HOURS, OPS_NOTIFICATION_EMAIL
 from app.models import (
     ClaimPaymentStatus,
     CommitmentType,
@@ -797,7 +797,7 @@ class TestCheckout:
         from app.models import User
 
         user = db.query(User).filter(User.email == DONOR_EMAIL).first()
-        rows = _sent_rows(db, EmailKind.large_cash_claim_notice, LARGE_CASH_CLAIM_NOTIFY_EMAIL)
+        rows = _sent_rows(db, EmailKind.large_cash_claim_notice, OPS_NOTIFICATION_EMAIL)
         assert len(rows) == 1
         assert rows[0].status == EmailStatus.sent
         assert rows[0].user_id == user.id
@@ -810,7 +810,7 @@ class TestCheckout:
 
         resp = test_client.post("/api/donor/cart/checkout", json={"items": [{"family_id": f.id} for f in fams]})
         assert resp.status_code == 200
-        assert _sent_rows(db, EmailKind.large_cash_claim_notice, LARGE_CASH_CLAIM_NOTIFY_EMAIL) == []
+        assert _sent_rows(db, EmailKind.large_cash_claim_notice, OPS_NOTIFICATION_EMAIL) == []
 
     def test_drip_fill_past_threshold_sends_notice(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
         """Small-batch checkouts that together exceed the threshold are caught
@@ -826,7 +826,7 @@ class TestCheckout:
             assert resp.status_code == 200
             # 2, 4, 6, then 7 pending — the notice fires once, on the
             # crossing; the same-window top-up is deduped
-            assert len(_sent_rows(db, EmailKind.large_cash_claim_notice, LARGE_CASH_CLAIM_NOTIFY_EMAIL)) == (1 if i >= 3 else 0)
+            assert len(_sent_rows(db, EmailKind.large_cash_claim_notice, OPS_NOTIFICATION_EMAIL)) == (1 if i >= 3 else 0)
 
     def test_notice_refires_in_new_window(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
         """The once-per-window dedup keys to the window anchor, not the
@@ -846,10 +846,10 @@ class TestCheckout:
         checkout_fam = _eligible_family(db, "Old Window Checkout Family")
         resp = test_client.post("/api/donor/cart/checkout", json={"items": [{"family_id": checkout_fam.id}]})
         assert resp.status_code == 200
-        assert len(_sent_rows(db, EmailKind.large_cash_claim_notice, LARGE_CASH_CLAIM_NOTIFY_EMAIL)) == 1
+        assert len(_sent_rows(db, EmailKind.large_cash_claim_notice, OPS_NOTIFICATION_EMAIL)) == 1
         # Backdate the notice to the old window (what time did)
         db.query(SentEmail).filter(
-            SentEmail.kind == EmailKind.large_cash_claim_notice, SentEmail.recipient_email == LARGE_CASH_CLAIM_NOTIFY_EMAIL
+            SentEmail.kind == EmailKind.large_cash_claim_notice, SentEmail.recipient_email == OPS_NOTIFICATION_EMAIL
         ).update({"sent_at": lapsed})
         # The hourly sweep's role: the lapsed claims are soft-deleted, so the
         # donor's next cart anchors a fresh window
@@ -863,7 +863,7 @@ class TestCheckout:
         assert resp.status_code == 200
         # 6 pending in the new window; the old window's notice predates this
         # window's anchor, so a fresh alert goes out
-        assert len(_sent_rows(db, EmailKind.large_cash_claim_notice, LARGE_CASH_CLAIM_NOTIFY_EMAIL)) == 2
+        assert len(_sent_rows(db, EmailKind.large_cash_claim_notice, OPS_NOTIFICATION_EMAIL)) == 2
 
     def test_large_order_notice_smtp_failure_still_200(self, test_client: TestClient, db: Session, admin_user, monkeypatch):
         """A notice send failure never fails the checkout (best-effort)."""
@@ -895,7 +895,7 @@ class TestCheckout:
             db.query(SentEmail)
             .filter(
                 SentEmail.kind == EmailKind.large_cash_claim_notice,
-                SentEmail.recipient_email == LARGE_CASH_CLAIM_NOTIFY_EMAIL,
+                SentEmail.recipient_email == OPS_NOTIFICATION_EMAIL,
             )
             .first()
         )

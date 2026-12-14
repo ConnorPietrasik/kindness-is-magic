@@ -428,18 +428,21 @@ async def claim_family(
     * Cash claims have no limit.
     * For gift claims, a confirmation email is sent to the donor.
 
-    Cash is the **admin/referrer recovery path only** (e.g. a donor paid the
+    Cash is the **admin recovery path only** (e.g. a donor paid the
     dedicated form directly with no cart: the admin cash-claims the intended
-    family, then matches the payment). Donors and purchasers create cash
-    claims via the cart checkout — this endpoint 403s their cash requests.
-    Recovery cash claims are created ``pending`` and email-silent (the donor
-    already paid in that flow; the confirmation at match is their email).
+    family, then matches the payment). Everyone else — donors, referrers,
+    purchasers — creates cash claims via the cart checkout; this endpoint
+    403s their cash requests. Recovery cash claims are created ``pending``
+    and email-silent (the donor already paid in that flow; the confirmation
+    at match is their email).
     """
-    # 0. Cash door: donors and purchasers use the cart checkout, not this
-    #    endpoint (an open donor cash POST would let anyone mark a family
-    #    "sponsored" while unpaid — the pending claim blocks every other
-    #    claim, and cash has no cap like gifts' GIFT_CLAIM_CAP).
-    if data.commitment_type == CommitmentType.cash and user.role not in (UserRole.admin, UserRole.referrer):
+    # 0. Cash door: only admins post cash claims — recording money-side
+    #    sponsorships is admin territory (an open cash POST would let anyone
+    #    mark a family "sponsored" while unpaid — the pending claim blocks
+    #    every other claim, and cash has no cap like gifts' GIFT_CLAIM_CAP).
+    #    Everyone else goes through the cart checkout, where the money is
+    #    verified by Zeffy before the claim counts.
+    if data.commitment_type == CommitmentType.cash and user.role != UserRole.admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cash sponsorships are created at checkout — add the family to your cart and pay.",

@@ -13,9 +13,10 @@ from pydantic import BaseModel, NameEmail, ValidationError
 from sqlalchemy.orm import Session
 
 from app.auth import SECRET_KEY, ALGORITHM
-from app.config import APP_BASE_URL, CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD, LARGE_CASH_CLAIM_NOTIFY_EMAIL
+from app.config import APP_BASE_URL, CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD, OPS_NOTIFICATION_EMAIL
 from app.display_ids import compute_display_ids
 from app.models import (
+    CommitmentType,
     EmailKind,
     EmailPreference,
     EmailStatus,
@@ -24,6 +25,7 @@ from app.models import (
     Person,
     SentEmail,
     User,
+    UserRole,
 )
 from app.response_builders import batch_load_family_wishes, batch_load_person_wishes
 
@@ -872,6 +874,46 @@ def build_large_cash_claim_notice(
 <p style="text-align:center;"><a href="{base}/admin" style="display:inline-block;padding:12px 24px;background-color:{_BRAND_COLOR};color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">Go to Admin Dashboard</a></p>"""
 
 
+def commitment_label(commitment_type: CommitmentType, includes_groceries: bool) -> str:
+    """Human-readable commitment for a claim — cash shows its cart price."""
+    if commitment_type != CommitmentType.cash:
+        return "Gifts"
+    total = CASH_CLAIM_AMOUNT_USD + (CASH_CLAIM_GROCERIES_AMOUNT_USD if includes_groceries else 0)
+    return f"Cash ({_format_usd(total)}{', incl. groceries' if includes_groceries else ''})"
+
+
+def build_claim_cancellation_notice(
+    donor_name: str,
+    donor_email: str,
+    family_display_id: str,
+    family_name: str,
+    claim_id: int,
+    commitment: str,
+    sponsored_since: datetime,
+    cancelled_by: str,
+    cancelled_by_role: str,
+) -> str:
+    """Build the HTML body for the sponsorship-cancellation notice.
+
+    Lets staff see a family coming back into the pool without watching the
+    sponsorships page. Donor and family names are user-provided and escaped;
+    the display ID and the commitment line are computed server-side by the
+    caller.
+    """
+    base = APP_BASE_URL
+    sponsored_since_str = sponsored_since.strftime("%B %d, %Y at %I:%M %p UTC")
+    return f"""<p>A sponsorship was cancelled, so <strong>Family {escape(family_display_id)}</strong> is available for someone else to sponsor again.</p>
+<table style="width:100%;border-collapse:collapse;margin:16px 0;">
+<tr><td style="padding:6px 12px;font-weight:bold;width:140px;color:#4c1d95;">Donor</td><td style="padding:6px 12px;border-bottom:1px solid #eeeeee;">{escape(donor_name)} ({escape(donor_email)})</td></tr>
+<tr><td style="padding:6px 12px;font-weight:bold;color:#4c1d95;">Family</td><td style="padding:6px 12px;border-bottom:1px solid #eeeeee;">{escape(family_display_id)} — {escape(family_name)}</td></tr>
+<tr><td style="padding:6px 12px;font-weight:bold;color:#4c1d95;">Sponsorship ID</td><td style="padding:6px 12px;border-bottom:1px solid #eeeeee;">{claim_id}</td></tr>
+<tr><td style="padding:6px 12px;font-weight:bold;color:#4c1d95;">Commitment</td><td style="padding:6px 12px;border-bottom:1px solid #eeeeee;">{escape(commitment)}</td></tr>
+<tr><td style="padding:6px 12px;font-weight:bold;color:#4c1d95;">Sponsored since</td><td style="padding:6px 12px;border-bottom:1px solid #eeeeee;">{sponsored_since_str}</td></tr>
+<tr><td style="padding:6px 12px;font-weight:bold;color:#4c1d95;">Cancelled by</td><td style="padding:6px 12px;border-bottom:1px solid #eeeeee;">{escape(cancelled_by)} ({escape(cancelled_by_role)})</td></tr>
+</table>
+<p style="text-align:center;"><a href="{base}/admin/sponsorships" style="display:inline-block;padding:12px 24px;background-color:{_BRAND_COLOR};color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">View Sponsorships</a></p>"""
+
+
 async def send_admin_notification(
     subject: str,
     body_html: str,
@@ -911,8 +953,8 @@ async def send_large_cash_claim_notice(db: Session, user: User, claims: list[Fam
     claim-capable role). The caller (``cart_checkout``) dedupes to at most
     one notice per payment window via ``large_order_notice_already_sent``.
     """
-    if not LARGE_CASH_CLAIM_NOTIFY_EMAIL:
-        logger.warning("Large cash claim notice skipped: LARGE_CASH_CLAIM_NOTIFY_EMAIL not configured")
+    if not OPS_NOTIFICATION_EMAIL:
+        logger.warning("Large cash claim notice skipped: OPS_NOTIFICATION_EMAIL not configured")
         return
 
     family_ids = [c.family_id for c in claims]
@@ -930,7 +972,7 @@ async def send_large_cash_claim_notice(db: Session, user: User, claims: list[Fam
     total_usd = sum(CASH_CLAIM_AMOUNT_USD + (CASH_CLAIM_GROCERIES_AMOUNT_USD if c.includes_groceries else 0) for c in claims)
 
     await send_email(
-        to=LARGE_CASH_CLAIM_NOTIFY_EMAIL,
+        to=OPS_NOTIFICATION_EMAIL,
         subject=f"[Kindness Is Magic] Large cash sponsorship — {len(claims)} families",
         html_body=build_large_cash_claim_notice(user.display_name, user.email, len(claims), total_usd, display_ids),
         db=db,
@@ -968,6 +1010,59 @@ def large_order_notice_already_sent(donor_user_id: int, window_anchor: datetime,
         .first()
         is not None
     )
+
+
+# ---------------------------------------------------------------------------
+# Sponsorship cancellation — staff notice
+# ---------------------------------------------------------------------------
+
+
+async def send_claim_cancellation_notice(db: Session, claim: FamilyClaim, actor: User) -> None:
+    """Notify the ops address that a sponsorship was just cancelled.
+
+    Best-effort: the cancellation is already committed and this runs on the
+    endpoint's 204 path, so nothing here may raise. Two silent skips, both
+    before any lookup — an admin cancelling (the recipient learning about
+    their own action; the audit log and the sponsorships row already record
+    it) and an unconfigured ``OPS_NOTIFICATION_EMAIL``.
+
+    The donor and family are read without a soft-delete check on purpose: a
+    family deleted out from under the claim still frees up, and the notice
+    should still say so.
+    """
+    if actor.role == UserRole.admin or not OPS_NOTIFICATION_EMAIL:
+        return
+
+    try:
+        donor = db.get(User, claim.donor_user_id)
+        family = db.get(Family, claim.family_id)
+        # "0" is the codebase placeholder for a family outside the active
+        # enumeration (e.g. soft-deleted); the fallback is defensive, the way
+        # the large-order notice treats it.
+        display_ids = compute_display_ids(db, "family", [family], scope=None) if family else {}
+        display_id = display_ids.get(claim.family_id, "0")
+        await send_email(
+            to=OPS_NOTIFICATION_EMAIL,
+            subject=f"[Kindness Is Magic] Sponsorship cancelled — Family {display_id}",
+            html_body=build_claim_cancellation_notice(
+                donor_name=donor.display_name if donor else "Unknown donor",
+                donor_email=donor.email if donor else "unknown",
+                family_display_id=display_id,
+                family_name=family.family_name if family else "Unknown family",
+                claim_id=claim.id,
+                commitment=commitment_label(claim.commitment_type, claim.includes_groceries),
+                sponsored_since=claim.created_at,
+                cancelled_by=actor.display_name,
+                cancelled_by_role=actor.role.value.capitalize(),
+            ),
+            db=db,
+            kind=EmailKind.claim_cancellation_notice,
+            user_id=actor.id,
+            exempt_unsubscribe=True,
+            include_unsubscribe_link=False,
+        )
+    except Exception:  # noqa: BLE001
+        logger.error("Could not send cancellation notice for claim %s", claim.id, exc_info=True)
 
 
 # ---------------------------------------------------------------------------

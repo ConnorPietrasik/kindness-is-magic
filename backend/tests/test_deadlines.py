@@ -587,7 +587,7 @@ class TestGiftClaimGate:
         fam = _create_claimable_family(db)
         _create_deadline(test_client, type="gift_dropoff", label="Gift drop-off", due_date=PAST_DUE, mode="enforced")
 
-        # Cash is the admin/referrer recovery path (donors use the cart
+        # Cash is the admin recovery path (everyone else uses the cart
         # checkout) and is unaffected by the gift gate — the admin's cash
         # claim succeeds while gifts are blocked.
         resp = test_client.post(f"/api/families/{fam.id}/claim", json={"commitment_type": "cash"})
