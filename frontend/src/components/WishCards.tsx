@@ -27,6 +27,14 @@
  * two card styles stay distinguishable in B&W. The purchaser/admin sheets
  * can optionally print the purchased location + purchaser note under the
  * size/color lines (the `showPurchase` flag on `WishCardView`).
+ *
+ * The same sheets can also print with the wish content left off (the
+ * `hideWishes` flag on `WishCardView` and `PreprintedWishCardSheet`) — the ID,
+ * the person's name/role and their age stay, while the wish type's word, the
+ * description and the size/color lines go — so the final print tags a wrapped
+ * gift without giving the wish away. It is the replacement for tearing the
+ * wish off a card by hand. The ID's trailing letter still names the type
+ * (A/B/X/F); that is what the recipient matches against their own list.
  */
 
 import type { ReactNode } from "react";
@@ -326,7 +334,19 @@ export function WishCardSheet({ children, layout = "standard" }: WishCardSheetPr
 /* Cards                                                               */
 /* ------------------------------------------------------------------ */
 
-export function WishCardView({ card, showPurchase = false }: { card: WishCard; showPurchase?: boolean }) {
+export function WishCardView({
+  card,
+  showPurchase = false,
+  hideWishes = false,
+}: {
+  card: WishCard;
+  showPurchase?: boolean;
+  /** Print the card's identifying header only — no wish type word, no wish
+      description and no size/color lines. The ID (whose trailing letter still
+      carries the type), the name/role and the age stay, so the card still says
+      whose gift it is without saying what was wished for. */
+  hideWishes?: boolean;
+}) {
   if (card.kind === "family") {
     return (
       <article className="wish-card wish-card--family flex flex-col rounded-xl border-2 border-green-700 bg-green-50 p-5">
@@ -340,9 +360,15 @@ export function WishCardView({ card, showPurchase = false }: { card: WishCard; s
             <span className="w-2/3 text-right font-mono text-4xl font-black leading-none text-green-900">#{card.display_id}</span>
           </div>
           <h2 className="mt-4 text-2xl font-bold text-green-900">Family Wish</h2>
-          <p className="mt-3 flex-1 text-xl font-semibold leading-snug text-gray-900">{card.description}</p>
+          {hideWishes ? (
+            /* Spacer in place of the wish body — the card keeps its shape and
+               any purchase lines still sit at the foot */
+            <div className="flex-1" />
+          ) : (
+            <p className="mt-3 flex-1 text-xl font-semibold leading-snug text-gray-900">{card.description}</p>
+          )}
           <div className="text-lg font-semibold text-green-900">
-            <SizeColorLines card={card} />
+            {hideWishes ? null : <SizeColorLines card={card} />}
             {showPurchase ? <PurchaseLines card={card} /> : null}
           </div>
         </div>
@@ -364,11 +390,19 @@ export function WishCardView({ card, showPurchase = false }: { card: WishCard; s
         <h2 className="mt-4 text-2xl font-bold text-gray-900">{card.name}</h2>
         <p className="mt-1 text-sm font-medium text-gray-600">
           Age {card.age}
-          {card.wish_type ? ` · ${card.wish_type}` : ""}
+          {/* The type word is a spoiler — hidden with the wish, though the ID's
+              trailing letter still names it */}
+          {card.wish_type && !hideWishes ? ` · ${card.wish_type}` : ""}
         </p>
-        <p className="mt-3 flex-1 text-xl font-semibold leading-snug text-gray-900">{card.description}</p>
+        {hideWishes ? (
+          /* Spacer in place of the wish body — the card keeps its shape and
+             any purchase lines still sit at the foot */
+          <div className="flex-1" />
+        ) : (
+          <p className="mt-3 flex-1 text-xl font-semibold leading-snug text-gray-900">{card.description}</p>
+        )}
         <div className="text-lg font-semibold text-gray-900">
-          <SizeColorLines card={card} />
+          {hideWishes ? null : <SizeColorLines card={card} />}
           {showPurchase ? <PurchaseLines card={card} /> : null}
         </div>
       </div>
@@ -497,8 +531,9 @@ export function chunkCards<T>(items: T[], perPage: number): T[][] {
 }
 
 /** The pre-printed field values for one card — blanks are dropped, so a
-    family card simply has no Name/Gender/Age slots. */
-function preprintedValues(card: WishCard): Record<PreprintedField, string> {
+    family card simply has no Name/Gender/Age slots. *hideWishes* drops the
+    wish slot entirely, leaving the shop's pre-printed "Wish:" line blank. */
+function preprintedValues(card: WishCard, hideWishes: boolean): Record<PreprintedField, string> {
   const { familyId, scopedId } = splitPreprintedIds(card.display_id);
   return {
     family: familyId,
@@ -508,12 +543,12 @@ function preprintedValues(card: WishCard): Record<PreprintedField, string> {
     // app stores no gender, and the role there is what the owner wants.
     gender: card.role != null ? personRoleLabel(card.role) : "",
     age: card.age != null ? String(card.age) : "",
-    wish: wishText(card),
+    wish: hideWishes ? "" : wishText(card),
   };
 }
 
-function PreprintedOverlayCard({ card }: { card: WishCard }) {
-  const values = preprintedValues(card);
+function PreprintedOverlayCard({ card, hideWishes }: { card: WishCard; hideWishes: boolean }) {
+  const values = preprintedValues(card, hideWishes);
   return (
     <>
       {PREPRINTED_ROWS.filter((row) => values[row.field] !== "").map((row) => (
@@ -531,6 +566,9 @@ export interface PreprintedWishCardSheetProps {
   cards: WishCard[];
   /** Card and value-column positions (default: the measured positions). */
   positions?: PreprintedPositions;
+  /** Leave the pre-printed "Wish:" line blank — the sheet prints the family,
+      ID, name, gender (role) and age values only, so the gift stays a surprise. */
+  hideWishes?: boolean;
 }
 
 /**
@@ -539,7 +577,11 @@ export interface PreprintedWishCardSheetProps {
  * (@page margin 0, per-page breaks, screen chrome hidden) — only one sheet
  * type is mounted at a time, so they never collide with the grid sheet's.
  */
-export function PreprintedWishCardSheet({ cards, positions = DEFAULT_PREPRINTED_POSITIONS }: PreprintedWishCardSheetProps) {
+export function PreprintedWishCardSheet({
+  cards,
+  positions = DEFAULT_PREPRINTED_POSITIONS,
+  hideWishes = false,
+}: PreprintedWishCardSheetProps) {
   const pages = chunkCards(cards, PREPRINTED_SLOTS.length);
   return (
     <>
@@ -553,7 +595,7 @@ export function PreprintedWishCardSheet({ cards, positions = DEFAULT_PREPRINTED_
               const position = positions.slots[slotIndex] ?? PREPRINTED_SLOTS[slotIndex] ?? { left: 0, top: 0 };
               return (
                 <div key={card.key} className="preprinted-slot" style={{ left: `${position.left}pt`, top: `${position.top}pt` }}>
-                  <PreprintedOverlayCard card={card} />
+                  <PreprintedOverlayCard card={card} hideWishes={hideWishes} />
                 </div>
               );
             })}

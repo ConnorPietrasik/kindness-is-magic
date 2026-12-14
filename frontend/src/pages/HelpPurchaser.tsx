@@ -101,6 +101,12 @@ export default function HelpPurchaser() {
                 you've already recorded, blank for the rest so you can write them in while you shop and enter them on the site later.
               </p>
               <p>
+                <strong>Hide wish details</strong> prints the other way round: each card keeps its ID, the person's name and role, and their
+                age, but leaves off the wish type word and what was wished for. Use it for the final print, when the card is going on a
+                wrapped gift and the wish should stay a surprise — it saves cutting the wish off every card by hand. The ID's final letter
+                still tells you which wish slot the gift fills.
+              </p>
+              <p>
                 The sheet tracks when its cards were printed. After the print dialog closes — the Print button, or Ctrl+P — a popup asks
                 <strong>Printed these cards?</strong>; confirming stamps a print date on every wish on the sheet (printing again updates it
                 to the newer date). Cancel the popup if you didn't print, and clear a stamp any time with <strong>Mark unprinted</strong> on

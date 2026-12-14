@@ -635,6 +635,112 @@ describe("WishCardsPage", () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Hide wish details (the surprise-preserving print)                   */
+/* ------------------------------------------------------------------ */
+
+describe("WishCardsPage hide wish details", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    cleanup();
+  });
+
+  it("shows the wish content by default (option off)", async () => {
+    renderPage(() => Promise.resolve(mockGroups));
+
+    await screen.findAllByRole("article");
+    expect(screen.getByRole("checkbox", { name: "Hide wish details" })).not.toBeChecked();
+    expect(screen.getByText("A warm sweater")).toBeInTheDocument();
+    expect(screen.getByText("Size: M")).toBeInTheDocument();
+  });
+
+  it("keeps id, name, role and age but drops the wish type word and the wish", async () => {
+    const user = userEvent.setup();
+    renderPage(() => Promise.resolve(mockGroups));
+
+    await user.click(await screen.findByRole("checkbox", { name: "Hide wish details" }));
+
+    // The identifying header survives — every card is still there, keyed by id
+    expect(screen.getAllByRole("article")).toHaveLength(4);
+    expect(screen.getByText("#0-1-1A")).toBeInTheDocument();
+    expect(screen.getByText("#0-1-1B")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "Son Alice" })).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "Daughter Bob" })).toBeInTheDocument();
+    // Age stays; the type word is a spoiler and goes
+    expect(screen.getAllByText("Age 8")).toHaveLength(2);
+    expect(screen.getByText("Age 20")).toBeInTheDocument();
+    expect(screen.queryByText(/Practical/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Fun/)).not.toBeInTheDocument();
+    // ...and none of the wish content
+    expect(screen.queryByText("A warm sweater")).not.toBeInTheDocument();
+    expect(screen.queryByText("A bicycle")).not.toBeInTheDocument();
+    expect(screen.queryByText("A gift card")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Size:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Color:/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the wish type word when the option is off", async () => {
+    renderPage(() => Promise.resolve(mockGroups));
+
+    await screen.findAllByRole("article");
+    expect(screen.getByText("Age 8 · Fun")).toBeInTheDocument();
+    expect(screen.getByText("Age 8 · Practical")).toBeInTheDocument();
+  });
+
+  it("keeps the family card's id and heading", async () => {
+    const user = userEvent.setup();
+    renderPage(() => Promise.resolve(mockGroups));
+
+    await user.click(await screen.findByRole("checkbox", { name: "Hide wish details" }));
+
+    const familyCard = screen.getByRole("heading", { name: "Family Wish" }).closest("article");
+    expect(familyCard).toHaveTextContent("#0-1-F");
+    expect(familyCard).not.toHaveTextContent("A warm winter for everyone.");
+  });
+
+  it("leaves the purchase option independent — blank write-in lines with no wish", async () => {
+    const user = userEvent.setup();
+    renderPage(() => Promise.resolve(purchaseGroups));
+
+    await user.click(await screen.findByRole("checkbox", { name: "Include purchase info" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Hide wish details" }));
+
+    const sweaterCard = screen.getByText("#0-1-1A").closest("article");
+    expect(sweaterCard).not.toHaveTextContent("A warm sweater");
+    expect(sweaterCard).toHaveTextContent("Purchased where: Walmart");
+    // Every card (2 person + 1 family) still carries its purchase lines
+    expect(screen.getAllByText(/Purchased where:/)).toHaveLength(3);
+    expect(screen.getAllByText(/Purchaser note:/)).toHaveLength(3);
+  });
+
+  it("leaves the pre-printed card's wish slot blank while the other values print", async () => {
+    const user = userEvent.setup();
+    const view = renderPage(() => Promise.resolve(mockGroups));
+
+    await user.click(await screen.findByRole("checkbox", { name: "Hide wish details" }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Print layout" }), "preprinted");
+
+    // Family id, scoped wish id, name and role still land in their slots
+    expect(screen.getAllByText("0-1")).toHaveLength(3);
+    expect(screen.getByText("1A")).toBeInTheDocument();
+    expect(screen.getAllByText("Alice")).toHaveLength(2);
+    expect(screen.getAllByText("Son")).toHaveLength(2);
+    // The wish text is gone (the shop's pre-printed "Wish:" line stays blank)
+    expect(view.container.textContent).not.toContain("A warm sweater");
+    expect(view.container.textContent).not.toContain("A bicycle");
+    expect(view.container.textContent).not.toContain("A warm winter for everyone.");
+  });
+
+  it("switches the sheet copy to the no-wish-details wording", async () => {
+    const user = userEvent.setup();
+    renderPage(() => Promise.resolve(mockGroups));
+
+    expect(screen.queryByText(/no wish details/i)).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("checkbox", { name: "Hide wish details" }));
+    expect(screen.getByText(/ID and who it's for, no wish details/i)).toBeInTheDocument();
+  });
+});
+
+/* ------------------------------------------------------------------ */
 /* Print tracking (afterprint popup + mark unprinted)                  */
 /* ------------------------------------------------------------------ */
 

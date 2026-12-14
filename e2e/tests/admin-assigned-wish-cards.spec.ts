@@ -7,6 +7,9 @@
  *  - The sheet holds one card per assigned wish, grouped by family —
  *    family-wish card first in each block, then people — the same cards as
  *    the purchaser's sheet.
+ *  - "Hide wish details" prints the cards' identifying header only (ID, name,
+ *    role, age) with no wish type word, no wish text and no size/color, for the
+ *    final print that tags a wrapped gift without giving the wish away.
  *
  * Self-contained: setup creates a referrer with one family (family wish +
  * child with practical + fun) plus two fresh admin users (admin API),
@@ -176,6 +179,42 @@ test.describe.serial("Admin Assigned Wish Cards", () => {
 
     /* No family PII on the sheet — the family is identified by display ID only */
     await expect(page.locator("body")).not.toContainText(FAMILY_NAME);
+
+    await context.close();
+  });
+
+  test("hide wish details keeps the header and drops the wish content", async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await loginAs(page, { email: testData.adminEmail, password: PASSWORD });
+    await page.goto("/admin/assigned-wish-cards");
+    const cards = page.locator("article.wish-card");
+    await expect(cards).toHaveCount(3, { timeout: 10_000 });
+
+    /* Off by default — every wish reads on its card */
+    const checkbox = page.getByRole("checkbox", { name: "Hide wish details" });
+    await expect(checkbox).not.toBeChecked();
+    for (const desc of [FAMILY_WISH, PRACTICAL_WISH, FUN_WISH]) {
+      await expect(cards.filter({ hasText: desc })).toHaveCount(1);
+    }
+
+    /* On — same cards, same IDs, same identifying header ... */
+    await checkbox.check();
+    await expect(cards).toHaveCount(3);
+    const ref = testData.referrerId;
+    await expect(cards.locator("span.font-mono")).toHaveText([`#${ref}-1-F`, `#${ref}-1-1A`, `#${ref}-1-1B`]);
+    const practical = cards.nth(1);
+    await expect(practical).toContainText(`Son ${CHILD_NAME}`);
+    await expect(practical).toContainText("Age 7");
+
+    /* ... but neither the type word nor any wish content survives */
+    await expect(practical).not.toContainText("Practical");
+    await expect(cards.nth(2)).not.toContainText("Fun");
+    await expect(page.locator("body")).not.toContainText(FAMILY_WISH);
+    await expect(page.locator("body")).not.toContainText(PRACTICAL_WISH);
+    await expect(page.locator("body")).not.toContainText(FUN_WISH);
+    await expect(page.locator("body")).not.toContainText(/Size:/);
 
     await context.close();
   });

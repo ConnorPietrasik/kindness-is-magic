@@ -16,6 +16,13 @@
  * has them, bare otherwise so the shopper can write them in while shopping
  * and enter them on the site later.
  *
+ * The hide-wish-details option (off by default) prints the cards' identifying
+ * header only — ID, the person's name/role and their age — with no wish type
+ * word, no wish description and no size/color lines, so the final print can tag
+ * a wrapped gift without giving the wish away. It applies to the pre-printed
+ * overlay too (that layout simply leaves the shop card's "Wish:" line blank),
+ * unlike the purchase-info option, which the overlay has no fields for.
+ *
  * An optional `?wish_ids=1,2,3` URL param restricts the sheet to those
  * wishes (single/batch print from the list pages); without it the sheet
  * covers the user's whole assignment. Parsing mirrors AdminPackingSlips.
@@ -121,6 +128,11 @@ export function WishCardsPage({
   // not persisted. Adds a purchased-where + purchaser-note line to every card
   // (pre-filled where set, bare for handwriting otherwise).
   const [showPurchase, setShowPurchase] = useState(false);
+  // Hide wish details — local UI state, off by default, not persisted. Prints
+  // the card header only (ID, name/role/age) so the gift stays a surprise.
+  // Independent of the option above: a card can carry blank write-in
+  // purchase lines with no wish on it.
+  const [hideWishes, setHideWishes] = useState(false);
   // Pre-printed card positions — persisted (localStorage), unlike the
   // layout: printer alignment is a standing property of the setup. The
   // values are absolute pt positions, defaulting to the measured
@@ -249,9 +261,13 @@ export function WishCardsPage({
                 ? isSelected
                   ? "Values only — print this sheet at 100% scale and lay it over the pre-printed cards, one card per selected wish."
                   : "Values only — print this sheet at 100% scale and lay it over the pre-printed cards, one card per gift you are assigned."
-                : isSelected
-                  ? "One card per selected wish — grouped by family. Print and attach each card to its gift."
-                  : "One card per gift you are assigned — grouped by family, in your assigned gifts list's default order. Print and attach each card to its gift."}
+                : hideWishes
+                  ? isSelected
+                    ? "One card per selected wish — ID and who it's for, no wish details. Print and attach each card to its gift."
+                    : "One card per gift you are assigned — ID and who it's for, no wish details. Print and attach each card to its gift."
+                  : isSelected
+                    ? "One card per selected wish — grouped by family. Print and attach each card to its gift."
+                    : "One card per gift you are assigned — grouped by family, in your assigned gifts list's default order. Print and attach each card to its gift."}
             </p>
             <p className="mt-1 text-xs text-gray-500">
               {isPreprinted
@@ -277,6 +293,16 @@ export function WishCardsPage({
                 Include purchase info
               </label>
             )}
+            <label htmlFor="hide-wishes" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+              <input
+                id="hide-wishes"
+                type="checkbox"
+                checked={hideWishes}
+                onChange={(e) => setHideWishes(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300"
+              />
+              Hide wish details
+            </label>
             <WishCardLayoutSelect value={layout} onChange={setLayout} options={WISH_CARD_SHEET_LAYOUT_OPTIONS} />
             <Button variant="secondary" onClick={() => window.print()}>
               🖨️ Print
@@ -361,11 +387,11 @@ export function WishCardsPage({
             </p>
           </div>
         ) : isPreprinted ? (
-          <PreprintedWishCardSheet cards={cards} positions={positions} />
+          <PreprintedWishCardSheet cards={cards} positions={positions} hideWishes={hideWishes} />
         ) : (
           <WishCardSheet layout={layout}>
             {cards.map((card) => (
-              <WishCardView key={card.key} card={card} showPurchase={showPurchase} />
+              <WishCardView key={card.key} card={card} showPurchase={showPurchase} hideWishes={hideWishes} />
             ))}
           </WishCardSheet>
         )}
