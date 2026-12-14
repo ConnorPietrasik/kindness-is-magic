@@ -472,6 +472,12 @@ test.describe.serial("help page screenshots", () => {
           DEMO_CAMPAIGN_SUBJECT,
         );
       } }],
+      ["admin-email-templates", "/admin/emails?tab=templates", { heading: "Emails", onSettled: async (p) => {
+        /* Open one template so the shot shows the preview frame, not just
+           the collapsed list */
+        await p.locator('button[aria-controls="email-template-referrer-invite"]').click();
+        await expect(p.locator('iframe[title="Referrer invite preview"]')).toBeAttached();
+      } }],
       ["admin-email-unsubscribes", "/admin/emails?tab=unsubscribes", { heading: "Emails" }],
       ["admin-zeffy-payments", "/admin/zeffy-payments", { heading: "Zeffy Payments", onSettled: async (p) => {
         /* The page reads the local mirror (append-only) — the hourly sync

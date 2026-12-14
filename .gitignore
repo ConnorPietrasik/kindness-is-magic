@@ -26,3 +26,7 @@ ci-stack-logs.txt
 
 # Design sources (vector master for frontend/public/logo.png; not served, not versioned)
 logo.svg
+
+# Generated email template previews (backend/generate_email_examples.py; the admin
+# Templates tab renders the same registry in-app)
+backend/email_examples/

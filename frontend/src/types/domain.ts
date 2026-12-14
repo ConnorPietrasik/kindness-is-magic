@@ -589,6 +589,12 @@ export type EmailKind =
 /** Mirrors backend EmailStatus enum. */
 export type EmailStatus = "sent" | "failed" | "reset";
 
+/**
+ * Who receives an email template — the gallery's grouping. Mirrors the
+ * backend `TemplateAudience` enum (not a logged email kind).
+ */
+export type EmailTemplateAudience = "referrer" | "family" | "donor" | "account" | "staff";
+
 // ---------------------------------------------------------------------------
 // Email Campaigns (admin batch email)
 // ---------------------------------------------------------------------------
@@ -743,6 +749,33 @@ export interface SentEmailDetail extends SentEmailSummary {
 export interface SenderInfo {
   from_name: string;
   from_email: string;
+}
+
+/**
+ * One app email template rendered with example data. Mirrors EmailTemplateExample.
+ *
+ * `html` is the finished email document (brand header, body, and the
+ * unsubscribe footer a real send would carry), not a body to be re-chromed in
+ * the UI — the gallery shows it as the recipient would see it.
+ */
+export interface EmailTemplateExample {
+  key: string;
+  label: string;
+  kind: EmailKind;
+  /** Who receives it — the gallery's grouping. */
+  audience: EmailTemplateAudience;
+  /** When the app sends it. */
+  trigger: string;
+  subject: string;
+  include_unsubscribe_link: boolean;
+  html: string;
+  notes: string | null;
+}
+
+/** Mirrors EmailTemplateListResponse. */
+export interface EmailTemplateListResponse {
+  /** Pre-sorted into audience groups — render in payload order. */
+  templates: EmailTemplateExample[];
 }
 
 /** One row of the admin received-email inbox. Mirrors ReceivedEmailSummary. */

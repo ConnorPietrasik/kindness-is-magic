@@ -131,19 +131,28 @@ export function InviteGenerator() {
           </Button>
         </div>
         {hasEmail && (
-          <FormField
-            label="Custom Message (optional)"
-            as="textarea"
-            fieldProps={{
-              value: message,
-              onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setMessage(e.target.value),
-              placeholder: "Leave blank to send the default message",
-              autoComplete: "off",
-              rows: 4,
-              // Keep in sync with the email_message max_length on ReferrerInviteCreate (backend/app/schemas.py)
-              maxLength: 5000,
-            }}
-          />
+          <div>
+            <FormField
+              label="Custom Message (optional)"
+              as="textarea"
+              fieldProps={{
+                value: message,
+                onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setMessage(e.target.value),
+                placeholder: "Leave blank to send the default message",
+                autoComplete: "off",
+                rows: 4,
+                // Keep in sync with the email_message max_length on ReferrerInviteCreate (backend/app/schemas.py)
+                maxLength: 5000,
+              }}
+            />
+            {/* The custom message replaces the default prose (build_invite_email) — the family-limit
+                line goes with it, so say so before an admin wonders where it went. The live preview
+                below shows the result either way. */}
+            <p className="mt-1 text-xs text-gray-500">
+              Your message replaces the default greeting — including the line about how many families you can connect. Mention the limit if
+              you want it in the email.
+            </p>
+          </div>
         )}
       </form>
       <p className="mt-3 text-xs text-gray-400">Including an email locks this invite to that address</p>

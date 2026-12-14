@@ -6,6 +6,7 @@ import adminDashboard from "../assets/help/admin-dashboard.png";
 import adminDeadlines from "../assets/help/admin-deadlines.png";
 import adminDeliverySlips from "../assets/help/admin-delivery-slips.png";
 import adminEmailCampaigns from "../assets/help/admin-email-campaigns.png";
+import adminEmailTemplates from "../assets/help/admin-email-templates.png";
 import adminEmailUnsubscribes from "../assets/help/admin-email-unsubscribes.png";
 import adminEmails from "../assets/help/admin-emails.png";
 import adminFamilies from "../assets/help/admin-families.png";
@@ -528,13 +529,14 @@ export default function HelpAdmin() {
         },
         {
           id: "emails",
-          title: "Email log, inbox, campaigns, and unsubscribes",
+          title: "Email log, inbox, campaigns, templates, and unsubscribes",
           body: (
             <>
               <p>
                 The app sends its own emails: invite links, verification notices, payment requests, and confirmations. The Emails page has
-                four tabs: the log of every send attempt, the <strong>received inbox</strong> for email sent <em>to</em> the org address,
-                batch <strong>campaigns</strong>, and the <strong>unsubscribes</strong> blocklist.
+                five tabs: the log of every send attempt, the <strong>received inbox</strong> for email sent <em>to</em> the org address,
+                batch <strong>campaigns</strong>, an example of every <strong>email template</strong>, and the <strong>unsubscribes</strong>{" "}
+                blocklist.
               </p>
               <h3>Sent emails</h3>
               <HelpImage
@@ -584,6 +586,18 @@ export default function HelpAdmin() {
                 recipients can still be skipped:
                 <strong>Cancel campaign</strong> stops the delivery where it is, and everyone not yet emailed is marked canceled.
                 Unsubscribed addresses are never emailed — they show as Failed in the recipient list.
+              </p>
+              <h3>Email templates</h3>
+              <HelpImage
+                src={adminEmailTemplates}
+                alt="The Emails page on its Templates tab, listing email examples grouped by recipient, with one entry expanded to show the email's preview"
+                caption="Every templated email, exactly as the recipient would see it."
+              />
+              <p>
+                Wondering what an email looks like before it goes out? The <strong>Templates</strong> tab shows an example of every email
+                the app sends — invites, verification notices, sponsorship confirmations, payment requests — grouped by who receives it,
+                each with its subject line and when it goes out. Open one to read it exactly as the recipient would; nothing is sent. Only
+                templated emails are listed — custom messages and campaigns carry your own text.
               </p>
               <h3>Unsubscribed emails</h3>
               <HelpImage

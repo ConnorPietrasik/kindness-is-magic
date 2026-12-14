@@ -1,8 +1,9 @@
 """Admin routes for the email admin surface.
 
 The sent-email log, the received-email inbox (mirrored from the org mailbox
-by the ingestion poller — see ``received_emails.py``), and the unsubscribe
-blocklist. All endpoints are guarded with ``require_admin``.
+by the ingestion poller — see ``received_emails.py``), the unsubscribe
+blocklist, and the email template gallery (``email_examples.py``). All
+endpoints are guarded with ``require_admin``.
 """
 
 import logging
@@ -16,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.config import MAX_PAGE_SIZE
 from app.database import get_db
+from app.email_examples import EMAIL_TEMPLATES
 from app.mail import CUSTOM_EMAIL_DEFAULT_SUBJECT, MAIL_FROM, MAIL_FROM_NAME, render_custom_message_html, send_email
 from app.models import EmailKind, EmailPreference, EmailStatus, ReceivedEmail, SentEmail, User
 from app.permissions import require_admin
@@ -30,6 +32,8 @@ from app.schemas import (
     EmailPreferenceListResponse,
     EmailPreferenceSummary,
     EmailSenderInfo,
+    EmailTemplateExample,
+    EmailTemplateListResponse,
     ReceivedEmailDetail,
     ReceivedEmailListResponse,
     ReceivedEmailSummary,
@@ -433,6 +437,34 @@ def get_email_sender(_admin: User = Depends(require_admin)) -> EmailSenderInfo:
     previews read it from the server instead of hardcoding it.
     """
     return EmailSenderInfo(from_name=MAIL_FROM_NAME, from_email=MAIL_FROM)
+
+
+@email_admin_router.get("/templates", response_model=EmailTemplateListResponse)
+def list_email_templates(_admin: User = Depends(require_admin)) -> EmailTemplateListResponse:
+    """Every app email template, rendered with example data — the Templates tab.
+
+    Static registry (``email_examples.py``), not a query: the whole list comes
+    back in one payload, pre-sorted into the gallery's groups, with each
+    template's finished HTML document. Nothing is sent and nothing is read
+    from the DB. Freeform sends (``custom_message``) and campaigns have no
+    template to show — they carry admin-written text.
+    """
+    return EmailTemplateListResponse(
+        templates=[
+            EmailTemplateExample(
+                key=t.key,
+                label=t.label,
+                kind=t.kind,
+                audience=t.audience.value,
+                trigger=t.trigger,
+                subject=t.subject,
+                include_unsubscribe_link=t.include_unsubscribe_link,
+                html=t.html,
+                notes=t.notes,
+            )
+            for t in EMAIL_TEMPLATES
+        ]
+    )
 
 
 @email_admin_router.get("/{email_id}")

@@ -639,6 +639,34 @@ class EmailSenderInfo(BaseModel):
     from_email: str
 
 
+class EmailTemplateExample(BaseModel):
+    """One app email template, rendered with example data (see
+    ``email_examples.py``).
+
+    ``html`` is the finished document — brand header, body, and the
+    unsubscribe footer a real send would carry — so the gallery can show it
+    as-is rather than rebuilding the chrome in the UI.
+    """
+
+    key: str
+    label: str
+    kind: EmailKind
+    # Who receives it — the gallery's grouping (an ``email_examples`` enum, not
+    # a DB one; sent as its value).
+    audience: str
+    trigger: str
+    subject: str
+    include_unsubscribe_link: bool
+    html: str
+    notes: str | None = None
+
+
+class EmailTemplateListResponse(BaseModel):
+    """Every email template, in gallery order (see ``email_examples``)."""
+
+    templates: list[EmailTemplateExample]
+
+
 class EmailListResponse(BaseModel):
     emails: list[SentEmailSummary]
     total: int = 0

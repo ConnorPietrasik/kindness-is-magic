@@ -152,6 +152,9 @@ describe("InviteGenerator", () => {
     await user.type(screen.getByLabelText("Email (optional)"), "newref@example.com");
     expect(screen.getByLabelText("Custom Message (optional)")).toBeInTheDocument();
     expect(screen.getByText("KRI-XXXXXX")).toBeInTheDocument();
+
+    /* The hint says the message replaces the default prose — family-limit line included */
+    expect(screen.getByText(/Your message replaces the default greeting/)).toBeInTheDocument();
   });
 
   it("falls back to the Kindness Fairy greeting for an admin without a display name", async () => {

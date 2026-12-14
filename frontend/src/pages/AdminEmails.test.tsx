@@ -19,6 +19,7 @@ import AdminEmails from "./AdminEmails";
 const emptyListResponse = { emails: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
 const emptyReceivedResponse = { emails: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
 const emptyCampaignsResponse = { campaigns: [] };
+const emptyTemplatesResponse = { templates: [] };
 const emptyUnsubscribesResponse = { preferences: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
 
 const wrap = (entry = "/admin/emails") => {
@@ -303,6 +304,7 @@ describe("AdminEmails", () => {
     vi.spyOn(api, "adminListSentEmails").mockResolvedValue(emptyListResponse);
     vi.spyOn(api, "adminListReceivedEmails").mockResolvedValue(emptyReceivedResponse);
     vi.spyOn(api, "adminListEmailCampaigns").mockResolvedValue(emptyCampaignsResponse);
+    vi.spyOn(api, "adminListEmailTemplates").mockResolvedValue(emptyTemplatesResponse);
     vi.spyOn(api, "adminListEmailUnsubscribes").mockResolvedValue(emptyUnsubscribesResponse);
 
     wrap();
@@ -326,6 +328,11 @@ describe("AdminEmails", () => {
     expect(await screen.findByText(/No email campaigns yet/)).toBeInTheDocument();
     expect(screen.queryByText("No sent emails found.")).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Campaigns" })).toHaveAttribute("aria-selected", "true");
+
+    await user.click(screen.getByRole("tab", { name: "Templates" }));
+    expect(await screen.findByText("No email templates to show.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Templates" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText(/No email campaigns yet/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Unsubscribes" }));
     expect(await screen.findByText("No unsubscribed emails.")).toBeInTheDocument();
@@ -351,6 +358,16 @@ describe("AdminEmails", () => {
 
     expect(await screen.findByText("No unsubscribed emails.")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Unsubscribes" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("deep-links straight to the templates tab from the ?tab= param", async () => {
+    vi.spyOn(api, "adminListSentEmails").mockResolvedValue(emptyListResponse);
+    vi.spyOn(api, "adminListEmailTemplates").mockResolvedValue(emptyTemplatesResponse);
+
+    wrap("/admin/emails?tab=templates");
+
+    expect(await screen.findByText("No email templates to show.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Templates" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("falls back to the sent log for an unknown ?tab= value", async () => {

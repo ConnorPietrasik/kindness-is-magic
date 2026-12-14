@@ -51,6 +51,7 @@ All app code lives under `app/` (flat, no subdirectories):
 | `search_sort.py` | Sort/search infrastructure (sort-clause parsing, LIKE escaping, sort/search field registries) |
 | `user_validation.py` | Shared user registration validation logic |
 | `mail.py` | Email sending (SMTP via fastapi-mail), templates, unsubscribe helpers |
+| `email_examples.py` | Example data + rendered HTML for every email template (the admin Templates gallery; `generate_email_examples.py` writes the same registry to files) |
 | `received_emails.py` | Received-email ingestion (IMAP poll worker mirroring the org mailbox into `received_emails`) |
 | `admin_referrers.py` | Admin CRUD for referrers + approve/reject |
 | `admin_invites.py` | Admin CRUD for referrer invite tokens (list/get/revoke/extend) |
@@ -58,7 +59,7 @@ All app code lives under `app/` (flat, no subdirectories):
 | `admin_people.py` | Admin CRUD for people |
 | `admin_users.py` | Admin CRUD for users + CSV import |
 | `admin_wishes.py` | Admin CRUD for wishes (list/detail/update/mark-purchased/batch-assign) |
-| `admin_emails.py` | Admin email surface: sent-email log (list/filter), received inbox (list/detail/read-toggle/reply + banner summary), freeform send, unsubscribe blocklist |
+| `admin_emails.py` | Admin email surface: sent-email log (list/filter), received inbox (list/detail/read-toggle/reply + banner summary), freeform send, unsubscribe blocklist, template gallery |
 | `admin_campaigns.py` | Admin email campaigns (batch email: create/preview/list/detail/cancel) |
 | `admin_deadlines.py` | Admin CRUD for event deadlines (no `columns`/pagination, hard delete) |
 | `admin_zeffy.py` | Admin Zeffy payment reconciliation (list payments, manual match/unmatch) |

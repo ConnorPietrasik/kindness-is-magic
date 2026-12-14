@@ -1104,15 +1104,25 @@ def _payment_cart_table(lines: list[dict]) -> str:
     return rows
 
 
+def _payment_table(rows: str) -> str:
+    """Wrap cart rows (``_payment_cart_table``) in the cart table's chrome.
+
+    The ``<tr>`` rows alone are invalid outside a table — browsers drop or
+    relocate them, scrambling everything around them — so every consumer must
+    go through this wrapper.
+    """
+    return f"""<table style="width:100%;border-collapse:collapse;margin:16px 0;">
+{rows}
+</table>"""
+
+
 def _build_payment_table(lines: list[dict], total_usd: int) -> str:
     """Cart table with a bolded total row."""
-    return f"""<table style="width:100%;border-collapse:collapse;margin:16px 0;">
-{_payment_cart_table(lines)}
-<tr>
+    total_row = f"""<tr>
   <td style="padding:8px 12px;font-weight:bold;">Total</td>
   <td style="padding:8px 12px;text-align:right;font-weight:bold;">{_format_usd(total_usd)}</td>
-</tr>
-</table>"""
+</tr>"""
+    return _payment_table(f"{_payment_cart_table(lines)}\n{total_row}")
 
 
 def build_payment_request_email(
@@ -1184,7 +1194,7 @@ def build_payment_expired_email(
     """
     return f"""<p>Hi <strong>{escape(donor_name)}</strong>,</p>
 <p>The following sponsorships in your cart were still unpaid when the payment window closed, so they have been released back to the browse list:</p>
-{_payment_cart_table(lines)}
+{_payment_table(_payment_cart_table(lines))}
 <p>If you paid but your payment didn't match automatically, <strong>your money has not been lost</strong> — it is being handled.</p>
 <p style="margin-top:16px;font-size:14px;color:#666666;">{PAYMENT_REASSURANCE_LINE}</p>"""
 

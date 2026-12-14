@@ -51,6 +51,7 @@ import type {
   EmailCampaignSummary,
   EmailListResponse,
   EmailPreferenceListResponse,
+  EmailTemplateListResponse,
   EmailUnsubscribesListParams,
   FamilyClaimDetail,
   FamilyClaimSummary,
@@ -553,6 +554,15 @@ export function adminSendCustomEmail(data: AdminSendEmailPayload): Promise<Admin
 /** The configured sending identity — the From line of every app email. */
 export function adminGetEmailSender(): Promise<SenderInfo> {
   return apiGet("/api/admin/emails/sender");
+}
+
+/**
+ * Every app email template, rendered with example data — the Templates tab.
+ *
+ * A static server registry: one payload, pre-sorted into its audience groups.
+ */
+export function adminListEmailTemplates(): Promise<EmailTemplateListResponse> {
+  return apiGet("/api/admin/emails/templates");
 }
 
 /** One sent-email log row in full — the saved subject, body, and envelope. */

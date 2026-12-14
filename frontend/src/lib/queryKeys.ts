@@ -107,6 +107,9 @@ export const adminReceivedUnreadSummary = ["adminReceivedUnreadSummary"] as cons
 /** The configured sending identity (From line) — env-driven, cache forever. */
 export const adminEmailSender = ["adminEmailSender"] as const;
 
+/** The email template gallery — a static server registry, cache forever. */
+export const adminEmailTemplates = ["adminEmailTemplates"] as const;
+
 /** Admin unsubscribe blocklist */
 export const adminEmailUnsubscribes = ["adminEmailUnsubscribes"] as const;
 
