@@ -5,7 +5,9 @@
  * inbox (mirrored from the org mailbox), batch email campaigns, the email
  * template gallery, and the unsubscribe blocklist. The active tab is a URL
  * query param (?tab=received | ?tab=campaigns | ?tab=templates |
- * ?tab=unsubscribes; the log is the default), so every tab deep-links.
+ * ?tab=unsubscribes; the log is the default), so every tab deep-links. The
+ * templates tab takes a second param, ?template=<key>, which opens and
+ * scrolls to one entry; switching tabs drops it.
  *
  * The page owns the shell (header, tablist, per-tab content width) and the
  * generic compose dialog; each tab is a self-contained component under
@@ -72,6 +74,8 @@ export default function AdminEmails() {
     const params = new URLSearchParams(searchParams);
     if (next === "sent") params.delete("tab");
     else params.set("tab", next);
+    // A tab's own focus param would outlive the tab it belongs to.
+    params.delete("template");
     setSearchParams(params, { replace: true });
   };
 

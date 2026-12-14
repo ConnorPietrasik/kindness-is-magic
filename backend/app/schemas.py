@@ -619,7 +619,9 @@ class SentEmailDetail(SentEmailSummary):
     preview frame), and ``cc_emails`` / ``bcc_emails`` the requested
     envelope, normalized — stored even on blocked attempts. Only
     ``custom_message`` rows carry these; the other kinds (and rows logged
-    before recording began) report null/empty.
+    before recording began) report null/empty and instead name the gallery
+    templates they were built from (``template_keys``), so the drill-in has
+    somewhere to point.
     """
 
     body_html: str | None = None
@@ -628,6 +630,11 @@ class SentEmailDetail(SentEmailSummary):
     # Whether the actual send carried the unsubscribe footer (footer-less
     # kinds — replies, internal notices — omit it; the preview mirrors it).
     include_unsubscribe_link: bool = True
+    # Gallery keys for this row's kind, in gallery order (see
+    # ``email_examples.TEMPLATE_KEYS_BY_KIND``) — empty for the freeform kinds,
+    # which carry admin-written text rather than a template. Derived from the
+    # registry at read time, so rows logged before any of this report it too.
+    template_keys: list[str] = Field(default_factory=list)
 
 
 class EmailSenderInfo(BaseModel):

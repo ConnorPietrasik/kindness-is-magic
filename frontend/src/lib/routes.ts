@@ -144,4 +144,8 @@ export const route = {
   // Manage Wishes selection print — always navigated with a non-empty selection.
   adminWishesWishCards: (wishIds: number[]) => `${ROUTES.ADMIN_WISHES_WISH_CARDS}?wish_ids=${wishIds.join(",")}`,
   donorClaimDetail: (id: number | string) => `/donor/claims/${id}`,
+  // The Emails page's Templates tab, opened on one entry (`key` is a registry
+  // key from the backend's `app/email_examples.py`) — the sent log links a row
+  // whose body isn't stored to the template it was built from.
+  adminEmailTemplate: (key: string) => `${ROUTES.ADMIN_EMAILS}?tab=templates&template=${encodeURIComponent(key)}`,
 };

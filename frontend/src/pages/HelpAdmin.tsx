@@ -549,8 +549,9 @@ export default function HelpAdmin() {
                 the app — the compose form offers optional <strong>Cc</strong> and <strong>Bcc</strong> fields, and a send is blocked (with
                 the matching address named) if anyone in To, Cc, or Bcc has unsubscribed. Emails with a Cc or Bcc carry an "enter your
                 email" unsubscribe link, since one shared footer can't carry a per-recipient link. Click <strong>View</strong> on a row to
-                see the recipient and envelope in the app's branded style — custom messages also keep their subject and body. Rows marked
-                Reset were cleared by an admin and no longer count toward invite limits.
+                see the recipient and envelope in the app's branded style — custom messages also keep their subject and body. Emails built
+                from a template link straight to an example of it on the <strong>Templates</strong> tab, and campaign sends point at the{" "}
+                <strong>Campaigns</strong> tab. Rows marked Reset were cleared by an admin and no longer count toward invite limits.
               </p>
               <h3>Received inbox</h3>
               <p>
@@ -597,7 +598,8 @@ export default function HelpAdmin() {
                 Wondering what an email looks like before it goes out? The <strong>Templates</strong> tab shows an example of every email
                 the app sends — invites, verification notices, sponsorship confirmations, payment requests — grouped by who receives it,
                 each with its subject line and when it goes out. Open one to read it exactly as the recipient would; nothing is sent. Only
-                templated emails are listed — custom messages and campaigns carry your own text.
+                templated emails are listed — custom messages and campaigns carry your own text. The examples carry sample names and links,
+                so treat one as what an email looks like, not as a copy of a particular send.
               </p>
               <h3>Unsubscribed emails</h3>
               <HelpImage

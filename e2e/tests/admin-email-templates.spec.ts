@@ -1,6 +1,8 @@
 /**
  * Admin email templates — the Emails page's Templates tab shows an example of
- * every email the app sends, grouped by who receives it.
+ * every email the app sends, grouped by who receives it, and any one entry can
+ * be deep-linked (?tab=templates&template=<key>) — the sent log's drill-in
+ * links there for the rows whose body isn't stored.
  *
  * Read-only: the tab renders a static server registry (no sends, no rows), so
  * there is nothing to seed or clean up. Entries are addressed by their
@@ -68,6 +70,29 @@ test.describe("Admin email templates", () => {
     // Sandboxed: no scripts, no same-origin, no navigation — a template's
     // markup can render, but it cannot do anything.
     await expect(page.locator("iframe[title='Sponsorship confirmation preview']")).toHaveAttribute("sandbox", "");
+
+    await context.close();
+  });
+
+  test("a ?template= deep link opens that entry and scrolls to it", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+
+    await page.goto("/admin/emails?tab=templates&template=payment-expired");
+
+    // Open on arrival — no click needed — and the rest of the list stays collapsed
+    const focused = entry(page, "payment-expired");
+    await expect(focused).toHaveAttribute("aria-expanded", "true");
+    await expect(entry(page, "referrer-invite")).toHaveAttribute("aria-expanded", "false");
+
+    // Scrolled into view, clear of the sticky header (h-14). The scroll target is
+    // the entry's panel (which carries the scroll margin), not the toggle button
+    // above it — the button's top rides up under the header by design.
+    const panel = page.locator("#email-template-payment-expired");
+    await expect(panel).toBeInViewport();
+    await expect
+      .poll(async () => (await panel.boundingBox())?.y ?? -1, { timeout: 5_000 })
+      .toBeGreaterThanOrEqual(56);
 
     await context.close();
   });

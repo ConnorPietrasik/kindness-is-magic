@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.email_examples import EMAIL_TEMPLATES, _AUDIENCE_ORDER
+from app.email_examples import EMAIL_TEMPLATES, TEMPLATE_KEYS_BY_KIND, _AUDIENCE_ORDER
 from app.models import EmailKind
 from tests.conftest import login_as
 
@@ -64,6 +64,23 @@ def test_templates_arrive_in_audience_groups():
 def test_example_keys_are_unique():
     keys = [t.key for t in EMAIL_TEMPLATES]
     assert len(keys) == len(set(keys))
+
+
+def test_kind_lookup_covers_the_registry():
+    """The sent log's drill-in resolves a row's kind to gallery entries.
+
+    Every template is reachable through its kind, every kind listed carries
+    templates, and each group keeps gallery order — a new template missing
+    from the lookup would leave those sends pointing nowhere.
+    """
+    assert set(TEMPLATE_KEYS_BY_KIND) == {t.kind for t in EMAIL_TEMPLATES}
+    assert sum(len(keys) for keys in TEMPLATE_KEYS_BY_KIND.values()) == len(EMAIL_TEMPLATES)
+    assert set().union(*TEMPLATE_KEYS_BY_KIND.values()) == {t.key for t in EMAIL_TEMPLATES}
+
+    for kind, keys in TEMPLATE_KEYS_BY_KIND.items():
+        assert keys == [t.key for t in EMAIL_TEMPLATES if t.kind == kind], kind
+        # Freeform text is not templated — the log has nothing to link to.
+        assert kind not in NON_TEMPLATE_KINDS, kind
 
 
 def test_rendered_html_matches_the_send_wrapping():

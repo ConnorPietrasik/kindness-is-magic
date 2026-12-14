@@ -6,9 +6,8 @@
  * compose/campaign previews). The saved body is server-generated HTML —
  * every user-provided value escaped at render time — parsed back into
  * paragraphs and re-rendered as React nodes (the frontend never injects
- * raw HTML). Only custom messages save their body; the other kinds (and
- * custom rows logged before body recording began) have none and show a
- * note instead.
+ * raw HTML). Only custom messages save their body; the other kinds point at
+ * the gallery templates they were built from instead (see UnsavedBodyNote).
  *
  * Rendered by SentEmailsTab; the row's summary fields are already loaded
  * (the table), only the body/envelope detail is fetched on open. The fetches
@@ -20,12 +19,14 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useRef } from "react";
+import { Link } from "react-router-dom";
 import { useDialogEscape } from "../hooks/useDialogEscape";
 import { adminGetEmailSender, adminGetSentEmail } from "../lib/api";
 import { parseBodyHtml } from "../lib/emailPreview";
 import { adminEmailSender, adminSentEmail } from "../lib/queryKeys";
+import { ROUTES, route } from "../lib/routes";
 import { formatApiError, formatDateTime, formatEmailStatus, KIND_LABELS } from "../lib/utils";
-import type { SentEmailSummary } from "../types";
+import type { SentEmailDetail, SentEmailSummary } from "../types";
 import { Button } from "./Button";
 import { EmailPreviewFrame } from "./EmailPreviewFrame";
 import { InlineSpinner } from "./Spinner";
@@ -156,8 +157,51 @@ function SentEmailViewDialogBody({ email }: { email: SentEmailSummary }) {
           </p>
         ))
       ) : (
-        <p className="italic text-gray-400">No body saved — only custom messages keep their body.</p>
+        <UnsavedBodyNote detail={detail} />
       )}
     </EmailPreviewFrame>
   );
+}
+
+const NOTE_LINK_CLASS = "font-medium text-violet-600 hover:underline";
+
+/**
+ * What a row with no saved body shows in place of one.
+ *
+ * Templated kinds keep no copy of the body — the send was built from a
+ * template — so they link to the gallery entry (or entries) for that kind.
+ * The link is an *example*, not this recipient's email: the gallery renders
+ * sample names and links, so the copy never claims it's what was sent.
+ * Campaigns send one admin-written message to the whole batch and keep no
+ * per-row copy either, so they point at the campaign itself. Anything else
+ * is a freeform row logged before body recording began — the plain note.
+ */
+function UnsavedBodyNote({ detail }: { detail: SentEmailDetail }) {
+  const [primary, ...rest] = detail.template_keys;
+
+  if (primary) {
+    const variants = rest.length > 0;
+    return (
+      <p className="text-sm text-gray-500">
+        {variants ? "This kind of email has several template examples." : "This kind of email is built from a template."}{" "}
+        <Link to={route.adminEmailTemplate(primary)} className={NOTE_LINK_CLASS}>
+          {variants ? "See them in Templates" : "See an example in Templates"}
+        </Link>
+      </p>
+    );
+  }
+
+  if (detail.kind === "campaign") {
+    return (
+      <p className="text-sm text-gray-500">
+        A campaign sends one message to the whole batch —{" "}
+        <Link to={`${ROUTES.ADMIN_EMAILS}?tab=campaigns`} className={NOTE_LINK_CLASS}>
+          read it on the Campaigns tab
+        </Link>
+        .
+      </p>
+    );
+  }
+
+  return <p className="italic text-gray-400">No body saved — only custom messages keep their body.</p>;
 }

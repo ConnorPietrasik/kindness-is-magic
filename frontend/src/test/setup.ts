@@ -4,6 +4,9 @@ import "@testing-library/jest-dom/vitest";
 // without this, the scheduler's performWorkUntilDeadline throws "window is not defined"
 (globalThis as Window & typeof globalThis).window = window;
 
+// jsdom has no layout, so scroll targets are no-ops here (deep links call it)
+Element.prototype.scrollIntoView = function scrollIntoView() {};
+
 // Polyfill localStorage for tests that don't use jsdom's native implementation
 const localStorageMock = (() => {
   let store: Record<string, string> = {};

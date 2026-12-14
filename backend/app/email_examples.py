@@ -388,3 +388,19 @@ _EXAMPLES: list[TemplateExample] = [
 # Sorted into audience order; the sort is stable, so declaration order sets
 # the sequence inside each group.
 EMAIL_TEMPLATES: list[TemplateExample] = sorted(_EXAMPLES, key=lambda e: _AUDIENCE_ORDER.index(e.audience))
+
+
+def _keys_by_kind() -> dict[EmailKind, list[str]]:
+    """Group the registry by send kind, keeping each group in gallery order."""
+    grouped: dict[EmailKind, list[str]] = {}
+    for template in EMAIL_TEMPLATES:
+        grouped.setdefault(template.kind, []).append(template.key)
+    return grouped
+
+
+# What a logged send maps to in the gallery — the sent-email log's drill-in
+# links there instead of showing an empty body (only custom messages keep one).
+# A kind can carry several templates (an invite with a personal message, the
+# locked re-send), so a row points at the set, not a single entry; freeform
+# text (``custom_message``, ``campaign``) has no entry here at all.
+TEMPLATE_KEYS_BY_KIND: dict[EmailKind, list[str]] = _keys_by_kind()

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
@@ -22,6 +22,11 @@ const emptyCampaignsResponse = { campaigns: [] };
 const emptyTemplatesResponse = { templates: [] };
 const emptyUnsubscribesResponse = { preferences: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
 
+/** Reports the current query string, so tests can assert what the URL holds. */
+function SearchProbe() {
+  return <div data-testid="search-probe">{useLocation().search}</div>;
+}
+
 const wrap = (entry = "/admin/emails") => {
   // The composer/view/campaign previews read the configured From line —
   // mock the API boundary so no test fires a real (failing) request
@@ -34,6 +39,7 @@ const wrap = (entry = "/admin/emails") => {
         <ToastContainer>
           <AuthProvider>
             <AdminEmails />
+            <SearchProbe />
           </AuthProvider>
         </ToastContainer>
       </QueryClientProvider>
@@ -220,6 +226,7 @@ describe("AdminEmails", () => {
       cc_emails: ["cc@example.com"],
       bcc_emails: [],
       include_unsubscribe_link: true,
+      template_keys: [],
       kind: "custom_message",
       status: "sent",
       failure_reason: null,
@@ -377,5 +384,72 @@ describe("AdminEmails", () => {
 
     expect(await screen.findByText("No sent emails found.")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Sent" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("a templated sent row links to its example, opened on the Templates tab", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListSentEmails").mockResolvedValue({
+      emails: [makeEmail({ id: 9, recipient_email: "alice@example.com", subject: null, kind: "family_invite", sender_name: null })],
+      total: 1,
+      page: 1,
+      page_size: 50,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetSentEmail").mockResolvedValue({
+      id: 9,
+      recipient_email: "alice@example.com",
+      subject: null,
+      body_html: null,
+      cc_emails: [],
+      bcc_emails: [],
+      include_unsubscribe_link: true,
+      template_keys: ["family-invite"],
+      kind: "family_invite",
+      status: "sent",
+      failure_reason: null,
+      sender_name: null,
+      sent_at: "2025-06-01T12:00:00Z",
+    });
+    vi.spyOn(api, "adminListEmailTemplates").mockResolvedValue({
+      templates: [
+        {
+          key: "family-invite",
+          label: "Family invite",
+          kind: "family_invite",
+          audience: "family",
+          trigger: "A referrer invites a family to register.",
+          subject: "You're invited to join Kindness Is Magic",
+          include_unsubscribe_link: true,
+          html: "<html><body><p>Family invite</p></body></html>",
+          notes: null,
+        },
+      ],
+    });
+
+    wrap();
+
+    await user.click(await screen.findByRole("button", { name: "View" }));
+    await user.click(await screen.findByRole("link", { name: "See an example in Templates" }));
+
+    // Lands on the Templates tab, deep-linked to that entry — open, not collapsed
+    expect(await screen.findByRole("tab", { name: "Templates" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: /Family invite/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTitle("Family invite preview")).toBeInTheDocument();
+    expect(screen.getByTestId("search-probe")).toHaveTextContent("?tab=templates&template=family-invite");
+  });
+
+  it("switching tabs drops the templates tab's focus param", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListSentEmails").mockResolvedValue(emptyListResponse);
+    vi.spyOn(api, "adminListEmailTemplates").mockResolvedValue(emptyTemplatesResponse);
+    vi.spyOn(api, "adminListEmailUnsubscribes").mockResolvedValue(emptyUnsubscribesResponse);
+
+    wrap("/admin/emails?tab=templates&template=family-invite");
+
+    await screen.findByText("No email templates to show.");
+    await user.click(screen.getByRole("tab", { name: "Unsubscribes" }));
+
+    expect(await screen.findByText("No unsubscribed emails.")).toBeInTheDocument();
+    expect(screen.getByTestId("search-probe")).toHaveTextContent("?tab=unsubscribes");
   });
 });

@@ -743,6 +743,11 @@ export interface SentEmailDetail extends SentEmailSummary {
   bcc_emails: string[];
   /** Whether the actual send carried the unsubscribe footer (replies and internal notices omit it). */
   include_unsubscribe_link: boolean;
+  /**
+   * Gallery keys this row's kind maps to, in gallery order — what a row with no
+   * saved body links to. Empty for the freeform kinds (custom messages, campaigns).
+   */
+  template_keys: string[];
 }
 
 /** The configured sending identity (the From line of every app email). Mirrors EmailSenderInfo. */

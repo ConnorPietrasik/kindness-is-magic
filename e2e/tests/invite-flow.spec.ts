@@ -353,6 +353,21 @@ test.describe("Invite and self-registration", () => {
     await expect(logRow).toBeVisible({ timeout: 10_000 });
     await expect(logRow).toContainText("Sent");
 
+    /* ── The row's drill-in points at the template it was built from ──
+       Reminder sends keep no body of their own, so the dialog links the
+       gallery example for this kind instead of an empty preview. */
+    await logRow.getByRole("button", { name: "View" }).click();
+    const dialog = adminPage.getByRole("dialog");
+    const templateLink = dialog.getByRole("link", { name: "See an example in Templates" });
+    await expect(templateLink).toBeVisible();
+    await templateLink.click();
+
+    await expect(adminPage).toHaveURL(/\?tab=templates&template=referrer-invite-reminder/);
+    await expect(adminPage.locator('button[aria-controls="email-template-referrer-invite-reminder"]')).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+
     await adminContext.close();
   });
 });

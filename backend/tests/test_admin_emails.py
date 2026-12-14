@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.config import MAX_PAGE_SIZE
+from app.email_examples import EMAIL_TEMPLATES
+from app.models import EmailKind
 from tests.conftest import login_as
 
 
@@ -378,6 +380,27 @@ class TestSentEmailDetail:
         assert body["cc_emails"] == ["cc@example.com"]
         assert body["bcc_emails"] == ["bcc@example.com"]
         assert body["include_unsubscribe_link"] is True
+        # Freeform text has no template to point at
+        assert body["template_keys"] == []
+
+    def test_detail_names_the_templates_a_templated_kind_maps_to(self, test_client: TestClient, admin_user, db: Session):
+        """A row with no saved body still points at the gallery entry it was
+        built from — every template of that kind, in gallery order."""
+        actor = _make_user(db, "actor_det3c@test.com", "referrer", "Actor Det3c")
+        single = _seed(db, actor, "one@example.com", "family_invite")
+        ambiguous = _seed(db, actor, "two@example.com", "referrer_invite")
+
+        _admin_login(test_client)
+
+        single_body = test_client.get(f"/api/admin/emails/{single.id}").json()
+        assert single_body["body_html"] is None
+        assert single_body["template_keys"] == [t.key for t in EMAIL_TEMPLATES if t.kind == EmailKind.family_invite]
+
+        # Several templates share a kind (default / personal message / locked
+        # re-send) — the row names all of them rather than guessing one.
+        ambiguous_body = test_client.get(f"/api/admin/emails/{ambiguous.id}").json()
+        assert len(ambiguous_body["template_keys"]) > 1
+        assert ambiguous_body["template_keys"] == [t.key for t in EMAIL_TEMPLATES if t.kind == EmailKind.referrer_invite]
 
     def test_detail_reports_footerless_send(self, test_client: TestClient, admin_user, db: Session):
         """include_unsubscribe_link=False rows (replies, internal notices)
@@ -392,7 +415,7 @@ class TestSentEmailDetail:
 
     def test_legacy_row_reports_null_body(self, test_client: TestClient, admin_user, db: Session):
         """Rows logged before recording began: subject/body null, envelope
-        empty — the UI shows a 'no body saved' note."""
+        empty — but the kind still resolves, so the UI can link the example."""
         actor = _make_user(db, "actor_det4@test.com", "referrer", "Actor Det4")
         row = _seed(db, actor, "old@example.com", "family_invite")
 
@@ -404,6 +427,7 @@ class TestSentEmailDetail:
         assert body["body_html"] is None
         assert body["cc_emails"] == []
         assert body["bcc_emails"] == []
+        assert body["template_keys"] == [t.key for t in EMAIL_TEMPLATES if t.kind == EmailKind.family_invite]
 
 
 def _seed_pref(db: Session, email: str, unsubscribed_at: datetime | None = None):

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.config import MAX_PAGE_SIZE
 from app.database import get_db
-from app.email_examples import EMAIL_TEMPLATES
+from app.email_examples import EMAIL_TEMPLATES, TEMPLATE_KEYS_BY_KIND
 from app.mail import CUSTOM_EMAIL_DEFAULT_SUBJECT, MAIL_FROM, MAIL_FROM_NAME, render_custom_message_html, send_email
 from app.models import EmailKind, EmailPreference, EmailStatus, ReceivedEmail, SentEmail, User
 from app.permissions import require_admin
@@ -478,7 +478,8 @@ def get_sent_email(
     The history view's drill-in: ``body_html`` is the rendered body pre
     brand-chrome (the UI renders it inside the shared preview frame).
     Only custom-message rows carry a saved subject/body/envelope; the other
-    kinds (and rows logged before recording began) report null/empty.
+    kinds (and rows logged before recording began) report null/empty and name
+    their gallery templates in ``template_keys`` instead.
     """
     email = get_or_404(db, SentEmail, email_id, "Email not found")
 
@@ -501,4 +502,5 @@ def get_sent_email(
         cc_emails=list(email.cc_emails or []),
         bcc_emails=list(email.bcc_emails or []),
         include_unsubscribe_link=email.include_unsubscribe_link,
+        template_keys=list(TEMPLATE_KEYS_BY_KIND.get(email.kind, [])),
     )

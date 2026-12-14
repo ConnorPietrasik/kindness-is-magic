@@ -15,11 +15,16 @@
  * not used here: it exists for the send paths, which store pre-chrome bodies
  * and let the UI add the chrome.)
  *
+ * One entry can be deep-linked with ``?template=<key>`` — opened and scrolled
+ * into view. The sent log's drill-in links here for the rows whose body isn't
+ * stored, and the param doubles as a shareable pointer to a single email.
+ *
  * Rendered by AdminEmails; the page owns the shell and the tabs.
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { adminListEmailTemplates } from "../lib/api";
 import { adminEmailTemplates } from "../lib/queryKeys";
 import { formatApiError, KIND_LABELS } from "../lib/utils";
@@ -96,7 +101,8 @@ function TemplateCard({ template, open, onToggle }: { template: EmailTemplateExa
       </button>
 
       {open && (
-        <div id={`email-template-${template.key}`}>
+        // scroll-mt clears the sticky header when ?template= scrolls here.
+        <div id={`email-template-${template.key}`} className="scroll-mt-20">
           {(template.notes || !template.include_unsubscribe_link) && (
             <div className="space-y-1 border-t border-gray-100 px-6 py-3 text-xs text-gray-500">
               {template.notes && <p>{template.notes}</p>}
@@ -120,10 +126,21 @@ function TemplateCard({ template, open, onToggle }: { template: EmailTemplateExa
 /* ------------------------------------------------------------------ */
 
 export function EmailTemplatesTab() {
+  const [searchParams] = useSearchParams();
+  // The deep-linked entry (null = none) — opened below and scrolled to once
+  // it has rendered.
+  const focusKey = searchParams.get("template");
+
   const [query, setQuery] = useState("");
   // Keys of the expanded templates — several can be open at once, so a
   // reader can compare two side by side.
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(new Set());
+
+  // Open the deep-linked entry when the param names one.
+  useEffect(() => {
+    if (!focusKey) return;
+    setOpenKeys((prev) => (prev.has(focusKey) ? prev : new Set(prev).add(focusKey)));
+  }, [focusKey]);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: adminEmailTemplates,
@@ -139,6 +156,22 @@ export function EmailTemplatesTab() {
   }, [data, query]);
 
   const groups = useMemo(() => groupByAudience(filtered), [filtered]);
+
+  // Scroll the deep-linked entry into view once it is open and rendered — the
+  // panel only exists while the entry is expanded. Once per arrival —
+  // re-scrolling on every render would fight the reader. `openKeys` is a dep
+  // (not just focusKey/data) because the entry opens via a state update *after*
+  // the other deps settle: with a warm query cache, `data` is already defined
+  // on mount, and without it the effect would run once (panel still closed, no
+  // element) and never again.
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusKey || !data || scrolledFor.current === focusKey || !openKeys.has(focusKey)) return;
+    const element = document.getElementById(`email-template-${focusKey}`);
+    if (!element) return;
+    scrolledFor.current = focusKey;
+    element.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [focusKey, data, openKeys]);
 
   const toggle = (key: string) =>
     setOpenKeys((prev) => {

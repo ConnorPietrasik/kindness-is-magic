@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
+import { adminEmailTemplates } from "../lib/queryKeys";
 import { formatApiError } from "../lib/utils";
 import type { EmailTemplateAudience, EmailTemplateExample, EmailTemplateListResponse } from "../types";
 import { EmailTemplatesTab } from "./EmailTemplatesTab";
@@ -32,14 +34,15 @@ function makeTemplate(overrides: Partial<EmailTemplateExample>): EmailTemplateEx
 
 const responseWith = (...templates: EmailTemplateExample[]): EmailTemplateListResponse => ({ templates });
 
-const wrap = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const wrap = (entry = "/admin/emails?tab=templates", queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => {
   return render(
-    <QueryClientProvider client={queryClient}>
-      <ToastContainer>
-        <EmailTemplatesTab />
-      </ToastContainer>
-    </QueryClientProvider>
+    <MemoryRouter initialEntries={[entry]}>
+      <QueryClientProvider client={queryClient}>
+        <ToastContainer>
+          <EmailTemplatesTab />
+        </ToastContainer>
+      </QueryClientProvider>
+    </MemoryRouter>
   );
 };
 
@@ -201,6 +204,72 @@ describe("EmailTemplatesTab", () => {
     await user.type(screen.getByLabelText("Search templates"), "You're invited");
     expect(screen.getByRole("button", { name: /Family invite/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Payment expired/ })).not.toBeInTheDocument();
+  });
+
+  it("opens and scrolls to the entry named by ?template=", async () => {
+    // jsdom has no layout — record where the scroll was aimed instead
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+
+    vi.spyOn(api, "adminListEmailTemplates").mockResolvedValue(
+      responseWith(
+        makeTemplate({ key: "family-invite", label: "Family invite" }),
+        makeTemplate({
+          key: "payment-expired",
+          label: "Payment expired",
+          audience: "donor",
+          trigger: "Unpaid sponsorships are swept.",
+          html: html("Payment expired document"),
+        })
+      )
+    );
+
+    wrap("/admin/emails?tab=templates&template=payment-expired");
+
+    // The deep-linked entry is open, the others are not
+    const focused = await screen.findByRole("button", { name: /Payment expired/ });
+    expect(focused).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTitle("Payment expired preview")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Family invite/ })).toHaveAttribute("aria-expanded", "false");
+
+    // ...and brought into view — the deep-linked entry's own panel
+    await waitFor(() => expect(scrolled).toHaveLength(1));
+    expect(scrolled[0]).toBe(document.getElementById("email-template-payment-expired"));
+  });
+
+  it("scrolls to the deep-linked entry even when the registry was already cached", async () => {
+    // A previous visit to this tab in the same session leaves the registry in
+    // the query cache (staleTime: Infinity), so `data` is defined on the very
+    // first render — the scroll must not wait for a refetch that never comes.
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(
+      adminEmailTemplates,
+      responseWith(
+        makeTemplate({}),
+        makeTemplate({
+          key: "payment-expired",
+          label: "Payment expired",
+          audience: "donor",
+          trigger: "Unpaid sponsorships are swept.",
+          html: html("Payment expired document"),
+        })
+      )
+    );
+
+    wrap("/admin/emails?tab=templates&template=payment-expired", queryClient);
+
+    const focused = await screen.findByRole("button", { name: /Payment expired/ });
+    await waitFor(() => expect(focused).toHaveAttribute("aria-expanded", "true"));
+
+    await waitFor(() => expect(scrolled).toHaveLength(1));
+    expect(scrolled[0]).toBe(document.getElementById("email-template-payment-expired"));
   });
 
   it("says so when nothing matches", async () => {
