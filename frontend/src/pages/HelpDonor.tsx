@@ -144,7 +144,7 @@ export default function HelpDonor() {
                 </li>
                 <li>
                   Enter your cart total exactly, and set the optional 11% tip to $0 by choosing Other and entering 0 (the page shows a
-                  screenshot). The tip goes to Zeffy, so setting it to $0 keeps every penny of your donation for the family.
+                  screenshot). The tip goes to Zeffy, so setting it to $0 keeps every penny of your donation going toward the families.
                 </li>
                 <li>
                   Complete the payment, then return to the cart. The page checks for your payment automatically and confirms it when the
@@ -155,7 +155,7 @@ export default function HelpDonor() {
               <ul>
                 <li>
                   <strong>Different amount.</strong> If the payment does not match your cart total, the cart says so, and an admin matches
-                  it manually. Your money still reaches the family.
+                  it manually. Your money still goes toward the families.
                 </li>
                 <li>
                   <strong>Window closed.</strong> If the payment window closes before you pay, the sponsorship is released and the family
@@ -216,10 +216,11 @@ export default function HelpDonor() {
               <ul>
                 <li>
                   <strong>Gift sponsorship.</strong> Your confirmation email has the full wish list, and the family's page has wish cards
-                  you can print for your shopping trip. Buy the gifts, attach the wish cards to them, and drop them off by the gift drop-off
-                  deadline, wrapped or unwrapped. If you'd like, you're also welcome to include an optional $
-                  {CASH_CLAIM_GROCERIES_AMOUNT_USD} Walmart gift card to provide a nice Christmas dinner. We check that every wish is
-                  covered, wrap what's still unwrapped, and get them to the family in time for a magical Christmas.
+                  you can print for your shopping trip. To avoid gift envy, we request you keep gifts between $25–50 each. Buy the gifts,
+                  attach the wish cards to them, and drop them off by the gift drop-off deadline, wrapped or unwrapped. If you'd like,
+                  you're also welcome to include an optional ${CASH_CLAIM_GROCERIES_AMOUNT_USD} Walmart gift card to provide a nice
+                  Christmas dinner. We check that every wish is covered, wrap what's still unwrapped, and get them to the family in time for
+                  a magical Christmas.
                 </li>
                 <li>
                   <strong>Cash sponsorship.</strong> Our volunteers use your ${CASH_CLAIM_AMOUNT_USD} to buy the family's wishes and the

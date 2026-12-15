@@ -809,6 +809,7 @@ def build_claim_confirmation_email(
 <a href="{claim_detail_url}" style="display:inline-block;padding:12px 24px;background-color:{_BRAND_COLOR};color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;margin:0 4px 8px;">View Your Sponsorship</a>
 <a href="{wish_cards_url}" style="display:inline-block;padding:12px 24px;border:2px solid {_BRAND_COLOR};color:{_BRAND_COLOR};text-decoration:none;border-radius:4px;font-weight:bold;margin:0 4px;">Print Wish Cards</a>
 </p>
+<p style="margin-top:16px;color:#666666;">To avoid gift envy, please try to keep gifts between $25&ndash;50 each.</p>
 <p style="margin-top:16px;color:#666666;">If you'd like, you're also welcome to include an optional {_format_usd(gift_card_amount_usd)} Walmart gift card to provide a nice Christmas dinner.</p>
 <p style="margin-top:16px;color:#666666;">This email is your record of the commitment you made. You can use it as a reference while shopping for gifts. Print the wish cards and attach them to the gifts you buy.</p>"""
 

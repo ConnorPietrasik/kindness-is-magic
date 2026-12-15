@@ -318,6 +318,21 @@ class TestClaimConfirmationEmailTemplate:
         assert "http://example.com/families/7/wish-cards" in html
         assert "View Your Sponsorship" in html
 
+    def test_email_includes_gift_amount_guidance(self):
+        from app.mail import build_claim_confirmation_email
+
+        html = build_claim_confirmation_email(
+            donor_name="Jane",
+            family_display_id="1-1",
+            family_wish="Warm clothes",
+            family_bio=None,
+            people=[],
+            claim_detail_url="http://example.com/donor/claims/42",
+            wish_cards_url="http://example.com/families/7/wish-cards",
+            gift_card_amount_usd=100,
+        )
+        assert "To avoid gift envy, please try to keep gifts between $25&ndash;50 each." in html
+
     def test_email_includes_gift_card_suggestion(self):
         from app.mail import build_claim_confirmation_email
 
