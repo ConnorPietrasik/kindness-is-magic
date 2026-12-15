@@ -54,6 +54,7 @@ import { useToast } from "../context/ToastContext";
 import { usePersistentState } from "../hooks/usePersistentState";
 import type { WishCardFamily } from "../types";
 import { Button } from "./Button";
+import { Checkbox } from "./Checkbox";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { BackLink, HeaderBar } from "./HeaderBar";
 import { MutationErrors } from "./MutationErrors";
@@ -283,24 +284,12 @@ export function WishCardsPage({
             )}
             {!isPreprinted && (
               <label htmlFor="show-purchase" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
-                <input
-                  id="show-purchase"
-                  type="checkbox"
-                  checked={showPurchase}
-                  onChange={(e) => setShowPurchase(e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300"
-                />
+                <Checkbox id="show-purchase" checked={showPurchase} onChange={(e) => setShowPurchase(e.target.checked)} />
                 Include purchase info
               </label>
             )}
             <label htmlFor="hide-wishes" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
-              <input
-                id="hide-wishes"
-                type="checkbox"
-                checked={hideWishes}
-                onChange={(e) => setHideWishes(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300"
-              />
+              <Checkbox id="hide-wishes" checked={hideWishes} onChange={(e) => setHideWishes(e.target.checked)} />
               Hide wish details
             </label>
             <WishCardLayoutSelect value={layout} onChange={setLayout} options={WISH_CARD_SHEET_LAYOUT_OPTIONS} />

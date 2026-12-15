@@ -7,6 +7,10 @@
  * and applied via the "Apply" button so the table refetches only once.
  * Columns, order, table width and column widths are separate persisted
  * preferences; the popover's Reset restores all of them.
+ *
+ * The popover is right-anchored to its trigger (`right-0`), which only stays
+ * on screen because the toolbar keeps that trigger flush right even when the
+ * control cluster wraps — see the note in TableToolbar.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +18,7 @@ import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
 import { useColumnWidths } from "../hooks/useColumnWidths";
 import { useTableWidth } from "../hooks/useTableWidth";
+import { Checkbox } from "./Checkbox";
 
 interface ColumnToggleProps {
   resourceKey: string;
@@ -77,19 +82,22 @@ export function ColumnToggle({ resourceKey }: ColumnToggleProps) {
         Table settings
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-1 w-60 rounded-xl bg-white p-3 shadow-2xl border border-gray-200">
+        <div
+          data-testid="table-settings-menu"
+          className="absolute right-0 z-50 mt-1 w-60 rounded-xl bg-white p-3 shadow-2xl border border-gray-200"
+        >
           <p className="mb-2 text-xs font-semibold uppercase text-gray-500">Columns</p>
-          <div className="max-h-48 overflow-y-auto space-y-1">
+          {/* px-0.5 is the room the scroll clip needs: `overflow-y-auto` also clips
+              horizontally, so a box flush against the content edge loses its focus
+              ring (and any sub-pixel edge) to the clip. */}
+          <div className="max-h-48 space-y-1 overflow-y-auto px-0.5">
             {defs.map((col) => (
               <label key={col.key} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={pendingColumns.includes(col.key)}
                   onChange={() =>
                     setPendingColumns((prev) => (prev.includes(col.key) ? prev.filter((k) => k !== col.key) : [...prev, col.key]))
                   }
-                  className="rounded border-gray-300 text-violet-600 focus:ring-violet-500"
-                  autoComplete="off"
                 />
                 {col.label}
               </label>

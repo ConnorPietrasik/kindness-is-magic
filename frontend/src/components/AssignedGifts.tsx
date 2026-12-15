@@ -51,6 +51,7 @@ import { BatchMarkPurchasedDialog } from "./BatchMarkPurchasedDialog";
 import { BulkActionsBar } from "./BulkActionsBar";
 import { Button } from "./Button";
 import { Card } from "./Card";
+import { Checkbox } from "./Checkbox";
 import { ColumnHeader } from "./ColumnHeader";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
@@ -859,11 +860,9 @@ export function AssignedGiftsView<
         <Table columns={[34, ...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
           <TableHead>
             <Th bare>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={wishes.length > 0 && wishes.every((w) => selectedIds.has(w.id))}
                 onChange={toggleSelectAll}
-                className="h-4 w-4 rounded border-gray-300 text-btn-start focus:ring-btn-start"
                 aria-label="Select all wishes on this page"
               />
             </Th>
@@ -966,11 +965,9 @@ export function AssignedGiftsView<
                 <React.Fragment key={w.id}>
                   <Tr className={w.received_at != null ? "bg-green-50" : undefined}>
                     <Td bare>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={selectedIds.has(w.id)}
                         onChange={() => toggleSelect(w.id)}
-                        className="h-4 w-4 rounded border-gray-300 text-btn-start focus:ring-btn-start"
                         aria-label={`Select wish for ${w.person_given_name ?? "Family"}`}
                       />
                     </Td>

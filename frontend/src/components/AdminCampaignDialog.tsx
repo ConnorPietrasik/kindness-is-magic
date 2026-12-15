@@ -54,6 +54,7 @@ import { formatApiError, formatDateTime, normalizeUpdatePayload } from "../lib/u
 import { parseManualEmails } from "../lib/validators";
 import type { AdminCampaignUpdatePayload, EmailCampaignDetail, RecipientSegment, UserRole } from "../types";
 import { Button } from "./Button";
+import { Checkbox } from "./Checkbox";
 import { DatePicker } from "./DatePicker";
 import { EmailPreviewFrame } from "./EmailPreviewFrame";
 import { FormField } from "./FormField";
@@ -369,12 +370,7 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
             <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 sm:grid-cols-3">
               {ROLE_OPTIONS.map(({ value, label }) => (
                 <label key={value} className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
-                  <input
-                    type="checkbox"
-                    checked={selectedRoles.includes(value)}
-                    onChange={() => toggleRole(value)}
-                    className="h-4 w-4 rounded border-gray-300 text-btn-start focus:ring-btn-start/30"
-                  />
+                  <Checkbox checked={selectedRoles.includes(value)} onChange={() => toggleRole(value)} />
                   {label}
                 </label>
               ))}
@@ -386,12 +382,7 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
             <div className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
               {SEGMENT_OPTIONS.map(({ value, label }) => (
                 <label key={value} className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
-                  <input
-                    type="checkbox"
-                    checked={selectedSegments.includes(value)}
-                    onChange={() => toggleSegment(value)}
-                    className="h-4 w-4 shrink-0 rounded border-gray-300 text-btn-start focus:ring-btn-start/30"
-                  />
+                  <Checkbox checked={selectedSegments.includes(value)} onChange={() => toggleSegment(value)} />
                   {label}
                 </label>
               ))}

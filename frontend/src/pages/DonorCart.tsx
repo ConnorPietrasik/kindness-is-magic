@@ -34,6 +34,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { Checkbox } from "../components/Checkbox";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
@@ -431,13 +432,11 @@ function LocalItemRow({
 
       <div className="flex shrink-0 items-center gap-3">
         <label className="flex items-center gap-1.5 text-xs text-gray-600" title="Add groceries to this family's sponsorship">
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={`Groceries for family ${wishList?.display_id ?? item.family_id}`}
             checked={item.includes_groceries}
             disabled={unavailable}
             onChange={(e) => onToggleGroceries(item.family_id, e.target.checked)}
-            className="h-4 w-4 rounded border-gray-300"
           />
           Groceries (+${groceriesAmountUsd})
         </label>
@@ -495,13 +494,11 @@ function CommittedItemRow({
 
       <div className="flex shrink-0 items-center gap-3">
         <label className="flex items-center gap-1.5 text-xs text-gray-600" title="Add groceries to this family's sponsorship">
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={`Groceries for family ${item.family.display_id}`}
             checked={item.includes_groceries}
             disabled={expired}
             onChange={(e) => onToggleGroceries(e.target.checked)}
-            className="h-4 w-4 rounded border-gray-300"
           />
           Groceries (+${groceriesAmountUsd})
         </label>

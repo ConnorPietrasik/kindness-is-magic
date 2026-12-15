@@ -6,6 +6,7 @@ import { validatePhoneNumber } from "../lib/validators";
 import type { FamilyDetail, FamilyPayload } from "../types/domain";
 import { Button } from "./Button";
 import { Card } from "./Card";
+import { Checkbox } from "./Checkbox";
 import { defaultFamilyForm, type FamilyFormState } from "./defaults";
 import { FormField } from "./FormField";
 import { OptionalLabel } from "./OptionalLabel";
@@ -231,12 +232,10 @@ export function FamilyForm({
           {showCashOnly && (
             <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
               <label className="flex cursor-pointer items-center gap-3">
-                <input
-                  type="checkbox"
+                <Checkbox
                   id="family-cash-only"
                   checked={form.cash_only === true}
                   onChange={(e) => setForm((prev) => ({ ...prev, cash_only: e.target.checked }))}
-                  className="h-4 w-4 accent-btn-start"
                 />
                 <span className="text-sm font-medium text-gray-900">Cash only</span>
               </label>

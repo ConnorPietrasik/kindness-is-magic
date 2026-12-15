@@ -34,7 +34,14 @@ export function TableToolbar({ children, actions, clearView, className = "" }: T
       )}
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         {children}
-        {actions != null && <div className="ml-auto flex flex-wrap items-center gap-2 self-end">{actions}</div>}
+        {/* `justify-end` keeps wrapped lines flush right. The cluster is the row's
+            last flex item, so once its controls wrap onto a second line they would
+            otherwise start at the cluster's left edge — which on a phone puts the
+            "Table settings" trigger near the middle of the screen, and its
+            right-anchored popover hangs off the viewport's left edge (leftward
+            overflow is unreachable, not scrollable). Every control here is
+            right-aligned by design, wrapped or not. */}
+        {actions != null && <div className="ml-auto flex flex-wrap items-center justify-end gap-2 self-end">{actions}</div>}
       </div>
     </div>
   );

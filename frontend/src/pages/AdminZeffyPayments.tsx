@@ -19,6 +19,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { Checkbox } from "../components/Checkbox";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
@@ -229,15 +230,13 @@ export default function AdminZeffyPayments() {
           >
             <FilterGroup label="Show">
               <label htmlFor="show-matched" className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
-                <input
+                <Checkbox
                   id="show-matched"
-                  type="checkbox"
                   checked={view.showMatched}
                   onChange={(e) => {
                     setView((v) => ({ ...v, showMatched: e.target.checked }));
                     pagination.goToPage(1);
                   }}
-                  className="h-4 w-4 rounded border-gray-300"
                 />
                 Show matched
               </label>
@@ -503,12 +502,10 @@ function MatchPaymentModal({ payment, onClose, onMatched }: { payment: ZeffyPaym
                       <span className="font-semibold text-gray-900"> ${donor.total_usd}</span>
                     </span>
                     <label className="flex items-center gap-1.5 text-xs font-medium text-gray-700">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={`Select all sponsorships for ${donor.donor_email}`}
                         checked={allSelected}
                         onChange={(e) => selectDonorClaims(donorClaimIds, e.target.checked)}
-                        className="h-4 w-4 rounded border-gray-300"
                       />
                       All
                     </label>
@@ -523,12 +520,10 @@ function MatchPaymentModal({ payment, onClose, onMatched }: { payment: ZeffyPaym
                     return (
                       <li key={claim.claim_id} className="flex items-center justify-between gap-2 text-sm">
                         <label className="flex min-w-0 items-center gap-2">
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             aria-label={`Match sponsorship ${claim.claim_id} (family ${familyLabel})`}
                             checked={selected.has(claim.claim_id)}
                             onChange={() => toggleClaim(claim.claim_id)}
-                            className="h-4 w-4 shrink-0 rounded border-gray-300"
                           />
                           <span className="truncate">
                             Family{" "}

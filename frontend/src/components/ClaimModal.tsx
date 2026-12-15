@@ -14,6 +14,7 @@ import { formatDay, setPendingClaimFamilyId } from "../lib/utils";
 import type { CommitmentType, FamilyClaimSummary } from "../types";
 import { Button } from "./Button";
 import { MutationErrors } from "./MutationErrors";
+import { Radio } from "./Radio";
 
 interface ClaimModalProps {
   familyId: number;
@@ -156,14 +157,7 @@ function ClaimForm({ familyId, onClose, cashOnly }: { familyId: number; onClose:
       <div className="mb-4 space-y-2">
         {!cashOnly && (
           <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 p-3 transition-colors hover:bg-gray-50">
-            <input
-              type="radio"
-              name="commitment"
-              value="gifts"
-              checked={commitmentType === "gifts"}
-              onChange={() => setCommitmentType("gifts")}
-              className="h-4 w-4 accent-btn-start"
-            />
+            <Radio name="commitment" value="gifts" checked={commitmentType === "gifts"} onChange={() => setCommitmentType("gifts")} />
             <div>
               <span className="block text-sm font-medium text-gray-900">Gifts</span>
               <span className="block text-xs text-gray-500">I'll purchase the items on their wish list</span>
@@ -172,14 +166,7 @@ function ClaimForm({ familyId, onClose, cashOnly }: { familyId: number; onClose:
         )}
 
         <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 p-3 transition-colors hover:bg-gray-50">
-          <input
-            type="radio"
-            name="commitment"
-            value="cash"
-            checked={commitmentType === "cash"}
-            onChange={() => setCommitmentType("cash")}
-            className="h-4 w-4 accent-btn-start"
-          />
+          <Radio name="commitment" value="cash" checked={commitmentType === "cash"} onChange={() => setCommitmentType("cash")} />
           <div>
             <span className="block text-sm font-medium text-gray-900">Cash</span>
             <span className="block text-xs text-gray-500">I'll provide monetary support</span>

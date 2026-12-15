@@ -12,6 +12,7 @@ import { Fragment, useMemo, useState } from "react";
 import { ApprovalBadge } from "../components/ApprovalBadge";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { Checkbox } from "../components/Checkbox";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DraggableTh } from "../components/DraggableTh";
 import { ExpiredBadge } from "../components/ExpiredBadge";
@@ -230,8 +231,7 @@ export default function AdminInviteCodes() {
             <FilterField label="State">
               <FilterGroup className="gap-4">
                 <label className="flex items-center gap-1.5 text-sm text-gray-600">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={view.showRedeemed === true}
                     onChange={(e) => {
                       const redeemedOnly = e.target.checked;
@@ -241,29 +241,24 @@ export default function AdminInviteCodes() {
                         ...(redeemedOnly ? { showExpired: undefined } : {}),
                       }));
                     }}
-                    className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500"
                   />
                   Redeemed only
                 </label>
                 <label className="flex items-center gap-1.5 text-sm text-gray-600">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={view.showRedeemed === false}
                     onChange={(e) => setView((v) => ({ ...v, showRedeemed: e.target.checked ? false : undefined }))}
-                    className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500"
                   />
                   Unredeemed only
                 </label>
                 <label
                   className={`flex items-center gap-1.5 text-sm ${expiredFilterBlocked ? "cursor-not-allowed text-gray-400" : "text-gray-600"}`}
                 >
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={view.showExpired === true}
                     onChange={(e) => setView((v) => ({ ...v, showExpired: e.target.checked ? true : undefined }))}
                     disabled={expiredFilterBlocked}
                     title={expiredFilterBlocked ? "Expired codes are unredeemed, so this cannot combine with Redeemed only." : undefined}
-                    className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500 disabled:cursor-not-allowed"
                   />
                   Expired only
                 </label>

@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { Checkbox } from "../components/Checkbox";
 import { DeadlineBanner } from "../components/DeadlineBanner";
 import { FormField } from "../components/FormField";
 import { HeaderBar } from "../components/HeaderBar";
@@ -945,30 +946,7 @@ function TileToggle({ roleKey }: TileToggleProps) {
           <div className="max-h-72 space-y-1 overflow-y-auto">
             {defs.map((tile) => (
               <label key={tile.key} className="flex items-center gap-2 text-sm">
-                {/*
-                  Drawn with appearance-none instead of the native control:
-                  the OS-themed bitmap rasterizes at the device-pixel phase the
-                  checkbox happens to land on, so at fractional display scaling
-                  its left edge snaps between a full and a shaved pixel as the
-                  window moves (flicker). A CSS-drawn box antialiases
-                  continuously and renders identically on every OS/browser.
-                */}
-                <span className="relative inline-flex h-4 w-4">
-                  <input
-                    type="checkbox"
-                    checked={visibleTiles.includes(tile.key)}
-                    onChange={() => toggleTile(tile.key)}
-                    className="peer h-4 w-4 appearance-none rounded border border-gray-300 bg-white transition-colors checked:border-btn-start checked:bg-btn-start focus:outline-none focus:ring-2 focus:ring-btn-start/50"
-                  />
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 m-auto h-3.5 w-3.5 text-white opacity-0 transition-opacity peer-checked:opacity-100"
-                  >
-                    <path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
+                <Checkbox checked={visibleTiles.includes(tile.key)} onChange={() => toggleTile(tile.key)} />
                 {tile.label}
               </label>
             ))}

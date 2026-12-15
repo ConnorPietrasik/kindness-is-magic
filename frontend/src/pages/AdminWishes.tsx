@@ -40,6 +40,7 @@ import { ApprovalBadge } from "../components/ApprovalBadge";
 import { BulkActionsBar } from "../components/BulkActionsBar";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { Checkbox } from "../components/Checkbox";
 import { CommitmentIcon, commitmentKind } from "../components/ClaimBadge";
 import { ColumnHeader } from "../components/ColumnHeader";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -853,11 +854,9 @@ export default function AdminWishes() {
             <Table columns={[34, ...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
               <TableHead>
                 <Th bare>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={wishes.length > 0 && wishes.every((w) => selectedIds.has(w.id))}
                     onChange={toggleSelectAll}
-                    className="h-4 w-4 rounded border-gray-300 text-btn-start focus:ring-btn-start"
                     aria-label="Select all wishes on this page"
                   />
                 </Th>
@@ -1004,11 +1003,9 @@ export default function AdminWishes() {
                     <React.Fragment key={w.id}>
                       <Tr key={w.id} className={rowClasses || undefined}>
                         <Td bare>
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={selectedIds.has(w.id)}
                             onChange={() => toggleSelect(w.id)}
-                            className="h-4 w-4 rounded border-gray-300 text-btn-start focus:ring-btn-start"
                             aria-label={`Select wish for ${w.person_given_name ?? "Family"}`}
                           />
                         </Td>

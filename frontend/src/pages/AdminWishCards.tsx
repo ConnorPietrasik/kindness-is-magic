@@ -17,6 +17,7 @@
 
 import { useState } from "react";
 import { Button } from "../components/Button";
+import { Checkbox } from "../components/Checkbox";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { Logo } from "../components/Logo";
 import { WISH_CARD_GRID_LAYOUT_OPTIONS, type WishCardGridLayout, WishCardLayoutSelect, WishCardSheet } from "../components/WishCards";
@@ -111,13 +112,7 @@ export default function AdminWishCards() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <label htmlFor="show-purchase" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
-              <input
-                id="show-purchase"
-                type="checkbox"
-                checked={showPurchase}
-                onChange={(e) => setShowPurchase(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300"
-              />
+              <Checkbox id="show-purchase" checked={showPurchase} onChange={(e) => setShowPurchase(e.target.checked)} />
               Include purchase info
             </label>
             <WishCardLayoutSelect value={layout} onChange={setLayout} options={WISH_CARD_GRID_LAYOUT_OPTIONS} />
