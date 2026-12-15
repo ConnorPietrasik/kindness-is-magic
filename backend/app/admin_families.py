@@ -277,8 +277,10 @@ def resolve_slip_families_by_ids(db: Session, family_ids: str) -> list[Family]:
 
     Comma-separated DB IDs. 422 on non-numeric input, 404 if any ID is
     deleted or does not exist (the whole request fails — none are skipped).
-    Survivors are filtered to verified only, in the order requested. An
-    empty or whitespace-only param yields an empty list.
+    Survivors are filtered to verified only, in the order requested — the
+    slip builders regroup that list by referrer, so the requested order does
+    not reach the printed sheet. An empty or whitespace-only param yields an
+    empty list.
     """
     try:
         requested_ids = [int(x.strip()) for x in family_ids.split(",") if x.strip()]
@@ -310,6 +312,9 @@ def get_packing_slips(
       ``wish_lock_level == admin``.
     * With ``family_ids`` → only the specified families (404 for any ID that
       is deleted or does not exist).
+
+    Slips come back grouped by referrer (families with no referrer first),
+    then family id, whichever path was taken.
     """
     # --- Resolve families --------------------------------------------------- #
     if family_ids is not None:
@@ -323,7 +328,6 @@ def get_packing_slips(
                 Family.verification_status == FamilyVerificationStatus.verified,
                 Family.wish_lock_level == WishLockLevel.admin,
             )
-            .order_by(Family.id)
             .all()
         )
 
@@ -346,6 +350,9 @@ def get_delivery_slips(
       ``assigned`` | ``unassigned``.
     * ``delivery_user_id`` adds an equality filter on top of scope (422 on
       non-numeric input; an empty value is treated as absent).
+
+    Slips come back grouped by referrer (families with no referrer first),
+    then family id, whichever path was taken.
     """
     # --- Resolve families --------------------------------------------------- #
     if family_ids is not None:
@@ -371,7 +378,7 @@ def get_delivery_slips(
             get_active_or_404(db, User, user_id, "Delivery user not found")
             filters.append(Family.delivery_user_id == user_id)
 
-        families = db.query(Family).filter(*filters).order_by(Family.id).all()
+        families = db.query(Family).filter(*filters).all()
 
     return build_delivery_slips(db, families)
 

@@ -15,6 +15,10 @@
  * and the one under the column labels — the rows are held apart by
  * whitespace, so the sheet reads as a list, not a table. Only display_ids
  * are shown — no family names, contact names, or bios.
+ *
+ * Slips arrive grouped by referrer (families with no referrer first), then
+ * family id — the endpoint owns that order, so a selection printed from the
+ * families list is regrouped too.
  */
 
 import { formatApiError } from "../lib/utils";

@@ -1,3 +1,4 @@
+Fix left side of checkboxes on manage wishes page
 Maybe have selected stuff persist between table pages on a page?
 Add a "to avoid gift envy, please try to keep gifts between $25-50" line to the donor email
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page
@@ -17,3 +18,4 @@ NEXT SEASON - A separate pet wish category so they only get one
 NEXT SEASON - Allow users to have multiple roles; for example, a referrer that is also a purchaser (admin-set only)
 NEXT SEASON - Change "given name" to "first name"
 NEXT SEASON - Referrer part of ID changed to a letter instead of a number
+NEXT SEASON - Display IDs should be constant regardless of whether a referrer randomly deletes a family

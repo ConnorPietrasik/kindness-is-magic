@@ -1917,6 +1917,40 @@ class TestPurchaserWishCards:
         assert second["family_wish"]["display_id"] == f"{ref_id}-2-F"
         assert [p["display_id"] for p in second["people"]] == [f"{ref_id}-2-1", f"{ref_id}-2-2"]
 
+    def test_blocks_grouped_by_referrer(self, test_client, purchaser_sort_tree, db):
+        """Family blocks group by referrer, not by family id.
+
+        ``fam1`` holds the lower family id; moving it to a later referrer must
+        push its whole block behind ``fam2``'s.
+        """
+        tree = purchaser_sort_tree
+        other = Referrer(
+            name="Second Card Referrer",
+            family_limit=10,
+            phone_number="555-4000-0010",
+            family_invite_code="KFI-PSORT3",
+            approval_status=ReferrerApprovalStatus.approved,
+        )
+        db.add(other)
+        db.flush()
+        tree["fam1"].referrer_id = other.id
+        db.commit()
+
+        login = test_client.post(
+            "/api/auth/login",
+            json={"email": tree["purchaser"].email, "password": "PurchSort123!"},
+        )
+        assert login.status_code == 200
+
+        resp = test_client.get("/api/purchaser/wish-cards")
+        assert resp.status_code == 200
+        data = resp.json()
+
+        # fam2 (primary referrer) leads despite its higher family id, and takes
+        # position 1 in its referrer's enumeration once fam1 leaves it
+        assert [f["display_id"] for f in data] == [f"{tree['referrer'].id}-1", f"{other.id}-1"]
+        assert [p["display_id"] for p in data[1]["people"]] == [f"{other.id}-1-1", f"{other.id}-1-2"]
+
     def test_no_family_pii(self, logged_in_purchaser, purchaser_wish_tree, db):
         """Card payloads carry no family PII (same boundary as the wish list)."""
         assign_family_wish(db, purchaser_wish_tree)

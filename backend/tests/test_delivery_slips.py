@@ -381,16 +381,16 @@ class TestDeliverySlipsFamilyIdsFilter:
         assert len(body) == 1
         assert body[0]["id"] == fam2_id
 
-    def test_requested_order_preserved(self, test_client: TestClient, admin_user, delivery_slip_families):
-        """Items come back in the order requested (also the packing-slip contract — shared resolver)."""
+    def test_same_referrer_selection_keeps_id_order(self, test_client: TestClient, admin_user, delivery_slip_families):
+        """fam1 and fam3 share a referrer — requesting them the other way round must not flip the sheet."""
         _admin_login(test_client)
         fam1_id = delivery_slip_families["fam1"].id
         fam3_id = delivery_slip_families["fam3"].id
 
-        # Reverse of ID order, so renumbering/sorting would be visible
+        # Reverse of ID order, so any pass-through of the request would be visible
         resp = test_client.get(f"/api/admin/families/delivery-slips?family_ids={fam3_id},{fam1_id}")
         assert resp.status_code == 200
-        assert [item["id"] for item in resp.json()] == [fam3_id, fam1_id]
+        assert [item["id"] for item in resp.json()] == [fam1_id, fam3_id]
 
     def test_404_deleted_family_in_filter(self, test_client: TestClient, admin_user, delivery_slip_families):
         _admin_login(test_client)
@@ -555,3 +555,83 @@ class TestDeliverySlipsEdgeCases:
         body = resp.json()
         assert len(body) == 1
         assert body[0]["id"] == fam3_id
+
+
+# =========================================================================
+# Order — grouped by referrer
+# =========================================================================
+
+
+class TestDeliverySlipsOrder:
+    """Slips come back grouped by referrer (unassigned first), then family id.
+
+    The families are created high-referrer → low-referrer → unassigned, so raw
+    id order is the exact reverse of the grouped order the sheet must use.
+    """
+
+    @pytest.fixture()
+    def referrer_groups(self, db: Session, referrer_record):
+        """Three verified families spanning two referrers plus no referrer."""
+        from app.models import FamilyVerificationStatus, Referrer, ReferrerApprovalStatus
+
+        other = Referrer(
+            name="Second Admin Slip Referrer",
+            family_limit=10,
+            phone_number="555-401-0002",
+            family_invite_code="KFI-ASLIP2",
+            approval_status=ReferrerApprovalStatus.approved,
+        )
+        db.add(other)
+        db.commit()
+        db.refresh(other)
+
+        def _fam(name: str, referrer_id: int | None):
+            return make_family(
+                db,
+                referrer_id=referrer_id,
+                family_name=name,
+                family_wish=f"{name} wish",
+                contact_name=f"Contact {name}",
+                phone_number="555-401-0001",
+                address="9 Road St",
+                verification_status=FamilyVerificationStatus.verified,
+            )
+
+        fam_high = _fam("Admin Slip High Referrer", other.id)
+        fam_low = _fam("Admin Slip Low Referrer", referrer_record.id)
+        fam_none = _fam("Admin Slip No Referrer", None)
+        db.commit()
+        db.refresh(fam_high)
+        db.refresh(fam_low)
+        db.refresh(fam_none)
+
+        return {"fam_high": fam_high, "fam_low": fam_low, "fam_none": fam_none, "other": other}
+
+    def test_slips_grouped_by_referrer(self, test_client: TestClient, admin_user, referrer_groups):
+        """Unassigned family first, then each referrer's families in id order."""
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families/delivery-slips")
+        assert resp.status_code == 200
+        body = resp.json()
+
+        assert [item["id"] for item in body] == [
+            referrer_groups["fam_none"].id,
+            referrer_groups["fam_low"].id,
+            referrer_groups["fam_high"].id,
+        ]
+
+    def test_family_ids_selection_is_regrouped(self, test_client: TestClient, admin_user, referrer_groups):
+        """A printed selection follows the same order, not the order requested."""
+        _admin_login(test_client)
+        resp = test_client.get(
+            f"/api/admin/families/delivery-slips?family_ids={referrer_groups['fam_high'].id},"
+            f"{referrer_groups['fam_low'].id},{referrer_groups['fam_none'].id}"
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+
+        assert [item["id"] for item in body] == [
+            referrer_groups["fam_none"].id,
+            referrer_groups["fam_low"].id,
+            referrer_groups["fam_high"].id,
+        ]

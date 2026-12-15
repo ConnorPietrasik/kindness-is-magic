@@ -275,3 +275,112 @@ def test_delivery_packing_slips_deleted_person_does_not_consume_number(test_clie
     fam1_people = {p["given_name"]: p["display_id"] for p in by_id[fam1.id]["people"]}
     # Alice stays 1; Frank and Grace renumber to 2 and 3 (Eve doesn't consume a number)
     assert fam1_people == {"Alice": "1", "Frank": "2", "Grace": "3"}
+
+
+def test_delivery_packing_slips_grouped_by_referrer(test_client, delivery_user, delivery_assigned_families, db):
+    """Slips are grouped by referrer (unassigned first), not by family id.
+
+    The higher-referrer family is created first, so an id-ordered sheet would
+    list it before the primary referrer's families.
+    """
+    from app.models import FamilyVerificationStatus, Referrer, ReferrerApprovalStatus
+
+    other = Referrer(
+        name="Second Delivery Referrer",
+        family_limit=10,
+        phone_number="555-301-0001",
+        family_invite_code="KFI-DELIV2",
+        approval_status=ReferrerApprovalStatus.approved,
+    )
+    db.add(other)
+    db.commit()
+    db.refresh(other)
+
+    unassigned = make_family(
+        db,
+        referrer_id=None,
+        family_name="Delivery No Referrer",
+        family_wish="A hat",
+        contact_name="Contact D",
+        phone_number="555-301-0002",
+        address="300 Oak St",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_user_id=delivery_user.id,
+    )
+    other_fam = make_family(
+        db,
+        referrer_id=other.id,
+        family_name="Delivery Other Referrer",
+        family_wish="A scarf",
+        contact_name="Contact E",
+        phone_number="555-301-0003",
+        address="400 Cedar St",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_user_id=delivery_user.id,
+    )
+    db.commit()
+    db.refresh(unassigned)
+    db.refresh(other_fam)
+
+    login_as(test_client, "delivery@test.com", "DelPass1234!")
+    resp = test_client.get("/api/delivery/packing-slips")
+    assert resp.status_code == 200
+    data = resp.json()
+
+    fam1 = delivery_assigned_families["fam1"]
+    fam2 = delivery_assigned_families["fam2"]
+    assert [slip["id"] for slip in data] == [unassigned.id, fam1.id, fam2.id, other_fam.id]
+
+
+def test_delivery_list_families_grouped_by_referrer(test_client, delivery_user, delivery_assigned_families, db):
+    """The assigned-families list (which the delivery slips print) groups by referrer.
+
+    The unassigned family is created last, so it would sit last under id order.
+    """
+    from app.models import FamilyVerificationStatus, Referrer, ReferrerApprovalStatus
+
+    other = Referrer(
+        name="Third Delivery Referrer",
+        family_limit=10,
+        phone_number="555-302-0001",
+        family_invite_code="KFI-DELIV3",
+        approval_status=ReferrerApprovalStatus.approved,
+    )
+    db.add(other)
+    db.commit()
+    db.refresh(other)
+
+    unassigned = make_family(
+        db,
+        referrer_id=None,
+        family_name="List No Referrer",
+        family_wish="A hat",
+        contact_name="Contact F",
+        phone_number="555-302-0002",
+        address="500 Elm St",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_user_id=delivery_user.id,
+    )
+    other_fam = make_family(
+        db,
+        referrer_id=other.id,
+        family_name="List Other Referrer",
+        family_wish="A scarf",
+        contact_name="Contact G",
+        phone_number="555-302-0003",
+        address="600 Pine St",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_user_id=delivery_user.id,
+    )
+    db.commit()
+    db.refresh(unassigned)
+    db.refresh(other_fam)
+
+    login_as(test_client, "delivery@test.com", "DelPass1234!")
+    resp = test_client.get("/api/delivery/families")
+    assert resp.status_code == 200
+    data = resp.json()
+
+    fam1 = delivery_assigned_families["fam1"]
+    fam2 = delivery_assigned_families["fam2"]
+    assert [fam["id"] for fam in data] == [unassigned.id, fam1.id, fam2.id, other_fam.id]

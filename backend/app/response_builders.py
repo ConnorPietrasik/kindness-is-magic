@@ -1288,15 +1288,20 @@ def build_packing_slips(db: Session, families: list[Family]) -> list[PackingSlip
       without a query round-trip per family.
     * Family wishes come from the families' wish rows.
 
-    Items are returned in the order of *families*; families without active
-    people get an empty ``people`` list.
+    Slips come back in the grouped default order — owner referrer (families
+    with no referrer first), then family id — the same order the wish-card
+    sheet and the family/wish lists use, so a printed stack reads referrer by
+    referrer. The caller's order never reaches the sheet (the ``family_ids``
+    selection path is regrouped too), and families without active people get
+    an empty ``people`` list.
     """
     if not families:
         return []
 
-    family_ids = [f.id for f in families]
+    ordered_families = sorted(families, key=lambda f: (f.referrer_id or 0, f.id))
+    family_ids = [f.id for f in ordered_families]
 
-    fam_display_map = compute_display_ids(db, "family", families, scope=None)
+    fam_display_map = compute_display_ids(db, "family", ordered_families, scope=None)
     family_wish_map = batch_load_family_wishes(db, family_ids)
 
     people = (
@@ -1314,7 +1319,7 @@ def build_packing_slips(db: Session, families: list[Family]) -> list[PackingSlip
         person_display_map = {p.id: str(per_pos_map[p.id]) for p in people if p.id in per_pos_map and p.family_id in fam_pos_map}
 
     result: list[PackingSlipItem] = []
-    for fam in families:
+    for fam in ordered_families:
         fam_people = people_by_family.get(fam.id, [])
         result.append(
             PackingSlipItem(
@@ -1475,12 +1480,17 @@ def build_delivery_slips(db: Session, families: list[Family]) -> list[DeliverySl
     * Family display IDs use the unscoped flat format, so the slip matches
       the box/packing-slip labels.
 
-    Items are returned in the order of *families*.
+    Slips come back in the grouped default order — owner referrer (families
+    with no referrer first), then family id — the same order the packing slips
+    use. The caller's order never reaches the sheet (the ``family_ids``
+    selection path is regrouped too).
     """
     if not families:
         return []
 
-    fam_display_map = compute_display_ids(db, "family", families, scope=None)
+    ordered_families = sorted(families, key=lambda f: (f.referrer_id or 0, f.id))
+
+    fam_display_map = compute_display_ids(db, "family", ordered_families, scope=None)
 
     return [
         DeliverySlipItem(
@@ -1491,7 +1501,7 @@ def build_delivery_slips(db: Session, families: list[Family]) -> list[DeliverySl
             contact_name=fam.contact_name,
             phone_number=fam.phone_number,
         )
-        for fam in families
+        for fam in ordered_families
     ]
 
 

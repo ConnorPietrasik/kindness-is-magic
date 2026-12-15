@@ -6,6 +6,7 @@ All endpoints are guarded with ``require_delivery``.
 import logging
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -32,7 +33,8 @@ def list_families(
 
     Returns summary info: display_id, family_name, address, phone_number,
     contact_name, person_count.  Only verified, non-deleted families are
-    included.
+    included, grouped by referrer (families with no referrer first), then
+    family id — the order the delivery slips print in.
     """
     families = (
         db.query(Family)
@@ -41,7 +43,7 @@ def list_families(
             Family.verification_status == FamilyVerificationStatus.verified,
             Family.delivery_user_id == current_user.id,
         )
-        .order_by(Family.id)
+        .order_by(func.coalesce(Family.referrer_id, 0), Family.id)
         .all()
     )
 
@@ -76,7 +78,8 @@ def get_packing_slips(
 ) -> list[PackingSlipItem]:
     """Return packing-slip data for families assigned to the current delivery person.
 
-    Only verified, non-deleted families are included.
+    Only verified, non-deleted families are included, grouped by referrer
+    (families with no referrer first), then family id.
     """
     families = (
         db.query(Family)
@@ -85,7 +88,6 @@ def get_packing_slips(
             Family.verification_status == FamilyVerificationStatus.verified,
             Family.delivery_user_id == current_user.id,
         )
-        .order_by(Family.id)
         .all()
     )
 

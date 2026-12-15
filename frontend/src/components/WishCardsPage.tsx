@@ -27,11 +27,11 @@
  * wishes (single/batch print from the list pages); without it the sheet
  * covers the user's whole assignment. Parsing mirrors AdminPackingSlips.
  *
- * The endpoint sends family blocks in the assigned-gifts list's grouped
- * default order (re-sorting the list does not change the sheet), each
- * leading with its family-wish card (when assigned), then people in id
- * order with each person's wishes in practical → fun → adult order.
- * No family PII — the cards are keyed by display IDs.
+ * The endpoint sends family blocks grouped by referrer — the assigned-gifts
+ * list's grouped default order (re-sorting the list does not change the
+ * sheet) — each leading with its family-wish card (when assigned), then
+ * people in id order with each person's wishes in practical → fun → adult
+ * order. No family PII — the cards are keyed by display IDs.
  *
  * Print tracking: nothing is stamped when the sheet loads — the GETs are
  * pure reads. Any print of the sheet (the Print button or Ctrl+P / the

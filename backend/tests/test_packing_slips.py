@@ -596,3 +596,102 @@ class TestPackingSlipsDisplayIds:
         assert by_id[fam_c.id]["display_id"] == f"{referrer_record.id}-2"
         assert by_id[fam_a.id]["people"][0]["display_id"] == "1"
         assert by_id[fam_c.id]["people"][0]["display_id"] == "1"
+
+
+# =========================================================================
+# Order — grouped by referrer
+# =========================================================================
+
+
+class TestPackingSlipsOrder:
+    """Slips come back grouped by referrer (unassigned first), then family id.
+
+    The families below are created so raw id order and referrer-grouped order
+    disagree — a sheet sorted by id would list them in the creation order.
+    """
+
+    @pytest.fixture()
+    def referrer_groups(self, db: Session, referrer_record):
+        """Three admin-locked families spanning two referrers plus no referrer.
+
+        Created high-referrer → low-referrer → unassigned, so the raw id order
+        is the exact reverse of the grouped order the sheet must use.
+        """
+        from app.models import FamilyVerificationStatus, Referrer, ReferrerApprovalStatus, WishLockLevel
+
+        other = Referrer(
+            name="Second Slip Referrer",
+            family_limit=10,
+            phone_number="555-006-0002",
+            family_invite_code="KFI-SLIP02",
+            approval_status=ReferrerApprovalStatus.approved,
+        )
+        db.add(other)
+        db.commit()
+        db.refresh(other)
+
+        def _fam(name: str, referrer_id: int | None):
+            return make_family(
+                db,
+                referrer_id=referrer_id,
+                family_name=name,
+                family_wish=f"{name} wish",
+                contact_name=f"Contact {name}",
+                phone_number="555-006-0001",
+                verification_status=FamilyVerificationStatus.verified,
+                wish_lock_level=WishLockLevel.admin,
+            )
+
+        # Created in this order, so id order is: high-referrer, low-referrer, unassigned
+        fam_high = _fam("Slip High Referrer", other.id)
+        fam_low = _fam("Slip Low Referrer", referrer_record.id)
+        fam_none = _fam("Slip No Referrer", None)
+        db.commit()
+        db.refresh(fam_high)
+        db.refresh(fam_low)
+        db.refresh(fam_none)
+
+        return {"fam_high": fam_high, "fam_low": fam_low, "fam_none": fam_none, "other": other}
+
+    def test_slips_grouped_by_referrer(self, test_client: TestClient, admin_user, referrer_groups):
+        """Unassigned family first, then each referrer's families in id order."""
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families/packing-slips")
+        assert resp.status_code == 200
+        body = resp.json()
+
+        assert [item["id"] for item in body] == [
+            referrer_groups["fam_none"].id,
+            referrer_groups["fam_low"].id,
+            referrer_groups["fam_high"].id,
+        ]
+
+    def test_family_ids_selection_is_regrouped(self, test_client: TestClient, admin_user, referrer_groups):
+        """A printed selection follows the same order, not the order requested."""
+        _admin_login(test_client)
+        resp = test_client.get(
+            f"/api/admin/families/packing-slips?family_ids={referrer_groups['fam_high'].id},"
+            f"{referrer_groups['fam_low'].id},{referrer_groups['fam_none'].id}"
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+
+        assert [item["id"] for item in body] == [
+            referrer_groups["fam_none"].id,
+            referrer_groups["fam_low"].id,
+            referrer_groups["fam_high"].id,
+        ]
+
+    def test_display_ids_follow_the_grouped_order(self, test_client: TestClient, admin_user, referrer_groups, referrer_record):
+        """The regrouping doesn't renumber anything — display IDs stay position-stable."""
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families/packing-slips")
+        assert resp.status_code == 200
+        body = resp.json()
+
+        # Each referrer's families are numbered from 1 within their own group
+        assert [item["display_id"] for item in body] == [
+            "0-1",  # unassigned families enumerate under the 0 bucket
+            f"{referrer_record.id}-1",
+            f"{referrer_groups['other'].id}-1",
+        ]

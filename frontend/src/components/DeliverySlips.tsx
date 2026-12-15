@@ -12,6 +12,10 @@
  * widest card (longest line, unwrapped) and `chooseSlipColumns` picks the
  * most columns that fit the printable page width, so long content gets
  * fewer, wider columns instead of wrapping or colliding.
+ *
+ * Slips arrive grouped by referrer (families with no referrer first), then
+ * family id — the endpoint owns that order, so a selection printed from the
+ * families list is regrouped too.
  */
 
 import { useLayoutEffect, useRef, useState } from "react";
