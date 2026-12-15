@@ -596,6 +596,123 @@ describe("AdminWishes", () => {
     expect(screen.getByPlaceholderText("Search every column…")).toBeInTheDocument();
   });
 
+  it("offers Show all wishes on the default view — sponsored families are hidden there too", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    // The default view narrows the list to unsponsored families, so the offer is
+    // there before the admin touches anything
+    expect(screen.getByRole("button", { name: "Show all wishes" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ family_sponsored: false }));
+    });
+
+    await user.click(screen.getByRole("button", { name: "Show all wishes" }));
+
+    expect(screen.getByLabelText("Sponsorship filter")).toHaveValue("any");
+    // Neither a sponsored flag nor a sponsor nor a type reaches the list — the
+    // request asks for both sponsored and unsponsored wishes
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          family_sponsored: undefined,
+          family_sponsored_by: undefined,
+          family_sponsorship_type: undefined,
+        })
+      );
+    });
+  });
+
+  it("hides Show all wishes once the list is already showing everything", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await user.selectOptions(screen.getByLabelText("Printed filter"), "false");
+    await user.click(screen.getByRole("button", { name: "Show all wishes" }));
+
+    // The view is now the widest the list gets, so the offer is gone instead of
+    // waiting in the header as a button that does nothing
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Show all wishes" })).not.toBeInTheDocument();
+    });
+    // "Clear filters" is still the way back to the default (unsponsored only)
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
+  });
+
+  it("keeps Show all wishes hidden for a restored show-all view even with a sort saved", async () => {
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    localStorage.setItem("kim:listView:adminWishes:filters", JSON.stringify({ sponsoredBy: "any", sortField: "description" }));
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    // Sponsorship is already open and a sort is not a filter — nothing to widen
+    expect(screen.queryByRole("button", { name: "Show all wishes" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
+  });
+
+  it("Show all wishes clears the other filters but keeps the sort", async () => {
+    const user = userEvent.setup();
+    // Auto-advance time so the 1000ms search/column-search debounce fires quickly
+    // without freezing waitFor/userEvent
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 });
+    try {
+      vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+      vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+      localStorage.setItem(
+        "kim:listView:adminWishes:filters",
+        JSON.stringify({ purchased: "true", search: "jacket", columnSearch: { description: "lego" }, sortField: "description" })
+      );
+
+      wrap(<AdminWishes />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Alice")).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole("button", { name: "Show all wishes" }));
+
+      // Every filter control is back at its default…
+      expect(screen.getByLabelText("Purchased filter")).toHaveValue("all");
+      expect(screen.getByPlaceholderText("Search every column…")).toHaveValue("");
+      expect(screen.getByLabelText("Sponsorship filter")).toHaveValue("any");
+      // …while the column sort the admin picked survives. Generous timeout: the
+      // cleared search/column-search only reach the params after their 1000ms
+      // debounce, which must fit inside waitFor's default window.
+      await waitFor(
+        () => {
+          expect(api.adminListWishes).toHaveBeenLastCalledWith(
+            expect.objectContaining({ sort: "description", purchased: undefined, search: undefined })
+          );
+        },
+        { timeout: 3000 }
+      );
+      // The per-column filter is gone outright — empty column searches are dropped
+      // from the params rather than sent blank
+      expect(vi.mocked(api.adminListWishes).mock.calls.slice(-1)[0]?.[0]).not.toHaveProperty("description");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sends printed=false when the Not printed filter is selected", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes")

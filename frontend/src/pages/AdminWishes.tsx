@@ -16,6 +16,10 @@
  * to gift or cash claims (a commitment type always means sponsored families).
  * The Sponsored column links each sponsorship (gift 🎁 / cash 💰).
  *
+ * A missing wish is usually the hidden sponsorship, so the page header offers a
+ * "Show all wishes" button: every filter back to its default with Sponsorship
+ * opened up to sponsored and unsponsored together.
+ *
  * In the default grouped sort, each family block begins with its family
  * wish — that row gets a dark top border so family starts read at a glance.
  * An explicit column sort removes the grouping (and the separators) — except
@@ -367,6 +371,32 @@ export default function AdminWishes() {
     pagination.reset();
   }
 
+  // Filters only — the admin's column sort survives; the page returns to 1
+  // because the result set widened.
+  function handleShowAllWishes() {
+    setView((prev) => ({ ...DEFAULT_VIEW, sponsoredBy: "any", sortField: prev.sortField }));
+    pagination.goToPage(1);
+  }
+
+  const isNarrowedByFilter =
+    view.assignedTo !== null ||
+    view.purchased !== "all" ||
+    view.printed !== "all" ||
+    view.wishType !== "" ||
+    view.cashOnly !== "all" ||
+    view.approvalStatus !== "" ||
+    view.sponsorshipType !== "" ||
+    view.search !== "" ||
+    Object.values(view.columnSearch).some((v) => v !== "");
+
+  /**
+   * Offer the button whenever the list is narrower than what it produces: it
+   * hides in exactly the state it produces — Sponsorship open, nothing else
+   * narrowing — so it never sits in the header doing nothing. The column sort,
+   * the column order and the page are table preferences, not filters.
+   */
+  const offersShowAllWishes = view.sponsoredBy !== "any" || isNarrowedByFilter;
+
   const isViewNonDefault =
     view.assignedTo !== null ||
     view.purchased !== "all" ||
@@ -698,8 +728,18 @@ export default function AdminWishes() {
       <main className={`mx-auto px-4 py-8 sm:px-6 ${widthClass}`}>
         <FitWidthProvider>
           {/* Header */}
-          <div className="mb-6">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-bold text-violet-950">Manage Wishes</h2>
+            {offersShowAllWishes && (
+              <Button
+                variant="success-soft"
+                type="button"
+                onClick={handleShowAllWishes}
+                title="Reset every filter to its default and include sponsored families too — your sort and table settings are kept"
+              >
+                Show all wishes
+              </Button>
+            )}
           </div>
 
           {/* Filters + view controls */}

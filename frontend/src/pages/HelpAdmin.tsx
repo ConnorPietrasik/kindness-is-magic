@@ -221,6 +221,13 @@ export default function HelpAdmin() {
                 narrows to gift or cash commitments (naming a type always means sponsored families). The <strong>Sponsored</strong> column
                 (hidden by default) marks each sponsored wish with a linked gift 🎁 or cash 💰 icon that opens the sponsorship.
               </p>
+              <p>
+                Can't find a wish? <strong>Show all wishes</strong> in the page header puts every filter back to its default and opens the
+                Sponsorship filter to sponsored and unsponsored families together — usually the reason a wish looked missing, since the list
+                starts out showing unsponsored families only. It leaves your column sort and table settings alone, and it disappears once
+                the list is showing everything. <strong>Clear filters</strong> in the filter box does the same reset but puts Sponsorship
+                back on unsponsored families.
+              </p>
               <HelpImage
                 src={adminWishes}
                 alt="The manage wishes page with type badges, a size column, and the bulk actions bar"
