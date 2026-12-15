@@ -390,7 +390,7 @@ def get_family(
     _admin: User = Depends(require_admin),
 ) -> FamilyDetail:
     fam = get_active_or_404(db, Family, fam_id, "Family not found")
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, include_contact_email=True))
+    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, include_contact_email=True, flat_display_id=True))
 
 
 @family_admin_router.post("", status_code=201)
@@ -419,7 +419,7 @@ def create_family(
     db.commit()
     db.refresh(fam)
     logger.info("Admin created family '%s' (id=%s)", fam.family_name, fam.id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True))
+    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, flat_display_id=True))
 
 
 @family_admin_router.patch("/{fam_id}")
@@ -448,7 +448,7 @@ def update_family(
     db.commit()
     db.refresh(fam)
     logger.info("Admin updated family (id=%s)", fam_id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True))
+    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, flat_display_id=True))
 
 
 @family_admin_router.post("/{fam_id}/restore", status_code=200)
@@ -467,7 +467,7 @@ def restore_family(
     db.commit()
     db.refresh(fam)
     logger.info("Admin restored family '%s' (id=%s)", fam.family_name, fam_id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True))
+    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, flat_display_id=True))
 
 
 @family_admin_router.delete("/{fam_id}", status_code=204)
@@ -520,7 +520,7 @@ def admin_approve_wishes(
     db.commit()
     db.refresh(fam)
     logger.info("Admin fully approved wishes for family '%s' (id=%s)", fam.family_name, fam_id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True))
+    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, flat_display_id=True))
 
 
 @family_admin_router.post("/{fam_id}/reject-wishes")
@@ -556,7 +556,7 @@ def admin_reject_wishes(
     db.commit()
     db.refresh(fam)
     logger.info("Admin rejected wishes for family '%s' (id=%s)", fam.family_name, fam_id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True))
+    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, flat_display_id=True))
 
 
 @family_admin_router.post("/{fam_id}/reset-wish-state")
@@ -579,4 +579,4 @@ def admin_reset_wish_state(
     db.commit()
     db.refresh(fam)
     logger.info("Admin reset wish state for family '%s' (id=%s)", fam.family_name, fam_id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True))
+    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, flat_display_id=True))

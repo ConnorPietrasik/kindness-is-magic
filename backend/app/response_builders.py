@@ -917,6 +917,7 @@ def build_family_detail(
     *,
     person_count: int | None = None,
     display_id: str | None = None,
+    flat_display_id: bool = False,
     include_referrer_notes: bool = False,
     include_contact_email: bool = False,
     include_delivery: bool = True,
@@ -930,6 +931,9 @@ def build_family_detail(
     Pass ``person_count`` to skip the query when it is already known.
     Pass ``display_id`` to skip the compute_display_ids query (for list views
     that already batch-compute IDs).
+    Pass ``flat_display_id=True`` to compute the family's flat (admin)
+    display ID (``{referrer_id}-{position}``) instead of the default
+    referrer-scoped position (``{position}``).
     Pass ``include_referrer_notes=True`` to include the referrer_notes field
     (for referrer and admin views; omit for family self-service).
     Pass ``include_contact_email=True`` to resolve the family contact
@@ -953,7 +957,8 @@ def build_family_detail(
 
     # Compute display_id (skip if already provided)
     if display_id is None:
-        display_id_map = compute_display_ids(db, "family", [fam], scope=fam.referrer_id)
+        scope = None if flat_display_id else fam.referrer_id
+        display_id_map = compute_display_ids(db, "family", [fam], scope=scope)
         display_id = display_id_map.get(fam.id, "0")
 
     # Resolve referrer name
