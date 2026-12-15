@@ -9,7 +9,7 @@ httpx>=0.29.0
 httpx2==2.18.1
 starlette==1.10.0
 pytest-asyncio>=1.5.0
-pytest-xdist>=3.8.0
+pytest-xdist>=3.9.0
 # Pinned exactly: ruff changed its default lint rule set in 0.16 (adds B/I/S/UP
 # families), which fails on code written against 0.15 defaults. Lint results
 # must be bit-identical between the local venv and CI.
