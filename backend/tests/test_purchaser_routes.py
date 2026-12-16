@@ -17,6 +17,7 @@ from app.models import (
     WishLockLevel,
     WishType,
 )
+from app.search_sort import pacific_today
 from tests.conftest import make_family
 
 
@@ -1493,6 +1494,123 @@ class TestPurchaserBatchMarkPurchased:
 
         fresh = db.query(Wish).filter(Wish.id == wishes[0].id).first()
         assert fresh.purchased_at is None
+
+
+# ---------------------------------------------------------------------------
+# Batch-mark-received endpoint tests
+# ---------------------------------------------------------------------------
+
+
+class TestPurchaserBatchMarkReceived:
+    def test_batch_mark_defaults_to_today(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """Omitting received_at stamps today's Pacific day on every wish."""
+        wishes = purchaser_wish_tree["wishes"]
+        resp = logged_in_purchaser.post("/api/purchaser/wishes/batch-mark-received", json={"wish_ids": [w.id for w in wishes]})
+        assert resp.status_code == 200
+        assert resp.json() == {"received_count": 2}
+
+        fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
+        for w in wishes:
+            assert fresh[w.id].received_at == pacific_today()
+
+    def test_batch_mark_explicit_date(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """An explicit received_at is applied to every wish in the batch."""
+        wishes = purchaser_wish_tree["wishes"]
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-received",
+            json={"wish_ids": [w.id for w in wishes], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 200
+
+        fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
+        for w in wishes:
+            assert fresh[w.id].received_at == date(2026, 2, 15)
+
+    def test_batch_mark_clear(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """received_at='' clears any existing value on every wish."""
+        wishes = purchaser_wish_tree["wishes"]
+        for w in wishes:
+            w.received_at = date(2026, 1, 10)
+        db.commit()
+
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-received",
+            json={"wish_ids": [w.id for w in wishes], "received_at": ""},
+        )
+        assert resp.status_code == 200
+
+        fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
+        for w in wishes:
+            assert fresh[w.id].received_at is None
+
+    def test_batch_mark_leaves_purchase_fields_alone(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """Marking received never touches the purchase fields or the assignment.
+
+        A gift can be received without a recorded purchase, so the write is
+        received_at-only — in particular purchased_where survives.
+        """
+        wishes = purchaser_wish_tree["wishes"]
+        assignee = purchaser_wish_tree["purchaser"].id
+        for w in wishes:
+            w.purchased_at = date(2026, 2, 1)
+            w.purchased_where = "Target"
+            w.purchaser_note = "Bought in bulk"
+        db.commit()
+
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-received",
+            json={"wish_ids": [w.id for w in wishes], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 200
+
+        fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
+        for w in wishes:
+            assert fresh[w.id].received_at == date(2026, 2, 15)
+            assert fresh[w.id].purchased_at == date(2026, 2, 1)
+            assert fresh[w.id].purchased_where == "Target"
+            assert fresh[w.id].purchaser_note == "Bought in bulk"
+            assert fresh[w.id].printed_at is None
+            assert fresh[w.id].assigned_to_id == assignee
+
+    def test_batch_mark_duplicate_ids_counted_once(self, logged_in_purchaser, purchaser_wish_tree):
+        wishes = purchaser_wish_tree["wishes"]
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-received",
+            json={"wish_ids": [wishes[0].id, wishes[0].id, wishes[1].id], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"received_count": 2}
+
+    def test_batch_mark_empty_wish_ids_422(self, logged_in_purchaser):
+        resp = logged_in_purchaser.post("/api/purchaser/wishes/batch-mark-received", json={"wish_ids": []})
+        assert resp.status_code == 422
+
+    def test_batch_mark_missing_wish_404_fail_fast(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """A missing wish ID → 404 and nothing is stamped."""
+        wish = purchaser_wish_tree["wishes"][0]
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-received",
+            json={"wish_ids": [wish.id, 99999], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 404
+
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.received_at is None
+
+    def test_batch_mark_other_purchasers_wish_403_fail_fast(self, logged_in_purchaser, purchaser_wish_tree, second_purchaser, db):
+        """A wish assigned to another purchaser → 403 and nothing is mutated."""
+        wishes = purchaser_wish_tree["wishes"]
+        wishes[1].assigned_to_id = second_purchaser.id
+        db.commit()
+
+        resp = logged_in_purchaser.post(
+            "/api/purchaser/wishes/batch-mark-received",
+            json={"wish_ids": [w.id for w in wishes], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 403
+
+        fresh = db.query(Wish).filter(Wish.id == wishes[0].id).first()
+        assert fresh.received_at is None
 
 
 # ---------------------------------------------------------------------------

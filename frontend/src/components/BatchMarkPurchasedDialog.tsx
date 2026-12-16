@@ -21,7 +21,8 @@ interface BatchMarkPurchasedDialogProps {
  * - purchased_at: defaults to today; empty input submits
  *   "", which clears the value (omitted/null means "today")
  * - purchased_where: empty input submits null, which clears the value
- * - received_at: "" is the backend sentinel for clearing
+ * - received_at: "" is the backend sentinel for clearing (marking purchased
+ *   resets the received date — use BatchMarkReceivedDialog to stamp one)
  * purchaser_note is not touched — notes are per-item (use the row's Edit form).
  */
 export function BatchMarkPurchasedDialog({ open, wishIds, onSubmit, onCancel, loading }: BatchMarkPurchasedDialogProps) {

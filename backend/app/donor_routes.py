@@ -25,7 +25,7 @@ from app.config import (
     ZEFFY_FORM_URL,
 )
 from app.column_filter import column_filtered_page
-from app.search_sort import CLAIM_SORT_FIELDS, build_sort_clause, escape_like
+from app.search_sort import CLAIM_SORT_FIELDS, build_sort_clause, escape_like, pacific_today
 from app.database import get_db, is_active_claim_race
 from app.deadlines import CASH_ONLY_GIFT_BLOCKED_DETAIL, GIFT_CLAIM_BLOCKED_DETAIL, is_type_armed
 from app.display_ids import compute_display_ids
@@ -901,6 +901,36 @@ async def cancel_claim(
 # ---------------------------------------------------------------------------
 
 
+def _receive_gift_wishes(db: Session, family_id: int) -> list[int]:
+    """Stamp ``received_at`` (today, Pacific) on a family's un-received wishes.
+
+    A fulfilled gift sponsorship means the family's gifts arrived, so its
+    wishes are received — closing them out saves an admin from marking each
+    one by hand at the end of the season. Returns the IDs of the stamped
+    wishes (empty list when there was nothing to stamp).
+
+    Only wishes with no ``received_at`` yet are touched: a date a purchaser
+    or admin already recorded is their record, not this shortcut's to
+    overwrite. Nothing but ``received_at`` changes (``purchased_at``
+    included — a gift can arrive without a recorded purchase), matching the
+    batch mark-received endpoints. Active wishes only: a person's or family
+    wish is cascade-soft-deleted with the family / person it belongs to, so
+    ``deleted_at IS NULL`` is the whole liveness check.
+
+    Does **not** commit — the caller owns the transaction.
+    """
+    family_person_ids = db.query(Person.id).filter(Person.family_id == family_id, Person.deleted_at.is_(None)).scalar_subquery()
+    conditions = (
+        or_(Wish.family_id == family_id, Wish.person_id.in_(family_person_ids)),
+        Wish.deleted_at.is_(None),
+        Wish.received_at.is_(None),
+    )
+    wish_ids = [wid for (wid,) in db.query(Wish.id).filter(*conditions).all()]
+    if wish_ids:
+        db.query(Wish).filter(Wish.id.in_(wish_ids)).update({Wish.received_at: pacific_today()}, synchronize_session=False)
+    return wish_ids
+
+
 @router.post("/claims/{claim_id}/fulfill")
 def fulfill_claim(
     claim_id: int,
@@ -912,6 +942,10 @@ def fulfill_claim(
     Cash claims must be paid first (``paid_at`` set — by the apply path or
     mark-paid) — otherwise 400, so an unpaid sponsorship can never be
     closed out.
+
+    Fulfilling a **gift** sponsorship also marks the family's wishes as
+    received (see :func:`_receive_gift_wishes`) — the gifts arrived, so the
+    wish list is done. Cash sponsorships are money and touch no wishes.
     """
     claim = get_active_or_404(db, FamilyClaim, claim_id, "Claim not found")
 
@@ -924,11 +958,17 @@ def fulfill_claim(
     if claim.fulfilled_at is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Sponsorship is already fulfilled")
 
+    is_gifts = claim.commitment_type == CommitmentType.gifts
+
+    # Same transaction as the fulfillment, so the two can't drift apart.
+    received_wish_ids = _receive_gift_wishes(db, claim.family_id) if is_gifts else []
+
     claim.fulfilled_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(claim)
 
-    logger.info("Admin %s fulfilled claim %s", admin.id, claim_id)
+    extra = {"event": "claim_fulfilled", "claim_id": claim_id, "wish_ids": received_wish_ids}
+    logger.info("Admin %s fulfilled claim %s", admin.id, claim_id, extra=extra)
 
     fam = get_active_or_404(db, Family, claim.family_id, "Family not found")
     return build_claim_summary(claim, build_family_info(fam, db))

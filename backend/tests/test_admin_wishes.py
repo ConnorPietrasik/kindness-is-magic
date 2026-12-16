@@ -21,6 +21,7 @@ from app.models import (
     WishLockLevel,
     WishType,
 )
+from app.search_sort import pacific_today
 from tests.conftest import make_family
 
 
@@ -2842,6 +2843,189 @@ class TestBatchMarkPurchased:
 
         fresh = db.query(Wish).filter(Wish.id == wishes[0].id).first()
         assert fresh.purchased_at is None
+
+
+# ---------------------------------------------------------------------------
+# Batch-mark-received endpoint tests
+# ---------------------------------------------------------------------------
+
+
+class TestBatchMarkReceived:
+    def test_batch_mark_defaults_to_today(self, test_client, admin_user, wish_tree, db):
+        """Omitting received_at stamps today's Pacific day on every wish."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wishes = wish_tree["wishes"]
+        resp = test_client.post("/api/admin/wishes/batch-mark-received", json={"wish_ids": [w.id for w in wishes]})
+        assert resp.status_code == 200
+        assert resp.json() == {"received_count": 2}
+
+        fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
+        for w in wishes:
+            assert fresh[w.id].received_at == pacific_today()
+
+    def test_batch_mark_explicit_date(self, test_client, admin_user, wish_tree, db):
+        """An explicit received_at is applied to every wish in the batch."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wishes = wish_tree["wishes"]
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-received",
+            json={"wish_ids": [w.id for w in wishes], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 200
+
+        fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
+        for w in wishes:
+            assert fresh[w.id].received_at == date(2026, 2, 15)
+
+    def test_batch_mark_clear(self, test_client, admin_user, wish_tree, db):
+        """received_at='' clears any existing value on every wish."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wishes = wish_tree["wishes"]
+        for w in wishes:
+            w.received_at = date(2026, 1, 10)
+        db.commit()
+
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-received",
+            json={"wish_ids": [w.id for w in wishes], "received_at": ""},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"received_count": 2}
+
+        fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
+        for w in wishes:
+            assert fresh[w.id].received_at is None
+
+    def test_batch_mark_leaves_purchase_fields_alone(self, test_client, admin_user, wish_tree, db):
+        """Marking received never touches the purchase fields or the assignment.
+
+        A gift can be received without a recorded purchase (it may have come
+        from a source other than a purchaser's shopping trip), so the write is
+        received_at-only — in particular purchased_where survives.
+        """
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wishes = wish_tree["wishes"]
+        assigned_wish = wish_tree["wishes"][0]
+        for w in wishes:
+            w.purchased_at = date(2026, 2, 1)
+            w.purchased_where = "Walmart"
+            w.purchaser_note = "Bought in bulk"
+        assigned_wish.assigned_to_id = admin_user.id
+        db.commit()
+
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-received",
+            json={"wish_ids": [w.id for w in wishes], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 200
+
+        fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
+        for w in wishes:
+            assert fresh[w.id].received_at == date(2026, 2, 15)
+            assert fresh[w.id].purchased_at == date(2026, 2, 1)
+            assert fresh[w.id].purchased_where == "Walmart"
+            assert fresh[w.id].purchaser_note == "Bought in bulk"
+            assert fresh[w.id].printed_at is None
+        assert fresh[assigned_wish.id].assigned_to_id == admin_user.id
+
+    def test_batch_mark_does_not_stamp_purchased_at(self, test_client, admin_user, wish_tree, db):
+        """An unpurchased wish stays unpurchased after being marked received."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish = wish_tree["wishes"][0]
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-received",
+            json={"wish_ids": [wish.id], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 200
+
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.received_at == date(2026, 2, 15)
+        assert fresh.purchased_at is None
+
+    def test_batch_mark_duplicate_ids_counted_once(self, test_client, admin_user, wish_tree, db):
+        """Duplicate wish IDs are deduplicated — received_count counts unique wishes."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wishes = wish_tree["wishes"]
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-received",
+            json={"wish_ids": [wishes[0].id, wishes[0].id, wishes[1].id], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"received_count": 2}
+
+    def test_batch_mark_invalid_date_422(self, test_client, admin_user, wish_tree):
+        """A malformed date is rejected with 422, not a 500 from the DB."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-received",
+            json={"wish_ids": [wish_tree["wishes"][0].id], "received_at": "not-a-date"},
+        )
+        assert resp.status_code == 422
+
+    def test_batch_mark_empty_wish_ids_422(self, test_client, admin_user):
+        """Empty wish_ids list is rejected."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        resp = test_client.post("/api/admin/wishes/batch-mark-received", json={"wish_ids": []})
+        assert resp.status_code == 422
+
+    def test_batch_mark_fail_fast_missing(self, test_client, admin_user, wish_tree, db):
+        """A missing wish ID → 400 and nothing is stamped."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish = wish_tree["wishes"][0]
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-received",
+            json={"wish_ids": [wish.id, 99999], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 400
+
+        fresh = db.query(Wish).filter(Wish.id == wish.id).first()
+        assert fresh.received_at is None
+
+    def test_batch_mark_fail_fast_soft_deleted(self, test_client, admin_user, wish_tree, db):
+        """Soft-deleted wish ID → 400 and nothing is stamped."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wishes = wish_tree["wishes"]
+        wishes[1].deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-received",
+            json={"wish_ids": [w.id for w in wishes], "received_at": "2026-02-15"},
+        )
+        assert resp.status_code == 400
+
+        fresh = db.query(Wish).filter(Wish.id == wishes[0].id).first()
+        assert fresh.received_at is None
 
 
 # ---------------------------------------------------------------------------

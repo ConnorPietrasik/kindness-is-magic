@@ -1445,6 +1445,20 @@ class WishBatchMarkPurchased(BaseModel):
     received_at: clearable_date()
 
 
+class WishBatchReceivedMark(BaseModel):
+    """Batch-mark multiple wishes as received.
+
+    ``received_at`` follows the same convention as ``purchased_at`` above:
+    omitted/null defaults to today (Pacific calendar day), ``''`` clears it
+    to NULL. Nothing else is touched — in particular ``purchased_at`` is
+    left alone, since a wish can be received without a recorded purchase
+    (gifts arriving from sources other than a purchaser).
+    """
+
+    wish_ids: list[int] = Field(..., min_length=1)
+    received_at: clearable_date()
+
+
 class WishBatchPrintMark(BaseModel):
     """Body for the batch-mark-printed / batch-unmark-printed endpoints.
 

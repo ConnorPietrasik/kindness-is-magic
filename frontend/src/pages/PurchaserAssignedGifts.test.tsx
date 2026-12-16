@@ -405,6 +405,45 @@ describe("PurchaserAssignedGifts", () => {
     });
   });
 
+  it("batch marks selected wishes received through the dialog", async () => {
+    const user = userEvent.setup();
+    // Freeze the clock at Pacific noon on 2026-03-15 so the dialog's nowDate()
+    // prefill is deterministic — no midnight-straddle race against the real clock
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 });
+    vi.setSystemTime(new Date("2026-03-15T20:00:00Z"));
+    try {
+      vi.spyOn(api, "purchaserListWishes").mockResolvedValue({
+        wishes: [adminLockedWish, unapprovedWish],
+        total: 2,
+        page: 1,
+        page_size: 50,
+        total_pages: 1,
+      });
+      const batchSpy = vi.spyOn(api, "purchaserBatchMarkReceived").mockResolvedValue({ received_count: 2 });
+
+      renderPage();
+
+      await user.click(await screen.findByLabelText("Select all wishes on this page"));
+      await user.click(await screen.findByRole("button", { name: "Mark received (2)" }));
+
+      // The dialog prefills today — accept it as-is
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(dialog.getByLabelText("Received At")).toHaveValue("2026-03-15");
+      await user.click(dialog.getByRole("button", { name: "Mark received" }));
+
+      await waitFor(() => {
+        expect(batchSpy).toHaveBeenCalledWith({ wish_ids: [1, 2], received_at: "2026-03-15" });
+      });
+      // Success toast + selection cleared
+      await waitFor(() => {
+        expect(screen.getByText("2 wishes marked as received")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Mark received (0)" })).toBeDisabled();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("clears checkbox selection when the purchased filter changes", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "purchaserListWishes")

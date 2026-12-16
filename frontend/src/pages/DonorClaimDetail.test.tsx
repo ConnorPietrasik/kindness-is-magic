@@ -381,6 +381,36 @@ describe("DonorClaimDetail", () => {
     });
   });
 
+  it("warns that fulfilling a gift sponsorship also receives the wishes", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "donorFulfillClaim").mockResolvedValue(mockClaim);
+    renderClaim(mockAdminUser);
+
+    await waitFor(() => {
+      expect(screen.getByText("2-1")).toBeInTheDocument();
+    });
+
+    await openActionsMenu(user);
+    await user.click(await screen.findByRole("menuitem", { name: "Mark fulfilled" }));
+
+    expect(await screen.findByText(/The family's wishes will also be marked as received today\./)).toBeInTheDocument();
+  });
+
+  it("keeps the wishes note out of the cash fulfill confirmation", async () => {
+    const user = userEvent.setup();
+    renderClaim(mockAdminUser, paidCashClaim);
+
+    await waitFor(() => {
+      expect(screen.getByText("2-1")).toBeInTheDocument();
+    });
+
+    await openActionsMenu(user);
+    await user.click(await screen.findByRole("menuitem", { name: "Mark fulfilled" }));
+
+    expect(await screen.findByText(/This indicates the cash has been received/)).toBeInTheDocument();
+    expect(screen.queryByText(/wishes will also be marked as received/)).not.toBeInTheDocument();
+  });
+
   describe("wish table column order", () => {
     const headerOrder = () => screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
 

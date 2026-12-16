@@ -39,8 +39,13 @@ import {
   deleteUserViaApi,
   loginViaApi,
 } from "../helpers/api";
+import { cellUnder, formatDay } from "../helpers/assertions";
 
 const PASSWORD = "Password123!";
+/* Received day for the batch-mark-received test — back-dated through the
+   dialog's picker so the assertion proves the entered day is stored. */
+const RECEIVED_AT = "2026-04-18";
+
 /* Shared, non-identifying — safe for all three chains to reuse */
 const TEST_FAMILY_ADDRESS = "456 Downstream Avenue";
 const TEST_FAMILY_PHONE = "555-111-2222";
@@ -368,6 +373,48 @@ test.describe.serial("Role Downstream — purchaser assigned gifts", () => {
     await statusSelect.selectOption({ label: "Unpurchased" });
     await expect(funRow).toBeHidden({ timeout: 10_000 });
     await expect(earlyRow).toBeHidden();
+
+    await context.close();
+  });
+
+  test("purchaser batch marks selected wishes received", async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(PURCHASER.purchaserEmail);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
+    await page.goto("/purchaser/assigned-gifts");
+    await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+
+    const coatRow = page.getByRole("row").filter({ hasText: "Warm winter coat" });
+    const legoRow = page.getByRole("row").filter({ hasText: "LEGO set" });
+    await expect(coatRow).toBeVisible({ timeout: 10_000 });
+
+    await coatRow.getByRole("checkbox").check();
+    await legoRow.getByRole("checkbox").check();
+
+    await page.getByRole("button", { name: "Mark received (2)" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    // The picker is pre-filled with today; back-date it so the assertion proves
+    // the entered day (not the default) is what reaches the server
+    await dialog.getByLabel("Received At", { exact: true }).fill(RECEIVED_AT);
+    await dialog.getByRole("button", { name: "Mark received" }).click();
+
+    await expect(page.getByText("2 wishes marked as received")).toBeVisible({ timeout: 10_000 });
+
+    // The Received At column is hidden by default — reveal it to read the date
+    await page.getByRole("button", { name: "Table settings" }).click();
+    await page.getByLabel("Received At", { exact: true }).check();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+
+    const receivedDay = formatDay(RECEIVED_AT);
+    await expect(await cellUnder(page, coatRow, "Received At")).toContainText(receivedDay, { timeout: 10_000 });
+    await expect(await cellUnder(page, legoRow, "Received At")).toContainText(receivedDay);
 
     await context.close();
   });

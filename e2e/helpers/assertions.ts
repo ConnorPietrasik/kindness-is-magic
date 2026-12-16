@@ -255,6 +255,13 @@ export async function resetColumnsViaTableSettings(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Reset", exact: true }).click();
 }
 
+/** Locale formatting matching the UI's formatDay, so assertions on rendered
+    date cells hold regardless of the host locale. */
+export function formatDay(isoDay: string): string {
+  const [year, month, day] = isoDay.split("-").map(Number);
+  return new Date(year!, month! - 1, day!).toLocaleDateString(undefined, { dateStyle: "medium" });
+}
+
 /** The row's cell under the given (draggable) header — the leading checkbox
     column offsets the body cells by one. */
 export async function cellUnder(page: Page, row: Locator, headerPrefix: string): Promise<Locator> {

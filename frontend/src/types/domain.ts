@@ -402,6 +402,17 @@ export interface WishBatchMarkPurchased {
   received_at?: string | null;
 }
 
+/**
+ * Payload for batch-marking wishes as received. Received date only — the
+ * purchase fields are left alone, since a gift can arrive without a recorded
+ * purchase (donated, or bought somewhere other than the purchaser's trip).
+ */
+export interface WishBatchReceivedMark {
+  wish_ids: number[];
+  /** Date-only ISO ("YYYY-MM-DD"). Omitted or null → server defaults to today. "" clears. */
+  received_at?: string | null;
+}
+
 /** Payload for the batch-mark-printed / batch-unmark-printed endpoints (both take the same shape). */
 export interface WishBatchPrintMark {
   wish_ids: number[];

@@ -255,9 +255,12 @@ export default function HelpAdmin() {
               <p>
                 Check the boxes next to several wishes, then click <strong>Batch assign</strong> to give them all to one purchaser in a
                 single step. Use it when you are assigning a whole family's list to one person. If any of the checked wishes are already
-                assigned, a prompt confirms before they're re-assigned. Next to it, <strong>Print wish cards</strong> prints cards for just
-                the checked wishes — assigned or not — when you want a card for a specific gift. <strong>Mark unprinted</strong> clears the
-                print date off the checked wishes when you want to redo a card run.
+                assigned, a prompt confirms before they're re-assigned. <strong>Mark received</strong> stamps the checked wishes with a
+                received date — the form is pre-filled with today, so change it to record a day that has already passed. It sets the
+                received date and nothing else: a gift that arrived without a purchase on file can be marked received on its own. Next to
+                it, <strong>Print wish cards</strong> prints cards for just the checked wishes — assigned or not — when you want a card for
+                a specific gift. <strong>Mark unprinted</strong> clears the print date off the checked wishes when you want to redo a card
+                run.
               </p>
             </>
           ),
@@ -299,10 +302,13 @@ export default function HelpAdmin() {
                 This page lists the wishes assigned to you personally: for when you shop for a family yourself. Mark a gift purchased from
                 its row, or select several rows and use the <strong>Mark purchased</strong> button in the bulk actions bar above the list.
                 Marked the wrong one? The row's button becomes <strong>Unmark purchased</strong> — confirm, and the purchase details are
-                cleared (your note is kept). To hand wishes to a purchaser instead, use the Manage Wishes page: assign one wish from its
-                row, or check several and use <strong>Batch assign</strong> in the bulk actions bar above the list. As gifts get bought, the
-                Purchased column fills in with the date; the where-it-was-bought detail lives in the Purchased Where column, which is hidden
-                by default. Rows tinted soft green have a received date.
+                cleared (your note is kept). When the gifts turn up, check the rows and use <strong>Mark received</strong> in the bulk
+                actions bar to stamp them all with a received date at once — pre-filled with today, and changeable to back-date. That leaves
+                the purchase details alone, so a gift you never marked bought can still be marked received. To hand wishes to a purchaser
+                instead, use the Manage Wishes page: assign one wish from its row, or check several and use <strong>Batch assign</strong> in
+                the bulk actions bar above the list. As gifts get bought, the Purchased column fills in with the date; the
+                where-it-was-bought detail lives in the Purchased Where column, which is hidden by default. Rows tinted soft green have a
+                received date.
               </p>
               <h3>Wish cards</h3>
               <HelpImage
@@ -396,6 +402,11 @@ export default function HelpAdmin() {
                 </li>
               </ul>
               <p>A paid sponsorship is final: once the payment lands, it stays attached to the family.</p>
+              <p>
+                You fulfill a sponsorship from its own page (the row's <strong>View</strong> link). Fulfilling a <strong>gift</strong>{" "}
+                sponsorship also marks the family's wishes as received — the ones without a received date yet, so a date you recorded
+                yourself is kept. Cash sponsorships are money and touch no wishes.
+              </p>
               <p>
                 When a sponsorship is cancelled, the org address gets a <strong>Sponsorship cancelled</strong> email naming the family and
                 the donor, so an opening is noticed without watching this page. Cancelling your own work sends nothing — you already know.

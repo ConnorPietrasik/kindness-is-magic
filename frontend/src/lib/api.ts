@@ -105,6 +105,7 @@ import type {
   WishBatchAssign,
   WishBatchMarkPurchased,
   WishBatchPrintMark,
+  WishBatchReceivedMark,
   WishCardFamily,
   WishDetail,
   WishListResponse,
@@ -787,6 +788,11 @@ export function adminBatchMarkPurchased(payload: WishBatchMarkPurchased): Promis
   return apiPost("/api/admin/wishes/batch-mark-purchased", payload);
 }
 
+/** Batch-mark wishes as received (received_at defaults to today; "" clears). Purchase fields untouched. */
+export function adminBatchMarkReceived(payload: WishBatchReceivedMark): Promise<{ received_count: number }> {
+  return apiPost("/api/admin/wishes/batch-mark-received", payload);
+}
+
 /** Mark a wish as printed (printed_at defaults to now). */
 export function adminMarkPrinted(wishId: number): Promise<WishDetail> {
   return apiPost(`/api/admin/wishes/${wishId}/mark-printed`);
@@ -1237,6 +1243,11 @@ export function purchaserUnmarkPurchased(wishId: number): Promise<WishDetail> {
 /** Batch-mark assigned wishes as purchased (purchased_at defaults to today; "" clears; no note). */
 export function purchaserBatchMarkPurchased(payload: WishBatchMarkPurchased): Promise<{ marked_count: number }> {
   return apiPost("/api/purchaser/wishes/batch-mark-purchased", payload);
+}
+
+/** Batch-mark assigned wishes as received (received_at defaults to today; "" clears). Purchase fields untouched. */
+export function purchaserBatchMarkReceived(payload: WishBatchReceivedMark): Promise<{ received_count: number }> {
+  return apiPost("/api/purchaser/wishes/batch-mark-received", payload);
 }
 
 /** Mark an assigned wish as printed (printed_at defaults to now). */

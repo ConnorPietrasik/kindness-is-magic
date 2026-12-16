@@ -142,6 +142,7 @@ export type {
   WishBatchAssign,
   WishBatchMarkPurchased,
   WishBatchPrintMark,
+  WishBatchReceivedMark,
   WishCardFamily,
   WishCardPerson,
   WishCardWish,

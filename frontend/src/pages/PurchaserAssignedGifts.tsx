@@ -18,6 +18,7 @@ import { useTableWidth } from "../hooks/useTableWidth";
 import {
   purchaserBatchMarkPrinted,
   purchaserBatchMarkPurchased,
+  purchaserBatchMarkReceived,
   purchaserBatchUnmarkPrinted,
   purchaserGetWish,
   purchaserListWishes,
@@ -27,7 +28,7 @@ import {
   purchaserUnmarkPurchased,
   purchaserUpdateWish,
 } from "../lib/api";
-import { purchaserWishCards, purchaserWishDetail, purchaserWishes } from "../lib/queryKeys";
+import { purchaserWishCards, purchaserWishes } from "../lib/queryKeys";
 import { ROUTES, route } from "../lib/routes";
 
 /* ------------------------------------------------------------------ */
@@ -49,7 +50,6 @@ export default function PurchaserAssignedGifts() {
             title="Assigned Gifts"
             emptyMessage="No wishes found."
             rootKey={purchaserWishes}
-            detailKey={purchaserWishDetail}
             invalidationKeys={[purchaserWishes, purchaserWishCards]}
             listFn={purchaserListWishes}
             columnResourceKey="purchaserAssignedGifts"
@@ -62,6 +62,7 @@ export default function PurchaserAssignedGifts() {
             markPurchasedFn={purchaserMarkPurchased}
             unmarkPurchasedFn={purchaserUnmarkPurchased}
             batchMarkPurchasedFn={purchaserBatchMarkPurchased}
+            batchMarkReceivedFn={purchaserBatchMarkReceived}
             markPrintedFn={purchaserMarkPrinted}
             unmarkPrintedFn={purchaserUnmarkPrinted}
             batchMarkPrintedFn={purchaserBatchMarkPrinted}

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
+import { localDateKey } from "../lib/deadlines";
 import { auth, deadlines } from "../lib/queryKeys";
 import { headerUser } from "../test/fixtures";
 import type { Deadline } from "../types";
@@ -15,12 +16,28 @@ import AdminDeadlines from "./AdminDeadlines";
 /* Fixtures & helpers                                                  */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A date-only ISO string N local calendar days from today.
+ *
+ * Rows are labelled "Scheduled" / "Past due" by comparing the due date against
+ * the viewer's local date (see getRowStatus), so a fixture carrying a hardcoded
+ * day passes only until the calendar reaches it and then fails for reasons that
+ * look nothing like the behaviour under test. Fixtures derive their dates from
+ * this instead, so they mean the same thing whenever the suite runs.
+ */
+function daysFromToday(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return localDateKey(date);
+}
+
 function makeDeadline(overrides: Partial<Deadline> = {}): Deadline {
   return {
     id: 1,
     type: "family_info",
     label: "Family information",
-    due_date: "2026-12-15",
+    // Dated and in the future by default — the status a bare row is expected to show
+    due_date: daysFromToday(30),
     mode: "display",
     created_at: "2025-01-01T00:00:00Z",
     ...overrides,
@@ -75,8 +92,8 @@ describe("AdminDeadlines", () => {
 
     cleanup();
     renderPage([
-      makeDeadline({ id: 1, type: "family_info", due_date: "2099-12-15" }),
-      makeDeadline({ id: 2, type: "referrer_review", due_date: "2000-12-15" }),
+      makeDeadline({ id: 1, type: "family_info", due_date: daysFromToday(30) }),
+      makeDeadline({ id: 2, type: "referrer_review", due_date: daysFromToday(-30) }),
       makeDeadline({ id: 3, type: "gift_dropoff", due_date: null }),
     ]);
     expect(await screen.findByText("Scheduled")).toBeInTheDocument();
@@ -152,7 +169,7 @@ describe("AdminDeadlines", () => {
     const user = userEvent.setup();
     const updateSpy = vi.spyOn(api, "adminUpdateDeadline").mockResolvedValue(makeDeadline({ due_date: null }));
 
-    renderPage([makeDeadline({ due_date: "2026-12-15" })]);
+    renderPage([makeDeadline({ due_date: daysFromToday(30) })]);
     const dateInput = await screen.findByLabelText("Due date for deadline 1");
 
     await user.clear(dateInput);

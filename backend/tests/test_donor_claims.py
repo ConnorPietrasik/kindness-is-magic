@@ -1,12 +1,14 @@
 """Tests for donor claims: self-registration, claim CRUD, fulfill."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi.testclient import TestClient
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD
+from app.search_sort import pacific_today
 from tests.conftest import login_as, make_family
 
 # ---------------------------------------------------------------------------
@@ -81,6 +83,15 @@ def _create_claimed_family(db: Session) -> dict:
     db.refresh(w2)
 
     return {"family": fam, "person": person, "wishes": [w1, w2]}
+
+
+def _family_wishes(db: Session, fam, person) -> list:
+    """The claimed family's active wishes — its family wish plus the person's."""
+    from app.models import Wish
+
+    return (
+        db.query(Wish).filter(Wish.deleted_at.is_(None), or_(Wish.family_id == fam.id, Wish.person_id == person.id)).order_by(Wish.id).all()
+    )
 
 
 # =========================================================================
@@ -925,6 +936,98 @@ class TestFulfill:
         assert resp.status_code == 200
         body = resp.json()
         assert body["fulfilled_at"] is not None
+
+    def test_fulfill_gift_claim_marks_family_wishes_received(self, test_client: TestClient, db: Session, admin_user):
+        """Fulfilling a gift sponsorship also marks the family's wishes received.
+
+        Every active wish — the family wish and the person's — lands on today's
+        Pacific day. Nothing else on the wish changes: the purchase record is
+        still the purchaser's / admin's to write.
+        """
+        from app.models import Wish
+
+        _create_donor(test_client)
+        data = _create_claimed_family(db)
+        fam, person = data["family"], data["person"]
+        before = _family_wishes(db, fam, person)
+        assert len(before) == 3  # family wish + two person wishes
+
+        resp = test_client.post(f"/api/families/{fam.id}/claim", json={"commitment_type": "gifts"})
+        claim_id = resp.json()["id"]
+
+        _admin_login(test_client)
+        assert test_client.post(f"/api/donor/claims/{claim_id}/fulfill").status_code == 200
+
+        wishes = _family_wishes(db, fam, person)
+        assert {w.id for w in wishes} == {w.id for w in before}  # stamped in place, none created
+        assert [w.received_at for w in wishes] == [pacific_today()] * 3
+        assert all(w.purchased_at is None for w in wishes)
+        assert db.query(Wish).count() == 3
+
+    def test_fulfill_gift_claim_keeps_recorded_received_dates(self, test_client: TestClient, db: Session, admin_user):
+        """A wish that already has a received date keeps it — the shortcut fills
+        gaps, it doesn't overwrite a recorded date."""
+        _create_donor(test_client)
+        data = _create_claimed_family(db)
+        fam, person = data["family"], data["person"]
+        recorded = data["wishes"][0]
+        recorded.received_at = date(2026, 1, 10)
+        db.commit()
+
+        resp = test_client.post(f"/api/families/{fam.id}/claim", json={"commitment_type": "gifts"})
+        claim_id = resp.json()["id"]
+
+        _admin_login(test_client)
+        assert test_client.post(f"/api/donor/claims/{claim_id}/fulfill").status_code == 200
+
+        by_id = {w.id: w for w in _family_wishes(db, fam, person)}
+        assert by_id[recorded.id].received_at == date(2026, 1, 10)
+        assert [w.received_at for wid, w in by_id.items() if wid != recorded.id] == [pacific_today()] * 2
+
+    def test_fulfill_gift_claim_skips_deleted_wishes(self, test_client: TestClient, db: Session, admin_user):
+        """Soft-deleted wishes are left alone — only the live wish list is closed out."""
+        _create_donor(test_client)
+        data = _create_claimed_family(db)
+        fam, person = data["family"], data["person"]
+        dropped = data["wishes"][1]
+        dropped.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+        resp = test_client.post(f"/api/families/{fam.id}/claim", json={"commitment_type": "gifts"})
+        claim_id = resp.json()["id"]
+
+        _admin_login(test_client)
+        assert test_client.post(f"/api/donor/claims/{claim_id}/fulfill").status_code == 200
+
+        assert [w.received_at for w in _family_wishes(db, fam, person)] == [pacific_today()] * 2
+
+        db.expire_all()
+        assert dropped.received_at is None
+
+    def test_fulfill_cash_claim_leaves_wishes_alone(self, test_client: TestClient, db: Session, admin_user):
+        """Cash sponsorships are money — fulfilling one touches no wishes."""
+        from app.models import ClaimPaymentStatus, CommitmentType, FamilyClaim, User
+
+        _create_donor(test_client)
+        data = _create_claimed_family(db)
+        fam, person = data["family"], data["person"]
+        donor_id = db.query(User).filter(User.email == DONOR_EMAIL).first().id
+        claim = FamilyClaim(
+            donor_user_id=donor_id,
+            family_id=fam.id,
+            commitment_type=CommitmentType.cash,
+            payment_status=ClaimPaymentStatus.paid,
+            paid_at=datetime.now(timezone.utc),
+        )
+        db.add(claim)
+        db.commit()
+
+        _admin_login(test_client)
+        resp = test_client.post(f"/api/donor/claims/{claim.id}/fulfill")
+        assert resp.status_code == 200
+        assert resp.json()["fulfilled_at"] is not None
+
+        assert all(w.received_at is None for w in _family_wishes(db, fam, person))
 
     def test_non_admin_fulfill(self, test_client: TestClient, db: Session):
         """Non-admin attempts fulfill → 403."""

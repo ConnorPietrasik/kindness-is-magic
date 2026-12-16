@@ -43,6 +43,7 @@ from app.schemas import (
     WishBatchAssign,
     WishBatchMarkPurchased,
     WishBatchPrintMark,
+    WishBatchReceivedMark,
     WishCardFamily,
     WishDetail,
     WishListResponse,
@@ -545,8 +546,71 @@ def batch_mark_purchased(
 
     db.commit()
 
-    logger.info("Admin batch-marked %d wishes as purchased", len(wish_ids))
+    logger.info(
+        "Admin batch-marked %d wishes as purchased",
+        len(wish_ids),
+        extra={
+            "event": "wishes_purchased",
+            "wish_ids": wish_ids,
+            "purchased_at": purchased_at.isoformat() if isinstance(purchased_at, date) else None,
+        },
+    )
     return {"marked_count": len(wish_ids)}
+
+
+@admin_wishes_router.post("/batch-mark-received")
+def batch_mark_received(
+    body: WishBatchReceivedMark,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Batch-mark multiple wishes as received (``received_at``). Fail-fast on any invalid ID.
+
+    ``received_at`` from the body: omitted/null defaults to today (Pacific
+    day), ``''`` clears. Nothing else on the wish is touched —
+    ``purchased_at`` included, since a gift can be received without a
+    recorded purchase (it may have come from a source other than a
+    purchaser's shopping trip).
+    """
+    # Deduplicate so repeated IDs don't inflate the count
+    seen: set[int] = set()
+    wish_ids = [wid for wid in body.wish_ids if not (wid in seen or seen.add(wid))]
+
+    wishes = db.query(Wish).filter(Wish.id.in_(wish_ids)).all()
+    wish_map = {w.id: w for w in wishes}
+
+    for wid in wish_ids:
+        if wid not in wish_map:
+            raise HTTPException(status_code=400, detail=f"Wish {wid} not found")
+        if wish_map[wid].deleted_at is not None:
+            raise HTTPException(status_code=400, detail=f"Wish {wid} is deleted")
+
+    # Resolve the sentinel here rather than with `or`: _CLEAR is a truthy
+    # bare object(), so `body.received_at or pacific_today()` would hand it
+    # straight to the column. apply_purchase_fields is deliberately not used
+    # — it overwrites purchased_where unconditionally, which would wipe the
+    # purchase location off every selected wish.
+    received_at = body.received_at
+    if received_at is None:
+        received_at = pacific_today()
+    elif received_at is _CLEAR:
+        received_at = None
+
+    for wid in wish_ids:
+        wish_map[wid].received_at = received_at
+
+    db.commit()
+
+    logger.info(
+        "Admin batch-marked %d wishes as received",
+        len(wish_ids),
+        extra={
+            "event": "wishes_received",
+            "wish_ids": wish_ids,
+            "received_at": received_at.isoformat() if received_at is not None else None,
+        },
+    )
+    return {"received_count": len(wish_ids)}
 
 
 @admin_wishes_router.post("/batch-mark-printed")

@@ -1,7 +1,7 @@
 /**
  * Admin Assigned Gifts — dashboard tile, admin-scoped wish list, mark
- * purchased (single + batch), spreadsheet columns (per-column filters, date
- * range, header sort, drag-reorder with persistence).
+ * purchased (single + batch), batch mark received, spreadsheet columns
+ * (per-column filters, date range, header sort, drag-reorder with persistence).
  *
  * beforeAll creates an isolated family scenario with three persons' wishes
  * and assigns them all to the seeded admin user (via API). The single-mark
@@ -25,7 +25,7 @@ import {
   listWishesViaApi,
   loginViaApi,
 } from "../helpers/api";
-import { giftHeaders, resetColumnsViaTableSettings } from "../helpers/assertions";
+import { cellUnder, formatDay, giftHeaders, resetColumnsViaTableSettings } from "../helpers/assertions";
 import { getAdminEmail } from "../helpers/env";
 
 const SUFFIX = Math.random().toString(36).slice(2, 8);
@@ -45,12 +45,9 @@ const DATE_PURCHASED_AT = "2026-01-15";
 const SINGLE_MARK_DATE = "2026-02-25";
 const BATCH_MARK_DATE = "2026-03-10";
 
-// Same locale formatting as the UI's formatDay — computed here so the
-// assertion matches the rendered cell text regardless of the host locale.
-function formatPurchasedDate(isoDay: string): string {
-  const [year, month, day] = isoDay.split("-").map(Number);
-  return new Date(year!, month! - 1, day!).toLocaleDateString(undefined, { dateStyle: "medium" });
-}
+// Received day for the batch-mark-received test — back-dated through the
+// dialog's picker to prove the entered day (not the today default) is sent.
+const RECEIVED_AT = "2026-04-18";
 
 /** "YYYY-MM-DD" offset by N days (UTC). */
 function plusDays(day: string, days: number): string {
@@ -205,7 +202,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
     // Success toast, then the row shows the purchased checkmark with the
     // chosen date
     await expect(page.getByText("Wish marked as purchased")).toBeVisible({ timeout: 10_000 });
-    await expect(ourRow.getByText(formatPurchasedDate(SINGLE_MARK_DATE))).toContainText("✓", { timeout: 10_000 });
+    await expect(ourRow.getByText(formatDay(SINGLE_MARK_DATE))).toContainText("✓", { timeout: 10_000 });
 
     // Filter: still visible under "Purchased", gone under "Unpurchased"
     const statusSelect = page.getByLabel("Purchased filter");
@@ -252,13 +249,60 @@ test.describe.serial("Admin Assigned Gifts", () => {
     // the shared date
     const statusSelect = page.getByLabel("Purchased filter");
     await statusSelect.selectOption({ label: "Purchased" });
-    await expect(funRow.getByText(formatPurchasedDate(BATCH_MARK_DATE))).toContainText("✓", { timeout: 10_000 });
-    await expect(batchRow.getByText(formatPurchasedDate(BATCH_MARK_DATE))).toContainText("✓");
+    await expect(funRow.getByText(formatDay(BATCH_MARK_DATE))).toContainText("✓", { timeout: 10_000 });
+    await expect(batchRow.getByText(formatDay(BATCH_MARK_DATE))).toContainText("✓");
 
     // ...and both are gone under "Unpurchased"
     await statusSelect.selectOption({ label: "Unpurchased" });
     await expect(funRow).toBeHidden({ timeout: 10_000 });
     await expect(batchRow).toBeHidden();
+
+    await context.close();
+  });
+
+  test("batch marks selected wishes received, leaving the purchase fields alone", async ({ browser }) => {
+    if (!state.adminUserId) test.skip();
+
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+
+    await page.goto("/admin/assigned-gifts");
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("heading", { name: "My Assigned Gifts" })).toBeVisible({ timeout: 10_000 });
+    // Header-touching test: start from the default column layout regardless of
+    // what the storage state carries over
+    await resetColumnsViaTableSettings(page);
+
+    const batchFunRow = page.getByRole("row").filter({ hasText: BATCH_FUN_WISH_DESC });
+    const dateFunRow = page.getByRole("row").filter({ hasText: DATE_FUN_WISH_DESC });
+    await expect(batchFunRow).toBeVisible({ timeout: 10_000 });
+
+    await batchFunRow.getByRole("checkbox").check();
+    await dateFunRow.getByRole("checkbox").check();
+
+    await page.getByRole("button", { name: "Mark received (2)" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    // Prefilled with today; back-date it so the assertion proves the entered
+    // day is what reaches the server
+    await dialog.getByLabel("Received At", { exact: true }).fill(RECEIVED_AT);
+    await dialog.getByRole("button", { name: "Mark received" }).click();
+
+    await expect(page.getByText("2 wishes marked as received")).toBeVisible({ timeout: 10_000 });
+
+    // The Received At column is hidden by default — reveal it to read the date
+    await page.getByRole("button", { name: "Table settings" }).click();
+    await page.getByLabel("Received At", { exact: true }).check();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(headerCell(page, "Received At")).toBeVisible({ timeout: 10_000 });
+
+    const receivedDay = formatDay(RECEIVED_AT);
+    await expect(await cellUnder(page, batchFunRow, "Received At")).toContainText(receivedDay, { timeout: 10_000 });
+    await expect(await cellUnder(page, dateFunRow, "Received At")).toContainText(receivedDay);
+
+    // Received is its own field: neither row picked up a purchase date
+    await expect(await cellUnder(page, batchFunRow, "Purchased")).toHaveText("—");
+    await expect(await cellUnder(page, dateFunRow, "Purchased")).toHaveText("—");
 
     await context.close();
   });

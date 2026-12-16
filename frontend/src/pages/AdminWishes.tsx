@@ -31,9 +31,10 @@
  *
  * Wishes are created/deleted via person CRUD — this page only handles list,
  * detail, update, mark/unmark-purchased, mark/unmark-printed, batch-assign,
- * and batch unmark-printed. Print marks are set per-row (kebab menu) or on
- * the wish-card sheets; the bulk bar here offers only the unmark, for
- * redoing a card run.
+ * batch mark-received, and batch unmark-printed. Print marks are set per-row
+ * (kebab menu) or on the wish-card sheets. Marking received is bulk-only and
+ * touches the received date alone — a gift can arrive without a recorded
+ * purchase.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,6 +42,7 @@ import React, { Fragment, useCallback, useEffect, useMemo, useState } from "reac
 import { Link, useNavigate } from "react-router-dom";
 import { ActionsDropdown } from "../components/ActionsDropdown";
 import { ApprovalBadge } from "../components/ApprovalBadge";
+import { BatchMarkReceivedDialog } from "../components/BatchMarkReceivedDialog";
 import { BulkActionsBar } from "../components/BulkActionsBar";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
@@ -79,6 +81,7 @@ import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { useTableWidth } from "../hooks/useTableWidth";
 import {
   adminBatchAssignWishes,
+  adminBatchMarkReceived,
   adminBatchUnmarkPrinted,
   adminGetWish,
   adminListClaimSponsors,
@@ -103,6 +106,7 @@ import {
   WISH_TYPE_FILTERS,
   type WishApprovalStatus,
   type WishBatchAssign,
+  type WishBatchReceivedMark,
   type WishDetail,
   type WishListResponse,
   type WishPurchaseMark,
@@ -293,6 +297,7 @@ export default function AdminWishes() {
   const [markPurchasedId, setMarkPurchasedId] = useState<number | null>(null);
   const [unmarkId, setUnmarkId] = useState<number | null>(null);
   const [batchAssignOpen, setBatchAssignOpen] = useState(false);
+  const [batchMarkReceivedOpen, setBatchMarkReceivedOpen] = useState(false);
   const [assignUserId, setAssignUserId] = useState<number | null>(null);
   // Confirm gates for overwriting an existing assignment — set when
   // batch-assign / unassign / an edit-form assignee change would replace or
@@ -556,9 +561,6 @@ export default function AdminWishes() {
       queryClient.invalidateQueries({ queryKey: adminWishes });
       queryClient.invalidateQueries({ queryKey: adminPackingSlips });
       queryClient.invalidateQueries({ queryKey: adminWishCards });
-      if (markPurchasedId != null) {
-        queryClient.invalidateQueries({ queryKey: adminWishDetail(markPurchasedId) });
-      }
       setMarkPurchasedId(null);
       toast.success("Wish marked as purchased");
     },
@@ -571,9 +573,6 @@ export default function AdminWishes() {
       queryClient.invalidateQueries({ queryKey: adminWishes });
       queryClient.invalidateQueries({ queryKey: adminPackingSlips });
       queryClient.invalidateQueries({ queryKey: adminWishCards });
-      if (unmarkId != null) {
-        queryClient.invalidateQueries({ queryKey: adminWishDetail(unmarkId) });
-      }
       setUnmarkId(null);
       toast.success("Wish unmarked as purchased");
     },
@@ -582,11 +581,10 @@ export default function AdminWishes() {
   // Mark-printed mutation (row kebab — no dialog; reversible via Mark unprinted)
   const markPrintedMut = useMutation({
     mutationFn: (id: number) => adminMarkPrinted(id),
-    onSuccess: (_data, id) => {
+    onSuccess: (_data) => {
       queryClient.invalidateQueries({ queryKey: adminWishes });
       queryClient.invalidateQueries({ queryKey: adminPackingSlips });
       queryClient.invalidateQueries({ queryKey: adminWishCards });
-      queryClient.invalidateQueries({ queryKey: adminWishDetail(id) });
       toast.success("Wish marked as printed");
     },
   });
@@ -594,11 +592,10 @@ export default function AdminWishes() {
   // Unmark-printed mutation (row kebab)
   const unmarkPrintedMut = useMutation({
     mutationFn: (id: number) => adminUnmarkPrinted(id),
-    onSuccess: (_data, id) => {
+    onSuccess: (_data) => {
       queryClient.invalidateQueries({ queryKey: adminWishes });
       queryClient.invalidateQueries({ queryKey: adminPackingSlips });
       queryClient.invalidateQueries({ queryKey: adminWishCards });
-      queryClient.invalidateQueries({ queryKey: adminWishDetail(id) });
       toast.success("Wish marked unprinted");
     },
   });
@@ -606,13 +603,25 @@ export default function AdminWishes() {
   // Batch unmark-printed mutation (bulk bar — clears only wishes actually marked)
   const batchUnmarkPrintedMut = useMutation({
     mutationFn: (wishIds: number[]) => adminBatchUnmarkPrinted({ wish_ids: wishIds }),
-    onSuccess: (data, wishIds) => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: adminWishes });
       queryClient.invalidateQueries({ queryKey: adminPackingSlips });
       queryClient.invalidateQueries({ queryKey: adminWishCards });
-      wishIds.forEach((id) => queryClient.invalidateQueries({ queryKey: adminWishDetail(id) }));
       setSelectedIds(new Set());
       toast.success(`${data.unprinted_count} wish${data.unprinted_count > 1 ? "es" : ""} marked unprinted`);
+    },
+  });
+
+  // Batch mark-received mutation (received_at only — the purchase fields survive)
+  const batchMarkReceivedMut = useMutation({
+    mutationFn: (payload: WishBatchReceivedMark) => adminBatchMarkReceived(payload),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: adminWishes });
+      queryClient.invalidateQueries({ queryKey: adminPackingSlips });
+      queryClient.invalidateQueries({ queryKey: adminWishCards });
+      setSelectedIds(new Set());
+      setBatchMarkReceivedOpen(false);
+      toast.success(`${data.received_count} wish${data.received_count > 1 ? "es" : ""} marked as received`);
     },
   });
 
@@ -875,6 +884,13 @@ export default function AdminWishes() {
               disabled={selectedIds.size === 0}
             >
               Print wish cards ({selectedIds.size})
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setBatchMarkReceivedOpen(true)}
+              disabled={selectedIds.size === 0 || batchMarkReceivedMut.isPending}
+            >
+              Mark received ({selectedIds.size})
             </Button>
             <Button
               variant="secondary"
@@ -1185,6 +1201,15 @@ export default function AdminWishes() {
             loading={markPurchasedMut.isPending}
           />
 
+          {/* Batch mark-received dialog — bulk bar */}
+          <BatchMarkReceivedDialog
+            open={batchMarkReceivedOpen}
+            wishIds={Array.from(selectedIds)}
+            onSubmit={(data) => batchMarkReceivedMut.mutate(data)}
+            onCancel={() => setBatchMarkReceivedOpen(false)}
+            loading={batchMarkReceivedMut.isPending}
+          />
+
           {/* Unmark-purchased confirmation — destructive (clears purchase details) */}
           <ConfirmDialog
             open={unmarkId !== null}
@@ -1313,7 +1338,16 @@ export default function AdminWishes() {
 
           {/* Errors */}
           <MutationErrors
-            mutations={[updateMut, markPurchasedMut, unmarkMut, batchAssignMut, markPrintedMut, unmarkPrintedMut, batchUnmarkPrintedMut]}
+            mutations={[
+              updateMut,
+              markPurchasedMut,
+              unmarkMut,
+              batchAssignMut,
+              batchMarkReceivedMut,
+              markPrintedMut,
+              unmarkPrintedMut,
+              batchUnmarkPrintedMut,
+            ]}
           />
         </FitWidthProvider>
       </main>

@@ -1209,6 +1209,39 @@ describe("AdminWishes", () => {
     });
   });
 
+  it("batch marks the checkbox selection received through the dialog", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    const batchSpy = vi.spyOn(api, "adminBatchMarkReceived").mockResolvedValue({ received_count: 2 });
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await user.click(await screen.findByLabelText("Select all wishes on this page"));
+    await user.click(await screen.findByRole("button", { name: "Mark received (2)" }));
+
+    // The dialog prefills today; back-date it to confirm the value is sent
+    const receivedInput = await screen.findByLabelText("Received At");
+    await user.clear(receivedInput);
+    await user.type(receivedInput, "2026-02-25");
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Mark received" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith({ wish_ids: [1, 2], received_at: "2026-02-25" });
+    });
+    // Success toast + selection cleared
+    await waitFor(() => {
+      expect(screen.getByText("2 wishes marked as received")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Mark received (0)" })).toBeDisabled();
+    });
+  });
+
   it("renders mutation errors", async () => {
     const error = new Error("API error") as { response?: { data?: { detail?: string } } };
     error.response = { data: { detail: "Validation failed" } };

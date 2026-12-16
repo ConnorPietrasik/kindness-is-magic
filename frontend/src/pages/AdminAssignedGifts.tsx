@@ -24,6 +24,7 @@ import { useTableWidth } from "../hooks/useTableWidth";
 import {
   adminBatchMarkPrinted,
   adminBatchMarkPurchased,
+  adminBatchMarkReceived,
   adminBatchUnmarkPrinted,
   adminGetWish,
   adminListWishes,
@@ -33,7 +34,7 @@ import {
   adminUnmarkPurchased,
   adminUpdateWish,
 } from "../lib/api";
-import { adminPackingSlips, adminWishCards, adminWishDetail, adminWishes } from "../lib/queryKeys";
+import { adminPackingSlips, adminWishCards, adminWishes } from "../lib/queryKeys";
 import { ROUTES, route } from "../lib/routes";
 
 /* ------------------------------------------------------------------ */
@@ -64,7 +65,6 @@ function AdminAssignedGiftsList({ userId }: { userId: number }) {
             title="My Assigned Gifts"
             emptyMessage="No wishes assigned to you."
             rootKey={adminWishes}
-            detailKey={adminWishDetail}
             invalidationKeys={[adminWishes, adminPackingSlips, adminWishCards]}
             // Annotated param so the view can infer the response type from this arrow's return
             listFn={(params: AssignedGiftsListParams) => adminListWishes({ ...params, assigned_to_id: userId })}
@@ -78,6 +78,7 @@ function AdminAssignedGiftsList({ userId }: { userId: number }) {
             markPurchasedFn={adminMarkPurchased}
             unmarkPurchasedFn={adminUnmarkPurchased}
             batchMarkPurchasedFn={adminBatchMarkPurchased}
+            batchMarkReceivedFn={adminBatchMarkReceived}
             markPrintedFn={adminMarkPrinted}
             unmarkPrintedFn={adminUnmarkPrinted}
             batchMarkPrintedFn={adminBatchMarkPrinted}

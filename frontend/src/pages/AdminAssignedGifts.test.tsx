@@ -357,6 +357,34 @@ describe("AdminAssignedGifts", () => {
     });
   });
 
+  it("batch marks selected wishes received through the dialog", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
+    const batchSpy = vi.spyOn(api, "adminBatchMarkReceived").mockResolvedValue({ received_count: 2 });
+
+    renderPage();
+
+    await user.click(await screen.findByLabelText("Select all wishes on this page"));
+    await user.click(await screen.findByRole("button", { name: "Mark received (2)" }));
+
+    // The dialog prefills today; back-date it to confirm the value is sent
+    const receivedInput = await screen.findByLabelText("Received At");
+    await user.clear(receivedInput);
+    await user.type(receivedInput, "2026-02-25");
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Mark received" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith({ wish_ids: [1, 2], received_at: "2026-02-25" });
+    });
+    // Success toast + selection cleared
+    await waitFor(() => {
+      expect(screen.getByText("2 wishes marked as received")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Mark received (0)" })).toBeDisabled();
+    });
+  });
+
   it("batch unmark-printed reports the count actually cleared", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));

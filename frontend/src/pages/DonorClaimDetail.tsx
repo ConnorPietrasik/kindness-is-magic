@@ -20,7 +20,18 @@ import { type UseColumnOrderResult, useColumnOrder } from "../hooks/useColumnOrd
 import { useDeadlineBanner } from "../hooks/useDeadlineBanner";
 import { donorCancelClaim, donorFulfillClaim, donorGetClaim, donorUpdateClaim } from "../lib/api";
 import { PAYMENT_REASSURANCE_COPY } from "../lib/constants";
-import { donorCart, donorClaim, donorClaims, publicFamilies } from "../lib/queryKeys";
+import {
+  adminClaims,
+  adminPackingSlips,
+  adminWishCards,
+  adminWishes,
+  donorCart,
+  donorClaim,
+  donorClaims,
+  familyWishList,
+  publicFamilies,
+  thankYouDonors,
+} from "../lib/queryKeys";
 import { ROUTES } from "../lib/routes";
 import { formatDateTime } from "../lib/utils";
 import type { CommitmentType, DonorWishSummary, FamilyClaimDetail, FamilyClaimUpdate, PersonRole } from "../types";
@@ -295,6 +306,16 @@ function ClaimActionsMenu({ claim, isOwner, isAdmin }: { claim: FamilyClaimDetai
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: donorClaim(claim.id) });
       queryClient.invalidateQueries({ queryKey: donorClaims });
+      queryClient.invalidateQueries({ queryKey: adminClaims });
+      queryClient.invalidateQueries({ queryKey: thankYouDonors });
+      queryClient.invalidateQueries({ queryKey: publicFamilies });
+      queryClient.invalidateQueries({ queryKey: familyWishList(claim.family.id) });
+      if (claim.commitment_type === "gifts") {
+        // Fulfilling stamps received_at on the family's wishes (backend).
+        queryClient.invalidateQueries({ queryKey: adminWishes });
+        queryClient.invalidateQueries({ queryKey: adminPackingSlips });
+        queryClient.invalidateQueries({ queryKey: adminWishCards });
+      }
       toast.success("Sponsorship marked as fulfilled");
     },
   });
@@ -378,7 +399,11 @@ function ClaimActionsMenu({ claim, isOwner, isAdmin }: { claim: FamilyClaimDetai
       <ConfirmDialog
         open={showFulfillConfirm}
         title="Mark sponsorship as fulfilled?"
-        description="This indicates gifts/cash have been received by the organization."
+        description={
+          claim.commitment_type === "gifts"
+            ? "This indicates the gifts have been received by the organization. The family's wishes will also be marked as received today."
+            : "This indicates the cash has been received by the organization."
+        }
         onConfirm={() => {
           fulfillMut.mutate();
           setShowFulfillConfirm(false);

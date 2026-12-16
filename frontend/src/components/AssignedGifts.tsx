@@ -5,13 +5,13 @@
  * endpoint's `assigned_to_id` filter) and PurchaserAssignedGifts (scoped to
  * the current purchaser by the purchaser endpoint itself). Owns the list
  * query (via useCrudManager, update-only), checkbox selection, the
- * mark-purchased and mark-printed mutations (single + batch) and dialogs,
- * and the inline edit form for the purchase-tracking fields
- * (purchaser note, received at). The page supplies the chrome (HeaderBar,
- * <main> — including the useTableWidth width class, which syncs with the
- * view's ColumnToggle via window events), config (API functions, query keys,
- * heading/copy, the column resource key, the family column), and the family
- * cell renderer.
+ * mark-purchased, mark-received and mark-printed mutations (single + batch,
+ * mark-received batch-only) and dialogs, and the inline edit form for the
+ * purchase-tracking fields (purchaser note, received at). The page supplies
+ * the chrome (HeaderBar, <main> — including the useTableWidth width class,
+ * which syncs with the view's ColumnToggle via window events), config (API
+ * functions, query keys, heading/copy, the column resource key, the family
+ * column), and the family cell renderer.
  *
  * Spreadsheet columns mirror the admin Manage Wishes pattern: per-column
  * filter inputs in the headers, click-to-sort (asc → desc → clear),
@@ -41,6 +41,7 @@ import {
   type WishApprovalStatus,
   type WishBatchMarkPurchased,
   type WishBatchPrintMark,
+  type WishBatchReceivedMark,
   type WishDetail,
   type WishPurchaseMark,
   type WishType,
@@ -48,6 +49,7 @@ import {
 import type { ColumnDef } from "../types/columns";
 import { ActionsDropdown } from "./ActionsDropdown";
 import { BatchMarkPurchasedDialog } from "./BatchMarkPurchasedDialog";
+import { BatchMarkReceivedDialog } from "./BatchMarkReceivedDialog";
 import { BulkActionsBar } from "./BulkActionsBar";
 import { Button } from "./Button";
 import { Card } from "./Card";
@@ -184,8 +186,6 @@ export interface AssignedGiftsViewProps<
   emptyMessage: string;
   /** Query key for the list (from `queryKeys.ts`). */
   rootKey: readonly string[];
-  /** Query key factory for a single wish detail. */
-  detailKey: (id: number) => readonly unknown[];
   /** Query keys to invalidate after mutations. */
   invalidationKeys: (string | readonly string[])[];
   /**
@@ -236,6 +236,8 @@ export interface AssignedGiftsViewProps<
   unmarkPurchasedFn: (id: number) => Promise<WishDetail>;
   /** Batch-mark selected wishes as purchased. */
   batchMarkPurchasedFn: (payload: WishBatchMarkPurchased) => Promise<{ marked_count: number }>;
+  /** Batch-mark selected wishes as received (received_at only — purchase fields untouched). */
+  batchMarkReceivedFn: (payload: WishBatchReceivedMark) => Promise<{ received_count: number }>;
   /** Mark a single wish as printed (printed_at defaults to now). */
   markPrintedFn: (id: number) => Promise<WishDetail>;
   /** Undo mark-printed on a single wish (clears printed_at). */
@@ -466,7 +468,6 @@ export function AssignedGiftsView<
   title,
   emptyMessage,
   rootKey,
-  detailKey,
   invalidationKeys,
   listFn,
   columnResourceKey,
@@ -479,6 +480,7 @@ export function AssignedGiftsView<
   markPurchasedFn,
   unmarkPurchasedFn,
   batchMarkPurchasedFn,
+  batchMarkReceivedFn,
   markPrintedFn,
   unmarkPrintedFn,
   batchMarkPrintedFn,
@@ -493,6 +495,7 @@ export function AssignedGiftsView<
   // Ephemeral selection / dialog state (not part of the saved view)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchMarkOpen, setBatchMarkOpen] = useState(false);
+  const [batchMarkReceivedOpen, setBatchMarkReceivedOpen] = useState(false);
   const [markPurchasedId, setMarkPurchasedId] = useState<number | null>(null);
   const [unmarkId, setUnmarkId] = useState<number | null>(null);
 
@@ -637,9 +640,6 @@ export function AssignedGiftsView<
     mutationFn: ({ id, data }: { id: number; data: WishPurchaseMark }) => markPurchasedFn(id, data),
     onSuccess: () => {
       invalidationKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] }));
-      if (markPurchasedId != null) {
-        queryClient.invalidateQueries({ queryKey: detailKey(markPurchasedId) });
-      }
       setMarkPurchasedId(null);
       toast.success("Wish marked as purchased");
     },
@@ -650,9 +650,6 @@ export function AssignedGiftsView<
     mutationFn: (id: number) => unmarkPurchasedFn(id),
     onSuccess: () => {
       invalidationKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] }));
-      if (unmarkId != null) {
-        queryClient.invalidateQueries({ queryKey: detailKey(unmarkId) });
-      }
       setUnmarkId(null);
       toast.success("Wish unmarked as purchased");
     },
@@ -669,13 +666,23 @@ export function AssignedGiftsView<
     },
   });
 
+  // Batch mark-received mutation (received_at only — the purchase fields survive)
+  const batchMarkReceivedMut = useMutation({
+    mutationFn: (payload: WishBatchReceivedMark) => batchMarkReceivedFn(payload),
+    onSuccess: (data) => {
+      invalidationKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] }));
+      setSelectedIds(new Set());
+      setBatchMarkReceivedOpen(false);
+      toast.success(`${data.received_count} wish${data.received_count > 1 ? "es" : ""} marked as received`);
+    },
+  });
+
   // Mark-printed mutation (row kebab — no dialog; the field is low-risk and
   // reversible via Mark unprinted)
   const markPrintedMut = useMutation({
     mutationFn: (id: number) => markPrintedFn(id),
-    onSuccess: (_data, id) => {
+    onSuccess: (_data) => {
       invalidationKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] }));
-      queryClient.invalidateQueries({ queryKey: detailKey(id) });
       toast.success("Wish marked as printed");
     },
   });
@@ -683,9 +690,8 @@ export function AssignedGiftsView<
   // Unmark-printed mutation (row kebab)
   const unmarkPrintedMut = useMutation({
     mutationFn: (id: number) => unmarkPrintedFn(id),
-    onSuccess: (_data, id) => {
+    onSuccess: (_data) => {
       invalidationKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] }));
-      queryClient.invalidateQueries({ queryKey: detailKey(id) });
       toast.success("Wish marked unprinted");
     },
   });
@@ -831,6 +837,13 @@ export function AssignedGiftsView<
       <BulkActionsBar count={selectedIds.size} onClear={() => setSelectedIds(new Set())}>
         <Button onClick={() => setBatchMarkOpen(true)} disabled={selectedIds.size === 0 || batchMarkMut.isPending}>
           Mark purchased ({selectedIds.size})
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => setBatchMarkReceivedOpen(true)}
+          disabled={selectedIds.size === 0 || batchMarkReceivedMut.isPending}
+        >
+          Mark received ({selectedIds.size})
         </Button>
         <Button
           variant="secondary"
@@ -1080,6 +1093,15 @@ export function AssignedGiftsView<
         loading={batchMarkMut.isPending}
       />
 
+      {/* Batch mark-received dialog */}
+      <BatchMarkReceivedDialog
+        open={batchMarkReceivedOpen}
+        wishIds={Array.from(selectedIds)}
+        onSubmit={(data) => batchMarkReceivedMut.mutate(data)}
+        onCancel={() => setBatchMarkReceivedOpen(false)}
+        loading={batchMarkReceivedMut.isPending}
+      />
+
       {/* Unmark-purchased confirmation — destructive (clears purchase details) */}
       <ConfirmDialog
         open={unmarkId !== null}
@@ -1101,6 +1123,7 @@ export function AssignedGiftsView<
           markPurchasedMut,
           unmarkMut,
           batchMarkMut,
+          batchMarkReceivedMut,
           markPrintedMut,
           unmarkPrintedMut,
           batchMarkPrintedMut,
