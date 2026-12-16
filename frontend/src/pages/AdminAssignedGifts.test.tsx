@@ -337,6 +337,34 @@ describe("AdminAssignedGifts", () => {
     });
   });
 
+  it("confirms before batch marking purchased over a wish that has a received date", async () => {
+    const user = userEvent.setup();
+    // One of the two selected rows already carries a received date, so the
+    // dialog's empty picker (the clear sentinel) would wipe it
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([{ ...personWish, received_at: "2026-02-25" }, familyWish]));
+    const batchSpy = vi.spyOn(api, "adminBatchMarkPurchased").mockResolvedValue({ marked_count: 2 });
+
+    renderPage();
+
+    await user.click(await screen.findByLabelText("Select all wishes on this page"));
+    await user.click(await screen.findByRole("button", { name: "Mark purchased (2)" }));
+
+    // The dialog says which wishes are at risk before anyone submits
+    await screen.findByText("Left empty, this clears the received date off 1 of the 2 selected wishes.");
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Mark purchased" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(batchSpy).not.toHaveBeenCalled();
+
+    await user.click(within(confirm).getByRole("button", { name: "Yes, mark purchased" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith(expect.objectContaining({ wish_ids: [1, 2], received_at: "" }));
+    });
+  });
+
   it("batch marks selected wishes printed (no dialog) and clears the selection", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));

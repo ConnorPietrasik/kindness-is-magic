@@ -1,7 +1,6 @@
 import type { ChangeEvent } from "react";
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from "../lib/utils";
 import { FormField } from "./FormField";
-import { OptionalLabel } from "./OptionalLabel";
 
 interface DatePickerProps {
   /** ISO 8601 datetime string, or null/undefined for empty. */
@@ -35,10 +34,10 @@ export function DatePicker({ value, onChange, label, isOptional = false, error, 
 
   return (
     <div>
-      {label && isOptional && <OptionalLabel text={label} />}
       <FormField
         type="datetime-local"
-        label={label && !isOptional ? label : undefined}
+        label={label}
+        labelSuffix={isOptional && label != null ? "(optional)" : undefined}
         fieldProps={{
           value: toDatetimeLocalValue(value),
           onChange: handleChange,

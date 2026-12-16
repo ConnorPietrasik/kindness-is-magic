@@ -6,10 +6,12 @@
  * beforeAll creates an isolated family scenario with three persons' wishes
  * and assigns them all to the seeded admin user (via API). The single-mark
  * test uses the practical wish; the batch test uses the fun wish + the
- * second person's wish, so the two never touch the same row. A third
- * "dated" person's practical wish is marked purchased via the API at a fixed
- * explicit day — the date-range filter's known day, independent of the
- * mark tests' picker values. The UI is the path under test:
+ * second person's wish, so the two never touch the same row. The
+ * received-date confirm-gate test runs after the batch test and re-buys that
+ * same fun wish (keeping the batch day, so the date-range test's window is
+ * unaffected). A third "dated" person's practical wish is marked purchased via
+ * the API at a fixed explicit day — the date-range filter's known day,
+ * independent of the mark tests' picker values. The UI is the path under test:
  * dashboard tile → scoped list → mark purchased (with a custom purchase
  * date) → purchased filter.
  */
@@ -256,6 +258,67 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await statusSelect.selectOption({ label: "Unpurchased" });
     await expect(funRow).toBeHidden({ timeout: 10_000 });
     await expect(batchRow).toBeHidden();
+
+    await context.close();
+  });
+
+  test("batch mark purchased confirms before clearing a received date", async ({ browser }) => {
+    if (!state.adminUserId) test.skip();
+
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+
+    await page.goto("/admin/assigned-gifts");
+    await expect(page.getByRole("heading", { name: "My Assigned Gifts" })).toBeVisible({ timeout: 10_000 });
+    // Header-touching test: start from the default column layout regardless of
+    // what the storage state carries over
+    await resetColumnsViaTableSettings(page);
+
+    // The previous test bought this row; it carries no received date yet
+    const funRow = page.getByRole("row").filter({ hasText: FUN_WISH_DESC });
+    await expect(funRow).toBeVisible({ timeout: 10_000 });
+
+    // Setup through the UI: give the row a received date to lose
+    await funRow.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Mark received (1)" }).click();
+    const receivedDialog = page.getByRole("dialog");
+    await expect(receivedDialog).toBeVisible({ timeout: 10_000 });
+    await receivedDialog.getByLabel("Received At", { exact: true }).fill(RECEIVED_AT);
+    await receivedDialog.getByRole("button", { name: "Mark received", exact: true }).click();
+    await expect(page.getByText("1 wish marked as received")).toBeVisible({ timeout: 10_000 });
+
+    // Read the date off the cell to clear it later — reveal the hidden column
+    await page.getByRole("button", { name: "Table settings" }).click();
+    await page.getByLabel("Received At", { exact: true }).check();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(headerCell(page, "Received At")).toBeVisible({ timeout: 10_000 });
+    await expect(await cellUnder(page, funRow, "Received At")).toContainText(formatDay(RECEIVED_AT), { timeout: 10_000 });
+
+    // Now mark it purchased. The form's Received At picker opens empty — the
+    // clear sentinel — so the submit confirms before wiping that date. The
+    // purchase date stays on the shared batch day so the date-range test's
+    // window is untouched.
+    await funRow.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Mark purchased (1)" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await expect(dialog).toContainText("Left empty, this clears the received date off 1 selected wish.");
+    await dialog.getByLabel("Purchased", { exact: true }).fill(BATCH_MARK_DATE);
+    await dialog.getByLabel("Purchased Where").fill("E2E Gate Store");
+    await dialog.getByRole("button", { name: "Mark purchased", exact: true }).click();
+
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toBeVisible({ timeout: 10_000 });
+    await expect(confirm).toContainText("Mark 1 wish as purchased?");
+    await expect(confirm).toContainText("1 of them already have a received date");
+    await confirm.getByRole("button", { name: "Yes, mark purchased" }).click();
+
+    await expect(page.getByText("1 wish marked as purchased")).toBeVisible({ timeout: 10_000 });
+    await expect(dialog).toBeHidden({ timeout: 10_000 });
+
+    // The cell is the proof: the received date is gone, the purchase survived
+    await expect(await cellUnder(page, funRow, "Received At")).toHaveText("—", { timeout: 10_000 });
+    await expect(await cellUnder(page, funRow, "Purchased")).toContainText(formatDay(BATCH_MARK_DATE));
 
     await context.close();
   });

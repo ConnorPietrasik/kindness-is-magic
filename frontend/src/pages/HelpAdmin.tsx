@@ -256,10 +256,11 @@ export default function HelpAdmin() {
                 Check the boxes next to several wishes, then click <strong>Batch assign</strong> to give them all to one purchaser in a
                 single step. Use it when you are assigning a whole family's list to one person. If any of the checked wishes are already
                 assigned, a prompt confirms before they're re-assigned. <strong>Mark received</strong> stamps the checked wishes with a
-                received date — the form is pre-filled with today, so change it to record a day that has already passed. It sets the
-                received date and nothing else: a gift that arrived without a purchase on file can be marked received on its own. Next to
-                it, <strong>Print wish cards</strong> prints cards for just the checked wishes — assigned or not — when you want a card for
-                a specific gift. <strong>Mark unprinted</strong> clears the print date off the checked wishes when you want to redo a card
+                received date — the form is pre-filled with today, so change it to record a day that has already passed, or hit
+                <strong>Clear</strong> to empty it, which clears the received date off the checked wishes. It sets the received date and
+                nothing else: a gift that arrived without a purchase on file can be marked received on its own. Next to it,
+                <strong>Print wish cards</strong> prints cards for just the checked wishes — assigned or not — when you want a card for a
+                specific gift. <strong>Mark unprinted</strong> clears the print date off the checked wishes when you want to redo a card
                 run.
               </p>
             </>
@@ -301,10 +302,12 @@ export default function HelpAdmin() {
               <p>
                 This page lists the wishes assigned to you personally: for when you shop for a family yourself. Mark a gift purchased from
                 its row, or select several rows and use the <strong>Mark purchased</strong> button in the bulk actions bar above the list.
-                Marked the wrong one? The row's button becomes <strong>Unmark purchased</strong> — confirm, and the purchase details are
-                cleared (your note is kept). When the gifts turn up, check the rows and use <strong>Mark received</strong> in the bulk
-                actions bar to stamp them all with a received date at once — pre-filled with today, and changeable to back-date. That leaves
-                the purchase details alone, so a gift you never marked bought can still be marked received. To hand wishes to a purchaser
+                The batch form's Received At field starts empty, which clears those wishes' received dates — it confirms first when one of
+                them already has a date. Marked the wrong one? The row's button becomes <strong>Unmark purchased</strong> — confirm, and the
+                purchase details are cleared (your note is kept). When the gifts turn up, check the rows and use{" "}
+                <strong>Mark received</strong> in the bulk actions bar to stamp them all with a received date at once — pre-filled with
+                today, and changeable to back-date or clearable with <strong>Clear</strong> if you marked the wrong ones. That leaves the
+                purchase details alone, so a gift you never marked bought can still be marked received. To hand wishes to a purchaser
                 instead, use the Manage Wishes page: assign one wish from its row, or check several and use <strong>Batch assign</strong> in
                 the bulk actions bar above the list. As gifts get bought, the Purchased column fills in with the date; the
                 where-it-was-bought detail lives in the Purchased Where column, which is hidden by default. Rows tinted soft green have a

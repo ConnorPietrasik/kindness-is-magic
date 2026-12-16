@@ -67,12 +67,14 @@ export default function HelpPurchaser() {
               <h3>Bulk actions and edits</h3>
               <p>
                 Bought a whole family's list in one trip? Check several rows and click <strong>Mark purchased</strong> in the bulk actions
-                bar above the list to mark them together. When the gifts arrive, check those rows and click <strong>Mark received</strong>
+                bar above the list to mark them together. The form's Received At field starts empty, which clears the received date off
+                those wishes — it confirms first when one of them already has a date. When the gifts arrive, check those rows and click{" "}
+                <strong>Mark received</strong>
                 to stamp them all with a received date at once — the form is pre-filled with today, so change it to record a day that has
-                already passed. It sets the received date and nothing else, so your purchase date and location survive — and a gift that
-                came from somewhere other than your own shopping trip can still be marked received. Use <strong>Edit</strong> on a row to
-                update the received date or your note, and the filters at the top (status, print status, type, search, purchased date range)
-                keep the list manageable.
+                already passed, or hit <strong>Clear</strong> to empty it, which clears the received date off the checked wishes. It sets
+                the received date and nothing else, so your purchase date and location survive — and a gift that came from somewhere other
+                than your own shopping trip can still be marked received. Use <strong>Edit</strong> on a row to update the received date or
+                your note, and the filters at the top (status, print status, type, search, purchased date range) keep the list manageable.
               </p>
             </>
           ),

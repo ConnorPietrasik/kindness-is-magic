@@ -602,7 +602,7 @@ def batch_mark_received(
     db.commit()
 
     logger.info(
-        "Admin batch-marked %d wishes as received",
+        "Admin batch-marked %d wishes as received" if received_at is not None else "Admin cleared the received date on %d wishes",
         len(wish_ids),
         extra={
             "event": "wishes_received",

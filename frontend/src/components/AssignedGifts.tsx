@@ -669,11 +669,16 @@ export function AssignedGiftsView<
   // Batch mark-received mutation (received_at only — the purchase fields survive)
   const batchMarkReceivedMut = useMutation({
     mutationFn: (payload: WishBatchReceivedMark) => batchMarkReceivedFn(payload),
-    onSuccess: (data) => {
+    onSuccess: (data, payload) => {
       invalidationKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] }));
       setSelectedIds(new Set());
       setBatchMarkReceivedOpen(false);
-      toast.success(`${data.received_count} wish${data.received_count > 1 ? "es" : ""} marked as received`);
+      // A cleared date submits "" and un-marks the batch — don't call that "marked"
+      toast.success(
+        payload.received_at === ""
+          ? `${data.received_count} received date${data.received_count > 1 ? "s" : ""} cleared`
+          : `${data.received_count} wish${data.received_count > 1 ? "es" : ""} marked as received`
+      );
     },
   });
 
@@ -1088,6 +1093,11 @@ export function AssignedGiftsView<
       <BatchMarkPurchasedDialog
         open={batchMarkOpen}
         wishIds={Array.from(selectedIds)}
+        // The dialog's Received At picker opens empty, which submits the clear
+        // sentinel — it confirms before wiping those dates, and needs the count
+        // to know whether the batch has any. Selection only ever holds rows
+        // from the loaded page (it resets whenever the list params change).
+        receivedDateCount={wishes.filter((w) => selectedIds.has(w.id) && w.received_at != null).length}
         onSubmit={(data) => batchMarkMut.mutate(data)}
         onCancel={() => setBatchMarkOpen(false)}
         loading={batchMarkMut.isPending}

@@ -22,6 +22,9 @@ describe("DatePicker", () => {
     render(<DatePicker label="Received At" isOptional value={null} onChange={() => {}} />);
     expect(screen.getByText(/Received At/)).toBeInTheDocument();
     expect(screen.getByText(/\(optional\)/)).toBeInTheDocument();
+    // The suffix rides inside the <label>, so the qualifier stays part of the
+    // input's accessible name rather than decorating an unlabelled field.
+    expect(screen.getByLabelText("Received At (optional)")).toBeInTheDocument();
   });
 
   it("renders without a label when not provided", () => {

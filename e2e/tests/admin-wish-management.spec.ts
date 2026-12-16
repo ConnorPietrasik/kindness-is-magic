@@ -3,8 +3,7 @@
  * purchased, batch assign.
  *
  * Read-only tests (list, filter, search) use CSV-seeded wishes.
- * Mutation tests (edit, mark/unmark purchased, batch assign, unassign) use
- * an isolated family so parallel workers don't step on each other's wishes.
+ * Mutation tests use an isolated family so parallel workers don't step on each other's wishes.
  * Spreadsheet-view tests (per-column search, date ranges, header sort) use a
  * third isolated family whose purchase date is set via the API.
  *
@@ -12,6 +11,7 @@
  * carry the unique run suffix); there is no family dropdown on this page.
  */
 import { test, expect } from "@playwright/test";
+import { cellUnder, formatDay } from "../helpers/assertions";
 import {
   createIsolatedFamilyScenario,
   deleteReferrerViaApi,
@@ -132,8 +132,6 @@ const mutationData: {
   purchaserUserId?: number;
 } = {};
 
-// Description of the fun wish created in beforeAll — never modified by any
-// test, so it is a stable anchor for locating the wish row.
 const FUN_WISH_DESC = "Original fun wish";
 
 test.describe.serial("Admin Wish Management — mutations", () => {
@@ -397,6 +395,73 @@ test.describe.serial("Admin Wish Management — mutations", () => {
     await expect(page.getByText("1 wish unassigned")).toBeVisible({ timeout: 10_000 });
     await ourRow.getByRole("button", { name: "More actions" }).click();
     await expect(page.getByRole("menuitem", { name: "Unassign" })).toHaveCount(0);
+
+    await context.close();
+  });
+
+  test("batch mark received — mark, then Clear unmarks the date", async ({ browser }) => {
+    if (!mutationData.familyId) test.skip();
+
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/wishes");
+    await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+    await page.getByLabel("Filter by Family").fill(MUTATION_SUFFIX);
+
+    const funRow = page.getByRole("row").filter({ hasText: FUN_WISH_DESC });
+    await expect(funRow).toBeVisible({ timeout: 10_000 });
+
+    // Received At is hidden by default — reveal it once up front so both
+    // directions of the flow can be read off the cell. Revealing the column
+    // refetches the list behind a full-page spinner that unmounts the table,
+    // so wait for it to come back.
+    await page.getByRole("button", { name: "Table settings" }).click();
+    await page.getByLabel("Received At", { exact: true }).check();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(page.getByRole("columnheader").filter({ hasText: "Received At" })).toBeVisible({ timeout: 10_000 });
+    await expect(funRow).toBeVisible({ timeout: 10_000 });
+
+    // Mark first, so the un-mark has a real date to clear
+    await funRow.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Mark received (1)" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+
+    // The picker opens pre-filled with today, so Clear starts enabled
+    const picker = dialog.getByLabel("Received At", { exact: true });
+    const clear = dialog.getByRole("button", { name: "Clear", exact: true });
+    await expect(picker).not.toHaveValue("");
+    const markedDay = await picker.inputValue();
+    await expect(clear).toBeEnabled();
+
+    await dialog.getByRole("button", { name: "Mark received", exact: true }).click();
+    await expect(page.getByText("1 wish marked as received")).toBeVisible({ timeout: 10_000 });
+    await expect(await cellUnder(page, funRow, "Received At")).toHaveText(formatDay(markedDay), { timeout: 10_000 });
+
+    // Clear empties the picker, which flips the dialog into its un-mark form,
+    // and disables Clear itself — there is nothing left to clear
+    await funRow.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Mark received (1)" }).click();
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await clear.click();
+    await expect(picker).toHaveValue("");
+    await expect(clear).toBeDisabled();
+    await expect(dialog).toContainText("Unmark 1 wish as received");
+
+    // Un-marking is destructive — it confirms first, like unmark purchased
+    await dialog.getByRole("button", { name: "Unmark", exact: true }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toBeVisible({ timeout: 10_000 });
+    await expect(confirm).toContainText("Unmark 1 wish as received?");
+    await confirm.getByRole("button", { name: "Yes, unmark" }).click();
+
+    // The toast tracks the flip — an un-mark isn't reported as a mark
+    await expect(page.getByText("1 received date cleared")).toBeVisible({ timeout: 10_000 });
+    await expect(dialog).toBeHidden({ timeout: 10_000 });
+
+    // The cell is the real proof the date is gone rather than restamped
+    await expect(await cellUnder(page, funRow, "Received At")).toHaveText("—", { timeout: 10_000 });
 
     await context.close();
   });

@@ -1,6 +1,5 @@
 import type { ChangeEvent } from "react";
 import { FormField } from "./FormField";
-import { OptionalLabel } from "./OptionalLabel";
 
 interface DateFieldProps {
   /** ISO 8601 date ("YYYY-MM-DD"), or null/undefined for empty. */
@@ -23,6 +22,10 @@ interface DateFieldProps {
  *
  * The value round-trips as a bare "YYYY-MM-DD" string with no timezone
  * conversion — use DatePicker for datetime fields that store UTC instants.
+ *
+ * `isOptional` rides along as the field's `labelSuffix` rather than a
+ * standalone label, so the "(optional)" qualifier stays part of the input's
+ * accessible name (`"Received At (optional)"`).
  */
 export function DateField({ value, onChange, label, isOptional = false, error, disabled }: DateFieldProps) {
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -31,10 +34,10 @@ export function DateField({ value, onChange, label, isOptional = false, error, d
 
   return (
     <div>
-      {label && isOptional && <OptionalLabel text={label} />}
       <FormField
         type="date"
-        label={label && !isOptional ? label : undefined}
+        label={label}
+        labelSuffix={isOptional && label != null ? "(optional)" : undefined}
         fieldProps={{
           value: value ?? "",
           onChange: handleChange,

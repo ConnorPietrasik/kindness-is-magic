@@ -615,13 +615,18 @@ export default function AdminWishes() {
   // Batch mark-received mutation (received_at only — the purchase fields survive)
   const batchMarkReceivedMut = useMutation({
     mutationFn: (payload: WishBatchReceivedMark) => adminBatchMarkReceived(payload),
-    onSuccess: (data) => {
+    onSuccess: (data, payload) => {
       queryClient.invalidateQueries({ queryKey: adminWishes });
       queryClient.invalidateQueries({ queryKey: adminPackingSlips });
       queryClient.invalidateQueries({ queryKey: adminWishCards });
       setSelectedIds(new Set());
       setBatchMarkReceivedOpen(false);
-      toast.success(`${data.received_count} wish${data.received_count > 1 ? "es" : ""} marked as received`);
+      // A cleared date submits "" and un-marks the batch — don't call that "marked"
+      toast.success(
+        payload.received_at === ""
+          ? `${data.received_count} received date${data.received_count > 1 ? "s" : ""} cleared`
+          : `${data.received_count} wish${data.received_count > 1 ? "es" : ""} marked as received`
+      );
     },
   });
 
