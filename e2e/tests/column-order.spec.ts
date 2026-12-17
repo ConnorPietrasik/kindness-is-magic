@@ -37,8 +37,16 @@ import {
 
 const STORAGE_ADMIN = "storage/admin.json";
 
-/** Default AdminFamilies header order — the registry columns that are visible by default, plus Actions. */
-const DEFAULT_FAMILY_HEADERS = [
+/**
+ * Header text of the admin families tables.
+ *
+ * The main families page leads with the bulk-selection checkbox column, whose
+ * header carries no text of its own (the checkbox inside it is labelled), so
+ * its lists start with an empty entry. The referrer-scoped table has no
+ * selection column and asserts the plain lists.
+ */
+const FAMILY_HEADERS = [
+  "",
   "ID",
   "Family Name",
   "Family Wish",
@@ -48,8 +56,9 @@ const DEFAULT_FAMILY_HEADERS = [
   "Referrer Notes",
   "Actions",
 ];
-/** AdminFamilies header order with "Referrer" dragged before "Family Wish". */
-const REORDERED_FAMILY_HEADERS = [
+/** Main families page with "Referrer" dragged before "Family Wish". */
+const FAMILY_HEADERS_REORDERED = [
+  "",
   "ID",
   "Family Name",
   "Referrer",
@@ -59,6 +68,9 @@ const REORDERED_FAMILY_HEADERS = [
   "Referrer Notes",
   "Actions",
 ];
+/** The referrer-scoped table's own (unchanged) default and reordered orders. */
+const SCOPED_FAMILY_HEADERS = FAMILY_HEADERS.slice(1);
+const SCOPED_FAMILY_HEADERS_REORDERED = FAMILY_HEADERS_REORDERED.slice(1);
 
 const familyHeaders = (page: import("@playwright/test").Page) => page.locator("thead").getByRole("columnheader");
 
@@ -72,24 +84,24 @@ test.describe("Admin families — column order", () => {
     // Normalize column preferences (see resetColumnsViaTableSettings).
     await resetColumnsViaTableSettings(page);
 
-    await expect(familyHeaders(page)).toHaveText(DEFAULT_FAMILY_HEADERS);
+    await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS);
 
     // Drag "Referrer" onto the left edge of "Family Wish" → before it.
     const referrer = page.getByRole("columnheader", { name: "Referrer", exact: true });
     const familyWish = page.getByRole("columnheader", { name: "Family Wish" });
     await referrer.dragTo(familyWish, { targetPosition: { x: 4, y: 8 } });
 
-    await expect(familyHeaders(page)).toHaveText(REORDERED_FAMILY_HEADERS);
+    await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS_REORDERED);
 
     // The custom order survives a reload (persisted in localStorage).
     await page.reload({ waitUntil: "networkidle" });
-    await expect(familyHeaders(page)).toHaveText(REORDERED_FAMILY_HEADERS);
+    await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS_REORDERED);
 
     // "Reset order" appears only when the order is customized, and restores.
     const resetOrder = page.getByRole("button", { name: "Reset order" });
     await expect(resetOrder).toBeVisible();
     await resetOrder.click();
-    await expect(familyHeaders(page)).toHaveText(DEFAULT_FAMILY_HEADERS);
+    await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS);
     await expect(resetOrder).not.toBeVisible();
 
     await context.close();
@@ -230,39 +242,39 @@ test.describe("Admin referrer families — column order (per-page, independent o
     await page.goto("/admin/families");
     await page.waitForLoadState("networkidle");
     await resetColumnsViaTableSettings(page);
-    await expect(familyHeaders(page)).toHaveText(DEFAULT_FAMILY_HEADERS);
+    await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS);
 
     const referrer = page.getByRole("columnheader", { name: "Referrer", exact: true });
     const familyWish = page.getByRole("columnheader", { name: "Family Wish" });
     await referrer.dragTo(familyWish, { targetPosition: { x: 4, y: 8 } });
-    await expect(familyHeaders(page)).toHaveText(REORDERED_FAMILY_HEADERS);
+    await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS_REORDERED);
 
     // The referrer-scoped table keeps its own (default) order — per-page view.
     await page.goto(`/admin/referrers/${scenario.referrerId}/families`);
     await page.waitForLoadState("networkidle");
     const scopedHeaders = page.locator("thead").getByRole("columnheader");
-    await expect(scopedHeaders).toHaveText(DEFAULT_FAMILY_HEADERS);
+    await expect(scopedHeaders).toHaveText(SCOPED_FAMILY_HEADERS);
 
     // A reorder here applies to this table only.
     const scopedReferrer = page.getByRole("columnheader", { name: "Referrer", exact: true });
     await scopedReferrer.dragTo(familyWish, { targetPosition: { x: 4, y: 8 } });
-    await expect(scopedHeaders).toHaveText(REORDERED_FAMILY_HEADERS);
+    await expect(scopedHeaders).toHaveText(SCOPED_FAMILY_HEADERS_REORDERED);
 
     // The per-page order survives a reload.
     await page.reload({ waitUntil: "networkidle" });
-    await expect(scopedHeaders).toHaveText(REORDERED_FAMILY_HEADERS);
+    await expect(scopedHeaders).toHaveText(SCOPED_FAMILY_HEADERS_REORDERED);
 
     // "Reset order" restores this page's default layout.
     const resetOrder = page.getByRole("button", { name: "Reset order" });
     await expect(resetOrder).toBeVisible();
     await resetOrder.click();
-    await expect(scopedHeaders).toHaveText(DEFAULT_FAMILY_HEADERS);
+    await expect(scopedHeaders).toHaveText(SCOPED_FAMILY_HEADERS);
     await expect(resetOrder).not.toBeVisible();
 
     // The main families page's custom order is untouched by all of that.
     await page.goto("/admin/families");
     await page.waitForLoadState("networkidle");
-    await expect(familyHeaders(page)).toHaveText(REORDERED_FAMILY_HEADERS);
+    await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS_REORDERED);
 
     await context.close();
   });

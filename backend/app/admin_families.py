@@ -43,6 +43,7 @@ from app.schemas import (
     _CLEAR,
     AdminFamilyUpdate,
     DeliverySlipItem,
+    FamilyBatchAssignDelivery,
     FamilyCreate,
     FamilyDetail,
     FamilyDropdownItem,
@@ -158,7 +159,9 @@ def list_families(
         total=total,
         page=page,
         page_size=page_size,
-        always_include={"id", "contact_email"},
+        # delivery_user_id is always-include: the bulk overwrite confirm counts
+        # assignees off the list rows, so a column-filtered-out row can't skip the gate.
+        always_include={"id", "contact_email", "delivery_user_id"},
     )
 
 
@@ -264,6 +267,80 @@ def list_review_queue(
         )
         for f in families
     ]
+
+
+def validate_delivery_target(db: Session, delivery_user_id: int) -> None:
+    """Reject a delivery-assignment target: 404 when the user does not exist,
+    422 when they are soft-deleted or hold another role. Shared by the
+    single-family PATCH and the bulk endpoint so both reject identically."""
+    delivery_user = get_or_404(db, User, delivery_user_id, "Delivery user not found")
+    if delivery_user.deleted_at is not None:
+        raise HTTPException(status_code=422, detail="The assigned delivery person has already been deleted")
+    if delivery_user.role != UserRole.delivery:
+        raise HTTPException(status_code=422, detail="User is not a delivery person")
+
+
+@family_admin_router.post("/batch-assign-delivery")
+def batch_assign_delivery(
+    body: FamilyBatchAssignDelivery,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Assign one delivery person to many families at once (0 to unassign).
+
+    Fail-fast: every family id and the assignee are checked before anything is
+    written, so an invalid batch leaves no partial assignments. Unlike the
+    single-family PATCH — which lets admins edit soft-deleted families — a
+    deleted family is refused here, because a delivery assignment for it is
+    meaningless.
+    """
+    # 0 is the unassign sentinel — skip the target lookup entirely
+    is_unassign = body.delivery_user_id == 0
+    if not is_unassign:
+        validate_delivery_target(db, body.delivery_user_id)
+
+    # Deduplicate so repeated ids don't inflate the count
+    seen: set[int] = set()
+    family_ids = [fid for fid in body.family_ids if not (fid in seen or seen.add(fid))]
+
+    families = db.query(Family).filter(Family.id.in_(family_ids)).all()
+    family_map = {f.id: f for f in families}
+
+    for fid in family_ids:
+        if fid not in family_map:
+            raise HTTPException(status_code=400, detail=f"Family {fid} not found")
+        if family_map[fid].deleted_at is not None:
+            raise HTTPException(status_code=400, detail=f"Family {fid} is deleted")
+
+    # All valid — capture the previous assignee per family so the audit lines
+    # below can report each change and skip the no-ops.
+    previous_assignee = {fid: family_map[fid].delivery_user_id for fid in family_ids}
+    for fid in family_ids:
+        family_map[fid].delivery_user_id = None if is_unassign else body.delivery_user_id
+
+    db.commit()
+
+    to_assignee = None if is_unassign else body.delivery_user_id
+    for fid in family_ids:
+        if previous_assignee[fid] == to_assignee:
+            continue  # no-op re-assignment — nothing changed, nothing to audit
+        logger.info(
+            "Family delivery assignment changed",
+            extra={
+                "event": "family_delivery_assigned",
+                "family_id": fid,
+                "from_delivery_user": previous_assignee[fid],
+                "to_delivery_user": to_assignee,
+            },
+        )
+
+    logger.info(
+        "Admin %s batch-assigned delivery for %d families to user %s",
+        admin.id,
+        len(family_ids),
+        "(unassigned)" if is_unassign else body.delivery_user_id,
+    )
+    return {"assigned_count": len(family_ids)}
 
 
 # ---------------------------------------------------------------------------
@@ -437,16 +514,25 @@ def update_family(
         get_or_404(db, Referrer, body.referrer_id, "Referrer not found")
     # Validate delivery_user_id if being changed (0 arrives as _CLEAR — skip)
     if body.delivery_user_id is not None and body.delivery_user_id is not _CLEAR:
-        delivery_user = get_or_404(db, User, body.delivery_user_id, "Delivery user not found")
-        if delivery_user.deleted_at is not None:
-            raise HTTPException(status_code=422, detail="The assigned delivery person has already been deleted")
-        if delivery_user.role != UserRole.delivery:
-            raise HTTPException(status_code=422, detail="User is not a delivery person")
+        validate_delivery_target(db, body.delivery_user_id)
+    previous_delivery_user = fam.delivery_user_id
     partial_update(fam, body, exclude={"family_wish"})
     if body.family_wish is not None:
         attach_family_wish(db, fam, body.family_wish)
     db.commit()
     db.refresh(fam)
+    if body.delivery_user_id is not None:
+        new_delivery_user = None if body.delivery_user_id is _CLEAR else body.delivery_user_id
+        if previous_delivery_user != new_delivery_user:
+            logger.info(
+                "Family delivery assignment changed",
+                extra={
+                    "event": "family_delivery_assigned",
+                    "family_id": fam_id,
+                    "from_delivery_user": previous_delivery_user,
+                    "to_delivery_user": new_delivery_user,
+                },
+            )
     logger.info("Admin updated family (id=%s)", fam_id)
     return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, flat_display_id=True))
 

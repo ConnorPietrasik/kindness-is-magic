@@ -310,21 +310,19 @@ export async function markWishPurchasedViaApi(
 }
 
 /**
- * Assign families to a delivery person (admin API — PATCH each family).
+ * Assign families to a delivery person (admin API — one bulk request).
  */
 export async function assignFamiliesToDeliveryViaApi(
   request: APIRequestContext,
   familyIds: number[],
   deliveryUserId: number,
 ): Promise<void> {
-  for (const familyId of familyIds) {
-    const resp = await request.patch(`/api/admin/families/${familyId}`, {
-      data: { delivery_user_id: deliveryUserId },
-    });
-    if (!resp.ok()) {
-      const body = await resp.text();
-      throw new Error(`assignFamiliesToDeliveryViaApi(${familyId}) failed (${resp.status()}): ${body}`);
-    }
+  const resp = await request.post("/api/admin/families/batch-assign-delivery", {
+    data: { family_ids: familyIds, delivery_user_id: deliveryUserId },
+  });
+  if (!resp.ok()) {
+    const body = await resp.text();
+    throw new Error(`assignFamiliesToDeliveryViaApi([${familyIds.join(", ")}]) failed (${resp.status()}): ${body}`);
   }
 }
 

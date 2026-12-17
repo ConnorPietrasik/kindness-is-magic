@@ -75,14 +75,15 @@ test.describe("Admin families — column resize", () => {
     await page.waitForLoadState("networkidle");
     await resetColumnsViaTableSettings(page);
 
-    // Family Name is the second column (after the fixed ID column).
-    const before = await colWidth(page, 1);
+    // Family Name is the third column — after the bulk-selection checkbox
+    // column and the fixed ID column.
+    const before = await colWidth(page, 2);
     await dragHandle(page, 60);
-    await expect.poll(() => colWidth(page, 1)).toBe(before + 60);
+    await expect.poll(() => colWidth(page, 2)).toBe(before + 60);
 
     // The gesture commits on pointer release, so a reload keeps it.
     await page.reload({ waitUntil: "networkidle" });
-    await expect.poll(() => colWidth(page, 1)).toBe(before + 60);
+    await expect.poll(() => colWidth(page, 2)).toBe(before + 60);
 
     await context.close();
   });
@@ -95,15 +96,15 @@ test.describe("Admin families — column resize", () => {
     await page.waitForLoadState("networkidle");
     await resetColumnsViaTableSettings(page);
 
-    const before = await colWidth(page, 1);
+    const before = await colWidth(page, 2);
     await keyboardResizeRight(page);
-    await expect.poll(() => colWidth(page, 1)).toBe(before + 20);
+    await expect.poll(() => colWidth(page, 2)).toBe(before + 20);
 
     // Keyboard resizes persist on the hook's debounce — wait for the write
     // before reloading so the reload can't race it away.
     await page.waitForFunction(() => localStorage.getItem("kim:columnWidths:adminFamilies") !== null);
     await page.reload({ waitUntil: "networkidle" });
-    await expect.poll(() => colWidth(page, 1)).toBe(before + 20);
+    await expect.poll(() => colWidth(page, 2)).toBe(before + 20);
 
     await context.close();
   });
@@ -116,12 +117,12 @@ test.describe("Admin families — column resize", () => {
     await page.waitForLoadState("networkidle");
     await resetColumnsViaTableSettings(page);
 
-    const before = await colWidth(page, 1);
+    const before = await colWidth(page, 2);
     await dragHandle(page, 60);
-    await expect.poll(() => colWidth(page, 1)).toBe(before + 60);
+    await expect.poll(() => colWidth(page, 2)).toBe(before + 60);
 
     await familyNameHandle(page).dblclick();
-    await expect.poll(() => colWidth(page, 1)).toBe(before);
+    await expect.poll(() => colWidth(page, 2)).toBe(before);
 
     await context.close();
   });
@@ -134,16 +135,16 @@ test.describe("Admin families — column resize", () => {
     await page.waitForLoadState("networkidle");
     await resetColumnsViaTableSettings(page);
 
-    const before = await colWidth(page, 1);
+    const before = await colWidth(page, 2);
     await dragHandle(page, 60);
-    await expect.poll(() => colWidth(page, 1)).toBe(before + 60);
+    await expect.poll(() => colWidth(page, 2)).toBe(before + 60);
 
     // The popover counts resized columns, then Reset clears them all.
     await page.getByRole("button", { name: "Table settings" }).click();
     await expect(page.getByText("1 resized")).toBeVisible();
     await page.getByRole("button", { name: "Reset", exact: true }).click();
 
-    await expect.poll(() => colWidth(page, 1)).toBe(before);
+    await expect.poll(() => colWidth(page, 2)).toBe(before);
     // Nothing left to restore → the store is removed, not written as "{}".
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem("kim:columnWidths:adminFamilies")))

@@ -192,6 +192,13 @@ export interface FamilyDetail {
   claim_id: number | null;
 }
 
+/** Payload for assigning one delivery person to many families at once. */
+export interface FamilyBatchAssignDelivery {
+  family_ids: number[];
+  /** The delivery person to assign to, or `0` to unassign (the backend's clear-FK sentinel). */
+  delivery_user_id: number;
+}
+
 /** Family detail returned to family self-service endpoints (no referrer_notes). */
 export interface FamilySelfServiceDetail {
   id: number;

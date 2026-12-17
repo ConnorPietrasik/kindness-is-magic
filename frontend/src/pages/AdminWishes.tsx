@@ -42,6 +42,7 @@ import React, { Fragment, useCallback, useEffect, useMemo, useState } from "reac
 import { Link, useNavigate } from "react-router-dom";
 import { ActionsDropdown } from "../components/ActionsDropdown";
 import { ApprovalBadge } from "../components/ApprovalBadge";
+import { BatchAssignDialog } from "../components/BatchAssignDialog";
 import { BatchMarkReceivedDialog } from "../components/BatchMarkReceivedDialog";
 import { BulkActionsBar } from "../components/BulkActionsBar";
 import { Button } from "../components/Button";
@@ -298,7 +299,6 @@ export default function AdminWishes() {
   const [unmarkId, setUnmarkId] = useState<number | null>(null);
   const [batchAssignOpen, setBatchAssignOpen] = useState(false);
   const [batchMarkReceivedOpen, setBatchMarkReceivedOpen] = useState(false);
-  const [assignUserId, setAssignUserId] = useState<number | null>(null);
   // Confirm gates for overwriting an existing assignment — set when
   // batch-assign / unassign / an edit-form assignee change would replace or
   // clear someone's assignee; the mutation only fires after the admin
@@ -639,7 +639,6 @@ export default function AdminWishes() {
       queryClient.invalidateQueries({ queryKey: adminWishCards });
       setSelectedIds(new Set());
       setBatchAssignOpen(false);
-      setAssignUserId(null);
       setPendingAssign(null);
       setPendingUnassign(null);
       const verb = payload.assigned_to_id === 0 ? "unassigned" : "assigned";
@@ -713,11 +712,14 @@ export default function AdminWishes() {
     });
   }, []);
 
-  // Reset selection on page/filter change
-  // biome-ignore lint/correctness/useExhaustiveDependencies: listParams drives re-fetch; selection must reset when it changes
+  // Selection belongs to the rows on screen, so it resets when they change.
+  // `columns` is excluded: it decides which fields come back, not which rows.
+  const rowSetKey = useMemo(() => JSON.stringify({ ...listParams, columns: undefined }), [listParams]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rowSetKey tracks the fetched rows; selection must reset when they change
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [listParams]);
+  }, [rowSetKey]);
 
   const pageInfo = useMemo(
     () => getPaginationInfo(listData?.total ?? 0, pagination.page, pagination.pageSize),
@@ -1286,13 +1288,15 @@ export default function AdminWishes() {
           {/* Batch-assign dialog */}
           <BatchAssignDialog
             open={batchAssignOpen}
-            selectedCount={selectedIds.size}
-            users={users}
-            assignedToId={assignUserId}
-            onAssignToChange={setAssignUserId}
-            onSubmit={() => {
-              if (assignUserId == null) return;
-              const payload: WishBatchAssign = { wish_ids: Array.from(selectedIds), assigned_to_id: assignUserId };
+            label="Assign to"
+            count={selectedIds.size}
+            itemOne="wish"
+            itemMany="wishes"
+            options={users.map((u) => ({ id: u.id, label: u.display_name }))}
+            optionsLoading={usersLoading}
+            unassignLabel="Unassigned"
+            onSubmit={(userId) => {
+              const payload: WishBatchAssign = { wish_ids: Array.from(selectedIds), assigned_to_id: userId };
               // Any selected wish holding a different assignee would be
               // overwritten (or cleared, when unassigning) — confirm first.
               // The count is snapshotted so the dialog wording can't drift
@@ -1304,10 +1308,7 @@ export default function AdminWishes() {
               }
               batchAssignMut.mutate(payload);
             }}
-            onCancel={() => {
-              setBatchAssignOpen(false);
-              setAssignUserId(null);
-            }}
+            onCancel={() => setBatchAssignOpen(false)}
             loading={batchAssignMut.isPending}
           />
 
@@ -1517,81 +1518,6 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
         </div>
       </form>
     </Card>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* BatchAssignDialog                                                   */
-/* ------------------------------------------------------------------ */
-
-interface BatchAssignDialogProps {
-  open: boolean;
-  selectedCount: number;
-  users: UserDropdownItem[];
-  assignedToId: number | null;
-  onAssignToChange: (id: number | null) => void;
-  onSubmit: () => void;
-  onCancel: () => void;
-  loading: boolean;
-}
-
-function BatchAssignDialog({
-  open,
-  selectedCount,
-  users,
-  assignedToId,
-  onAssignToChange,
-  onSubmit,
-  onCancel,
-  loading,
-}: BatchAssignDialogProps) {
-  if (!open) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
-      <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-2xl">
-        <p className="mb-4 text-sm font-semibold text-gray-700">
-          Assign{" "}
-          <strong>
-            {selectedCount} wish{selectedCount > 1 ? "es" : ""}
-          </strong>
-        </p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSubmit();
-          }}
-          className="space-y-3"
-        >
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">Assign to</label>
-            <select
-              value={assignedToId ?? ""}
-              onChange={(e) => onAssignToChange(e.target.value === "" ? null : parseInt(e.target.value, 10))}
-              required
-              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              <option value="">Select…</option>
-              <option value="0">Unassigned</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.display_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex gap-3 pt-1">
-            <Button type="submit" className="flex-1" loading={loading} disabled={assignedToId == null}>
-              {loading ? "Assigning…" : "Assign"}
-            </Button>
-            <Button type="button" variant="secondary" className="flex-1" onClick={onCancel}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
   );
 }
 

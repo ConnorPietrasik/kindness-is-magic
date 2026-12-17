@@ -283,12 +283,19 @@ def delete_referrer(
     # Cascade to the referrer's active user account(s) (a referrer can have
     # several; already-deleted users keep their original deleted_at).
     user_ids = [uid for (uid,) in db.query(User.id).filter(User.referrer_id == ref_id, User.deleted_at.is_(None)).all()]
+    unassigned_delivery_families: list[tuple[int, int]] = []
     unassigned_wish_ids = []
     if user_ids:
         db.query(User).filter(User.id.in_(user_ids)).update({User.deleted_at: now}, synchronize_session=False)
         # Invalidate all refresh tokens (force re-login on all devices), so a
         # later restore cannot silently re-activate pre-disable sessions.
         db.query(RefreshToken).filter(RefreshToken.user_id.in_(user_ids)).delete(synchronize_session="fetch")
+        # Capture the affected families (and who held each) before clearing —
+        # the audit lines below need the from-assignee.
+        unassigned_delivery_families = [
+            (fam_id, from_user)
+            for (fam_id, from_user) in db.query(Family.id, Family.delivery_user_id).filter(Family.delivery_user_id.in_(user_ids)).all()
+        ]
         db.query(Family).filter(Family.delivery_user_id.in_(user_ids)).update({Family.delivery_user_id: None}, synchronize_session=False)
         # Capture the affected wish ids first so the bulk unassignment is
         # auditable, then clear them.
@@ -297,6 +304,17 @@ def delete_referrer(
 
     db.commit()
     logger.info("Admin soft-deleted referrer '%s' (id=%s, users disabled=%d)", ref.name, ref_id, len(user_ids))
+    for fam_id, from_user in unassigned_delivery_families:
+        logger.info(
+            "Family delivery assignment changed",
+            extra={
+                "event": "family_delivery_assigned",
+                "family_id": fam_id,
+                "from_delivery_user": from_user,
+                "to_delivery_user": None,
+                "reason": "referrer_deleted",
+            },
+        )
     if unassigned_wish_ids:
         logger.info(
             "Wish assignments cleared",

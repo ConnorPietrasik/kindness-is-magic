@@ -326,6 +326,14 @@ describe("admin family API functions", () => {
     expect(mockAxiosInstance.delete).toHaveBeenCalledWith("/api/admin/families/3");
   });
 
+  it("adminBatchAssignFamilyDelivery — POST /api/admin/families/batch-assign-delivery", async () => {
+    const body = { family_ids: [1, 2, 3], delivery_user_id: 5 };
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { assigned_count: 3 } });
+    const result = await apiModule.adminBatchAssignFamilyDelivery(body);
+    expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/admin/families/batch-assign-delivery", body);
+    expect(result).toEqual({ assigned_count: 3 });
+  });
+
   it("adminGetFamiliesDropdown — GET /api/admin/families/dropdown", async () => {
     mockAxiosInstance.get.mockResolvedValueOnce({ data: [{ id: 1, family_name: "The Smiths" }] });
     const result = await apiModule.adminGetFamiliesDropdown();

@@ -754,11 +754,14 @@ export function AssignedGiftsView<
     });
   }, []);
 
-  // Reset selection on page/filter change
-  // biome-ignore lint/correctness/useExhaustiveDependencies: listParams drives re-fetch; selection must reset when it changes
+  // Selection belongs to the rows on screen, so it resets when they change.
+  // `columns` is excluded: it decides which fields come back, not which rows.
+  const rowSetKey = useMemo(() => JSON.stringify({ ...listParams, columns: undefined }), [listParams]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rowSetKey tracks the fetched rows; selection must reset when they change
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [listParams]);
+  }, [rowSetKey]);
 
   const pageInfo = useMemo(
     () => getPaginationInfo(listData?.total ?? 0, pagination.page, pagination.pageSize),

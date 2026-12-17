@@ -182,7 +182,13 @@ export default function HelpAdmin() {
                   <strong>Manage</strong> opens the family's people and wishes.
                 </li>
                 <li>
-                  <strong>Edit</strong> updates the family profile (name, contact, address, phone, bio, family wish).
+                  <strong>Edit</strong> updates the family profile (name, contact, address, phone, bio, family wish) and its{" "}
+                  <strong>Delivery Person</strong> select.
+                </li>
+                <li>
+                  Check several rows and use <strong>Assign delivery person</strong> in the bulk actions bar to hand a whole selection to
+                  one driver in a single step — pick <strong>No delivery person assigned</strong> there to take the driver back off all of
+                  them. One driver can cover many families. The Delivery column is hidden by default; the Table settings menu shows it.
                 </li>
                 <li>
                   The overflow menu (three dots) holds send email, view the packing and delivery slips, unapprove, fully approve, and
@@ -374,7 +380,7 @@ export default function HelpAdmin() {
               <p>
                 Delivery slips are print-ready cards with each family's display ID, family name, address, contact, and phone. The scope bar
                 at the top picks who the slips are for: everyone, all assigned families, one specific delivery person, or the unassigned
-                families.
+                families. Assigning the families to that person happens on Manage Families — see Families above.
               </p>
             </>
           ),

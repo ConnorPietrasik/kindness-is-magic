@@ -10,7 +10,7 @@
  */
 import { test, expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-import { deleteFamilyViaApi, loginViaApi } from "../helpers/api";
+import { createFamilyViaApi, deleteFamilyViaApi, deleteUserViaApi, listReferrersViaApi, loginViaApi } from "../helpers/api";
 import { findRowInTable } from "../helpers/assertions";
 
 /** Open the kebab-menu dropdown and click a menu item by label. */
@@ -327,6 +327,119 @@ test.describe.serial("Admin Family Lifecycle — fully approve", () => {
     /* After approval the button is gone and the View wish list link appears */
     await expect(approveButton).toBeHidden();
     await expect(page.getByRole("link", { name: "View wish list" })).toBeVisible();
+
+    await context.close();
+  });
+});
+
+// ── Bulk delivery assignment (families created via API) ────────────────────
+
+const BULK_DELIVERY_SUFFIX = Math.random().toString(36).slice(2, 8);
+// Both names share the searchable prefix below — the list search is a plain
+// substring match, so one term narrows the table to exactly these two rows.
+const BULK_FAMILY_A = `E2E Bulk ${BULK_DELIVERY_SUFFIX} A`;
+const BULK_FAMILY_B = `E2E Bulk ${BULK_DELIVERY_SUFFIX} B`;
+// This spec's own driver, so the picker has a known option instead of whatever the CSV seeded.
+const BULK_DRIVER_EMAIL = `bulk-driver-${BULK_DELIVERY_SUFFIX}@example.com`;
+const PASSWORD = "Password123!";
+let bulkFamilyIds: number[] = [];
+let bulkDeliveryUserId: number | null = null;
+
+test.describe.serial("Admin Family Lifecycle — bulk delivery assignment", () => {
+  test.afterAll(async ({ request }) => {
+    if (bulkFamilyIds.length > 0 || bulkDeliveryUserId != null) {
+      const authed = await loginViaApi(request);
+      for (const id of bulkFamilyIds) await deleteFamilyViaApi(authed, id);
+      if (bulkDeliveryUserId != null) await deleteUserViaApi(authed, bulkDeliveryUserId);
+      await authed.dispose();
+    }
+  });
+
+  test("admin assigns several families to one delivery person, then clears them", async ({ browser, request }) => {
+    const api = await loginViaApi(request);
+    const { referrers } = await listReferrersViaApi(api);
+
+    const userResp = await api.post("/api/admin/users", {
+      data: {
+        email: BULK_DRIVER_EMAIL,
+        password: PASSWORD,
+        role: "delivery",
+        display_name: `Bulk Driver ${BULK_DELIVERY_SUFFIX}`,
+      },
+    });
+    if (!userResp.ok()) {
+      throw new Error(`delivery user creation failed (${userResp.status()}): ${await userResp.text()}`);
+    }
+    bulkDeliveryUserId = ((await userResp.json()) as { id: number }).id;
+    const deliveryUserId = bulkDeliveryUserId;
+
+    for (const familyName of [BULK_FAMILY_A, BULK_FAMILY_B]) {
+      const { familyId } = await createFamilyViaApi(api, referrers[0]!.id, {
+        familyName,
+        familyWish: "Bulk wish",
+        contactName: "Bulk Contact",
+        phoneNumber: "5551234567",
+        address: "none",
+      });
+      bulkFamilyIds.push(familyId);
+    }
+    await api.dispose();
+
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    /* One search term matches both families (shared prefix), so the selection is two rows */
+    await page.goto("/admin/families");
+    await page.getByLabel("Search families and people").fill(`E2E Bulk ${BULK_DELIVERY_SUFFIX}`);
+    const rowA = page.getByRole("row").filter({ hasText: BULK_FAMILY_A });
+    const rowB = page.getByRole("row").filter({ hasText: BULK_FAMILY_B });
+    await expect(rowA.first()).toBeVisible({ timeout: 15_000 });
+    await expect(rowB.first()).toBeVisible({ timeout: 15_000 });
+
+    /* Check both rows and assign them in one request */
+    await page.getByRole("checkbox", { name: `Select ${BULK_FAMILY_A}` }).check();
+    await page.getByRole("checkbox", { name: `Select ${BULK_FAMILY_B}` }).check();
+    await page.getByRole("button", { name: "Assign delivery person (2)" }).click();
+
+    await expect(page.getByRole("dialog")).toContainText("Assign 2 families");
+    await page.getByLabel("Delivery person").selectOption(String(deliveryUserId));
+    // Scoped to the dialog — the bulk bar's button also starts with "Assign"
+    await page.getByRole("dialog").getByRole("button", { name: "Assign", exact: true }).click();
+
+    await expect(page.getByText("2 families assigned")).toBeVisible({ timeout: 10_000 });
+
+    /* The slips page is the read-back: both families now sit under this person */
+    await page.goto("/admin/delivery-slips");
+    await page.getByLabel("Scope").selectOption("specific");
+    await page.getByLabel("Delivery person").selectOption(String(deliveryUserId));
+    await expect(page.locator(".delivery-slip-card").filter({ hasText: BULK_FAMILY_A })).toHaveCount(1, {
+      timeout: 10_000,
+    });
+    await expect(page.locator(".delivery-slip-card").filter({ hasText: BULK_FAMILY_B })).toHaveCount(1);
+
+    /* Clearing the selection unassigns both — the same dialog, value 0 */
+    await page.goto("/admin/families");
+    await page.getByLabel("Search families and people").fill(`E2E Bulk ${BULK_DELIVERY_SUFFIX}`);
+    await expect(rowA.first()).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("checkbox", { name: `Select ${BULK_FAMILY_A}` }).check();
+    await page.getByRole("checkbox", { name: `Select ${BULK_FAMILY_B}` }).check();
+    await page.getByRole("button", { name: "Assign delivery person (2)" }).click();
+    await page.getByLabel("Delivery person").selectOption("0");
+    await page.getByRole("dialog").getByRole("button", { name: "Unassign", exact: true }).click();
+
+    /* Both families sit on that driver, so clearing them is an overwrite — it confirms */
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("2 of 2 selected families are assigned and will be unassigned.");
+    await confirm.getByRole("button", { name: "Yes, unassign" }).click();
+
+    await expect(page.getByText("Delivery person cleared for 2 families")).toBeVisible({ timeout: 10_000 });
+
+    await page.goto("/admin/delivery-slips");
+    await page.getByLabel("Scope").selectOption("specific");
+    await page.getByLabel("Delivery person").selectOption(String(deliveryUserId));
+    await expect(page.locator(".delivery-slip-card").filter({ hasText: BULK_FAMILY_A })).toHaveCount(0, {
+      timeout: 10_000,
+    });
 
     await context.close();
   });

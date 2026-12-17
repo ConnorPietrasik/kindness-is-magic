@@ -50,8 +50,9 @@ export interface FamilyTableRowProps {
  * Renders the `<Td>` cells for a family row in the order of `visibleColumns`,
  * so every admin family table renders identical columns from a shared cell map.
  * The surrounding `<Tr>` (with the approval-status row highlight from
- * `getApprovalStatusRowClass`), the header, and any expanded edit row stay with
- * the page/table that owns them.
+ * `getApprovalStatusRowClass`), any leading cells the page adds ahead of these
+ * (the Manage Families selection checkbox), the header, and any expanded edit
+ * row stay with the page/table that owns them.
  */
 export function FamilyTableRow({
   family: f,

@@ -57,6 +57,7 @@ import type {
   EmailPreferenceListResponse,
   EmailTemplateListResponse,
   EmailUnsubscribesListParams,
+  FamilyBatchAssignDelivery,
   FamilyClaimDetail,
   FamilyClaimSummary,
   FamilyClaimUpdate,
@@ -378,6 +379,11 @@ export function adminCreateFamily(data: FamilyPayload): Promise<FamilyDetail> {
 
 export function adminUpdateFamily(id: number, data: FamilyPayload): Promise<FamilyDetail> {
   return apiPatch(`/api/admin/families/${id}`, data);
+}
+
+/** Assign one delivery person to many families at once (`delivery_user_id: 0` unassigns). */
+export function adminBatchAssignFamilyDelivery(payload: FamilyBatchAssignDelivery): Promise<{ assigned_count: number }> {
+  return apiPost("/api/admin/families/batch-assign-delivery", payload);
 }
 
 export function adminDeleteFamily(id: number): Promise<void> {

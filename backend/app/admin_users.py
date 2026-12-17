@@ -464,7 +464,9 @@ def delete_user(
     db.query(RefreshToken).filter(
         RefreshToken.user_id == user_id,
     ).delete(synchronize_session="fetch")
-    # Unassign delivery families so they are not orphaned
+    # Unassign delivery families so they are not orphaned — capture the
+    # affected ids first so each cleared assignment is auditable.
+    unassigned_delivery_family_ids = [fam_id for (fam_id,) in db.query(Family.id).filter(Family.delivery_user_id == user_id).all()]
     db.query(Family).filter(Family.delivery_user_id == user_id).update({Family.delivery_user_id: None}, synchronize_session=False)
     # Unassign purchaser wishes so they are not orphaned — capture the
     # affected ids first so the bulk unassignment is auditable.
@@ -472,6 +474,17 @@ def delete_user(
     db.query(Wish).filter(Wish.assigned_to_id == user_id).update({Wish.assigned_to_id: None}, synchronize_session=False)
     db.commit()
     logger.info("Admin soft-deleted user (id=%s)", user_id)
+    for fam_id in unassigned_delivery_family_ids:
+        logger.info(
+            "Family delivery assignment changed",
+            extra={
+                "event": "family_delivery_assigned",
+                "family_id": fam_id,
+                "from_delivery_user": user_id,
+                "to_delivery_user": None,
+                "reason": "user_deleted",
+            },
+        )
     if unassigned_wish_ids:
         logger.info(
             "Wish assignments cleared",

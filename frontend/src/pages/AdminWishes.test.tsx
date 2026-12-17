@@ -1042,7 +1042,8 @@ describe("AdminWishes", () => {
 
     const batchDialog = (await screen.findByText("1 wish")).closest<HTMLElement>(".fixed.inset-0.z-50")!;
     await user.selectOptions(within(batchDialog).getByRole("combobox"), "0");
-    await user.click(within(batchDialog).getByRole("button", { name: "Assign" }));
+    // The clear option flips the button to "Unassign"
+    await user.click(within(batchDialog).getByRole("button", { name: "Unassign" }));
 
     // Confirm gate — clearing wording and the "Yes, unassign" label
     const confirm = await screen.findByRole("alertdialog");
@@ -1105,6 +1106,30 @@ describe("AdminWishes", () => {
     // Click again to deselect all
     await user.click(selectAllCheckbox);
     expect(screen.getByText("Batch assign (0)")).toBeInTheDocument();
+  });
+
+  it("keeps the selection when the column set changes", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByLabelText("Select all wishes on this page"));
+
+    // Showing another column changes what the list asks for, not which rows it
+    // returns — the selection has to survive the trip.
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
+    const menu = screen.getByTestId("table-settings-menu");
+    await user.click(within(menu).getByRole("checkbox", { name: "Received At" }));
+    await user.click(within(menu).getByRole("button", { name: "Apply" }));
+
+    expect(screen.getByLabelText("Select all wishes on this page")).toBeChecked();
+    expect(screen.getByText("Batch assign (2)")).toBeInTheDocument();
   });
 
   it("prints a single wish card from the row menu", async () => {

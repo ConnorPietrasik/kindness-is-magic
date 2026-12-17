@@ -681,6 +681,220 @@ describe("AdminFamilies", () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Bulk delivery assignment                                            */
+/* ------------------------------------------------------------------ */
+
+describe("AdminFamilies — bulk delivery assignment", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    cleanup();
+    localStorage.clear();
+  });
+
+  /** Renders the page with the list loaded. */
+  async function renderWithFamilies() {
+    mockListApis();
+    wrap(<AdminFamilies />);
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+  }
+
+  /** A row's checkbox — the select-all lives under its own label. */
+  const rowCheckbox = (name: string) => screen.getByRole("checkbox", { name: `Select ${name}` });
+  const selectAll = () => screen.getByRole("checkbox", { name: "Select all families on this page" });
+
+  /** One family already on a driver — the overwrite gates. */
+  async function renderWithAssignedFamily() {
+    vi.spyOn(api, "adminListFamilies").mockResolvedValue({
+      ...mockListResponse,
+      families: [makeFamily({ id: 1, family_name: "The Johnsons", delivery_user_id: 7, delivery_user_name: "Delivery Dan" })],
+    });
+    vi.spyOn(api, "adminListDeletedFamilies").mockResolvedValue(mockDeletedResponse);
+    vi.spyOn(api, "adminGetReferrersDropdown").mockResolvedValue([mockReferrer]);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockDeliveryUser, { id: 9, display_name: "Driver Dee" }]);
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+  }
+
+  it("assigns the checked families in one request", async () => {
+    const user = userEvent.setup();
+    const batchSpy = vi.spyOn(api, "adminBatchAssignFamilyDelivery").mockResolvedValue({ assigned_count: 2 });
+    await renderWithFamilies();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(rowCheckbox("The Smiths"));
+    expect(screen.getByRole("button", { name: "Assign delivery person (2)" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Assign delivery person (2)" }));
+    await user.selectOptions(screen.getByLabelText("Delivery Person"), "7");
+    await user.click(screen.getByRole("button", { name: "Assign" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith({ family_ids: [1, 2], delivery_user_id: 7 });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("2 families assigned")).toBeInTheDocument();
+    });
+    // The selection is spent — the bulk bar reads empty again
+    expect(screen.getByText("Nothing selected")).toBeInTheDocument();
+  });
+
+  it("select-all checks every family on the page, and again unchecks them", async () => {
+    const user = userEvent.setup();
+    await renderWithFamilies();
+
+    await user.click(selectAll());
+    expect(rowCheckbox("The Johnsons")).toBeChecked();
+    expect(rowCheckbox("The Smiths")).toBeChecked();
+    expect(screen.getByRole("button", { name: "Assign delivery person (2)" })).toBeEnabled();
+
+    await user.click(selectAll());
+    expect(rowCheckbox("The Johnsons")).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Assign delivery person (0)" })).toBeDisabled();
+  });
+
+  it("clearing the selection unassigns", async () => {
+    const user = userEvent.setup();
+    const batchSpy = vi.spyOn(api, "adminBatchAssignFamilyDelivery").mockResolvedValue({ assigned_count: 1 });
+    await renderWithFamilies();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Assign delivery person (1)" }));
+    await user.selectOptions(screen.getByLabelText("Delivery Person"), "0");
+    await user.click(screen.getByRole("button", { name: "Unassign" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith({ family_ids: [1], delivery_user_id: 0 });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Delivery person cleared for 1 family")).toBeInTheDocument();
+    });
+  });
+
+  it("hides the checkboxes on the deleted tab", async () => {
+    const user = userEvent.setup();
+    await renderWithFamilies();
+
+    await user.click(screen.getByRole("tab", { name: "Deleted" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("The Gones")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("checkbox", { name: "Select all families on this page" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Bulk actions")).not.toBeInTheDocument();
+  });
+
+  it("still offers unassign when no delivery accounts exist", async () => {
+    const user = userEvent.setup();
+    // No delivery users in the dropdown → nothing to assign, but clearing a
+    // stale assignment must stay reachable (the backend takes 0 with no target).
+    vi.spyOn(api, "adminListFamilies").mockResolvedValue(mockListResponse);
+    vi.spyOn(api, "adminListDeletedFamilies").mockResolvedValue(mockDeletedResponse);
+    vi.spyOn(api, "adminGetReferrersDropdown").mockResolvedValue([mockReferrer]);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([]);
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Assign delivery person (1)" }));
+
+    const select = screen.getByLabelText("Delivery Person") as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["Select…", "No delivery person assigned"]);
+  });
+
+  it("holds the picker until the delivery accounts arrive", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListFamilies").mockResolvedValue(mockListResponse);
+    vi.spyOn(api, "adminListDeletedFamilies").mockResolvedValue(mockDeletedResponse);
+    vi.spyOn(api, "adminGetReferrersDropdown").mockResolvedValue([mockReferrer]);
+    // Never resolves, so the dialog stays in its loading state.
+    vi.spyOn(api, "adminGetUsersDropdown").mockReturnValue(new Promise(() => {}));
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Assign delivery person (1)" }));
+
+    // Half the options would read as "this driver has nothing to assign to".
+    expect(screen.queryByLabelText("Delivery Person")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Assign" })).toBeDisabled();
+  });
+
+  it("keeps the selection when the column set changes", async () => {
+    const user = userEvent.setup();
+    await renderWithFamilies();
+
+    await user.click(rowCheckbox("The Johnsons"));
+
+    // Showing the Delivery column changes what the list asks for, not which
+    // rows it returns — the help text sends admins here to see the result of
+    // an assignment, so the selection has to survive the trip.
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
+    await user.click(screen.getByRole("checkbox", { name: "Delivery" }));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(rowCheckbox("The Johnsons")).toBeChecked();
+    expect(screen.getByRole("button", { name: "Assign delivery person (1)" })).toBeEnabled();
+  });
+
+  it("confirms before moving a family off the driver it already has", async () => {
+    const user = userEvent.setup();
+    const batchSpy = vi.spyOn(api, "adminBatchAssignFamilyDelivery").mockResolvedValue({ assigned_count: 1 });
+    await renderWithAssignedFamily();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Assign delivery person (1)" }));
+    await user.selectOptions(screen.getByLabelText("Delivery Person"), "9");
+    await user.click(screen.getByRole("button", { name: "Assign" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText("Some of these families are already assigned")).toBeInTheDocument();
+    expect(confirm).toHaveTextContent("1 of 1 selected family is assigned to someone else and will be re-assigned.");
+    expect(batchSpy).not.toHaveBeenCalled();
+
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(batchSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Assign" }));
+    const reopened = await screen.findByRole("alertdialog");
+    await user.click(within(reopened).getByRole("button", { name: "Yes, assign" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith({ family_ids: [1], delivery_user_id: 9 });
+    });
+  });
+
+  it("confirms with the unassign wording when clearing a driver", async () => {
+    const user = userEvent.setup();
+    const batchSpy = vi.spyOn(api, "adminBatchAssignFamilyDelivery").mockResolvedValue({ assigned_count: 1 });
+    await renderWithAssignedFamily();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Assign delivery person (1)" }));
+    await user.selectOptions(screen.getByLabelText("Delivery Person"), "0");
+    await user.click(screen.getByRole("button", { name: "Unassign" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm).toHaveTextContent("1 of 1 selected family is assigned and will be unassigned.");
+    await user.click(within(confirm).getByRole("button", { name: "Yes, unassign" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith({ family_ids: [1], delivery_user_id: 0 });
+    });
+  });
+});
+
+/* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
 /* ------------------------------------------------------------------ */
 

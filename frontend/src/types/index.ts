@@ -92,6 +92,7 @@ export type {
   EmailTemplateAudience,
   EmailTemplateExample,
   EmailTemplateListResponse,
+  FamilyBatchAssignDelivery,
   FamilyClaimCreate,
   FamilyClaimDetail,
   FamilyClaimSummary,

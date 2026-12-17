@@ -312,6 +312,27 @@ describe("AdminAssignedGifts", () => {
     expect(screen.getByLabelText("Select all wishes on this page")).not.toBeChecked();
   });
 
+  it("keeps the selection when the column set changes", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
+
+    renderPage();
+    await screen.findByText("Coat");
+
+    await user.click(screen.getByLabelText("Select all wishes on this page"));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+
+    // Showing another column changes what the list asks for, not which rows it
+    // returns — the selection has to survive the trip.
+    await user.click(screen.getByRole("button", { name: "Table settings" }));
+    const menu = screen.getByTestId("table-settings-menu");
+    await user.click(within(menu).getByRole("checkbox", { name: "Received At" }));
+    await user.click(within(menu).getByRole("button", { name: "Apply" }));
+
+    expect(screen.getByLabelText("Select all wishes on this page")).toBeChecked();
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+  });
+
   it("batch marks selected wishes through the dialog", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));

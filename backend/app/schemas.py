@@ -1212,6 +1212,19 @@ class AdminFamilyUpdate(FamilyUpdate):
     cash_only: Optional[bool] = None
 
 
+class FamilyBatchAssignDelivery(BaseModel):
+    """Assign one delivery person to many families at once.
+
+    Set *delivery_user_id* to ``0`` to unassign the selected families.
+    Mirrors ``WishBatchAssign``: a plain int, since ``0`` is the unassign
+    sentinel here rather than the partial-update ``_CLEAR`` machinery the
+    PATCH schemas use.
+    """
+
+    family_ids: list[int] = Field(..., min_length=1)
+    delivery_user_id: int
+
+
 class FamilyDetail(BaseModel):
     id: int
     referrer_id: int | None

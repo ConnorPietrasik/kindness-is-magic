@@ -1,15 +1,20 @@
 /**
  * Admin — Manage Families
  *
- * List, create, edit, delete families.
+ * List, create, edit, delete families, and hand a selection of them to one
+ * delivery person in a single request.
  * Uses useCrudManager for data fetching and mutations.
  * Separate "Deleted" tab calls the /deleted endpoint.
  */
 
-import React, { useMemo, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AdminEmailComposer } from "../components/AdminEmailComposer";
+import { BatchAssignDialog } from "../components/BatchAssignDialog";
+import { BulkActionsBar } from "../components/BulkActionsBar";
 import { Button } from "../components/Button";
+import { Checkbox } from "../components/Checkbox";
 import { ColumnHeader } from "../components/ColumnHeader";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CrudTabs } from "../components/CrudTabs";
@@ -25,8 +30,9 @@ import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
 import { ResizeTh } from "../components/ResizeTh";
 import { PageSpinner, Spinner } from "../components/Spinner";
-import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
+import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
 import { FilterField, FilterGroup, FilterHint, TableToolbar, ViewControls } from "../components/TableToolbar";
+import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
 import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
@@ -40,6 +46,7 @@ import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { useTableWidth } from "../hooks/useTableWidth";
 import { useWishLockActions } from "../hooks/useWishLockActions";
 import {
+  adminBatchAssignFamilyDelivery,
   adminCreateFamily,
   adminDeleteFamily,
   adminGetFamily,
@@ -67,10 +74,12 @@ import {
 } from "../lib/queryKeys";
 import { route } from "../lib/routes";
 import { getApprovalStatusRowClass, normalizeUpdatePayload, parseNonNegativeInt, sanitizeNonNegativeInt } from "../lib/utils";
-import type { AdminFamiliesListParams, FamilyDetail, FamilyPayload, FilterSelectOption } from "../types";
+import type { AdminFamiliesListParams, FamilyBatchAssignDelivery, FamilyDetail, FamilyPayload, FilterSelectOption } from "../types";
 
 /** Default widths for fixed columns outside the toggleable registry. */
 const STATIC_COLUMN_WIDTHS = { actions: 230 };
+/** Not registered with `useColumnWidths` — the column has no resize handle. */
+const SELECTION_COLUMN_WIDTH = 34;
 
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
@@ -167,6 +176,15 @@ export default function AdminFamilies() {
   // Row whose "Send email" action was chosen (drives the page-level composer)
   const [sendEmailFamily, setSendEmailFamily] = useState<FamilyDetail | null>(null);
   const pendingPayload = useRef<FamilyPayload | null>(null);
+  // Active-tab row selection for the bulk delivery assignment
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchDeliveryOpen, setBatchDeliveryOpen] = useState(false);
+  // Snapshot of the pending bulk assignment when it would replace or clear a
+  // driver the selected families already have — the mutation only fires after
+  // the admin confirms.
+  const [pendingAssign, setPendingAssign] = useState<{ payload: FamilyBatchAssignDelivery; overwriteCount: number } | null>(null);
+  const queryClient = useQueryClient();
+  const toast = useToast();
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminFamilies");
@@ -259,6 +277,15 @@ export default function AdminFamilies() {
       view.newestFirst,
     ]
   );
+
+  // Selection belongs to the rows on screen, so it resets when they change.
+  // `columns` is excluded: it decides which fields come back, not which rows.
+  const rowSetKey = useMemo(() => JSON.stringify({ ...listParams, columns: undefined }), [listParams]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rowSetKey tracks the fetched rows; selection must reset when they change
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [rowSetKey]);
 
   const {
     listData,
@@ -356,6 +383,53 @@ export default function AdminFamilies() {
 
   const families = listData?.families ?? [];
 
+  function toggleSelect(id: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds((prev) =>
+      families.length > 0 && families.every((f) => prev.has(f.id)) ? new Set<number>() : new Set(families.map((f) => f.id))
+    );
+  }
+
+  /** How many of `familyIds` sit with a driver other than `targetId` — the count the bulk assign would overwrite (or clear, for target 0). */
+  const overwritingAssignees = (familyIds: number[], targetId: number): number => {
+    const ids = new Set(familyIds);
+    return families.filter((f) => ids.has(f.id) && f.delivery_user_id != null && f.delivery_user_id !== targetId).length;
+  };
+
+  // Bulk delivery assignment — one request for the whole selection (0 unassigns).
+  // The slips page filters by assigned/unassigned scope, so it refetches with the list.
+  const batchDeliveryMut = useMutation({
+    mutationFn: (payload: FamilyBatchAssignDelivery) => adminBatchAssignFamilyDelivery(payload),
+    onSuccess: (data, payload) => {
+      queryClient.invalidateQueries({ queryKey: adminFamilies });
+      queryClient.invalidateQueries({ queryKey: adminDeletedFamilies });
+      queryClient.invalidateQueries({ queryKey: adminDeliverySlips });
+      // The referrer-scoped families tables can show the Delivery column too.
+      queryClient.invalidateQueries({ queryKey: adminReferrerFamiliesAll });
+      setSelectedIds(new Set());
+      setBatchDeliveryOpen(false);
+      setPendingAssign(null);
+      const cleared = payload.delivery_user_id === 0;
+      const count = data.assigned_count;
+      toast.success(
+        cleared
+          ? `Delivery person cleared for ${count} famil${count > 1 ? "ies" : "y"}`
+          : `${count} famil${count > 1 ? "ies" : "y"} assigned`
+      );
+    },
+  });
+
   // Look up the row the action came from (the prefill + context label need its
   // contact_email / display fields, not just the id)
   function handleSendEmail(id: number) {
@@ -443,6 +517,12 @@ export default function AdminFamilies() {
   };
   const familyLabels: Record<string, string> = columnLabels(defs);
 
+  // The checkbox column exists only on the active tab — deleted families have
+  // nothing to assign. Everything that counts cells (the width template and the
+  // rows' colspans) follows it.
+  const showSelection = !isDeletedView;
+  const columnCount = displayColumns.length + 1 + (showSelection ? 1 : 0);
+
   return (
     <div className="min-h-screen bg-slate-50">
       <HeaderBar />
@@ -456,7 +536,15 @@ export default function AdminFamilies() {
           </div>
 
           {/* Tabs */}
-          <CrudTabs viewTab={viewTab} onChange={handleTabChange} />
+          <CrudTabs
+            viewTab={viewTab}
+            onChange={(tab) => {
+              // Selections belong to the tab they were made on — carrying them
+              // across would hand the bulk request another tab's rows.
+              setSelectedIds(new Set());
+              handleTabChange(tab);
+            }}
+          />
 
           {/* Filters + view controls (deleted tab: escape hatch above, no cluster) */}
           <TableToolbar
@@ -573,9 +661,34 @@ export default function AdminFamilies() {
               />
             )}
 
+            {/* Bulk actions — active tab only */}
+            {showSelection && (
+              <BulkActionsBar count={selectedIds.size} onClear={() => setSelectedIds(new Set())}>
+                <Button onClick={() => setBatchDeliveryOpen(true)} disabled={selectedIds.size === 0 || batchDeliveryMut.isPending}>
+                  Assign delivery person ({selectedIds.size})
+                </Button>
+              </BulkActionsBar>
+            )}
+
             {/* Table — always rendered so column headers / filters stay visible */}
-            <Table columns={displayColumns.map((key) => widthFor(key)).concat(widthFor("actions"))} fit={fitColumns}>
+            <Table
+              columns={[
+                ...(showSelection ? [SELECTION_COLUMN_WIDTH] : []),
+                ...displayColumns.map((key) => widthFor(key)),
+                widthFor("actions"),
+              ]}
+              fit={fitColumns}
+            >
               <TableHead>
+                {showSelection && (
+                  <Th bare>
+                    <Checkbox
+                      checked={families.length > 0 && families.every((f) => selectedIds.has(f.id))}
+                      onChange={toggleSelectAll}
+                      aria-label="Select all families on this page"
+                    />
+                  </Th>
+                )}
                 {displayColumns.map((key) => (
                   <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, familyLabels[key])}>
                     {familyHeaders[key]}
@@ -586,7 +699,7 @@ export default function AdminFamilies() {
               <TableBody>
                 {families.length === 0 ? (
                   <Tr>
-                    <Td colSpan={displayColumns.length + 1} className="!text-center !text-gray-400 py-12">
+                    <Td colSpan={columnCount} className="!text-center !text-gray-400 py-12">
                       {isDeletedView ? "No deleted families." : "No families yet."}
                     </Td>
                   </Tr>
@@ -594,6 +707,15 @@ export default function AdminFamilies() {
                   families.map((f) => (
                     <React.Fragment key={f.id}>
                       <Tr data-id={f.id} className={getApprovalStatusRowClass(f)}>
+                        {showSelection && (
+                          <Td bare>
+                            <Checkbox
+                              checked={selectedIds.has(f.id)}
+                              onChange={() => toggleSelect(f.id)}
+                              aria-label={`Select ${f.family_name}`}
+                            />
+                          </Td>
+                        )}
                         <FamilyTableRow
                           family={f}
                           visibleColumns={displayColumns}
@@ -617,7 +739,7 @@ export default function AdminFamilies() {
                       </Tr>
                       {editingId === f.id && (
                         <Tr key={`${f.id}-edit`}>
-                          <Td colSpan={displayColumns.length + 1} className="!py-3">
+                          <Td colSpan={columnCount} className="!py-3">
                             <div className="rounded-xl bg-gray-50 p-4">
                               {detailLoading ? (
                                 <div className="flex items-center justify-center gap-3 py-6 text-btn-start">
@@ -691,6 +813,57 @@ export default function AdminFamilies() {
               confirmVariant="secondary"
             />
 
+            {/* Bulk delivery assignment — one dialog for the whole selection */}
+            <BatchAssignDialog
+              open={batchDeliveryOpen}
+              label="Delivery Person"
+              count={selectedIds.size}
+              itemOne="family"
+              itemMany="families"
+              options={Object.entries(deliveryUserMap).map(([id, name]) => ({ id: Number(id), label: `${name} (ID ${id})` }))}
+              optionsLoading={deliveryUsersLoading}
+              unassignLabel="No delivery person assigned"
+              onSubmit={(userId) => {
+                const payload: FamilyBatchAssignDelivery = { family_ids: Array.from(selectedIds), delivery_user_id: userId };
+                // A selected family already on another driver would be
+                // overwritten (or cleared, when unassigning) — confirm first.
+                const overwriteCount = overwritingAssignees(payload.family_ids, userId);
+                if (overwriteCount > 0) {
+                  setPendingAssign({ payload, overwriteCount });
+                  return;
+                }
+                batchDeliveryMut.mutate(payload);
+              }}
+              onCancel={() => setBatchDeliveryOpen(false)}
+              loading={batchDeliveryMut.isPending}
+            />
+
+            {/* Overwrite confirm — must render AFTER the dialog above: both
+              are `fixed inset-0 z-50`, so the later sibling wins stacking. */}
+            <ConfirmDialog
+              open={pendingAssign != null}
+              title="Some of these families are already assigned"
+              description={
+                pendingAssign != null
+                  ? `${pendingAssign.overwriteCount} of ${pendingAssign.payload.family_ids.length} selected famil${
+                      pendingAssign.payload.family_ids.length > 1 ? "ies" : "y"
+                    } ${pendingAssign.overwriteCount === 1 ? "is" : "are"} ${
+                      pendingAssign.payload.delivery_user_id === 0
+                        ? "assigned and will be unassigned."
+                        : "assigned to someone else and will be re-assigned."
+                    }`
+                  : undefined
+              }
+              confirmLabel={pendingAssign?.payload.delivery_user_id === 0 ? "Yes, unassign" : "Yes, assign"}
+              loadingLabel={pendingAssign?.payload.delivery_user_id === 0 ? "Unassigning…" : "Assigning…"}
+              loading={batchDeliveryMut.isPending}
+              confirmVariant={pendingAssign?.payload.delivery_user_id === 0 ? "danger" : "warning-soft"}
+              onConfirm={() => {
+                if (pendingAssign != null) batchDeliveryMut.mutate(pendingAssign.payload);
+              }}
+              onCancel={() => setPendingAssign(null)}
+            />
+
             {/* Lock edit confirmation */}
             <ConfirmDialog
               open={lockEditConfirm}
@@ -741,7 +914,7 @@ export default function AdminFamilies() {
 
           {/* Errors */}
           <MutationErrors
-            mutations={[createMut, updateMut, deleteMut, restoreMut, resetMut, fullyApproveMut].filter(
+            mutations={[createMut, updateMut, deleteMut, restoreMut, resetMut, fullyApproveMut, batchDeliveryMut].filter(
               (m): m is NonNullable<typeof m> => m != null
             )}
           />
