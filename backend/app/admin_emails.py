@@ -18,6 +18,7 @@ from app.column_filter import ColumnRequest, column_filtered_page
 from app.config import MAX_PAGE_SIZE
 from app.database import get_db
 from app.email_examples import EMAIL_TEMPLATES, TEMPLATE_KEYS_BY_KIND
+from app.email_images import assert_message_images_exist
 from app.mail import CUSTOM_EMAIL_DEFAULT_SUBJECT, MAIL_FROM, MAIL_FROM_NAME, render_custom_message_html, send_email
 from app.models import EmailKind, EmailPreference, EmailStatus, ReceivedEmail, SentEmail, User
 from app.permissions import require_admin
@@ -143,10 +144,15 @@ async def send_custom_email(
     row (kind ``custom_message``) records the attempt with the acting
     admin as the user — including the subject, body, and envelope, so the
     history page can show what was (attempted to be) sent.
+
+    A message may carry picture markers (``{{image:<token>}}``); they are
+    checked against the library before anything sends, so a stale marker is
+    fixed here rather than dropping a picture at delivery time.
     """
     recipient = body.recipient_email.strip().lower()
     subject = (body.subject or "").strip() or CUSTOM_EMAIL_DEFAULT_SUBJECT
-    html_body = render_custom_message_html(body.message)
+    image_refs = assert_message_images_exist(db, body.message)
+    html_body = render_custom_message_html(body.message, image_refs)
 
     result = await send_email(
         to=recipient,
@@ -328,7 +334,8 @@ async def reply_to_received_email(
             # the custom-send default would read as a fresh cold email.
             subject = "Re: (no subject)"
     subject = subject[:_SENT_SUBJECT_MAX]
-    html_body = render_custom_message_html(body.message)
+    image_refs = assert_message_images_exist(db, body.message)
+    html_body = render_custom_message_html(body.message, image_refs)
 
     # Threading headers only for a well-formed Message-ID — ingestion falls
     # back to a "uid-N" placeholder for messages without one, which is not

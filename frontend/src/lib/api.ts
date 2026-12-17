@@ -49,6 +49,10 @@ import type {
   EmailCampaignDetailResponse,
   EmailCampaignPreview,
   EmailCampaignSummary,
+  EmailImage,
+  EmailImageCreatePayload,
+  EmailImageListResponse,
+  EmailImageUpdatePayload,
   EmailListResponse,
   EmailPreferenceListResponse,
   EmailTemplateListResponse,
@@ -695,6 +699,48 @@ export function adminDeleteEmailCampaign(id: number): Promise<void> {
 /** Cancel a campaign: its pending recipients will not be emailed. */
 export function adminCancelEmailCampaign(id: number): Promise<EmailCampaignSummary> {
   return apiPost(`/api/admin/email-campaigns/${id}/cancel`);
+}
+
+// ---------------------------------------------------------------------------
+// Admin — Email Images (the picture library)
+// ---------------------------------------------------------------------------
+
+/**
+ * The picture library, newest first.
+ *
+ * A settings-style list — no pagination on the backend. Every composer that
+ * can insert an image reads it through this, so the payload stays small.
+ */
+export function adminListEmailImages(): Promise<EmailImageListResponse> {
+  return apiGet("/api/admin/email-images");
+}
+
+/**
+ * Upload one picture. The bytes travel base64-encoded in JSON — the app has
+ * no multipart support (see `adminImportCsv` for the raw-body alternative the
+ * CSV route uses).
+ *
+ * The caller is expected to have downscaled first (see `lib/imageUpload.ts`):
+ * the server's cap is a guard, not the norm. 413 over the cap, 422 for a file
+ * that isn't a PNG/JPEG/GIF/WebP.
+ */
+export function adminCreateEmailImage(data: EmailImageCreatePayload): Promise<EmailImage> {
+  return apiPost("/api/admin/email-images", data);
+}
+
+/** Relabel a picture. The bytes, type, and URL never change. */
+export function adminUpdateEmailImage(id: number, data: EmailImageUpdatePayload): Promise<EmailImage> {
+  return apiPatch(`/api/admin/email-images/${id}`, data);
+}
+
+/**
+ * Delete a picture from the library (204, no body).
+ *
+ * A hard delete: the picture's URL switches to a friendly placeholder, so a
+ * message still carrying it shows the placeholder instead of the picture.
+ */
+export function adminDeleteEmailImage(id: number): Promise<void> {
+  return apiDelete(`/api/admin/email-images/${id}`);
 }
 
 // ---------------------------------------------------------------------------

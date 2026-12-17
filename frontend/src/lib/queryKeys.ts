@@ -123,6 +123,13 @@ export const adminEmailCampaign = (id: number) => ["adminEmailCampaigns", id] as
 export const adminEmailCampaignPreview = (selection: { roles: string[]; segments: string[]; extra_emails: string[] }) =>
   ["adminEmailCampaigns", "preview", selection] as const;
 
+/**
+ * The email picture library. Every composer that can insert an image reads
+ * it through this key, so an upload (or a hide) invalidates one cache entry
+ * and every open composer picks the change up.
+ */
+export const adminEmailImages = ["adminEmailImages"] as const;
+
 // ---------------------------------------------------------------------------
 // Admin — Dropdown lookups
 // ---------------------------------------------------------------------------

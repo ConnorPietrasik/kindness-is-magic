@@ -3,6 +3,7 @@
 import logging
 import os
 import re
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from html import escape
 from urllib.parse import urlencode
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.auth import SECRET_KEY, ALGORITHM
 from app.config import APP_BASE_URL, CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD, OPS_NOTIFICATION_EMAIL
 from app.display_ids import compute_display_ids
+from app.email_images import IMAGE_MARKER_RE, ImageRef
 from app.models import (
     CommitmentType,
     EmailKind,
@@ -521,21 +523,70 @@ def _wrap_email(body_html: str, unsubscribe_url: str | None) -> str:
 # ---------------------------------------------------------------------------
 
 
-def render_custom_message_html(message: str) -> str:
+def render_custom_message_html(message: str, image_refs: Mapping[str, ImageRef] | None = None) -> str:
     """Render a plain-text message as escaped HTML paragraphs (shared renderer).
 
     Input is plain text, never HTML — every line is escaped. Line-break
     rendering (shared with the frontend preview): normalize ``\r\n`` to
     ``\n`` first, then blank lines split paragraphs and single newlines
     within a paragraph become ``<br/>``.
+
+    A line that is exactly an image marker (``{{image:<token>}}`` — see
+    ``email_images.IMAGE_MARKER_RE``) renders as that library picture instead
+    of as text — but only when ``image_refs`` is passed. The referrer invite's
+    custom message is the one caller that omits it, and a marker stays plain
+    text to it. With a mapping, it maps
+    the referenced tokens to their URL and alt text
+    (``email_images.image_refs_for_message`` builds it from the database);
+    a marker whose token isn't in the mapping renders as nothing rather than
+    as an error — delivery must never break on content. The ``<img>`` is
+    generated here from the token and the row's label, so the only unescaped
+    text in the output is our own markup; the alt text is escaped like any
+    other user-provided value.
     """
     text = message.replace("\r\n", "\n")
     paragraphs = [p for p in re.split(r"\n\s*\n", text) if p.strip()]
     rendered = []
     for para in paragraphs:
-        lines = "<br/>".join(escape(line) for line in para.split("\n"))
+        lines = _render_paragraph_lines(para, image_refs)
         rendered.append(f"<p>{lines}</p>")
     return "\n".join(rendered)
+
+
+def _render_paragraph_lines(paragraph: str, refs: Mapping[str, ImageRef] | None) -> str:
+    """One paragraph's lines, escaped, with marker lines swapped for pictures.
+
+    A marker resolves to an inline ``<img>`` at its line's position, so a
+    paragraph that is nothing but a marker reads as a standalone picture (the
+    paragraph's own margin supplies the spacing) and one that mixes a marker
+    with text flows it in with that text. With ``refs`` None the markers are
+    plain text (see ``render_custom_message_html``).
+    """
+    parts = []
+    for line in paragraph.split("\n"):
+        match = IMAGE_MARKER_RE.match(line.strip()) if refs is not None else None
+        ref = refs.get(match.group(1)) if match and refs is not None else None
+        if match and ref is None:
+            # An unknown token is dropped, not shown as raw text — the write
+            # paths reject one before it can be stored (see
+            # assert_message_images_exist), so this branch is defensive.
+            continue
+        parts.append(_image_html(ref) if match else escape(line))
+    return "<br/>".join(parts)
+
+
+def _image_html(ref: ImageRef) -> str:
+    """The ``<img>`` a marker renders as.
+
+    ``max-width:100%`` keeps a phone photo inside the 600px wrap the branded
+    chrome uses; ``height:auto`` preserves the aspect ratio. Alt text is what
+    a recipient sees when their client blocks remote pictures (Outlook for
+    Mac and Apple Mail do until allowed), so the library label carries it.
+    """
+    return (
+        f'<img src="{escape(ref.url, quote=True)}" alt="{escape(ref.alt)}" '
+        'style="max-width:100%;height:auto;border-radius:4px;margin:8px 0;">'
+    )
 
 
 def _invite_email_functional_block(code: str, expires_at: datetime, email: str | None, limit_line: str) -> str:

@@ -6,10 +6,10 @@
  * the original arrived without a Subject, capped to the 200-char schema
  * limit), a plain-text message, and a live preview of the branded
  * send — the same plain-text-to-escaped-HTML convention every admin send
- * follows (the preview uses the shared splitMessageParagraphs rule and the
- * configured From line; the unsubscribe footer is omitted because replies go
- * to external senders with include_unsubscribe_link=False). The recipient is
- * fixed to the original sender (the server replies to the mirrored address
+ * follows (the preview shares the server's rendering rule, picture markers
+ * included, and the configured From line; the unsubscribe footer is omitted
+ * because replies go to external senders with include_unsubscribe_link=False).
+ * The recipient is fixed to the original sender (the server replies to the mirrored address
  * and threads via In-Reply-To/References); there is no cc/bcc — a reply is a
  * reply.
  *
@@ -19,16 +19,21 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ChangeEvent, Fragment, useState } from "react";
+import { type ChangeEvent, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { useDialogEscape } from "../hooks/useDialogEscape";
+import { useEmailImageLibrary } from "../hooks/useEmailImageLibrary";
+import { useMessageMarkerInsert } from "../hooks/useMessageMarkerInsert";
 import { adminGetEmailSender, adminReplyToReceivedEmail } from "../lib/api";
-import { splitMessageParagraphs } from "../lib/emailPreview";
+import { canInsertImageMarker, MESSAGE_MAX_LENGTH, missingImageTokens, parseMessageBlocks } from "../lib/emailPreview";
 import { adminEmailSender, adminReceivedEmail, adminReceivedEmails, adminReceivedUnreadSummary, adminSentEmails } from "../lib/queryKeys";
 import type { ReceivedEmailDetail } from "../types";
 import { Button } from "./Button";
+import { EmailImagePicker } from "./EmailImagePicker";
 import { EmailPreviewFrame } from "./EmailPreviewFrame";
+import { ErrorBox } from "./ErrorBox";
 import { FormField } from "./FormField";
+import { MessageBlocks } from "./MessageBlocks";
 import { MutationErrors } from "./MutationErrors";
 
 /** SentEmail.subject and the reply schema both cap the subject at 200. */
@@ -85,6 +90,7 @@ function ReceivedEmailReplyDialogBody({ email, onClose, onSent }: { email: Recei
   // still edits before sending.
   const [subject, setSubject] = useState(() => defaultReplySubject(email.subject));
   const [message, setMessage] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -98,11 +104,19 @@ function ReceivedEmailReplyDialogBody({ email, onClose, onSent }: { email: Recei
     staleTime: Infinity,
   });
 
-  // Live preview of the send: the message under the shared line-break rule,
-  // and the subject the server will actually use (the field's value, or the
-  // blank-subject fallback it applies).
-  const paragraphs = splitMessageParagraphs(message);
+  // Live preview of the send: the message under the shared rendering rule
+  // (line breaks and picture markers alike), and the subject the server will
+  // actually use (the field's value, or the blank-subject fallback it applies).
+  const blocks = parseMessageBlocks(message);
   const previewSubject = subject.trim() || defaultReplySubject(email.subject);
+
+  // The library the message's picture markers resolve against — the picker
+  // reads and updates the same query as every other composer. While the
+  // library is loading or failed it has no tokens to check against, so markers
+  // aren't flagged (a genuinely bad one fails at send with the server's 422).
+  const library = useEmailImageLibrary();
+  const missingImages = library.isLoading || library.isError ? [] : missingImageTokens(message, library.tokens);
+  const { textareaRef: messageRef, insertMarker } = useMessageMarkerInsert(message, setMessage);
 
   const replyMut = useMutation({
     mutationFn: () => adminReplyToReceivedEmail(email.id, { subject: subject.trim() || null, message: message.trim() }),
@@ -135,7 +149,7 @@ function ReceivedEmailReplyDialogBody({ email, onClose, onSent }: { email: Recei
     },
   });
 
-  const canSend = message.trim().length > 0;
+  const canSend = message.trim().length > 0 && missingImages.length === 0;
 
   return (
     <>
@@ -173,19 +187,42 @@ function ReceivedEmailReplyDialogBody({ email, onClose, onSent }: { email: Recei
           }}
         />
 
-        <FormField
-          label="Message"
-          as="textarea"
-          htmlFor="reply-message"
-          fieldProps={{
-            rows: 8,
-            maxLength: 5000,
-            required: true,
-            autoComplete: "off",
-            value: message,
-            onChange: (e: ChangeEvent<HTMLTextAreaElement>) => setMessage(e.target.value),
-          }}
-        />
+        <div>
+          <FormField
+            label="Message"
+            as="textarea"
+            htmlFor="reply-message"
+            fieldProps={{
+              ref: messageRef,
+              rows: 8,
+              maxLength: MESSAGE_MAX_LENGTH,
+              required: true,
+              autoComplete: "off",
+              value: message,
+              onChange: (e: ChangeEvent<HTMLTextAreaElement>) => setMessage(e.target.value),
+            }}
+          />
+          <div className="mt-1 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              disabled={!canInsertImageMarker(message)}
+              className="text-sm font-medium text-violet-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+              title="Insert a picture of, say, the dropoff location"
+            >
+              + Insert image
+            </button>
+            <span className="text-xs text-gray-400">
+              {message.length}/{MESSAGE_MAX_LENGTH}
+            </span>
+          </div>
+          {missingImages.length > 0 && (
+            <ErrorBox
+              className="mt-2"
+              message="This message refers to an image that is no longer in the library — insert a new one or delete that line."
+            />
+          )}
+        </div>
 
         <div className="flex justify-end gap-3">
           <Button type="button" variant="secondary" onClick={onClose}>
@@ -197,25 +234,18 @@ function ReceivedEmailReplyDialogBody({ email, onClose, onSent }: { email: Recei
         </div>
       </form>
 
-      {/* Live preview — same line-break rule as the server's rendering, with
-          the configured From line. No unsubscribe footer: the server sends
-          replies without the link (external senders aren't app users). */}
+      {/* Live preview — the server's rendering rule, with the configured
+          From line. No unsubscribe footer: the server sends replies without
+          the link (external senders aren't app users). */}
       <EmailPreviewFrame to={email.from_email} from={sender ?? null} subject={previewSubject} showUnsubscribeFooter={false}>
-        {paragraphs.length > 0 ? (
-          paragraphs.map((lines, i) => (
-            <p key={i} className="mb-3">
-              {lines.map((line, j) => (
-                <Fragment key={j}>
-                  {j > 0 && <br />}
-                  {line}
-                </Fragment>
-              ))}
-            </p>
-          ))
+        {blocks.length > 0 ? (
+          <MessageBlocks blocks={blocks} altFor={library.labelFor} />
         ) : (
           <p className="italic text-gray-400">Your message will appear here as you type.</p>
         )}
       </EmailPreviewFrame>
+
+      <EmailImagePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onInsert={insertMarker} />
     </>
   );
 }

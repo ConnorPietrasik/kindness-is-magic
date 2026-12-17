@@ -11,7 +11,10 @@ import { AdminEmailComposer } from "./AdminEmailComposer";
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
 
-function wrap(props: Partial<React.ComponentProps<typeof AdminEmailComposer>> = {}) {
+function wrap(
+  props: Partial<React.ComponentProps<typeof AdminEmailComposer>> = {},
+  images: Awaited<ReturnType<typeof api.adminListEmailImages>>["images"] = []
+) {
   const onClose = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // The preview's From line (the sender query resolves in every open render)
@@ -19,6 +22,10 @@ function wrap(props: Partial<React.ComponentProps<typeof AdminEmailComposer>> = 
     from_name: "Kindness Is Magic",
     from_email: "no-reply@example.com",
   });
+  // The picture library the message's markers are checked against — an empty
+  // library by default (the marker check stays quiet); the picture tests pass
+  // their own images.
+  vi.spyOn(api, "adminListEmailImages").mockResolvedValue({ images });
   const utils = render(
     <QueryClientProvider client={queryClient}>
       <ToastContainer>
@@ -645,5 +652,78 @@ describe("AdminEmailComposer with recipient options", () => {
 
     await user.type(screen.getByLabelText("Message"), "Body text");
     expect(send).toBeEnabled();
+  });
+});
+
+describe("AdminEmailComposer — pictures", () => {
+  const libraryImage = {
+    id: 1,
+    url_token: "tok_dropoff1",
+    label: "Warehouse front",
+    content_type: "image/png",
+    size_bytes: 2048,
+    created_at: "2026-12-01T12:00:00Z",
+    created_by_name: "Admin",
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    cleanup();
+  });
+
+  function withLibrary(images: (typeof libraryImage)[] = [libraryImage]) {
+    return wrap({}, images);
+  }
+
+  async function openComposer(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText("Recipient"), "rec@example.com");
+    await user.type(screen.getByLabelText("Message"), "Drop gifts here:");
+  }
+
+  it("inserts a library picture's marker into the message", async () => {
+    const user = userEvent.setup();
+    withLibrary();
+    await openComposer(user);
+
+    await user.click(screen.getByRole("button", { name: "+ Insert image" }));
+    await user.click(await screen.findByAltText("Warehouse front"));
+
+    expect(screen.getByLabelText("Message")).toHaveValue("Drop gifts here:\n{{image:tok_dropoff1}}");
+  });
+
+  it("previews an inserted picture in place of its marker", async () => {
+    const user = userEvent.setup();
+    withLibrary();
+    await openComposer(user);
+
+    await user.click(screen.getByRole("button", { name: "+ Insert image" }));
+    await user.click(await screen.findByAltText("Warehouse front"));
+
+    const image = document.querySelector("img[src='/api/email-images/tok_dropoff1']");
+    expect(image).toBeInTheDocument();
+    expect(image).toHaveAttribute("alt", "Warehouse front");
+  });
+
+  it("blocks Send while the message references an image the library doesn't have", async () => {
+    const user = userEvent.setup();
+    withLibrary();
+    await openComposer(user);
+    // Pasted rather than typed: the marker's braces aren't literal to the
+    // typing helper.
+    await user.clear(screen.getByLabelText("Message"));
+    await user.paste("Drop gifts here:\n{{image:tok_gone99}}");
+
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("allows Send once a known picture is the only one referenced", async () => {
+    const user = userEvent.setup();
+    withLibrary();
+    await openComposer(user);
+    await user.click(screen.getByRole("button", { name: "+ Insert image" }));
+    await user.click(await screen.findByAltText("Warehouse front"));
+
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    expect(screen.queryByText(/no longer in the library/)).not.toBeInTheDocument();
   });
 });

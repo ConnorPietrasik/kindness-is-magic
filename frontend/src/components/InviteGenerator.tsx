@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { createReferrerInvite } from "../lib/api";
+import { MESSAGE_MAX_LENGTH } from "../lib/emailPreview";
 import { adminInvites } from "../lib/queryKeys";
 import { formatApiError, formatDateTime, safeGetItem, safeSetItem } from "../lib/utils";
 import { FAMILY_LIMIT_ERROR, FAMILY_LIMIT_MAX, FAMILY_LIMIT_MIN, parseFamilyLimit } from "../lib/validators";
@@ -141,8 +142,7 @@ export function InviteGenerator() {
                 placeholder: "Leave blank to send the default message",
                 autoComplete: "off",
                 rows: 4,
-                // Keep in sync with the email_message max_length on ReferrerInviteCreate (backend/app/schemas.py)
-                maxLength: 5000,
+                maxLength: MESSAGE_MAX_LENGTH,
               }}
             />
             {/* The custom message replaces the default prose (build_invite_email) — the family-limit

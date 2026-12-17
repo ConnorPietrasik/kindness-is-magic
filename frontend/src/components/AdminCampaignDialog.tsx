@@ -27,9 +27,11 @@
  * picker and saving has the same effect).
  *
  * The form borrows the generic compose drawer's presentation: a live
- * preview in the branded email frame (same line-break rule as the
- * server), the same subject/message caps (the backend enforces identical
- * limits on both send paths), and its heading/field styling. The
+ * preview in the branded email frame (same rendering rule as the server),
+ * the same subject/message caps (the backend enforces identical
+ * limits on both send paths), and its heading/field styling — picture
+ * markers included, so a campaign can carry a photo of the dropoff location
+ * just as a one-off email can. The
  * recipient model (roles, state groups, manual addresses), the
  * draft/schedule/activate lifecycle, and the resolved-count preview are
  * campaign-specific, so this stays its own modal rather than a mode of
@@ -37,10 +39,12 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { useDebouncedState } from "../hooks/useDebouncedState";
 import { useDialogEscape } from "../hooks/useDialogEscape";
+import { useEmailImageLibrary } from "../hooks/useEmailImageLibrary";
+import { useMessageMarkerInsert } from "../hooks/useMessageMarkerInsert";
 import {
   adminCreateEmailCampaign,
   adminGetEmailSender,
@@ -48,7 +52,14 @@ import {
   adminSendEmailCampaign,
   adminUpdateEmailCampaign,
 } from "../lib/api";
-import { CUSTOM_EMAIL_DEFAULT_SUBJECT, splitMessageParagraphs } from "../lib/emailPreview";
+import {
+  CUSTOM_EMAIL_DEFAULT_SUBJECT,
+  canInsertImageMarker,
+  MESSAGE_MAX_LENGTH,
+  messageImageTokens,
+  missingImageTokens,
+  parseMessageBlocks,
+} from "../lib/emailPreview";
 import { adminEmailCampaignPreview, adminEmailCampaigns, adminEmailSender } from "../lib/queryKeys";
 import { formatApiError, formatDateTime, normalizeUpdatePayload } from "../lib/utils";
 import { parseManualEmails } from "../lib/validators";
@@ -56,8 +67,11 @@ import type { AdminCampaignUpdatePayload, EmailCampaignDetail, RecipientSegment,
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { DatePicker } from "./DatePicker";
+import { EmailImagePicker } from "./EmailImagePicker";
 import { EmailPreviewFrame } from "./EmailPreviewFrame";
+import { ErrorBox } from "./ErrorBox";
 import { FormField } from "./FormField";
+import { MessageBlocks } from "./MessageBlocks";
 
 /** Roles offered as checkboxes, in the order shown. */
 const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
@@ -200,10 +214,24 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
   });
 
   // Live email preview (the compose drawer's shared parts): the server's
-  // line-break rule + the branded frame, with the resolved count in the
-  // frame's "To:" line once the debounced preview has counted it.
-  const paragraphs = splitMessageParagraphs(message);
+  // rendering rule (line breaks and picture markers alike) + the branded
+  // frame, with the resolved count in the frame's "To:" line once the
+  // debounced preview has counted it.
+  const blocks = parseMessageBlocks(message);
   const previewTo = preview && preview.total > 0 ? `${preview.total} recipient${preview.total === 1 ? "" : "s"}` : null;
+
+  // The library the message's picture markers resolve against — the picker
+  // reads and updates the same query. Markers the campaign already carried
+  // are exempt: an edit that introduces no new marker is never blocked by a
+  // picture the campaign already had, even one deleted since. While the
+  // library is loading or failed it has no tokens to check against, so markers
+  // aren't flagged (a genuinely bad one fails at save with the server's 422).
+  const library = useEmailImageLibrary();
+  const carriedTokens = useMemo(() => new Set(campaign ? messageImageTokens(campaign.message) : []), [campaign]);
+  const checkableTokens = useMemo(() => new Set([...library.tokens, ...carriedTokens]), [library.tokens, carriedTokens]);
+  const missingImages = library.isLoading || library.isError ? [] : missingImageTokens(message, checkableTokens);
+  const { textareaRef: messageRef, insertMarker } = useMessageMarkerInsert(message, setMessage);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   // A picked time in the past is due now — treat it as send-as-soon-as-
   // possible everywhere (create sends null; an edit clears the stored
@@ -215,7 +243,7 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
   // A blank message is invalid in both modes (the update route 422s it),
   // so it disables the save buttons instead of failing on submit.
   const messageBlank = message.trim().length === 0;
-  const canSave = !selectionEmpty && !messageBlank;
+  const canSave = !selectionEmpty && !messageBlank && missingImages.length === 0;
 
   /** Minimal patch for edit mode (unchanged fields omitted). */
   const buildPatch = (): AdminCampaignUpdatePayload => {
@@ -420,16 +448,35 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
               label="Message"
               as="textarea"
               fieldProps={{
+                ref: messageRef,
                 value: message,
                 onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setMessage(e.target.value),
                 placeholder: "Plain text — blank lines start a new paragraph.",
                 rows: 8,
                 autoComplete: "off",
-                // Keep in sync with message max_length on the campaign create/update requests (backend/app/schemas.py)
-                maxLength: 5000,
+                maxLength: MESSAGE_MAX_LENGTH,
               }}
             />
-            <p className="mt-1 text-right text-xs text-gray-400">{message.length}/5000</p>
+            <div className="mt-1 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                disabled={!canInsertImageMarker(message)}
+                className="text-sm font-medium text-violet-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                title="Insert a picture of, say, the dropoff location"
+              >
+                + Insert image
+              </button>
+              <span className="text-xs text-gray-400">
+                {message.length}/{MESSAGE_MAX_LENGTH}
+              </span>
+            </div>
+            {missingImages.length > 0 && (
+              <ErrorBox
+                className="mt-2"
+                message="This message refers to an image that is no longer in the library — insert a new one or delete that line."
+              />
+            )}
           </div>
 
           <DatePicker label="Send at" isOptional value={scheduledFor || null} onChange={setScheduledFor} />
@@ -437,8 +484,9 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
         </div>
 
         {/* Preview — the resolved count and the email as the recipients
-            will see it (branded frame, server's line-break rule), like
-            the generic compose drawer. */}
+            will see it (branded frame, the server's rendering rule: line
+            breaks and picture markers alike), like the generic compose
+            drawer. */}
         <div>
           {/* Recipient preview — a bonus display; a failing preview is
               ignored (the backend re-validates at creation/activation). */}
@@ -465,17 +513,8 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
           </div>
 
           <EmailPreviewFrame to={previewTo} from={sender ?? null} subject={subject.trim() || CUSTOM_EMAIL_DEFAULT_SUBJECT}>
-            {paragraphs.length > 0 ? (
-              paragraphs.map((lines, i) => (
-                <p key={i} className="mb-3">
-                  {lines.map((line, j) => (
-                    <Fragment key={j}>
-                      {j > 0 && <br />}
-                      {line}
-                    </Fragment>
-                  ))}
-                </p>
-              ))
+            {blocks.length > 0 ? (
+              <MessageBlocks blocks={blocks} altFor={library.labelFor} />
             ) : (
               <p className="italic text-gray-400">Your message will appear here as you type.</p>
             )}
@@ -535,6 +574,8 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
           </Button>
         )}
       </div>
+
+      <EmailImagePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onInsert={insertMarker} />
     </div>
   );
 }

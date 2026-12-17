@@ -4,10 +4,12 @@
  * Shows one log row as the recipient saw it: the saved subject, body, and
  * envelope inside the shared branded preview frame (same chrome as the
  * compose/campaign previews). The saved body is server-generated HTML —
- * every user-provided value escaped at render time — parsed back into
- * paragraphs and re-rendered as React nodes (the frontend never injects
- * raw HTML). Only custom messages save their body; the other kinds point at
- * the gallery templates they were built from instead (see UnsavedBodyNote).
+ * every user-provided value escaped at render time — parsed back into blocks
+ * and re-rendered as React nodes (the frontend never injects raw HTML), so a
+ * picture the message referenced comes back as the picture, not as the marker
+ * that produced it. Only custom messages save their body; the other kinds
+ * point at the gallery templates they were built from instead (see
+ * UnsavedBodyNote).
  *
  * Rendered by SentEmailsTab; the row's summary fields are already loaded
  * (the table), only the body/envelope detail is fetched on open. The fetches
@@ -18,7 +20,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useRef } from "react";
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { useDialogEscape } from "../hooks/useDialogEscape";
 import { adminGetEmailSender, adminGetSentEmail } from "../lib/api";
@@ -29,6 +31,7 @@ import { formatApiError, formatDateTime, formatEmailStatus, KIND_LABELS } from "
 import type { SentEmailDetail, SentEmailSummary } from "../types";
 import { Button } from "./Button";
 import { EmailPreviewFrame } from "./EmailPreviewFrame";
+import { MessageBlocks } from "./MessageBlocks";
 import { InlineSpinner } from "./Spinner";
 
 export interface SentEmailViewDialogProps {
@@ -145,17 +148,10 @@ function SentEmailViewDialogBody({ email }: { email: SentEmailSummary }) {
       showUnsubscribeFooter={detail.include_unsubscribe_link}
     >
       {detail.body_html ? (
-        // Re-rendered as React nodes — the frontend never injects raw HTML
-        parseBodyHtml(detail.body_html).map((lines, i) => (
-          <p key={i} className="mb-3">
-            {lines.map((line, j) => (
-              <Fragment key={j}>
-                {j > 0 && <br />}
-                {line}
-              </Fragment>
-            ))}
-          </p>
-        ))
+        // Re-rendered as React nodes — the frontend never injects raw HTML.
+        // A picture the message referenced comes back as the server's own <img>,
+        // so the history shows the same bytes the recipient saw.
+        <MessageBlocks blocks={parseBodyHtml(detail.body_html)} />
       ) : (
         <UnsavedBodyNote detail={detail} />
       )}

@@ -565,3 +565,15 @@ export function chooseSlipColumns(
   }
   return 1;
 }
+
+/**
+ * Human-readable file size for the picture library ("2 KB", "1.4 MB").
+ *
+ * Library pictures are shown next to their name, where an exact byte count
+ * reads as noise — this rounds to what an admin would say out loud.
+ */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

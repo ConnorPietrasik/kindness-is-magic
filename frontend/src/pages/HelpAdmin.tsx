@@ -1,4 +1,8 @@
 import { Link } from "react-router-dom";
+// A committed copy of backend/app/email_image_placeholder.jpg — COUPLING: the
+// help shows the exact picture a recipient gets for a deleted library image,
+// so replace this file if the backend's placeholder art changes.
+import emailImagePlaceholder from "../assets/email-image-placeholder.jpg";
 import adminAssignedGifts from "../assets/help/admin-assigned-gifts.png";
 import adminAssignedWishCards from "../assets/help/admin-assigned-wish-cards.png";
 import adminCsvUpload from "../assets/help/admin-csv-upload.png";
@@ -6,6 +10,7 @@ import adminDashboard from "../assets/help/admin-dashboard.png";
 import adminDeadlines from "../assets/help/admin-deadlines.png";
 import adminDeliverySlips from "../assets/help/admin-delivery-slips.png";
 import adminEmailCampaigns from "../assets/help/admin-email-campaigns.png";
+import adminEmailImages from "../assets/help/admin-email-images.png";
 import adminEmailTemplates from "../assets/help/admin-email-templates.png";
 import adminEmailUnsubscribes from "../assets/help/admin-email-unsubscribes.png";
 import adminEmails from "../assets/help/admin-emails.png";
@@ -563,14 +568,14 @@ export default function HelpAdmin() {
         },
         {
           id: "emails",
-          title: "Email log, inbox, campaigns, templates, and unsubscribes",
+          title: "Email log, inbox, campaigns, images, templates, and unsubscribes",
           body: (
             <>
               <p>
                 The app sends its own emails: invite links, verification notices, payment requests, and confirmations. The Emails page has
-                five tabs: the log of every send attempt, the <strong>received inbox</strong> for email sent <em>to</em> the org address,
-                batch <strong>campaigns</strong>, an example of every <strong>email template</strong>, and the <strong>unsubscribes</strong>{" "}
-                blocklist.
+                six tabs: the log of every send attempt, the <strong>received inbox</strong> for email sent <em>to</em> the org address,
+                batch <strong>campaigns</strong>, the <strong>image library</strong> your composed emails draw pictures from, an example of
+                every <strong>email template</strong>, and the <strong>unsubscribes</strong> blocklist.
               </p>
               <h3>Sent emails</h3>
               <HelpImage
@@ -622,6 +627,40 @@ export default function HelpAdmin() {
                 <strong>Cancel campaign</strong> stops the delivery where it is, and everyone not yet emailed is marked canceled.
                 Unsubscribed addresses are never emailed — they show as Failed in the recipient list.
               </p>
+              <h3>Images in emails</h3>
+              <HelpImage
+                src={adminEmailImages}
+                alt="The Emails page on its Images tab, showing the uploaded pictures as cards with their names, sizes, and Rename and Delete actions"
+                caption="The picture library every composed email draws on."
+              />
+              <p>
+                A message you write — a one-off email, a reply, or a campaign — can carry a picture. <strong>+ Insert image</strong> under
+                the message box opens the library; pick a picture and it drops into your message at the cursor, and the preview shows it
+                where the recipient will see it. Uploading is right there too — it asks for the picture's name as you go — so a photo you
+                just took of the dropoff location can go straight into the email about it.
+              </p>
+              <p>
+                The <strong>Images</strong> tab manages the library itself: upload, rename, and delete. Uploading asks for the name before
+                it stores anything, and the name matters — it becomes the picture's description in the email, which is what a recipient
+                reads when their mail client blocks images by default, so "Dropoff at the blue house on Main" beats "IMG_2043". A stored
+                picture can be renamed from its card at any time. Deleting removes a picture for good: it leaves the library, and an email
+                already using it shows a friendly placeholder instead — a copy a recipient already opened may linger in their mail app's
+                cache, though. Pictures are hosted on our site and fetched when the email is opened, so keep them reasonably sized — large
+                photos are resized on upload.
+              </p>
+              <figure className="my-4 flex items-center gap-4">
+                <img
+                  src={emailImagePlaceholder}
+                  alt="Two elves sneak off with a framed portrait while Santa looks on through a magnifying glass"
+                  width={600}
+                  height={600}
+                  loading="lazy"
+                  className="h-44 w-44 shrink-0 rounded-lg border border-gray-200 bg-white shadow-sm"
+                />
+                <figcaption className="text-sm text-gray-500">
+                  This is what a recipient sees in place of a picture that's no longer in the library — never a broken-image icon.
+                </figcaption>
+              </figure>
               <h3>Email templates</h3>
               <HelpImage
                 src={adminEmailTemplates}

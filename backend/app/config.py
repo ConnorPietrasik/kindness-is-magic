@@ -163,3 +163,18 @@ EMAIL_CAMPAIGN_IDLE_POLL_SECONDS = int(os.environ.get("EMAIL_CAMPAIGN_IDLE_POLL_
 # exceeds this many addresses (the SMTP account's daily quota is the hard
 # ceiling the admin must still watch).
 EMAIL_CAMPAIGN_MAX_RECIPIENTS = int(os.environ.get("EMAIL_CAMPAIGN_MAX_RECIPIENTS", "1000"))
+
+# ---------------------------------------------------------------------------
+# Email images (the admin picture library)
+#
+# Largest accepted upload. This is a fetch-cost guard, not a mail-size guard:
+# images are hosted on our own domain and linked from the email, so the bytes
+# never travel in the message — provider message limits (25 MB for personal
+# Gmail) and Gmail's ~102 KB HTML-clipping threshold bind attachments, CID
+# parts, and base64 data URIs, none of which we use. What a big file costs is
+# the recipient (their client downloads it on open) and us (we serve it out of
+# Postgres on every fetch); the browser downscales before upload (see
+# frontend/src/lib/imageUpload.ts), so the cap only stops a huge original from
+# landing in the table.
+# ---------------------------------------------------------------------------
+EMAIL_IMAGE_MAX_BYTES = int(os.environ.get("EMAIL_IMAGE_MAX_BYTES", str(5 * 1024 * 1024)))

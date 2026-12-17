@@ -43,6 +43,7 @@ from app.email_campaigns import (
     resolve_campaign_recipients,
     update_campaign,
 )
+from app.email_images import assert_message_images_exist, extract_image_tokens
 from app.models import EmailCampaign, EmailCampaignRecipient, EmailCampaignRecipientSource, EmailCampaignStatus, User
 from app.permissions import require_admin
 from app.rate_limit import limiter
@@ -155,8 +156,14 @@ def create_email_campaign(
     resolving — it sends nothing until a human sends it
     (``POST /{id}/send``). The 5/minute guard swallows accidental
     double-submits — each create becomes many real emails.
+
+    A message may carry picture markers (``{{image:<token>}}``); they must
+    name a library picture, checked here so a stale marker is the admin's to
+    fix now rather than a picture missing from every email later. Activating
+    a draft needs no re-check: the message was validated when it was written.
     """
     scheduled_for = _validate_scheduled_for(body.scheduled_for)
+    assert_message_images_exist(db, body.message)
     try:
         if body.save_as_draft:
             campaign = create_draft(
@@ -290,6 +297,12 @@ def update_email_campaign(
     campaign = _campaign_for_update(db, campaign_id)
     if campaign.status not in (EmailCampaignStatus.draft, EmailCampaignStatus.pending) or campaign.sent_count or campaign.failed_count:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Campaign is already delivering — it can no longer be edited")
+
+    # A message edit checks only the markers it newly introduces: one the
+    # campaign already carried must not block an unrelated edit, even when its
+    # picture has since been deleted. Omitting ``message`` checks nothing.
+    if body.message is not None:
+        assert_message_images_exist(db, body.message, exempt_tokens=extract_image_tokens(campaign.message))
 
     clear_scheduled = body.scheduled_for is _CLEAR
     scheduled_for = None if clear_scheduled else _validate_scheduled_for(body.scheduled_for)

@@ -16,7 +16,9 @@
  * Rendered by AdminEmails (the page owns the shell, the tabs, and the
  * per-tab table width); the list's columns are registry-driven (toggle +
  * drag-reorder via the Table settings menu, like the other admin tables).
- * The detail view is an in-tab sub-view (not a separate route).
+ * The detail view is an in-tab sub-view (not a separate route), and it
+ * renders the stored message the way it went out — a picture marker shows as
+ * the picture.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +28,7 @@ import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
 import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useDebouncedState } from "../hooks/useDebouncedState";
+import { useEmailImageLibrary } from "../hooks/useEmailImageLibrary";
 import { getPaginationInfo, usePagination } from "../hooks/usePagination";
 import { useTableWidth } from "../hooks/useTableWidth";
 import {
@@ -37,6 +40,7 @@ import {
   adminSendEmailCampaign,
   adminUpdateEmailCampaign,
 } from "../lib/api";
+import { parseMessageBlocks } from "../lib/emailPreview";
 import { adminEmailCampaign, adminEmailCampaignPreview, adminEmailCampaigns } from "../lib/queryKeys";
 import { formatDateTime } from "../lib/utils";
 import type { EmailCampaignRecipientSummary, EmailCampaignStatus, EmailCampaignSummary, RecipientSegment } from "../types";
@@ -45,6 +49,7 @@ import { Button } from "./Button";
 import { Card } from "./Card";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DraggableTh } from "./DraggableTh";
+import { MessageBlocks } from "./MessageBlocks";
 import { MutationErrors } from "./MutationErrors";
 import { Pagination } from "./Pagination";
 import { InlineSpinner } from "./Spinner";
@@ -204,6 +209,10 @@ function CampaignDetail({ campaignId, onBack }: { campaignId: number; onBack: ()
     },
   });
 
+  // The library, for the alt text of any picture the message references. The
+  // picture itself loads from its public URL — no auth, no per-row fetch.
+  const library = useEmailImageLibrary();
+
   if (isLoading) return <InlineSpinner />;
   if (!data) return null;
 
@@ -312,7 +321,12 @@ function CampaignDetail({ campaignId, onBack }: { campaignId: number; onBack: ()
         </dl>
         <div className="mt-4 border-t border-gray-100 pt-4">
           <div className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-400">Message</div>
-          <div className="whitespace-pre-wrap text-sm text-gray-800">{campaign.message}</div>
+          {/* The stored message, rendered the way it went out — picture
+              markers included, so an audit view shows the picture the
+              recipients saw rather than the marker they never saw. */}
+          <div className="text-sm text-gray-800">
+            <MessageBlocks blocks={parseMessageBlocks(campaign.message)} altFor={library.labelFor} />
+          </div>
         </div>
       </Card>
 

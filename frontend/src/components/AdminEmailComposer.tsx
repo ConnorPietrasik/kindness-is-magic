@@ -37,19 +37,29 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useToast } from "../context/ToastContext";
+import { useEmailImageLibrary } from "../hooks/useEmailImageLibrary";
+import { useMessageMarkerInsert } from "../hooks/useMessageMarkerInsert";
 import { DEFAULT_PANEL_WIDTH, getMaxPanelWidth, MIN_PANEL_WIDTH, PARKED_PANEL_WIDTH, useResizablePanel } from "../hooks/useResizablePanel";
 import { adminGetEmailSender, adminSendCustomEmail } from "../lib/api";
-import { CUSTOM_EMAIL_DEFAULT_SUBJECT, splitMessageParagraphs } from "../lib/emailPreview";
+import {
+  CUSTOM_EMAIL_DEFAULT_SUBJECT,
+  canInsertImageMarker,
+  MESSAGE_MAX_LENGTH,
+  missingImageTokens,
+  parseMessageBlocks,
+} from "../lib/emailPreview";
 import { adminEmailSender, adminSentEmails } from "../lib/queryKeys";
 import { formatApiError } from "../lib/utils";
 import { isValidEmail, parseManualEmails } from "../lib/validators";
 import type { AdminSendEmailPayload } from "../types";
 import { Button } from "./Button";
+import { EmailImagePicker } from "./EmailImagePicker";
 import { EmailPreviewFrame } from "./EmailPreviewFrame";
 import { ErrorBox } from "./ErrorBox";
 import { FormField } from "./FormField";
+import { MessageBlocks } from "./MessageBlocks";
 
 /** Select value for the "Other…" free-text recipient option. */
 const OTHER = "other";
@@ -111,6 +121,9 @@ export function AdminEmailComposer({
   // Cc/Bcc free text (parsed on send; blank → no envelope addresses)
   const [ccText, setCcText] = useState("");
   const [bccText, setBccText] = useState("");
+  // The picture picker (a modal over this non-modal drawer)
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const { textareaRef: messageRef, insertMarker } = useMessageMarkerInsert(message, setMessage);
 
   const {
     width,
@@ -204,7 +217,15 @@ export function AdminEmailComposer({
   const invalidBcc = bccEmails.filter((email) => !isValidEmail(email));
   const hasCcBccError = invalidCc.length > 0 || invalidBcc.length > 0;
 
-  const canSend = trimmedRecipient.length > 0 && message.trim().length > 0 && !hasCcBccError;
+  // The library the message's picture markers resolve against — the picker
+  // reads and updates the same entry, so an upload is immediately insertable
+  // and a delete shows up as the message's own missing-image warning. While the
+  // library is loading or failed it has no tokens to check against, so markers
+  // aren't flagged (a genuinely bad one fails at send with the server's 422).
+  const library = useEmailImageLibrary(open);
+  const missingImages = library.isLoading || library.isError ? [] : missingImageTokens(message, library.tokens);
+
+  const canSend = trimmedRecipient.length > 0 && message.trim().length > 0 && !hasCcBccError && missingImages.length === 0;
 
   // The configured From line for the preview (env-driven on the server,
   // changes only with a deploy — cache forever). The drawer is always
@@ -260,7 +281,7 @@ export function AdminEmailComposer({
 
   if (!open) return null;
 
-  const paragraphs = splitMessageParagraphs(message);
+  const blocks = parseMessageBlocks(message);
   const panelWidth = width ?? DEFAULT_PANEL_WIDTH;
   const twoCol = isLg && panelWidth >= TWO_COLUMN_MIN_WIDTH;
   const maxPanelWidth = getMaxPanelWidth();
@@ -446,17 +467,33 @@ export function AdminEmailComposer({
                   label="Message"
                   as="textarea"
                   fieldProps={{
+                    ref: messageRef,
                     value: message,
                     onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setMessage(e.target.value),
                     required: true,
                     placeholder: "Write your message (plain text)…",
                     autoComplete: "off",
                     rows: 8,
-                    // Keep in sync with message max_length on AdminSendEmailRequest (backend/app/schemas.py)
-                    maxLength: 5000,
+                    maxLength: MESSAGE_MAX_LENGTH,
                   }}
                 />
-                <p className="text-right text-xs text-gray-400">{message.length}/5000</p>
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setPickerOpen(true)}
+                    disabled={!canInsertImageMarker(message)}
+                    className="text-sm font-medium text-violet-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                    title="Insert a picture of, say, the dropoff location"
+                  >
+                    + Insert image
+                  </button>
+                  <span className="text-xs text-gray-400">
+                    {message.length}/{MESSAGE_MAX_LENGTH}
+                  </span>
+                </div>
+                {missingImages.length > 0 && (
+                  <ErrorBox message="This message refers to an image that is no longer in the library — insert a new one or delete that line." />
+                )}
 
                 {/* Optional envelope addresses — collapsed so the To/subject/
                     message form stays compact. */}
@@ -514,8 +551,9 @@ export function AdminEmailComposer({
                 </div>
               </div>
 
-              {/* Live preview — same line-break rule as the server's rendering,
-                  with the configured From line and the Cc/Bcc envelope */}
+              {/* Live preview — same rendering rule as the server's (line
+                  breaks and picture markers alike), with the configured From
+                  line and the Cc/Bcc envelope */}
               <EmailPreviewFrame
                 to={trimmedRecipient || null}
                 from={sender ?? null}
@@ -523,17 +561,8 @@ export function AdminEmailComposer({
                 bcc={bccEmails.length > 0 ? bccEmails : null}
                 subject={subject.trim() || CUSTOM_EMAIL_DEFAULT_SUBJECT}
               >
-                {paragraphs.length > 0 ? (
-                  paragraphs.map((lines, i) => (
-                    <p key={i} className="mb-3">
-                      {lines.map((line, j) => (
-                        <Fragment key={j}>
-                          {j > 0 && <br />}
-                          {line}
-                        </Fragment>
-                      ))}
-                    </p>
-                  ))
+                {blocks.length > 0 ? (
+                  <MessageBlocks blocks={blocks} altFor={library.labelFor} />
                 ) : (
                   <p className="italic text-gray-400">Your message will appear here as you type.</p>
                 )}
@@ -542,6 +571,8 @@ export function AdminEmailComposer({
           </div>
         )}
       </div>
+
+      <EmailImagePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onInsert={insertMarker} />
     </div>
   );
 }

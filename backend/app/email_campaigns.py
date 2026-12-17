@@ -50,6 +50,7 @@ from app.config import (
     EMAIL_CAMPAIGN_MAX_RECIPIENTS,
 )
 from app.database import get_db
+from app.email_images import image_refs_for_message
 from app.mail import CUSTOM_EMAIL_DEFAULT_SUBJECT, render_custom_message_html, send_email
 from app.models import (
     CommitmentType,
@@ -620,7 +621,7 @@ async def process_next_campaign_email(db: Session) -> EmailCampaign | None:
     result = await send_email(
         to=recipient.email,
         subject=campaign.subject,
-        html_body=render_custom_message_html(campaign.message),
+        html_body=render_custom_message_html(campaign.message, image_refs_for_message(db, campaign.message)),
         db=db,
         kind=EmailKind.campaign,
         user_id=campaign.created_by,

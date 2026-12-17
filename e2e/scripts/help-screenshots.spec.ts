@@ -46,6 +46,8 @@
  *     the shot shows both thanked states (unmarked again in afterAll)
  *   - one demo email campaign (partially delivered, then canceled) for the
  *     admin email-campaigns page
+ *   - two demo library pictures (deleted again in afterAll) for the admin
+ *     email-images page
  * Everything the script creates is cleaned up in afterAll (the golden rule)
  * — except the demo campaign: it is activated, and an activated campaign is
  * an immutable audit record (only drafts are deletable), so it is left
@@ -120,6 +122,12 @@ const REFERRER_EMAIL = "sarah.chen@example.com";
 /** Demo campaign for the admin email-campaigns capture (fixed subject so the
  * shot is recognizable; manual-only so its recipient set is exact). */
 const DEMO_CAMPAIGN_SUBJECT = "Thank you for your support";
+/**
+ * The demo library pictures for the admin email-images capture. The library is
+ * shared and accumulates every run's uploads, so the capture filters to these
+ * two labels (and afterAll deletes them again).
+ */
+const DEMO_IMAGE_LABELS = ["Gift dropoff — the blue house on Main", "Volunteers bagging gifts"];
 /** The unmatched Zeffy-mock payment for the Zeffy-payments capture (dedicated
  * campaign — an unmatched sponsorship payment on the reconciliation page). */
 const HELP_ZEFFY_EMAIL = "help-zeffy@example.com";
@@ -150,6 +158,7 @@ const d: {
   inviteRedeemedTokenId?: number;
   inviteReferrerId?: number;
   demoCampaignId?: number;
+  demoImageIds: number[];
   zeffyGate: string | null;
   /** True once the thank-you capture marked the general donor thanked (afterAll unmarks it). */
   thankYouMarked: boolean;
@@ -160,6 +169,7 @@ const d: {
   adminWishIds: [],
   deliveryFamilyIds: [],
   deadlineIds: [],
+  demoImageIds: [],
   inviteTokenIds: [],
   inviteCodes: [],
   zeffyGate: null,
@@ -389,6 +399,19 @@ test.describe.serial("help page screenshots", () => {
     const demoCancel = await api.post(`/api/admin/email-campaigns/${d.demoCampaignId}/cancel`);
     expect(demoCancel.ok(), `demo campaign cancel failed (${demoCancel.status()})`).toBeTruthy();
 
+    /* ── Email images: two library pictures for the admin email-images
+         capture. The bytes come from the frontend's own committed assets (a
+         real photo makes a readable thumbnail; a synthetic blank would not). ── */
+    for (const [index, label] of DEMO_IMAGE_LABELS.entries()) {
+      const asset = index === 0 ? "home-delivery.jpg" : "home-bagging.jpg";
+      const bytes = fs.readFileSync(path.resolve(__dirname, "../../frontend/src/assets", asset));
+      const uploaded = await api.post("/api/admin/email-images", {
+        data: { label, data_base64: bytes.toString("base64") },
+      });
+      expect(uploaded.status(), `demo image upload failed (${uploaded.status()})`).toBe(201);
+      d.demoImageIds.push(((await uploaded.json()) as { id: number }).id);
+    }
+
     console.log("[help-screenshots] Scenario data ready.");
   });
 
@@ -471,6 +494,15 @@ test.describe.serial("help page screenshots", () => {
           },
           DEMO_CAMPAIGN_SUBJECT,
         );
+      } }],
+      ["admin-email-images", "/admin/emails?tab=images", { heading: "Emails", onSettled: async (p) => {
+        /* Keep only this run's demo pictures: the library accumulates every
+           run's uploads, and a stray thumbnail would share the frame */
+        await p.locator("li").evaluateAll((cards, labels) => {
+          for (const card of cards) {
+            if (!labels.some((label: string) => (card.textContent ?? "").includes(label))) card.style.display = "none";
+          }
+        }, DEMO_IMAGE_LABELS);
       } }],
       ["admin-email-templates", "/admin/emails?tab=templates", { heading: "Emails", onSettled: async (p) => {
         /* Open one template so the shot shows the preview frame, not just
@@ -693,6 +725,11 @@ test.describe.serial("help page screenshots", () => {
       if (d.demoCampaignId != null) {
         const cancel = await api.post(`/api/admin/email-campaigns/${d.demoCampaignId}/cancel`);
         if (!cancel.ok()) console.warn(`[help-screenshots] demo campaign cancel returned ${cancel.status()}`);
+      }
+      /* Demo library pictures */
+      for (const id of d.demoImageIds) {
+        const removed = await api.delete(`/api/admin/email-images/${id}`);
+        if (!removed.ok()) console.warn(`[help-screenshots] demo image delete (${id}) returned ${removed.status()}`);
       }
       /* Seeded mock payment (tag-scoped reset) */
       if (d.zeffyGate === null) await mockReset("help-screenshots");

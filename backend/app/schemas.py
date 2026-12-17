@@ -23,6 +23,7 @@ from app.models import (
     DeadlineMode,
     DeadlineType,
     DISPLAY_NAME_MAX_LENGTH,
+    EMAIL_IMAGE_LABEL_MAX_LENGTH,
     EmailCampaignRecipientSource,
     EmailCampaignRecipientStatus,
     EmailCampaignStatus,
@@ -1043,6 +1044,82 @@ class EmailCampaignDetailResponse(BaseModel):
     page: int = 1
     page_size: int = 50
     total_pages: int = 0
+
+
+# ---------------------------------------------------------------------------
+# Admin email images (the picture library)
+# ---------------------------------------------------------------------------
+
+
+class EmailImageCreate(BaseModel):
+    """Admin uploads one picture for the library.
+
+    The bytes travel base64-encoded in JSON rather than as ``multipart/form-data``:
+    the app has no ``python-multipart`` dependency (which FastAPI's ``Form()``
+    requires), and metadata in a raw body or the URL query is worse on both
+    counts. Decoding, format sniffing, and the size cap are the route's job
+    (``email_images``), so an oversize upload answers 413 instead of 422.
+    """
+
+    label: str = Field(..., min_length=1, max_length=EMAIL_IMAGE_LABEL_MAX_LENGTH)
+    data_base64: str = Field(..., min_length=1)
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, v: str) -> str:
+        cleaned = sanitize_plain_text(v)
+        if not cleaned:
+            # Whitespace-only survives max_length/min_length (they see the raw
+            # text) and would store a blank name the library can't label.
+            raise ValueError("label must not be blank")
+        return cleaned
+
+
+class EmailImageUpdate(BaseModel):
+    """Admin relabels a library image.
+
+    Partial-update convention: omitted or ``null`` is a no-op. The label
+    cannot be cleared (non-nullable column — ``""`` is rejected). The bytes,
+    type, and token never change: replacing a picture means uploading a new
+    one, which keeps a URL already inside a sent email pointing at the image
+    that recipient saw.
+    """
+
+    label: Optional[str] = Field(None, min_length=1, max_length=EMAIL_IMAGE_LABEL_MAX_LENGTH)
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        cleaned = sanitize_plain_text(v)
+        if not cleaned:
+            raise ValueError("label must not be blank")
+        return cleaned
+
+
+class EmailImageItem(BaseModel):
+    """One library row (the image bytes are never part of an API response)."""
+
+    id: int
+    url_token: str
+    label: str
+    content_type: str
+    size_bytes: int
+    created_at: datetime
+    # Display name of the uploading admin (soft-delete aware); None when the
+    # account is gone.
+    created_by_name: str | None = None
+
+
+class EmailImageListResponse(BaseModel):
+    """The library, newest first.
+
+    No pagination/columns — a settings list of a handful of pictures, the
+    same deliberate deviation as deadlines and the campaign list.
+    """
+
+    images: list[EmailImageItem]
 
 
 # ---------------------------------------------------------------------------

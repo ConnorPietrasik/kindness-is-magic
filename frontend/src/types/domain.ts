@@ -863,6 +863,44 @@ export interface EmailPreferenceSummary {
   unsubscribed_at: string;
 }
 
+// ---------------------------------------------------------------------------
+// Email images (the admin picture library)
+// ---------------------------------------------------------------------------
+
+/**
+ * One picture in the admin library. Mirrors EmailImageItem — the image bytes
+ * never travel in an API response, only the URL a message marker resolves to.
+ */
+export interface EmailImage {
+  id: number;
+  /** The unguessable key in the public URL — not the id. */
+  url_token: string;
+  /** Admin-facing name; also the email's alt text. */
+  label: string;
+  content_type: string;
+  size_bytes: number;
+  created_at: string;
+  /** Display name of the uploader; null when that account is gone. */
+  created_by_name: string | null;
+}
+
+/** Response envelope for the library list. Mirrors EmailImageListResponse. */
+export interface EmailImageListResponse {
+  images: EmailImage[];
+}
+
+/** Payload for a library upload. Mirrors EmailImageCreate. */
+export interface EmailImageCreatePayload {
+  label: string;
+  /** Base64 (no data-URI prefix) — the app has no multipart support. */
+  data_base64: string;
+}
+
+/** Payload for relabeling a library picture. Mirrors EmailImageUpdate. */
+export interface EmailImageUpdatePayload {
+  label?: string;
+}
+
 /** Response envelope for the unsubscribe-blocklist list. Mirrors EmailPreferenceListResponse. */
 export interface EmailPreferenceListResponse {
   preferences: EmailPreferenceSummary[];

@@ -1,10 +1,11 @@
 /**
- * Admin — Emails (sent log · received inbox · campaigns · templates · unsubscribes)
+ * Admin — Emails (sent log · received inbox · campaigns · images · templates · unsubscribes)
  *
- * One page, five tabs: the read-only sent-email audit log, the received
- * inbox (mirrored from the org mailbox), batch email campaigns, the email
- * template gallery, and the unsubscribe blocklist. The active tab is a URL
- * query param (?tab=received | ?tab=campaigns | ?tab=templates |
+ * One page, six tabs: the read-only sent-email audit log, the received
+ * inbox (mirrored from the org mailbox), batch email campaigns, the picture
+ * library composed emails draw on, the email template gallery, and the
+ * unsubscribe blocklist. The active tab is a URL
+ * query param (?tab=received | ?tab=campaigns | ?tab=images | ?tab=templates |
  * ?tab=unsubscribes; the log is the default), so every tab deep-links. The
  * templates tab takes a second param, ?template=<key>, which opens and
  * scrolls to one entry; switching tabs drops it.
@@ -19,6 +20,7 @@ import { useSearchParams } from "react-router-dom";
 import { AdminEmailComposer } from "../components/AdminEmailComposer";
 import { Button } from "../components/Button";
 import { EmailCampaignsTab } from "../components/EmailCampaignsTab";
+import { EmailImagesTab } from "../components/EmailImagesTab";
 import { EmailTemplatesTab } from "../components/EmailTemplatesTab";
 import { EmailUnsubscribesTab } from "../components/EmailUnsubscribesTab";
 import { FitWidthProvider } from "../components/FitWidthProvider";
@@ -27,19 +29,20 @@ import { ReceivedEmailsTab } from "../components/ReceivedEmailsTab";
 import { SentEmailsTab } from "../components/SentEmailsTab";
 import { useTableWidth } from "../hooks/useTableWidth";
 
-type EmailTab = "sent" | "received" | "campaigns" | "templates" | "unsubscribes";
+type EmailTab = "sent" | "received" | "campaigns" | "images" | "templates" | "unsubscribes";
 
 /** Tab order = display order. "sent" is the default (no query param). */
 const TABS: { key: EmailTab; label: string }[] = [
   { key: "sent", label: "Sent" },
   { key: "received", label: "Received" },
   { key: "campaigns", label: "Campaigns" },
+  { key: "images", label: "Images" },
   { key: "templates", label: "Templates" },
   { key: "unsubscribes", label: "Unsubscribes" },
 ];
 
 /** Extra query-param values that name a tab ("sent" is the default). */
-const TAB_PARAMS: EmailTab[] = ["received", "campaigns", "templates", "unsubscribes"];
+const TAB_PARAMS: EmailTab[] = ["received", "campaigns", "images", "templates", "unsubscribes"];
 
 function parseTab(raw: string | null): EmailTab {
   return TAB_PARAMS.includes(raw as EmailTab) ? (raw as EmailTab) : "sent";
@@ -53,14 +56,14 @@ export default function AdminEmails() {
 
   // Per-tab table width: each tab honors its Table settings menu's width preference
   // (four table resources, all hooked here so the page can size its wrapper).
-  // Templates is the exception — a list of previews, not a table, so it keeps a
-  // fixed prose width instead of a persisted one.
+  // Templates and Images are the exceptions — a list of previews, not tables,
+  // so they keep a fixed prose width instead of a persisted one.
   const { widthClass: campaignWidthClass } = useTableWidth("adminEmailCampaigns");
   const { widthClass: sentWidthClass } = useTableWidth("adminSentEmails");
   const { widthClass: receivedWidthClass } = useTableWidth("adminReceivedEmails");
   const { widthClass: unsubWidthClass } = useTableWidth("adminEmailUnsubscribes");
   const widthClass =
-    tab === "templates"
+    tab === "templates" || tab === "images"
       ? "max-w-4xl"
       : tab === "campaigns"
         ? campaignWidthClass
@@ -116,6 +119,7 @@ export default function AdminEmails() {
               {tab === "sent" && <SentEmailsTab />}
               {tab === "received" && <ReceivedEmailsTab />}
               {tab === "campaigns" && <EmailCampaignsTab />}
+              {tab === "images" && <EmailImagesTab />}
               {tab === "templates" && <EmailTemplatesTab />}
               {tab === "unsubscribes" && <EmailUnsubscribesTab />}
             </div>

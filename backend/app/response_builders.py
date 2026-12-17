@@ -28,6 +28,7 @@ from app.models import (
     EmailCampaign,
     EmailCampaignRecipient,
     EmailCampaignRecipientStatus,
+    EmailImage,
     Family,
     FamilyVerificationStatus,
     FamilyClaim,
@@ -49,6 +50,8 @@ from app.schemas import (
     EmailCampaignDetail,
     EmailCampaignRecipientSummary,
     EmailCampaignSummary,
+    EmailImageItem,
+    EmailImageListResponse,
     FamilyClaimSummary,
     FamilyInfo,
     PackingSlipItem,
@@ -361,6 +364,41 @@ def build_campaign_recipient_item(
         failure_reason=recipient.failure_reason,
         sent_at=recipient.sent_at,
         user_display_name=user_display_name,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Email image library builders (admin picture library)
+# ---------------------------------------------------------------------------
+
+
+def build_email_image_item(image: EmailImage, *, created_by_name: str | None = None) -> EmailImageItem:
+    """One library row — never the bytes (``data`` is deferred for exactly this)."""
+    return EmailImageItem(
+        id=image.id,
+        url_token=image.url_token,
+        label=image.label,
+        content_type=image.content_type,
+        size_bytes=image.size_bytes,
+        created_at=image.created_at,
+        created_by_name=created_by_name,
+    )
+
+
+def build_email_image_list(db: Session) -> EmailImageListResponse:
+    """The library, newest first.
+
+    One query for the rows and one for the uploaders (no N+1); ``data`` is
+    deferred on the model, so the picture bytes stay out of this query.
+    """
+    images = db.query(EmailImage).order_by(EmailImage.created_at.desc(), EmailImage.id.desc()).all()
+    user_ids = {image.created_by for image in images if image.created_by is not None}
+    users = db.query(User).filter(User.id.in_(user_ids), User.deleted_at.is_(None)).all() if user_ids else []
+    name_map = {user.id: user.display_name for user in users}
+    return EmailImageListResponse(
+        images=[
+            build_email_image_item(image, created_by_name=name_map.get(image.created_by) if image.created_by else None) for image in images
+        ]
     )
 
 

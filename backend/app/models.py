@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     SmallInteger,
     String,
     Text,
@@ -652,6 +653,55 @@ class EmailPreference(Base):
 
     email: Mapped[str] = mapped_column(String(120), primary_key=True, index=True)
     unsubscribed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# Email images (the admin picture library)
+# ---------------------------------------------------------------------------
+
+# Column width of EmailImage.label — the admin-facing name, which doubles as
+# the <img> alt text a message marker renders (see email_images.IMAGE_MARKER_RE).
+EMAIL_IMAGE_LABEL_MAX_LENGTH = 120
+
+
+class EmailImage(Base):
+    """A picture an admin uploaded for use in emails they compose.
+
+    The library a composed message draws from: a message carries a marker
+    naming one of these (``{{image:<url_token>}}`` — see
+    ``email_images``), and the shared renderer swaps it for an ``<img>``
+    pointing at the public serving URL. Bytes live in Postgres rather than on
+    a volume so backups and multi-worker deploys cover them unchanged.
+
+    ``url_token`` — not ``id`` — is what the public URL carries: the serving
+    endpoint is unauthenticated and a library picture can show a family's
+    home, so sequential ids would be enumerable.
+
+    ``data`` is deferred (only the serving endpoint reads it) and its content
+    type comes from the *sniffed* bytes, never the client's declaration.
+
+    Deleting a picture is a hard delete: the row goes, its URL stops serving
+    the bytes (it switches to a friendly "picture unavailable" placeholder),
+    and a message still carrying the marker renders without the picture.
+    Copies a mail client already cached cannot be retracted — see
+    ``email_images.get_email_image`` for the cache policies and the caveat.
+    """
+
+    __tablename__ = "email_images"
+    __table_args__ = (Index("uq_email_images_url_token", "url_token", unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    # Unguessable public key (see the docstring) — the only part of the URL.
+    url_token: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Admin-facing name; also the alt text the marker renders.
+    label: Mapped[str] = mapped_column(String(EMAIL_IMAGE_LABEL_MAX_LENGTH), nullable=False)
+    # Sniffed from the bytes at upload (see email_images.sniff_content_type).
+    content_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
+    # The admin who uploaded it. SET NULL like SentEmail.user_id.
+    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 # ---------------------------------------------------------------------------

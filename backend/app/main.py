@@ -217,6 +217,12 @@ logger.info("database pool: size=%d max_overflow=%d", POOL_SIZE, MAX_OVERFLOW)
 # ---------------------------------------------------------------------------
 
 
+# Mail clients' image proxies fetch a library picture on every open, from
+# shared IP pools and with no session, so logging them would bury the audit
+# trail in machine traffic that identifies no one. Everything else is logged.
+_AUDIT_SKIP_PREFIXES = ("/api/email-images/",)
+
+
 async def log_request_middleware(request: Request, call_next):
     """Log every HTTP request as a JSON line to stdout.
 
@@ -226,7 +232,7 @@ async def log_request_middleware(request: Request, call_next):
 
     Unhandled exceptions re-raise out of call_next before ServerErrorMiddleware
     (above this middleware) sends the 500, so the audit line is emitted in the
-    except branch — a request is never left unlogged.
+    except branch.
 
     No database writes — the handlers (stdout always, file when LOG_DIR is
     set) do the rest.
@@ -256,7 +262,11 @@ async def log_request_middleware(request: Request, call_next):
         except Exception:
             pass  # token invalid; log as anonymous
 
+    skip_audit = request.url.path.startswith(_AUDIT_SKIP_PREFIXES)
+
     def _log_request(status_code: int, duration_ms: float) -> None:
+        if skip_audit:
+            return
         logger.log(
             logging.ERROR if status_code >= 500 else logging.WARNING if status_code >= 400 else logging.INFO,
             "Request",
@@ -558,6 +568,7 @@ from app.admin_invites import invite_admin_router  # noqa: E402
 from app.admin_wishes import admin_wishes_router  # noqa: E402
 from app.admin_emails import email_admin_router  # noqa: E402
 from app.admin_campaigns import campaign_admin_router  # noqa: E402
+from app.email_images import email_image_admin_router  # noqa: E402
 from app.admin_deadlines import deadline_admin_router  # noqa: E402
 from app.admin_zeffy import zeffy_admin_router  # noqa: E402
 from app.admin_thank_you import thank_you_admin_router  # noqa: E402
@@ -571,6 +582,7 @@ app.include_router(invite_admin_router)
 app.include_router(admin_wishes_router)
 app.include_router(email_admin_router)
 app.include_router(campaign_admin_router)
+app.include_router(email_image_admin_router)
 app.include_router(deadline_admin_router)
 app.include_router(zeffy_admin_router)
 app.include_router(thank_you_admin_router)
@@ -599,6 +611,15 @@ app.include_router(families_router)
 from app.deadlines_routes import router as deadlines_router  # noqa: E402
 
 app.include_router(deadlines_router)
+
+# ---------------------------------------------------------------------------
+# Include the public email-image serving route (the library's admin CRUD
+# rides the admin router above — see email_images.py for why this half is
+# unauthenticated)
+# ---------------------------------------------------------------------------
+from app.email_images import email_image_public_router  # noqa: E402
+
+app.include_router(email_image_public_router)
 
 # ---------------------------------------------------------------------------
 # Include Zeffy webhook (public; the primary automatic payment apply path)
