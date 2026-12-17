@@ -1,11 +1,9 @@
 /**
- * PackingSlipsView — shared print-optimized packing slip rendering.
- *
- * Used by both AdminPackingSlips (all fully-approved families, optional
- * family_ids filter) and DeliveryPackingSlips (families assigned to the
- * delivery person). Renders the error/empty states, the slip cards, and
- * the print styles (landscape, B&W, hide chrome, an outlined edge and a
- * cutting gap per slip, no family's slip split across pages).
+ * PackingSlipsView — print-optimized packing slip rendering for the admin
+ * page (all fully-approved families, optional family_ids filter). Renders
+ * the error/empty states, the slip cards, and the print styles (landscape,
+ * B&W, hide chrome, an outlined edge and a cutting gap per slip, no
+ * family's slip split across pages).
  *
  * A slip is a checklist, not a grid: one line per wish with the tick box on
  * the left, the family wish leading. Each line carries the wish's

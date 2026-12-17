@@ -13,8 +13,7 @@ from app.database import get_db
 from app.display_ids import compute_display_ids
 from app.models import Family, FamilyVerificationStatus, User
 from app.permissions import require_delivery
-from app.response_builders import batch_load_person_counts, build_packing_slips
-from app.schemas import PackingSlipItem
+from app.response_builders import batch_load_person_counts
 
 logger = logging.getLogger(__name__)
 
@@ -68,32 +67,4 @@ def list_families(
         )
 
     logger.info("Delivery listed families (total=%d)", len(result))
-    return result
-
-
-@delivery_router.get("/packing-slips")
-def get_packing_slips(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_delivery),
-) -> list[PackingSlipItem]:
-    """Return packing-slip data for families assigned to the current delivery person.
-
-    Only verified, non-deleted families are included, grouped by referrer
-    (families with no referrer first), then family id.
-    """
-    families = (
-        db.query(Family)
-        .filter(
-            Family.deleted_at.is_(None),
-            Family.verification_status == FamilyVerificationStatus.verified,
-            Family.delivery_user_id == current_user.id,
-        )
-        .all()
-    )
-
-    if not families:
-        return []
-
-    result = build_packing_slips(db, families)
-    logger.info("Delivery listed packing slips (families=%d)", len(result))
     return result

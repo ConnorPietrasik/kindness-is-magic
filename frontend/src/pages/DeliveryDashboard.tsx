@@ -1,7 +1,7 @@
 /**
  * Delivery — Dashboard
  *
- * Shows assigned families as info cards and links to packing slips.
+ * Shows assigned families as info cards and links to delivery slips.
  */
 
 import { useQuery } from "@tanstack/react-query";
@@ -48,15 +48,10 @@ export default function DeliveryDashboard() {
           </p>
         </Card>
 
-        {/* Slip shortcuts */}
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row">
-          <Link to={ROUTES.DELIVERY_PACKING_SLIPS}>
-            <Button className="w-full sm:w-auto">📦 View packing slips</Button>
-          </Link>
+        {/* Slip shortcut */}
+        <div className="mb-6">
           <Link to={ROUTES.DELIVERY_SLIPS}>
-            <Button variant="secondary" className="w-full sm:w-auto">
-              🚚 View delivery slips
-            </Button>
+            <Button className="w-full sm:w-auto">🚚 View delivery slips</Button>
           </Link>
         </div>
 

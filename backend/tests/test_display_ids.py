@@ -1380,7 +1380,7 @@ class TestPersonNestedWishDisplayId:
 
 
 class TestPackingSlipWishDisplayId:
-    """Packing slips (admin + delivery): person wishes {pos}A/B/X, flat family header."""
+    """Packing slips: person wishes {pos}A/B/X, flat family header."""
 
     def test_admin_packing_slip(self, test_client: TestClient, admin_user, wish_display_tree):
         _admin_login(test_client)
@@ -1391,34 +1391,6 @@ class TestPackingSlipWishDisplayId:
         assert len(slips) == 1
         slip = slips[0]
         assert slip["display_id"] == f"{tree['referrer'].id}-1"
-        by_name = {p["given_name"]: p for p in slip["people"]}
-        assert _wishes_by_type(by_name["WishChild"]["wishes"])["practical"]["display_id"] == "1A"
-        assert _wishes_by_type(by_name["WishChild"]["wishes"])["fun"]["display_id"] == "1B"
-        assert _wishes_by_type(by_name["WishAdult"]["wishes"])["adult"]["display_id"] == "2X"
-
-    def test_delivery_packing_slip(self, test_client: TestClient, db: Session, wish_display_tree):
-        from app.auth import get_password_hash
-        from app.models import User, UserRole
-
-        delivery = User(
-            email="wish_delivery@test.com",
-            hashed_password=get_password_hash("WishDel1234!"),
-            role=UserRole.delivery,
-            display_name=None,
-        )
-        db.add(delivery)
-        db.commit()
-        db.refresh(delivery)
-        wish_display_tree["family"].delivery_user_id = delivery.id
-        db.commit()
-
-        login_as(test_client, "wish_delivery@test.com", "WishDel1234!")
-        resp = test_client.get("/api/delivery/packing-slips")
-        assert resp.status_code == 200
-        slips = [s for s in resp.json() if s["id"] == wish_display_tree["family"].id]
-        assert len(slips) == 1
-        slip = slips[0]
-        assert slip["display_id"] == f"{wish_display_tree['referrer'].id}-1"
         by_name = {p["given_name"]: p for p in slip["people"]}
         assert _wishes_by_type(by_name["WishChild"]["wishes"])["practical"]["display_id"] == "1A"
         assert _wishes_by_type(by_name["WishChild"]["wishes"])["fun"]["display_id"] == "1B"

@@ -775,7 +775,7 @@ export default function HelpAdmin() {
                   <Link to={ROUTES.HELP_DELIVERY} className="underline">
                     Delivery Guide
                   </Link>
-                  : packing slips and delivery slips for assigned families.
+                  : delivery slips for assigned families.
                 </li>
                 <li>
                   <Link to={ROUTES.HELP_DONOR} className="underline">

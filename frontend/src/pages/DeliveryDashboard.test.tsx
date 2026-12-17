@@ -72,7 +72,7 @@ describe("DeliveryDashboard", () => {
     expect(screen.getByText("3 people")).toBeInTheDocument();
   });
 
-  it("links to the packing slips and delivery slips pages", async () => {
+  it("links to the delivery slips page", async () => {
     vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockDeliveryUser);
     vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([mockFamily]);
 
@@ -82,7 +82,6 @@ describe("DeliveryDashboard", () => {
       expect(screen.getByText("Welcome, Dan Delivery!")).toBeInTheDocument();
     });
 
-    expect(screen.getByRole("link", { name: "📦 View packing slips" })).toHaveAttribute("href", "/delivery/packing-slips");
     expect(screen.getByRole("link", { name: "🚚 View delivery slips" })).toHaveAttribute("href", "/delivery/delivery-slips");
   });
 

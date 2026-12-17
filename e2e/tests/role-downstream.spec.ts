@@ -1,6 +1,6 @@
 /**
- * Role Downstream — purchaser assigned gifts, delivery packing slips,
- * delivery slips, public wish list.
+ * Role Downstream — purchaser assigned gifts, delivery slips, and the public
+ * wish list.
  *
  * Self-contained: each of the three serial groups below builds its own data
  * chain (referrer → family → person → wishes) with only the extras its tests
@@ -693,91 +693,6 @@ test.describe.serial("Role Downstream — delivery", () => {
     await page.goto("/delivery");
     await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Assigned Families" })).toBeVisible();
-
-    await context.close();
-  });
-
-  test("delivery packing slips show people and wishes", async ({ browser }) => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-
-    await page.goto("/login");
-    await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
-    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "Sign in" }).click();
-
-    await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
-    await page.goto("/delivery/packing-slips");
-    await expect(page.locator(".packing-slip-card").first()).toBeVisible({ timeout: 10_000 });
-    // A checklist: Person and Gift head the list, and every line has a tick box
-    await expect(page.getByRole("columnheader", { name: "Person" }).first()).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: "Gift" }).first()).toBeVisible();
-    await expect(page.locator(".packing-slip-card").first().locator(".packing-slip-check").first()).toBeVisible();
-
-    await context.close();
-  });
-
-  test("delivery packing slips do not expose family PII", async ({ browser }) => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-
-    await page.goto("/login");
-    await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
-    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "Sign in" }).click();
-
-    await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
-    await page.goto("/delivery/packing-slips");
-    await expect(page.locator(".packing-slip-card").first()).toBeVisible({ timeout: 10_000 });
-
-    // Packing slips should NOT contain family names (PII fields)
-    const cards = page.locator(".packing-slip-card");
-    const count = await cards.count();
-    for (let i = 0; i < count; i++) {
-      const card = cards.nth(i);
-      await expect(card).not.toContainText(DELIVERY.familyName);
-    }
-
-    await context.close();
-  });
-
-  test("delivery has print button on packing slips", async ({ browser }) => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-
-    await page.goto("/login");
-    await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
-    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "Sign in" }).click();
-
-    await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
-    await page.goto("/delivery/packing-slips");
-    await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
-
-    await context.close();
-  });
-
-  test("delivery packing slips print multiple families per page", async ({ browser }) => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-
-    await page.goto("/login");
-    await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
-    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "Sign in" }).click();
-
-    await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
-    await page.goto("/delivery/packing-slips");
-    await expect(page.locator(".packing-slip-card").first()).toBeVisible({ timeout: 10_000 });
-
-    // Under print media, cards must not force a page break after each
-    // family, and each family's slip stays unsplit (break-inside: avoid).
-    await page.emulateMedia({ media: "print" });
-    const card = page.locator(".packing-slip-card").first();
-    expect(await card.evaluate((el) => getComputedStyle(el).breakInside)).toBe("avoid");
-    expect(await card.evaluate((el) => getComputedStyle(el).breakAfter)).not.toBe("page");
-    /* The app header is screen chrome — it must not print */
-    await expect(page.locator("header")).toBeHidden();
 
     await context.close();
   });

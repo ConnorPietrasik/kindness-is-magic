@@ -615,12 +615,11 @@ test.describe.serial("help page screenshots", () => {
     await context.close();
   });
 
-  test("delivery: capture dashboard, packing slips, delivery slips", async ({ browser }) => {
+  test("delivery: capture dashboard, delivery slips", async ({ browser }) => {
     const context = await newRoleContext(browser, "delivery");
     const page = await context.newPage();
 
     await capture(page, "delivery-dashboard", "/delivery", { heading: /Welcome, / });
-    await capture(page, "delivery-packing-slips", "/delivery/packing-slips", { selector: ".packing-slip-card" });
     await capture(page, "delivery-slips", "/delivery/delivery-slips", { selector: ".delivery-slip-card" });
     await context.close();
   });

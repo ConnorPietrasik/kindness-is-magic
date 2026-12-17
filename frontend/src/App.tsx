@@ -52,7 +52,6 @@ const FamilyWishCards: LazyExoticComponent<ComponentType<unknown>> = lazyPage(()
 const PurchaserAssignedGifts: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/PurchaserAssignedGifts"));
 const PurchaserWishCards: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/PurchaserWishCards"));
 const DeliveryDashboard: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/DeliveryDashboard"));
-const DeliveryPackingSlips: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/DeliveryPackingSlips"));
 const DeliverySlips: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/DeliverySlips"));
 const Home: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/Home"));
 const PrivacyPolicy: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/PrivacyPolicy"));
@@ -416,14 +415,6 @@ export default function App() {
             element={
               <ProtectedRoute roles={["delivery"] as UserRole[]}>
                 <DeliveryDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path={ROUTES.DELIVERY_PACKING_SLIPS}
-            element={
-              <ProtectedRoute roles={["delivery"] as UserRole[]}>
-                <DeliveryPackingSlips />
               </ProtectedRoute>
             }
           />

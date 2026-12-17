@@ -12,7 +12,7 @@ A web app that connects donors with families: families (referred by referrers) c
 - **Families** register via an invite from their referrer and manage the family's members and wish list. Sponsorship is anonymous in the app — neither family nor referrer views show the donor's identity.
 - **Donors** (and other claim-capable roles) browse public families and **sponsor** a family — a "claim" in the code — committing to cover its wishes.
 - **Purchasers** are assigned specific wishes and mark them as purchased.
-- **Delivery** people are assigned families and use packing slips and delivery slips to ship the gifts.
+- **Delivery** people are assigned families and use delivery slips to ship the gifts.
 - **Admins** oversee everything: referrers, invites, families, people, wishes, assignments, deadlines, the sent-email log, the picture library that emails draw on, and CSV bulk import.
 
 There are six roles: `admin`, `referrer`, `family`, `purchaser`, `delivery`, `donor`. Auth is cookie-based (HttpOnly JWT access + refresh tokens); when an access token expires, the frontend silently refreshes it and retries the request.

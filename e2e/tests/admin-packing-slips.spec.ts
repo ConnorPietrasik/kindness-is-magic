@@ -1,6 +1,6 @@
 /**
- * Admin Packing Slips — /admin/packing-slips (the admin twin of the delivery
- * packing slips covered in role-downstream.spec.ts).
+ * Admin Packing Slips — /admin/packing-slips, the checklist volunteers use
+ * to verify a family's gifts before a driver picks the bag up.
  *
  *  - The family-row "View packing slip" action opens the page filtered to
  *    that one family (family_ids param).

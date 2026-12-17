@@ -1101,13 +1101,6 @@ describe("delivery API functions", () => {
     expect(mockAxiosInstance.get).toHaveBeenCalledWith("/api/delivery/families");
     expect(result).toEqual([{ id: 1, family_name: "Smiths" }]);
   });
-
-  it("deliveryGetPackingSlips — GET /api/delivery/packing-slips", async () => {
-    mockAxiosInstance.get.mockResolvedValueOnce({ data: [] });
-    const result = await apiModule.deliveryGetPackingSlips();
-    expect(mockAxiosInstance.get).toHaveBeenCalledWith("/api/delivery/packing-slips");
-    expect(result).toEqual([]);
-  });
 });
 
 // ---------------------------------------------------------------------------

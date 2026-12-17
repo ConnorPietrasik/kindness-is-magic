@@ -61,7 +61,6 @@ export const ROUTES = {
 
   // ── Delivery self-service ────────────────────────────────
   DELIVERY_DASHBOARD: "/delivery",
-  DELIVERY_PACKING_SLIPS: "/delivery/packing-slips",
   DELIVERY_SLIPS: "/delivery/delivery-slips",
 
   // ── Donor self-service ───────────────────────────────────

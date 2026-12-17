@@ -71,7 +71,7 @@ All app code lives under `app/` (flat, no subdirectories):
 | `deadlines.py` | Deadline enforcement (armed checks, batch actions, daily background task) |
 | `payments.py` | Cash-claim payment lifecycle (shared idempotent apply path, hourly expiry sweep) |
 | `email_campaigns.py` | Email campaign delivery (recipient snapshot, paced background worker) |
-| `delivery_routes.py` | Delivery person self-service (assigned families, packing slips) |
+| `delivery_routes.py` | Delivery person self-service (assigned families) |
 | `donor_routes.py` | Donor / claim-capable self-service (family claims — available to admin, referrer, purchaser, donor) |
 | `purchaser_routes.py` | Purchaser self-service (assigned wishes, mark purchased) |
 | `referrer_routes.py` | Referrer-managed families and people |

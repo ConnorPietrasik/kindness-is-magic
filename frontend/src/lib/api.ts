@@ -1340,9 +1340,4 @@ export function deliveryListFamilies(): Promise<DeliveryFamilySummary[]> {
   return apiGet("/api/delivery/families");
 }
 
-/** Get packing slips for families assigned to the current delivery person. */
-export function deliveryGetPackingSlips(): Promise<PackingSlipItem[]> {
-  return apiGet("/api/delivery/packing-slips");
-}
-
 export default api;

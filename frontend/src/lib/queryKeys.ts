@@ -277,8 +277,6 @@ export const purchaserWishCards = ["purchaserWishCards"] as const;
 
 /** Delivery person's assigned families list */
 export const deliveryFamilies = ["deliveryFamilies"] as const;
-/** Packing slips for the delivery person's assigned families */
-export const deliveryPackingSlips = ["deliveryPackingSlips"] as const;
 
 // ---------------------------------------------------------------------------
 // Donor — Self
