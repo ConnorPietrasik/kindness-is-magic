@@ -1,7 +1,7 @@
 /**
  * Admin — Sponsorships — cancelled sponsorships are invisible to every
  * other surface; the admin Sponsorships page is where operators find and
- * restore them. Four paths, all UI-driven:
+ * restore them. Five paths, all UI-driven:
  *
  *  1. Admin cancels an unpaid cash claim from the claim detail → it appears
  *     under the Cancelled filter on the Sponsorships page → restore brings
@@ -11,8 +11,10 @@
  *  3. A paid cash claim: the cancel action is not offered at all.
  *  4. A sponsorship whose family was deleted: the claim stays readable and
  *     the non-enumerable family shows as #<pk>.
+ *  5. A donor's gift claim: the admin fulfills it straight from the list —
+ *     the row closes out in place instead of needing the claim page.
  *
- * Paths 1–2 create isolated donor + family scenarios so parallel workers
+ * Paths 1–2 and 5 create isolated donor + family scenarios so parallel workers
  * don't collide with each other or with CSV-seeded data. Paths 3–4 share a
  * PERSISTENT fixture (a paid cash claim under the admin account): paid
  * sponsorships cannot be cancelled, so the fixture is created once and
@@ -64,6 +66,12 @@ const testData: {
   giftReferrerUserId?: number;
   giftFamilyId?: number;
   giftClaimId?: number;
+  // scenario 5: a donor's gift claim the admin fulfills from the list
+  fulfillReferrerId?: number;
+  fulfillReferrerUserId?: number;
+  fulfillFamilyId?: number;
+  fulfillClaimId?: number;
+  fulfillDonorUserId?: number;
   // scenario 3: the PAID cash claim (cancel must not be offered) — PERSISTENT
   // fixture (not cleaned up in afterAll; its ids are not tracked)
   paidFamilyId?: number;
@@ -250,6 +258,27 @@ test.describe.serial("Admin — Sponsorships", () => {
     testData.giftClaimId = (await giftClaim.json()).id;
     await donorApi.dispose();
 
+    // Scenario 5: the gift claim the admin fulfills from the list. Its own
+    // donor, not the admin's: the gift cap counts a user's unfulfilled gift
+    // claims, so borrowing the admin account would make the seed depend on
+    // whatever gift claims earlier runs left behind.
+    const fulfill = await seedFamily(api, `${SUFFIX}-fulfill`);
+    testData.fulfillReferrerId = fulfill.referrerId;
+    testData.fulfillReferrerUserId = fulfill.referrerUserId;
+    testData.fulfillFamilyId = fulfill.familyId;
+    const fulfillDonor = await createDonorWithUser(api, {
+      email: `e2e-donor-fulfill-${SUFFIX}@example.com`,
+      password: "Password123!",
+      displayName: `Fulfill Donor ${SUFFIX}`,
+    });
+    testData.fulfillDonorUserId = fulfillDonor.userId;
+    const fulfillDonorApi = await playwrightRequest.newContext();
+    await fulfillDonorApi.post("/api/auth/login", { data: { email: fulfillDonor.email, password: fulfillDonor.password } });
+    const fulfillClaim = await fulfillDonorApi.post(`/api/families/${fulfill.familyId}/claim`, { data: { commitment_type: "gifts" } });
+    if (!fulfillClaim.ok()) throw new Error(`fulfill claim seed failed (${fulfillClaim.status()})`);
+    testData.fulfillClaimId = (await fulfillClaim.json()).id;
+    await fulfillDonorApi.dispose();
+
     // Scenario 3: the PAID cash claim — persistent fixture (see
     // ensurePaidFixture): created once, reused on every run, never cleaned up.
     const paid = await ensurePaidFixture(api);
@@ -267,13 +296,18 @@ test.describe.serial("Admin — Sponsorships", () => {
     // design avoids).
     if (testData.cashClaimId) await deleteClaimViaApi(authed, testData.cashClaimId);
     if (testData.giftClaimId) await deleteClaimViaApi(authed, testData.giftClaimId);
+    if (testData.fulfillClaimId) await deleteClaimViaApi(authed, testData.fulfillClaimId);
     if (testData.cashFamilyId) await deleteFamilyViaApi(authed, testData.cashFamilyId);
     if (testData.giftFamilyId) await deleteFamilyViaApi(authed, testData.giftFamilyId);
+    if (testData.fulfillFamilyId) await deleteFamilyViaApi(authed, testData.fulfillFamilyId);
     if (testData.cashReferrerId) await deleteReferrerViaApi(authed, testData.cashReferrerId);
     if (testData.giftReferrerId) await deleteReferrerViaApi(authed, testData.giftReferrerId);
+    if (testData.fulfillReferrerId) await deleteReferrerViaApi(authed, testData.fulfillReferrerId);
     if (testData.cashReferrerUserId) await deleteUserViaApi(authed, testData.cashReferrerUserId);
     if (testData.giftReferrerUserId) await deleteUserViaApi(authed, testData.giftReferrerUserId);
+    if (testData.fulfillReferrerUserId) await deleteUserViaApi(authed, testData.fulfillReferrerUserId);
     if (testData.donorUserId) await deleteUserViaApi(authed, testData.donorUserId);
+    if (testData.fulfillDonorUserId) await deleteUserViaApi(authed, testData.fulfillDonorUserId);
     await authed.dispose();
   });
 
@@ -336,6 +370,40 @@ test.describe.serial("Admin — Sponsorships", () => {
       // Success toast + the row disappears from the list
       await expect(page.getByRole("alert")).toContainText("restored");
       await expect(page.getByRole("row").filter({ hasText: `E2E Family ${SUFFIX}` })).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("admin fulfills a gift sponsorship straight from the list", async ({ browser }) => {
+    if (!testData.fulfillClaimId) {
+      test.skip();
+      return;
+    }
+
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+    try {
+      await page.goto("/admin/sponsorships");
+      await page.getByLabel("Donor name, email or family name").fill(`E2E Family ${SUFFIX}-fulfill`);
+
+      // The search debounces 1s before refetching — toHaveCount waits it out
+      const row = page.getByRole("row").filter({ hasText: `E2E Family ${SUFFIX}-fulfill` });
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText("Active");
+
+      await row.getByRole("button", { name: "Mark fulfilled" }).click();
+
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog).toContainText(`E2E Family ${SUFFIX}-fulfill`);
+      // A gift fulfillment also closes the family's wishes out
+      await expect(dialog).toContainText("wishes will also be marked as received");
+      await dialog.getByRole("button", { name: "Yes, fulfill" }).click();
+
+      await expect(page.getByRole("alert")).toContainText("marked as fulfilled");
+      // The row closes out in place: Fulfilled, and nothing left to fulfill
+      await expect(row).toContainText("Fulfilled");
+      await expect(row.getByRole("button", { name: "Mark fulfilled" })).toHaveCount(0);
     } finally {
       await context.close();
     }

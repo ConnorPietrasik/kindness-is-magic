@@ -169,7 +169,16 @@ export type {
   ZeffyUnmatchedSummary,
   ZeffyUnmatchResult,
 } from "./domain";
-export { getClaimStatus, isPendingCash, PERSON_ROLES, personRoleLabel, WISH_TYPE, wishTypeLabel } from "./domain";
+export {
+  fulfillBlockedReason,
+  getClaimStatus,
+  isFulfillable,
+  isPendingCash,
+  PERSON_ROLES,
+  personRoleLabel,
+  WISH_TYPE,
+  wishTypeLabel,
+} from "./domain";
 export type { FilterSelectOption } from "./filters";
 export { PRINTED_FILTERS, PURCHASED_FILTERS, WISH_TYPE_FILTERS } from "./filters";
 export type { DashboardTileDef } from "./tiles";

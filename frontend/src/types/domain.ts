@@ -1186,6 +1186,32 @@ export function isPendingCash(claim: { commitment_type: CommitmentType; payment_
   return claim.commitment_type === "cash" && claim.payment_status === "pending";
 }
 
+/**
+ * Whether a sponsorship may be offered for fulfillment — the two surfaces
+ * that fulfill (the admin sponsorships list and the claim page's actions
+ * menu) share this so they can't drift.
+ *
+ * Both disqualifiers are server-side: `POST /api/donor/claims/{id}/fulfill`
+ * 400s an already-fulfilled claim, and 404s a claim whose family was deleted
+ * out from under it (the family lookup is its last step). A cancelled row
+ * isn't a caller's concern — those surfaces render their own action instead.
+ */
+export function isFulfillable(claim: { fulfilled_at: string | null; family: ClaimFamilyInfo }): boolean {
+  return claim.fulfilled_at == null && !claim.family.deleted;
+}
+
+/**
+ * Why a sponsorship can't be fulfilled *yet* (`undefined` = it can be).
+ *
+ * The server rejects an unpaid cash fulfillment ("Cash sponsorships must be
+ * paid before fulfillment"), so the caller blocks the action with this reason
+ * instead of letting the request round-trip to a 400. Mirrors
+ * {@link isFulfillable}: that one decides whether the action exists at all.
+ */
+export function fulfillBlockedReason(claim: { commitment_type: CommitmentType; paid_at: string | null }): string | undefined {
+  return claim.commitment_type === "cash" && claim.paid_at == null ? "Record the payment before fulfilling a cash sponsorship" : undefined;
+}
+
 /** Compact claim for list views. */
 export interface FamilyClaimSummary {
   id: number;

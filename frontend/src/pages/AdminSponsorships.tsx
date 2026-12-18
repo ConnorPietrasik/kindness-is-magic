@@ -7,7 +7,8 @@
  * Cancelled sponsorships (donor/admin cancels, lapsed payment windows) are
  * invisible everywhere else — GET-by-id 404s them — so this page is also
  * the audit view for cancellations after money was taken and the lookup
- * for the restore endpoint.
+ * for the restore endpoint. It is also the bulk-fulfillment view: closing out
+ * the season's sponsorships row by row without opening each one.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,14 +38,25 @@ import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
 import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { useTableWidth } from "../hooks/useTableWidth";
-import { adminListClaims, adminRestoreClaim } from "../lib/api";
-import { adminClaimSponsors, adminClaims, familyWishList, publicFamilies } from "../lib/queryKeys";
+import { adminListClaims, adminRestoreClaim, donorFulfillClaim } from "../lib/api";
+import {
+  adminClaimSponsors,
+  adminClaims,
+  adminPackingSlips,
+  adminWishCards,
+  adminWishes,
+  donorClaim,
+  donorClaims,
+  familyWishList,
+  publicFamilies,
+  thankYouDonors,
+} from "../lib/queryKeys";
 import { route } from "../lib/routes";
 import { formatDateTime } from "../lib/utils";
-import { type AdminClaim, type AdminClaimsListParams, isPendingCash } from "../types";
+import { type AdminClaim, type AdminClaimsListParams, fulfillBlockedReason, isFulfillable, isPendingCash } from "../types";
 
 /** Default widths for fixed columns outside the toggleable registry. */
-const STATIC_COLUMN_WIDTHS = { actions: 200 };
+const STATIC_COLUMN_WIDTHS = { actions: 240 };
 
 const STATUS_FILTERS: { value: "" | "active" | "cancelled"; label: string }[] = [
   { value: "", label: "All" },
@@ -92,6 +104,8 @@ export default function AdminSponsorships() {
 
   // Claim whose restore is awaiting confirmation (null = closed)
   const [restoreConfirm, setRestoreConfirm] = useState<AdminClaim | null>(null);
+  // Claim whose fulfillment is awaiting confirmation (null = closed)
+  const [fulfillConfirm, setFulfillConfirm] = useState<AdminClaim | null>(null);
 
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
 
@@ -138,6 +152,28 @@ export default function AdminSponsorships() {
       queryClient.invalidateQueries({ queryKey: familyWishList(restored.family.id) });
       // Restoring re-activates the sponsorship — the donor is a sponsor again
       queryClient.invalidateQueries({ queryKey: adminClaimSponsors });
+    },
+  });
+
+  const fulfillMut = useMutation({
+    mutationFn: (claimId: number) => donorFulfillClaim(claimId),
+    onSuccess: (fulfilled) => {
+      // Fulfilling closes the sponsorship out everywhere it is counted
+      queryClient.invalidateQueries({ queryKey: adminClaims });
+      queryClient.invalidateQueries({ queryKey: thankYouDonors });
+      queryClient.invalidateQueries({ queryKey: publicFamilies });
+      queryClient.invalidateQueries({ queryKey: familyWishList(fulfilled.family.id) });
+      // The donor's own view of the claim. Reachable, not hypothetical: this
+      // button has no owner gate (the endpoint is admin-only, owner or not),
+      // so an admin can fulfill a sponsorship they bought themselves.
+      queryClient.invalidateQueries({ queryKey: donorClaims });
+      queryClient.invalidateQueries({ queryKey: donorClaim(fulfilled.id) });
+      if (fulfilled.commitment_type === "gifts") {
+        // Fulfilling stamps received_at on the family's wishes (backend).
+        queryClient.invalidateQueries({ queryKey: adminWishes });
+        queryClient.invalidateQueries({ queryKey: adminPackingSlips });
+        queryClient.invalidateQueries({ queryKey: adminWishCards });
+      }
     },
   });
 
@@ -202,7 +238,8 @@ export default function AdminSponsorships() {
           <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
             All sponsorships — active and cancelled (cancelled includes lapsed cash payment windows). Cancelled sponsorships are hidden
             everywhere else; restoring an unpaid cash one re-opens it with a fresh payment window. Paid sponsorships cannot be cancelled or
-            restored.
+            restored. Mark fulfilled closes a sponsorship out: a cash one needs its payment recorded first, and fulfilling a gift one also
+            marks the family's wishes as received.
           </div>
 
           {/* Table */}
@@ -284,12 +321,29 @@ export default function AdminSponsorships() {
                             Restore
                           </Button>
                         ) : (
-                          <Link
-                            to={route.donorClaimDetail(claim.id)}
-                            className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
-                          >
-                            View
-                          </Link>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              to={route.donorClaimDetail(claim.id)}
+                              className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+                            >
+                              View
+                            </Link>
+                            {/* Cancelled rows take the Restore branch above, so
+                              everything here is an active sponsorship. An
+                              already-fulfilled one gets no button: the Status
+                              column says so, and at season end most rows are
+                              fulfilled. */}
+                            {isFulfillable(claim) && (
+                              <Button
+                                variant="secondary"
+                                disabled={fulfillBlockedReason(claim) != null}
+                                title={fulfillBlockedReason(claim)}
+                                onClick={() => setFulfillConfirm(claim)}
+                              >
+                                Mark fulfilled
+                              </Button>
+                            )}
+                          </div>
                         )}
                       </Td>
                     </Tr>
@@ -332,8 +386,35 @@ export default function AdminSponsorships() {
             confirmVariant="success"
           />
 
+          {/* Fulfill confirmation */}
+          <ConfirmDialog
+            open={fulfillConfirm !== null}
+            title={
+              <>
+                Mark the sponsorship for <strong>{fulfillConfirm?.family_name}</strong> as fulfilled?
+              </>
+            }
+            description={
+              fulfillConfirm?.commitment_type === "gifts"
+                ? "This indicates the gifts have been received by the organization. The family's wishes will also be marked as received today."
+                : "This indicates the cash has been received by the organization."
+            }
+            onConfirm={() => {
+              if (fulfillConfirm != null) {
+                const name = fulfillConfirm.family_name;
+                fulfillMut.mutate(fulfillConfirm.id, { onSuccess: () => toast.success(`Sponsorship ${name} marked as fulfilled`) });
+                setFulfillConfirm(null);
+              }
+            }}
+            onCancel={() => setFulfillConfirm(null)}
+            loading={fulfillMut.isPending}
+            confirmLabel="Yes, fulfill"
+            loadingLabel="Fulfilling…"
+            confirmVariant="success"
+          />
+
           {/* Errors */}
-          <MutationErrors mutations={[restoreMut]} />
+          <MutationErrors mutations={[restoreMut, fulfillMut]} />
         </FitWidthProvider>
       </main>
     </div>

@@ -197,6 +197,46 @@ describe("DonorClaimDetail", () => {
     expect(await screen.findByRole("menuitem", { name: "Cancel sponsorship" })).toBeInTheDocument();
   });
 
+  // The fulfillment gate mirrors the admin sponsorships list (same shared
+  // helpers): what the server rejects outright isn't offered, and what it
+  // rejects only because the payment hasn't landed is offered but disabled
+  // with the reason.
+  const fulfilledGiftClaim: FamilyClaimDetail = {
+    ...mockClaim,
+    fulfilled_at: "2025-12-10T00:00:00Z",
+    family_wish: null,
+    people: [],
+  };
+
+  it("blocks Mark fulfilled on an unpaid cash sponsorship, with the reason", async () => {
+    const user = userEvent.setup();
+    renderClaim(mockAdminUser, pendingCashClaim);
+
+    await waitFor(() => {
+      expect(screen.getByText("2-1")).toBeInTheDocument();
+    });
+
+    await openActionsMenu(user);
+    const fulfill = await screen.findByRole("menuitem", { name: "Mark fulfilled" });
+    expect(fulfill).toBeDisabled();
+    expect(fulfill).toHaveAttribute("title", "Record the payment before fulfilling a cash sponsorship");
+    // Cancelling is still the action an unpaid sponsorship takes
+    expect(screen.getByRole("menuitem", { name: "Cancel sponsorship" })).toBeEnabled();
+  });
+
+  it("hides Mark fulfilled once the sponsorship is fulfilled", async () => {
+    const user = userEvent.setup();
+    renderClaim(mockAdminUser, fulfilledGiftClaim);
+
+    await waitFor(() => {
+      expect(screen.getByText("2-1")).toBeInTheDocument();
+    });
+
+    await openActionsMenu(user);
+    expect(screen.queryByRole("menuitem", { name: "Mark fulfilled" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "Cancel sponsorship" })).toBeInTheDocument();
+  });
+
   it("hides Edit details for an orphaned claim but keeps Cancel (owner)", async () => {
     const user = userEvent.setup();
     renderClaim(mockDonorUser, orphanGiftClaim);

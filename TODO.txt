@@ -8,7 +8,6 @@ Add (A/B) or (X) next to the person's ID for the admin family & people page
 Search by display_id on the admin manage wishes page
 Automatic delivery grouping suggestions based on area? Maybe a full efficient route?
 Add a "do you want to reassign to yourself?" popup when marking something purchased
-Add a "Mark fulfilled" button on the sponsorships list
 Adjust the sponsorship view so that the text is closer to its label
 
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page; individual buttons instead of the menu

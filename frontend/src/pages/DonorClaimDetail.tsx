@@ -35,7 +35,7 @@ import {
 import { ROUTES } from "../lib/routes";
 import { formatDateTime } from "../lib/utils";
 import type { CommitmentType, DonorWishSummary, FamilyClaimDetail, FamilyClaimUpdate, PersonRole } from "../types";
-import { getClaimStatus, isPendingCash, personRoleLabel } from "../types";
+import { fulfillBlockedReason, getClaimStatus, isFulfillable, isPendingCash, personRoleLabel } from "../types";
 
 export default function DonorClaimDetail() {
   const { id } = useParams<{ id: string }>();
@@ -285,11 +285,19 @@ function ClaimActionsMenu({ claim, isOwner, isAdmin }: { claim: FamilyClaimDetai
   // Paid sponsorships cannot be cancelled (the backend rejects it) — don't offer it.
   const canCancel = claim.paid_at == null;
 
-  // The family was deleted out from under this claim: "Edit details" and
-  // "Mark fulfilled" 404 on their (deleted) family lookup — don't offer them.
-  // Cancel never touches the family, so it stays available (and is the only
-  // way to close the claim); an all-hidden menu renders no trigger at all.
+  // The family was deleted out from under this claim: "Edit details" 404s on
+  // its (deleted) family lookup — don't offer it. Cancel never touches the
+  // family, so it stays available (and is the only way to close the claim);
+  // an all-hidden menu renders no trigger at all.
   const familyDeleted = claim.family.deleted;
+
+  // The fulfillment gate, shared with the admin sponsorships list so the two
+  // surfaces can't drift: a deleted family or an already-fulfilled claim gets
+  // no entry at all (the status badge already reads Fulfilled). An unpaid cash
+  // claim stays offered but disabled with the reason, the way the list's
+  // button is — and Cancel sits beside it whenever the payment is missing, so
+  // the entry is never the menu's only one.
+  const fulfillTitle = fulfillBlockedReason(claim);
 
   const cancelMut = useMutation({
     mutationFn: () => donorCancelClaim(claim.id),
@@ -358,10 +366,12 @@ function ClaimActionsMenu({ claim, isOwner, isAdmin }: { claim: FamilyClaimDetai
                 },
               ] as const)
             : []),
-          ...(isAdmin && !isOwner && !familyDeleted
+          ...(isAdmin && !isOwner && isFulfillable(claim)
             ? ([
                 {
                   label: "Mark fulfilled",
+                  disabled: fulfillTitle != null,
+                  title: fulfillTitle,
                   onClick: () => setShowFulfillConfirm(true),
                 },
               ] as const)

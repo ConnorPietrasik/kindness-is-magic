@@ -6,6 +6,8 @@ export interface ActionItem {
   variant?: "secondary" | "danger";
   onClick: () => void;
   disabled?: boolean;
+  /** Why the item is disabled — shown as the entry's tooltip. */
+  title?: string;
 }
 
 interface ActionsDropdownProps {
@@ -204,6 +206,7 @@ export function ActionsDropdown({ items, disabled: propDisabled, triggerTitle = 
                   type="button"
                   role="menuitem"
                   disabled={item.disabled}
+                  title={item.title}
                   onClick={() => handleItemClick(item)}
                   className={`flex w-full items-center px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                     item.variant === "danger" ? "text-red-600 hover:bg-red-50" : "text-gray-700 hover:bg-gray-50"

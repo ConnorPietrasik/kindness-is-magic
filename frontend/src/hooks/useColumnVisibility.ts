@@ -92,6 +92,13 @@ export function useColumnVisibility(resourceKey: string) {
     if (resourceKey === "adminAssignedGifts")
       for (const f of ["person_given_name", "purchased_at", "purchased_where", "purchaser_note", "received_at", "printed_at"])
         resolved.add(f);
+    // The admin sponsorships Actions column decides Restore / Mark fulfilled
+    // from the payment and fulfillment timestamps, so hiding the Commitment /
+    // Status columns must not change which action a row offers. (The rest of
+    // what those cells read — the embedded family, commitment, payment status,
+    // deleted_at — is a required field on AdminClaim, which the backend always
+    // returns whatever `columns` asks for.)
+    if (resourceKey === "adminSponsorships") for (const f of ["paid_at", "fulfilled_at"]) resolved.add(f);
     return Array.from(resolved);
   }, [resourceKey, visibleColumns]);
 

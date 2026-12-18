@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
-import { auth, familyWishList } from "../lib/queryKeys";
+import { adminWishes, auth, donorClaim, donorClaims, familyWishList, thankYouDonors } from "../lib/queryKeys";
 import { formatDateTime } from "../lib/utils";
 import { headerUser } from "../test/fixtures";
 import type { AdminClaim, AdminClaimsResponse } from "../types";
@@ -274,6 +274,150 @@ describe("AdminSponsorships", () => {
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     expect(restoreSpy).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByText("alice@example.com")).toBeInTheDocument();
+  });
+
+  it("offers Mark fulfilled on active sponsorships and gates it on the payment and family", async () => {
+    vi.spyOn(api, "adminListClaims").mockResolvedValue(
+      listWith(
+        // 1: active gift sponsorship — fulfillable
+        makeClaim({ id: 1, donor_email: "gift@example.com", commitment_type: "gifts", payment_status: "paid" }),
+        // 2: active unpaid cash — offered, but blocked until the payment lands
+        makeClaim({ id: 2, donor_email: "unpaid@example.com", commitment_type: "cash", payment_status: "pending", paid_at: null }),
+        // 3: active paid cash — fulfillable
+        makeClaim({
+          id: 3,
+          donor_email: "paid@example.com",
+          commitment_type: "cash",
+          payment_status: "paid",
+          paid_at: "2025-11-20T00:00:00Z",
+        }),
+        // 4: already fulfilled — the status column says so, no button
+        makeClaim({ id: 4, donor_email: "done@example.com", fulfilled_at: "2025-12-10T00:00:00Z" }),
+        // 5: cancelled — Restore is the only action
+        makeClaim({ id: 5, donor_email: "cancelled@example.com", deleted_at: "2025-12-01T09:00:00Z" }),
+        // 6: family deleted out from under the claim — the endpoint 404s it
+        makeClaim({
+          id: 6,
+          donor_email: "orphan@example.com",
+          family: { id: 8, display_id: "2-4", bio: null, person_count: 2, min_age: 5, max_age: 10, deleted: true },
+        })
+      )
+    );
+
+    wrap();
+
+    await screen.findAllByRole("button", { name: "Mark fulfilled" });
+
+    const rowFor = (email: string) => screen.getByText(email).closest("tr")!;
+    const fulfillButton = (email: string) => within(rowFor(email)).queryByRole("button", { name: "Mark fulfilled" });
+
+    expect(fulfillButton("gift@example.com")).toBeEnabled();
+    expect(fulfillButton("paid@example.com")).toBeEnabled();
+    expect(fulfillButton("unpaid@example.com")).toBeDisabled();
+    expect(fulfillButton("unpaid@example.com")).toHaveAttribute("title", "Record the payment before fulfilling a cash sponsorship");
+
+    // Already fulfilled, cancelled and family-deleted rows offer no button —
+    // they keep whatever action their state does call for
+    expect(fulfillButton("done@example.com")).not.toBeInTheDocument();
+    expect(fulfillButton("cancelled@example.com")).not.toBeInTheDocument();
+    expect(fulfillButton("orphan@example.com")).not.toBeInTheDocument();
+    expect(within(rowFor("done@example.com")).getByRole("link", { name: "View" })).toBeInTheDocument();
+    expect(within(rowFor("orphan@example.com")).getByRole("link", { name: "View" })).toBeInTheDocument();
+    expect(within(rowFor("cancelled@example.com")).getByRole("button", { name: "Restore" })).toBeInTheDocument();
+  });
+
+  it("fulfill: confirm calls the API, toasts, and invalidates the gift side effects", async () => {
+    const user = userEvent.setup();
+    const queryClient = makeQueryClient();
+    // Everything the fulfillment touches: the wish queries the gift stamping
+    // feeds, the thank-you list, the fulfilled family's wish list, and the
+    // donor-side claim views. Plus one unrelated family's wish list, which must
+    // stay fresh.
+    await queryClient.prefetchQuery({ queryKey: adminWishes, queryFn: async () => ({}), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: thankYouDonors, queryFn: async () => ({}), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: familyWishList(5), queryFn: async () => ({ id: 5 }), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: familyWishList(999), queryFn: async () => ({ id: 999 }), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: donorClaims, queryFn: async () => [], staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: donorClaim(1), queryFn: async () => ({ id: 1 }), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: donorClaim(2), queryFn: async () => ({ id: 2 }), staleTime: Infinity });
+    vi.spyOn(api, "adminListClaims")
+      .mockResolvedValueOnce(listWith(makeClaim({ id: 1, commitment_type: "gifts", payment_status: "paid" })))
+      .mockResolvedValue(emptyList);
+    const fulfillSpy = vi
+      .spyOn(api, "donorFulfillClaim")
+      .mockResolvedValue(makeClaim({ id: 1, commitment_type: "gifts", payment_status: "paid", fulfilled_at: "2025-12-10T00:00:00Z" }));
+
+    wrap(queryClient);
+
+    const row = (await screen.findByText("alice@example.com")).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Mark fulfilled" }));
+
+    // Confirmation names the family and warns about the wish stamping
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("The Example Family");
+    expect(dialog).toHaveTextContent("The family's wishes will also be marked as received today.");
+
+    await user.click(within(dialog).getByRole("button", { name: "Yes, fulfill" }));
+
+    expect(fulfillSpy).toHaveBeenCalledTimes(1);
+    expect(fulfillSpy).toHaveBeenCalledWith(1);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Sponsorship The Example Family marked as fulfilled");
+    });
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    // Wish list of the fulfilled family (and the wish lists the gift stamping
+    // touches) invalidated, an unrelated family untouched
+    expect(queryClient.getQueryState(familyWishList(5))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(familyWishList(999))?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(adminWishes)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(thankYouDonors)?.isInvalidated).toBe(true);
+    // The donor-side views too (the acting admin may be the donor), and only
+    // the fulfilled claim's detail
+    expect(queryClient.getQueryState(donorClaims)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(donorClaim(1))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(donorClaim(2))?.isInvalidated).toBe(false);
+    // Refetched list is empty
+    await waitFor(() => {
+      expect(screen.getByText("No sponsorships.")).toBeInTheDocument();
+    });
+  });
+
+  it("fulfill: a cash sponsorship is confirmed without the wish-listing warning", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListClaims").mockResolvedValue(
+      listWith(makeClaim({ id: 1, commitment_type: "cash", payment_status: "paid", paid_at: "2025-11-20T00:00:00Z" }))
+    );
+    vi.spyOn(api, "donorFulfillClaim").mockResolvedValue(
+      makeClaim({ id: 1, commitment_type: "cash", payment_status: "paid", paid_at: "2025-11-20T00:00:00Z" })
+    );
+
+    wrap();
+
+    const row = (await screen.findByText("alice@example.com")).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Mark fulfilled" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("This indicates the cash has been received by the organization.");
+    expect(dialog).not.toHaveTextContent("wishes");
+  });
+
+  it("fulfill: cancel closes the dialog without calling the API", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim()));
+    const fulfillSpy = vi.spyOn(api, "donorFulfillClaim").mockResolvedValue(makeClaim({}));
+
+    wrap();
+
+    const row = (await screen.findByText("alice@example.com")).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Mark fulfilled" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(fulfillSpy).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getByText("alice@example.com")).toBeInTheDocument();
   });

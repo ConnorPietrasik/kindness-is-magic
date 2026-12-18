@@ -1072,7 +1072,10 @@ export function donorCancelClaim(claimId: number): Promise<void> {
   return apiDelete(`/api/donor/claims/${claimId}`);
 }
 
-/** Admin: fulfill a claim. */
+/**
+ * Admin only, on a donor route: fulfill a claim — the claim page's admin
+ * actions menu and the admin sponsorships list both call it.
+ */
 export function donorFulfillClaim(claimId: number): Promise<FamilyClaimSummary> {
   return apiPost(`/api/donor/claims/${claimId}/fulfill`);
 }

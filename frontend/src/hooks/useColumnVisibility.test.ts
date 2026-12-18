@@ -122,6 +122,20 @@ describe("useColumnVisibility", () => {
     expect(result.current.apiColumns).toContain("received_at");
   });
 
+  it("keeps the sponsorships action-gating timestamps in apiColumns when their columns are hidden", () => {
+    // The Mark fulfilled button is gated on the payment and fulfillment
+    // timestamps regardless of which columns the operator can see. The other
+    // fields the row reads are required on AdminClaim, so the backend returns
+    // them whatever `columns` says — only these two are optional.
+    localStorage.setItem("kim:columns:adminSponsorships", JSON.stringify(["donor_name"]));
+
+    const { result } = renderHook(() => useColumnVisibility("adminSponsorships"));
+    expect(result.current.visibleColumns).toEqual(["donor_name"]);
+    for (const field of ["paid_at", "fulfilled_at"]) {
+      expect(result.current.apiColumns).toContain(field);
+    }
+  });
+
   it("resetToDefaults restores the default set", () => {
     localStorage.setItem("kim:columns:adminReferrers", JSON.stringify(["phone_number", "created_at"]));
 

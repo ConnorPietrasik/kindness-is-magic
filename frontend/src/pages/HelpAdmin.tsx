@@ -425,9 +425,14 @@ export default function HelpAdmin() {
               </ul>
               <p>A paid sponsorship is final: once the payment lands, it stays attached to the family.</p>
               <p>
-                You fulfill a sponsorship from its own page (the row's <strong>View</strong> link). Fulfilling a <strong>gift</strong>{" "}
-                sponsorship also marks the family's wishes as received — the ones without a received date yet, so a date you recorded
-                yourself is kept. Cash sponsorships are money and touch no wishes.
+                You fulfill a sponsorship from this list with the row's <strong>Mark fulfilled</strong> button, or from its own page (the
+                row's <strong>View</strong> link). Fulfilling a <strong>gift</strong> sponsorship also marks the family's wishes as received
+                — the ones without a received date yet, so a date you recorded yourself is kept. Cash sponsorships are money and touch no
+                wishes.
+              </p>
+              <p>
+                A cash sponsorship can only be fulfilled once its payment is recorded, so the button stays greyed out until then. Marking a
+                sponsorship fulfilled cannot be undone.
               </p>
               <p>
                 When a sponsorship is cancelled, the org address gets a <strong>Sponsorship cancelled</strong> email naming the family and
