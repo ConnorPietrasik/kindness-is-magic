@@ -1,9 +1,7 @@
 /**
- * AdminCampaignDialog — modal for composing an email campaign or editing one
- * that has not started delivering. Recipient selection (roles + state groups
- * + manual addresses) with a debounced resolved-count preview; the optional
- * "Send at" picker sets the earliest send time (a future time finalizes its
- * recipients when it sends). A draft never sends on its own.
+ * Modal for composing an email campaign or editing one that has not started
+ * delivering, with a debounced resolved-count preview. A draft never sends on
+ * its own.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -51,14 +49,8 @@ const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
   { value: "admin", label: "Admins" },
 ];
 
-/**
- * State groups offered as checkboxes, in the order shown. Values mirror
- * the backend RecipientSegment enum (closed set — see
- * backend/app/models.py); labels use user-facing terminology (a donor's
- * claim is a "sponsorship"). ``label`` is the full sentence for form and
- * prose contexts; ``shortLabel`` is the table-column form (full label on
- * hover).
- */
+/** ``label`` is the full sentence; ``shortLabel`` the table-column form
+ * (full label on hover). Values mirror the backend RecipientSegment enum. */
 export const SEGMENT_OPTIONS: { value: RecipientSegment; label: string; shortLabel: string }[] = [
   { value: "families_not_submitted_for_review", label: "Families that haven't submitted for review", shortLabel: "Unsubmitted families" },
   {
@@ -69,13 +61,8 @@ export const SEGMENT_OPTIONS: { value: RecipientSegment; label: string; shortLab
   { value: "donors_unfulfilled_gift_claims", label: "Sponsors with unfulfilled gift sponsorships", shortLabel: "Unfulfilled sponsorships" },
 ];
 
-/**
- * Per-role, per-state-group + manual breakdown of a resolved preview, e.g.
- * "2 donors, 2 families that haven't submitted for review, 3 manual".
- * Non-empty whenever the preview's total is non-zero (the counts sum to
- * it — a recipient in several selections is counted in the winning bucket
- * only).
- */
+/** Breakdown of a resolved preview; a recipient in several selections counts
+ * in the winning bucket only. */
 function previewBreakdown(preview: {
   by_role: Partial<Record<UserRole, number>>;
   by_segment: Partial<Record<RecipientSegment, number>>;
@@ -102,17 +89,11 @@ export interface AdminCampaignDialogProps {
 }
 
 export function AdminCampaignDialog({ open, onClose, campaign }: AdminCampaignDialogProps) {
-  // A drag that starts inside the dialog and ends on the backdrop (e.g.
-  // releasing a text selection) fires click on the backdrop — the common
-  // ancestor of the press and release — so a bare target check on the
-  // click would close the dialog. Track the gesture: close only when both
-  // the pointer-down and the pointer-up stayed on the backdrop.
+  // A drag ending on the backdrop fires click there — close only when both
+  // pointer-down and pointer-up stayed on the backdrop.
   const backdropPressRef = useRef({ down: false, up: false });
 
-  // Close on Escape through the shared open-dialogs stack — but only while
-  // this dialog is topmost, so a popup stacked on top of it closes first
-  // (src/hooks/useDialogEscape.ts). Window-level, so it works even with
-  // focus outside the dialog.
+  // Close on Escape only while this dialog is topmost (useDialogEscape).
   useDialogEscape(open, onClose);
 
   if (!open) return null;
@@ -181,19 +162,12 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
     staleTime: Infinity,
   });
 
-  // Live email preview (the compose drawer's shared parts): the server's
-  // rendering rule (line breaks and picture markers alike) + the branded
-  // frame, with the resolved count in the frame's "To:" line once the
-  // debounced preview has counted it.
   const blocks = parseMessageBlocks(message);
   const previewTo = preview && preview.total > 0 ? `${preview.total} recipient${preview.total === 1 ? "" : "s"}` : null;
 
-  // The library the message's picture markers resolve against — the picker
-  // reads and updates the same query. Markers the campaign already carried
-  // are exempt: an edit that introduces no new marker is never blocked by a
-  // picture the campaign already had, even one deleted since. While the
-  // library is loading or failed it has no tokens to check against, so markers
-  // aren't flagged (a genuinely bad one fails at save with the server's 422).
+  // Markers the campaign already carried are exempt (an unrelated edit is
+  // never blocked by a picture deleted since). While the library is loading
+  // or failed, markers aren't flagged.
   const library = useEmailImageLibrary();
   const carriedTokens = useMemo(() => new Set(campaign ? messageImageTokens(campaign.message) : []), [campaign]);
   const checkableTokens = useMemo(() => new Set([...library.tokens, ...carriedTokens]), [library.tokens, carriedTokens]);
@@ -201,24 +175,18 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
   const { textareaRef: messageRef, insertMarker } = useMessageMarkerInsert(message, setMessage);
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  // A picked time in the past is due now — treat it as send-as-soon-as-
-  // possible everywhere (create sends null; an edit clears the stored
-  // time). A past time never travels to the backend as-is — the
-  // create/update routes 422 on it.
+  // A past time is due now — create sends null, an edit clears the stored
+  // time; the backend 422s a past time as-is.
   const sendsLater = scheduledFor !== "" && new Date(scheduledFor).getTime() > Date.now();
 
   const selectionEmpty = selectedRoles.length === 0 && selectedSegments.length === 0 && parseManualEmails(manualEmailsText).length === 0;
-  // A blank message is invalid in both modes (the update route 422s it),
-  // so it disables the save buttons instead of failing on submit.
   const messageBlank = message.trim().length === 0;
   const canSave = !selectionEmpty && !messageBlank && missingImages.length === 0;
 
   /** Minimal patch for edit mode (unchanged fields omitted). */
   const buildPatch = (): AdminCampaignUpdatePayload => {
     if (!campaign) return {};
-    // A picked time in the past means send-as-soon-as-possible — on update
-    // that is an explicit clear ("" — null would be a no-op, a past time
-    // 422s).
+    // On update, send-ASAP is an explicit clear ("" — null would be a no-op).
     const effectiveScheduledFor = sendsLater ? scheduledFor : "";
     const patch: AdminCampaignUpdatePayload = normalizeUpdatePayload(
       {
@@ -243,11 +211,8 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
 
   const patchEmpty = isEdit && Object.keys(buildPatch()).length === 0;
 
-  // A draft edit offers Save changes plus Save & send now (a draft can
-  // always be activated, even with an empty patch). An activated campaign
-  // has no send action here — /send only applies to drafts and the
-  // detail's "Send now" clears the stored time — so its buttons collapse
-  // to a single Save changes (nothing to persist → disabled).
+  // Only drafts get Save & send now; an activated campaign's buttons
+  // collapse to Save changes (nothing to persist → disabled).
   const isDraftEdit = isEdit && campaign!.status === "draft";
   const canSaveChanges = isEdit && canSave && !patchEmpty;
 
@@ -266,12 +231,9 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
     onSuccess: (created, asDraft) => {
       queryClient.invalidateQueries({ queryKey: adminEmailCampaigns });
       if (asDraft) {
-        // Drafts never send on their own — the stored time is the intended
-        // send time if the admin ever activates the draft.
         toast.success(sendsLater ? "Draft saved — it won't send until you send it." : "Draft saved.");
       } else if (sendsLater) {
-        // No recipient count — a scheduled campaign finalizes its
-        // recipients when it sends (a state group matches the state then).
+        // No recipient count — a scheduled campaign finalizes recipients when it sends.
         toast.success(`Campaign scheduled for ${formatDateTime(scheduledFor)} — recipients are finalized when it sends.`);
       } else {
         toast.success(`Campaign queued — ${created.total_recipients} recipient${created.total_recipients === 1 ? "" : "s"}.`);
@@ -298,8 +260,7 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
       queryClient.invalidateQueries({ queryKey: adminEmailCampaigns });
       if (send) {
         if (sendsLater) {
-          // No recipient count — a scheduled campaign finalizes its
-          // recipients when it sends (a state group matches the state then).
+          // No recipient count — a scheduled campaign finalizes recipients when it sends.
           toast.success(`Campaign scheduled for ${formatDateTime(scheduledFor)} — recipients are finalized when it sends.`);
         } else {
           toast.success(
@@ -461,8 +422,6 @@ function CampaignDialogContent({ onClose, campaign }: { onClose: () => void; cam
           <div className="rounded-lg bg-blue-50 px-4 py-2.5 text-sm text-blue-800">
             {hasSelection ? (
               previewError ? (
-                // Usually an invalid manual address (422) — the backend
-                // re-validates and surfaces the exact error, so this never blocks.
                 "Preview unavailable — check the extra addresses. You can still save the campaign."
               ) : preview ? (
                 preview.total === 0 ? (

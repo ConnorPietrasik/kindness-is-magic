@@ -1,8 +1,7 @@
 /**
- * AssignedGiftsView — shared "assigned gifts" wish list (admin + purchaser
- * pages). Owns the list query, selection, mark-purchased/received/printed
- * mutations, and the inline purchase-tracking edit form; the page supplies
- * chrome, config, and the family cell renderer.
+ * Shared "assigned gifts" wish list (admin + purchaser pages). Owns the list
+ * query, selection, purchase-tracking mutations, and the inline edit form;
+ * the page supplies chrome, config, and the family cell renderer.
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -64,19 +63,12 @@ import { WishTypeBadge } from "./WishTypeBadge";
 
 /**
  * Minimal wish shape required by the assigned-gifts table and dialogs
- * (satisfied by both WishListSummary and PurchaserWishSummary). Context
- * fields are optional: each response only carries its own (the purchaser
- * response has no family PII or assignee name; the admin response has no
- * family_display_id / wish_approval_status).
+ * (satisfied by both WishListSummary and PurchaserWishSummary).
  */
 export interface AssignedGiftRow extends MarkPurchasedDialogWish {
   id: number;
   display_id: string | null;
-  /**
-   * Family DB id — both variants carry it (the purchaser response uses it for
-   * the public wishlist link). Drives the DisplayId family link in the admin
-   * variant; the purchaser variant renders the cell as plain text.
-   */
+  /** Drives the DisplayId family link (admin); purchaser renders plain text. */
   family_id?: number;
   type: WishType;
   description: string;
@@ -95,15 +87,14 @@ export interface AssignedGiftRow extends MarkPurchasedDialogWish {
   family_referrer_notes?: string | null;
   family_cash_only?: boolean | null;
   family_wish_approval_status?: WishApprovalStatus | null;
-  // Purchaser-only: family identified by display ID, approval status gates
-  // the public wishlist link
+  // Purchaser-only context
   family_display_id?: string;
   wish_approval_status?: WishApprovalStatus | null;
-  // Referrer context (purchaser rows carry the pickup window only)
+  // Purchaser rows carry the referrer pickup window only
   referrer_name?: string | null;
   referrer_phone_number?: string | null;
   referrer_pickup_window?: string | null;
-  // Assignee (admin rows only — purchaser responses carry no name)
+  // Assignee (admin rows only)
   assigned_to_name?: string | null;
   created_at?: string | null;
   /** When the wish card was last marked printed (row Mark/Unmark printed actions). */
@@ -174,43 +165,16 @@ export interface AssignedGiftsViewProps<
   rootKey: readonly string[];
   /** Query keys to invalidate after mutations. */
   invalidationKeys: (string | readonly string[])[];
-  /**
-   * Fetch the list. The page wraps its API function to add scoping
-   * (e.g. admin: `{ ...params, assigned_to_id: user.id }`).
-   */
+  /** Fetch the list; the page's wrapper adds scoping (e.g. assigned_to_id for admin). */
   listFn: (params: AssignedGiftsListParams) => Promise<ListResponse>;
-  /**
-   * Column registry key for visibility/order/width persistence —
-   * "adminAssignedGifts" or "purchaserAssignedGifts" (separate entries: the
-   * family column key differs per page).
-   */
+  /** Persistence key for column visibility/order/width — one entry per page. */
   columnResourceKey: "adminAssignedGifts" | "purchaserAssignedGifts";
-  /**
-   * Per-column search map for this instance (column key → input kind) —
-   * mirrors the backend search params the instance's list endpoint
-   * supports. Pass ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH or
-   * PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH.
-   */
+  /** Column key → input kind; pass ADMIN_/PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH. */
   columnSearch: Record<string, "text" | "date">;
-  /**
-   * Backend sort whitelist for this instance's list endpoint — persisted
-   * sort values outside it are dropped on rehydration (they'd be sent and
-   * silently ignored). Pass ADMIN_ASSIGNED_GIFT_SORT_FIELDS or
-   * PURCHASER_ASSIGNED_GIFT_SORT_FIELDS.
-   */
+  /** Backend sort whitelist for this instance's list endpoint; persisted values outside it are dropped. */
   sortFields: readonly string[];
-  /**
-   * Family column config. Admin: key "family_name", text filter + sort.
-   * Purchaser: key "family_display_id", no filter, no sort (presentational
-   * only — purchaser responses carry no family PII).
-   */
   familyColumn: { key: string; sortable: boolean };
-  /**
-   * Admin: display IDs are flat hierarchical IDs and the admin can open the
-   * linked pages, so the cell renders them with clickable referrer/family
-   * parts. Purchaser: plain text (the links point at admin pages the
-   * purchaser can't open).
-   */
+  /** Admin renders clickable display-ID parts; purchaser gets plain text. */
   linkDisplayIds: boolean;
   /** Fetch a single wish by id (for the inline edit form). */
   detailFn: (id: number) => Promise<WishDetail>;
@@ -232,20 +196,9 @@ export interface AssignedGiftsViewProps<
   batchMarkPrintedFn: (payload: WishBatchPrintMark) => Promise<{ printed_count: number }>;
   /** Batch-clear the printed mark on selected wishes (count = wishes actually cleared). */
   batchUnmarkPrintedFn: (payload: WishBatchPrintMark) => Promise<{ unprinted_count: number }>;
-  /**
-   * Print wish cards for the given wishes (row kebab + batch button) —
-   * navigates to this page's wish-card sheet with `?wish_ids=`.
-   */
   onPrintWishCards: (wishIds: number[]) => void;
-  /**
-   * Print the whole-assignment sheet (no `wish_ids`) — the header action
-   * that replaces the old header-bar "Wish Cards" link.
-   */
+  /** Header action: print the whole-assignment sheet (no wish_ids). */
   onPrintAllWishCards: () => void;
-  /**
-   * Family cell (admin: link to the admin family people page;
-   * purchaser: link to the public wishlist when admin-locked).
-   */
   renderFamilyCell: (wish: ListResponse["wishes"][number]) => React.ReactNode;
 }
 
@@ -256,13 +209,10 @@ export interface AssignedGiftsViewProps<
 const DEFAULT_PAGE_SIZE = 50;
 
 /**
- * Per-column search for the assigned-gifts table: column key → input kind.
- * Keys absent from the map get no search input. Text inputs filter via the
- * list-param field of the same name; date columns send `<field>_from` /
- * `<field>_to`.
+ * Column key → input kind; keys absent from the map get no search input.
+ * Text filters via the field of the same name; date columns send `<field>_from` / `<field>_to`.
  */
 // Mirrors the admin Manage Wishes column search, minus family_verification_status
-// (the page has no such column).
 export const ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH: Record<string, "text" | "date"> = {
   person_given_name: "text",
   person_role: "text",
@@ -288,8 +238,7 @@ export const ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH: Record<string, "text" | "date"> 
   purchaser_note: "text",
   printed_at: "date",
 };
-// Only the fields the purchaser endpoint supports — no family PII, no
-// referrer identity.
+// Only the fields the purchaser endpoint supports
 export const PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH: Record<string, "text" | "date"> = {
   person_given_name: "text",
   person_role: "text",
@@ -343,14 +292,8 @@ const PURCHASED_VALUES = ["all", "true", "false"] as const;
 const PRINTED_VALUES = ["all", "true", "false"] as const;
 const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
 
-/**
- * Allowed sort fields per instance — each mirrors the backend whitelist of
- * the list endpoint that instance fetches (an unknown field would only
- * silently fall back to the default sort, so stale values are dropped).
- * The two differ: the purchaser list supports a strict subset.
- */
-// Mirrors the backend's WISH_SORT_FIELDS (admin wishes list), minus
-// family_verification_status — the page has no such column.
+/** Each mirrors the backend sort whitelist for that instance's list endpoint; stale persisted values are dropped. */
+// Mirrors the backend's WISH_SORT_FIELDS (admin wishes list), minus family_verification_status
 export const ADMIN_ASSIGNED_GIFT_SORT_FIELDS = [
   "description",
   "type",
@@ -484,7 +427,6 @@ export function AssignedGiftsView<
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  // Debounce search so the list doesn't refetch on every keystroke
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
   const debouncedColumnSearch = useDebouncedState(view.columnSearch, 1000, () => pagination.goToPage(1));
 
@@ -495,7 +437,6 @@ export function AssignedGiftsView<
     [setView]
   );
 
-  // Sort: clicking a column header cycles asc → desc → clear (grouped-by-family default)
   const handleSortClick = (field: string) => {
     setView((prev) => {
       if (prev.sortField === field) return { ...prev, sortField: `-${field}` };
@@ -519,20 +460,17 @@ export function AssignedGiftsView<
     Object.values(view.columnSearch).some((v) => v !== "") ||
     pagination.page !== pagination.defaultPage;
 
-  // Column visibility + user column order (each page persists under its own
-  // key). apiColumns carries the essential always-include fields (e.g. the
+  // apiColumns carries the essential always-include fields (e.g. the
   // mark-purchased dialog's prefill fields) — see useColumnVisibility.
   const { visibleColumns, defs, apiColumns } = useColumnVisibility(columnResourceKey);
   const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder(columnResourceKey, visibleColumns);
-  // Actions column: default to the widest row's one-line content (tight fit,
-  // no wrapped ⋮ menu); a user drag overrides the measurement.
+  // Default to the widest row's one-line content; a user drag overrides the measurement.
   const { cellRef: actionsCellRef, width: actionsWidth } = useContentColumnWidth();
   const staticWidths = useMemo(() => ({ actions: actionsWidth ?? ACTIONS_FALLBACK_WIDTH }), [actionsWidth]);
   const { widthFor, resizeProps } = useColumnWidths(columnResourceKey, staticWidths);
   const { fitColumns } = useTableWidth(columnResourceKey);
 
-  // Visible columns in the user's custom order — that order is the sheet
-  // layout, and the body cells render in it too.
+  // The user's column order is the sheet layout too.
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
   const defByKey = useMemo(() => {
     const map: Record<string, ColumnDef> = {};
@@ -540,8 +478,7 @@ export function AssignedGiftsView<
     return map;
   }, [defs]);
 
-  // Drop filters for columns that are no longer visible, so a hidden column
-  // can't keep filtering the list with no input left to clear it.
+  // Drop filters for hidden columns — no input left to clear them.
   useEffect(() => {
     setView((prev) => {
       const visibleKeys = new Set<string>();
@@ -560,7 +497,6 @@ export function AssignedGiftsView<
     });
   }, [visibleColumns, defs, columnSearch, setView]);
 
-  // Per-column search params — non-empty entries only (empty → omitted)
   const columnSearchParams = useMemo(() => {
     const params: Record<string, string> = {};
     for (const [key, value] of Object.entries(debouncedColumnSearch)) {
@@ -569,14 +505,11 @@ export function AssignedGiftsView<
     return params;
   }, [debouncedColumnSearch]);
 
-  // Build list params from filters
   const listParams = useMemo<AssignedGiftsListParams>(
     () => ({
       ...pagination.params,
       ...columnSearchParams,
-      // Column selection is admin-instance only — the self-service endpoint
-      // has no `columns` param. Essential fields (the mark-purchased dialog's
-      // prefill set) are always included by useColumnVisibility.
+      // Column selection is admin-instance only — the self-service endpoint has no `columns` param.
       columns: columnResourceKey === "adminAssignedGifts" ? apiColumns : undefined,
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       printed: view.printed !== "all" ? view.printed : undefined,
@@ -597,7 +530,7 @@ export function AssignedGiftsView<
     ]
   );
 
-  // CRUD manager — list/detail/update only (no create/delete for wishes)
+  // No create/delete for wishes
   const { listData, listLoading, detail, detailLoading, updateMut, editingId, openEdit, cancelForm } = useCrudManager<
     ListResponse,
     WishDetail,
@@ -615,7 +548,6 @@ export function AssignedGiftsView<
     entityName: "Wish",
   });
 
-  // Mark-purchased mutation
   const markPurchasedMut = useMutation({
     mutationFn: ({ id, data }: { id: number; data: WishPurchaseMark }) => markPurchasedFn(id, data),
     onSuccess: () => {
@@ -625,7 +557,6 @@ export function AssignedGiftsView<
     },
   });
 
-  // Unmark-purchased mutation (undo — opens only after confirmation)
   const unmarkMut = useMutation({
     mutationFn: (id: number) => unmarkPurchasedFn(id),
     onSuccess: () => {
@@ -635,7 +566,6 @@ export function AssignedGiftsView<
     },
   });
 
-  // Batch mark-purchased mutation
   const batchMarkMut = useMutation({
     mutationFn: (payload: WishBatchMarkPurchased) => batchMarkPurchasedFn(payload),
     onSuccess: (data) => {
@@ -646,7 +576,6 @@ export function AssignedGiftsView<
     },
   });
 
-  // Batch mark-received mutation (received_at only — the purchase fields survive)
   const batchMarkReceivedMut = useMutation({
     mutationFn: (payload: WishBatchReceivedMark) => batchMarkReceivedFn(payload),
     onSuccess: (data, payload) => {
@@ -662,8 +591,6 @@ export function AssignedGiftsView<
     },
   });
 
-  // Mark-printed mutation (row kebab — no dialog; the field is low-risk and
-  // reversible via Mark unprinted)
   const markPrintedMut = useMutation({
     mutationFn: (id: number) => markPrintedFn(id),
     onSuccess: (_data) => {
@@ -672,7 +599,6 @@ export function AssignedGiftsView<
     },
   });
 
-  // Unmark-printed mutation (row kebab)
   const unmarkPrintedMut = useMutation({
     mutationFn: (id: number) => unmarkPrintedFn(id),
     onSuccess: (_data) => {
@@ -681,7 +607,6 @@ export function AssignedGiftsView<
     },
   });
 
-  // Batch mark-printed mutation (header button, empty-selection disabled)
   const batchMarkPrintedMut = useMutation({
     mutationFn: (wishIds: number[]) => batchMarkPrintedFn({ wish_ids: wishIds }),
     onSuccess: (data) => {
@@ -691,7 +616,6 @@ export function AssignedGiftsView<
     },
   });
 
-  // Batch unmark-printed mutation (header button; clears only marked wishes)
   const batchUnmarkPrintedMut = useMutation({
     mutationFn: (wishIds: number[]) => batchUnmarkPrintedFn({ wish_ids: wishIds }),
     onSuccess: (data) => {
@@ -701,7 +625,6 @@ export function AssignedGiftsView<
     },
   });
 
-  // Update handler — build typed payload from form state
   function handleUpdateWish(formData: AssignedGiftsEditFormState) {
     if (editingId == null || detail == null) return;
     // Cleared fields keep "" — the backend's sentinel for clearing.
@@ -711,7 +634,6 @@ export function AssignedGiftsView<
 
   const wishes = listData?.wishes ?? [];
 
-  // Checkbox selection helpers
   const toggleSelectAll = useCallback(() => {
     setSelectedIds((prev) => {
       const allSelected = wishes.every((w) => prev.has(w.id));
@@ -752,7 +674,6 @@ export function AssignedGiftsView<
   // once the response reports its total, clamp to the last valid page.
   usePageClamp(pageInfo.totalPages, pagination.page, pagination.goToPage);
 
-  // Reset page on filter change
   const resetPage = () => {
     pagination.goToPage(1);
   };
@@ -892,10 +813,6 @@ export function AssignedGiftsView<
           </TableHead>
           <TableBody>
             {wishes.map((w) => {
-              // Body cells in the user's column order — the family cell is
-              // keyed per page (admin: family_name, purchaser: family_display_id).
-              // The approval cell renders from the field its instance carries
-              // (admin: family_wish_approval_status, purchaser: wish_approval_status).
               const approvalStatus = w.family_wish_approval_status ?? w.wish_approval_status;
               const wishCells: Record<string, React.ReactNode> = {
                 display_id: (
@@ -1061,7 +978,6 @@ export function AssignedGiftsView<
         onPageSizeChange={pagination.setPageSize}
       />
 
-      {/* Mark-purchased dialog — the list row already carries all fields */}
       <MarkPurchasedDialog
         open={markPurchasedId !== null}
         wish={wishes.find((w) => w.id === markPurchasedId) ?? null}
@@ -1078,10 +994,8 @@ export function AssignedGiftsView<
       <BatchMarkPurchasedDialog
         open={batchMarkOpen}
         wishIds={Array.from(selectedIds)}
-        // The dialog's Received At picker opens empty, which submits the clear
-        // sentinel — it confirms before wiping those dates, and needs the count
-        // to know whether the batch has any. Selection only ever holds rows
-        // from the loaded page (it resets whenever the list params change).
+        // The dialog's empty Received At picker submits the clear sentinel — pass the count
+        // so it can confirm before wiping dates.
         receivedDateCount={wishes.filter((w) => selectedIds.has(w.id) && w.received_at != null).length}
         onSubmit={(data) => batchMarkMut.mutate(data)}
         onCancel={() => setBatchMarkOpen(false)}
@@ -1097,7 +1011,6 @@ export function AssignedGiftsView<
         loading={batchMarkReceivedMut.isPending}
       />
 
-      {/* Unmark-purchased confirmation — destructive (clears purchase details) */}
       <ConfirmDialog
         open={unmarkId !== null}
         title="Unmark this wish as purchased?"

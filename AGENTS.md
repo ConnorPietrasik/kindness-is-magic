@@ -15,6 +15,11 @@
 - **Terminology:** a donor's commitment to a family is a "claim" in code but a "sponsorship" in user-facing text.
 - Before considering a task complete, do a full review to see if there are any missed change-sites, stale comments / docstrings, etc.
 
+## Comments
+- Comments must be terse and only where really needed.
+- Avoid restating code, mentioning history, or guarding against anything that isn't extremely likely to occur.
+- State the rule, not the argument for it. A rejected alternative is worth keeping only if a future reader would otherwise "fix" it.
+
 ## Planning
 
 - **A plan orders the work; it doesn't write it.** Capture goal, scope, and traps as the *final state* — outcomes, not the Q&A that produced them; the implementing agent has no memory of this conversation. Don't write a "Decisions" section: a decision is the plan's content — the final state in whatever section it governs. Omit what's easily verifiable during implementation — line numbers, exact code, predicted output; brittle detail derails more than it guides. Length tracks complexity — every line earns its place.

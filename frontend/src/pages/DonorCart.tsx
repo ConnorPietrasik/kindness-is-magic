@@ -92,14 +92,10 @@ export default function DonorCart() {
     if (cart.items.length > 0 && localItems.length === 0) setPhase("waiting");
   }, [isLoading, cart, localItems.length]);
 
-  // Cart emptied while waiting → a payment just applied (success) — UNLESS
-  // every item was already expired, in which case the hourly sweep
-  // soft-deleted lapsed claims and no payment was received (neutral empty
-  // state instead of a false "payment received"). Only a cart whose items
-  // were actually observed counts: right after checkout the cart data is
-  // still the pre-checkout (empty) response until the invalidated refetch
-  // lands — treating that stale empty as "emptied by a payment" would flash
-  // a false success panel.
+  // Cart emptied while waiting → a payment just applied — UNLESS every item
+  // was already expired (the sweep lapsed them). Only a cart whose items were
+  // observed counts: right after checkout the data is still the pre-checkout
+  // (empty) response until the refetch lands.
   useEffect(() => {
     if (phase !== "waiting" || !cart || cart.items.length > 0) return;
     if (lastItemsRef.current.length === 0) return; // stale data, first observation pending
@@ -128,8 +124,6 @@ export default function DonorCart() {
   const checkoutMut = useMutation({
     mutationFn: (items: CartCheckoutItem[]) => donorCartCheckout(items),
     onSuccess: (data) => {
-      // The committed families leave the local cart (now server-side, still
-      // listed from GET /api/donor/cart).
       removeMany(localItems.map((i) => i.family_id));
       setPhase("waiting");
       setMismatch(null);
@@ -140,8 +134,6 @@ export default function DonorCart() {
     onError: (err) => {
       const detail = formatApiError(err, "Checkout failed — please try again.");
       if (getHttpStatus(err) === 409) {
-        // The 409 detail names the family ("Family 3-2-1 (id 42) …") — drop
-        // exactly that local item.
         const familyId = parseCheckoutConflictFamilyId(detail);
         if (familyId != null) removeFromCart(familyId);
       }
@@ -216,8 +208,6 @@ export default function DonorCart() {
   }
 
   const hasItems = committedItems.length > 0 || localItems.length > 0;
-  // Server-provided live prices for the local (uncommitted) lines and the
-  // groceries labels — the cart renders nothing before `cart` has loaded.
   const claimAmountUsd = cart.cash_claim_amount_usd;
   const groceriesAmountUsd = cart.cash_claim_groceries_amount_usd;
 
@@ -492,13 +482,8 @@ function CommittedItemRow({
 /* ------------------------------------------------------------------ */
 
 /**
- * How-to-pay instructions for the Zeffy form — shown before checkout (cart
- * phase) and while waiting (the donor is paying in the other tab).
- *
- * Zeffy forms can't pre-fill the amount, so the exact total is carried here
- * (and in the "please pay" email): the donor enters it by hand, and the
- * optional 11% "Help keep Zeffy free" tip — which goes to Zeffy, not the
- * family — should be set to $0 via the "Other" option (screenshot below).
+ * Zeffy forms can't pre-fill the amount — the donor enters the total by hand.
+ * The optional tip goes to Zeffy, not the family: set it to $0 via "Other".
  */
 function PaymentInstructions({ totalUsd }: { totalUsd: number }) {
   return (

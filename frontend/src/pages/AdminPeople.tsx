@@ -71,12 +71,8 @@ import { personRoleLabel } from "../types";
 /** Default widths for fixed columns outside the toggleable registry. */
 const STATIC_COLUMN_WIDTHS = { actions: 200 };
 
-/**
- * True when restore-person failed because the person's family is soft-deleted.
- * The backend returns a user-facing message (restore_person in
- * admin_people.py), so this substring must stay in sync with that detail —
- * this page converts that specific failure into the family-restore dialog.
- */
+/** True when restore failed because the person's family is soft-deleted —
+ * must stay in sync with the backend's detail string (restore_person). */
 function isFamilyDeletedError(error: unknown): boolean {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   return typeof detail === "string" && detail.includes("family has already been deleted");
@@ -141,13 +137,11 @@ export default function AdminPeople() {
   const [restoreConfirm, setRestoreConfirm] = useState<number | null>(null);
   const [pendingFamilyRestore, setPendingFamilyRestore] = useState<{ personId: number; familyId: number } | null>(null);
 
-  // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminPeople");
   const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminPeople", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminPeople", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminPeople");
 
-  // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
 
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
@@ -158,7 +152,6 @@ export default function AdminPeople() {
   const debouncedMinAge = useDebouncedState(view.minAge, 1000, () => pagination.goToPage(1));
   const debouncedMaxAge = useDebouncedState(view.maxAge, 1000, () => pagination.goToPage(1));
 
-  // Cycle sort: null → "age" → "-age" → null
   function handleSortToggle() {
     setView((prev) => {
       if (prev.sortField === null) return { ...prev, newestFirst: false, sortField: "age" };
@@ -168,8 +161,6 @@ export default function AdminPeople() {
     pagination.goToPage(1);
   }
 
-  // "Newest first" and the column sort share the single `sort` param — enabling
-  // one clears the other.
   function handleNewestToggle() {
     setView((prev) => ({ ...prev, newestFirst: !prev.newestFirst, sortField: null }));
     pagination.goToPage(1);
@@ -195,7 +186,6 @@ export default function AdminPeople() {
     isDeletedView ||
     pagination.page !== pagination.defaultPage;
 
-  // Build list params (no include_deleted — deleted uses separate endpoint)
   const listParams = useMemo<AdminPeopleListParams>(
     () => ({
       ...pagination.params,
@@ -250,10 +240,6 @@ export default function AdminPeople() {
     createFn: isDeletedView ? undefined : adminCreatePerson,
     updateFn: isDeletedView ? undefined : adminUpdatePerson,
     deleteFn: isDeletedView ? undefined : adminDeletePerson,
-    // Person add/delete changes the family's people count in the families
-    // lists (the flat list, whose key prefix also covers family details, and
-    // every referrer's scoped list) and in the review queue, and moves rows
-    // between the active and deleted people lists.
     invalidationKeys: [
       adminPeople,
       adminDeletedPeople,
@@ -275,9 +261,6 @@ export default function AdminPeople() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminPeople });
       queryClient.invalidateQueries({ queryKey: adminDeletedPeople });
-      // Restoring a person changes the family's people count in the
-      // families lists (flat + every referrer's scoped list) and in the
-      // review queue.
       queryClient.invalidateQueries({ queryKey: adminFamilies });
       queryClient.invalidateQueries({ queryKey: adminReferrerFamiliesAll });
       queryClient.invalidateQueries({ queryKey: adminReviewQueue });
@@ -301,10 +284,7 @@ export default function AdminPeople() {
   const familyRestoreMut = useMutation({
     mutationFn: (id: number) => adminRestoreFamily(id),
     onSuccess: (restored) => {
-      // The restore is the same cascade as the family pages' restore: it
-      // brings back people, wishes, and the family's user account(s), and
-      // changes the review queue, slip content, family dropdowns, and the
-      // referrer's scoped lists and family count.
+      // Same cascade as the family pages' restore.
       queryClient.invalidateQueries({ queryKey: adminPeople });
       queryClient.invalidateQueries({ queryKey: adminDeletedPeople });
       queryClient.invalidateQueries({ queryKey: adminFamilies });
@@ -322,7 +302,6 @@ export default function AdminPeople() {
         queryClient.invalidateQueries({ queryKey: adminDeletedReferrerFamilies(String(restored.referrer_id)) });
         queryClient.invalidateQueries({ queryKey: adminReferrerDetail(String(restored.referrer_id)) });
       }
-      // The referrers list shows each referrer's family count.
       queryClient.invalidateQueries({ queryKey: adminReferrers });
       toast.success("Family restored");
     },
@@ -337,13 +316,10 @@ export default function AdminPeople() {
   // once the response reports its total, clamp to the last valid page.
   usePageClamp(pageInfo.totalPages, pagination.page, pagination.goToPage);
 
-  // Families lookup (for dropdown + display)
   const { families, familyMap, familiesLoading, familiesError } = useFamiliesDropdown();
 
-  // A saved family filter can point at a family that's since been soft-deleted
-  // (or created on another machine) — drop it once the dropdown loads, so the
-  // select can't sit blank with an invisible active filter. A failed
-  // dropdown fetch is NOT evidence the family is gone — keep the value.
+  // Drop a saved filter pointing at a since-deleted family; a failed fetch
+  // is NOT evidence the family is gone — keep the value.
   useEffect(() => {
     if (familiesLoading || familiesError) return;
     setView((prev) => (prev.familyId != null && !families.some((f) => f.id === prev.familyId) ? { ...prev, familyId: null } : prev));
@@ -363,7 +339,6 @@ export default function AdminPeople() {
 
   const people = listData?.people ?? [];
 
-  // Header cells per column key; unsortable columns render plain text (`sortable={false}`).
   const columnSearch = { given_name: view.searchName, wishes: view.searchWish, role: view.searchRole, note: view.searchNote };
   const setColumnSearch = (key: string, value: string) => {
     if (key === "given_name") setView((v) => ({ ...v, searchName: value }));
@@ -537,7 +512,6 @@ export default function AdminPeople() {
             <Table
               columns={[
                 ...displayColumns.flatMap((key) =>
-                  // "wishes" spans two sub-columns, so it owns two <col> entries
                   key === "wishes" ? [Math.round(widthFor(key) / 2), Math.round(widthFor(key) / 2)] : [widthFor(key)]
                 ),
                 widthFor("actions"),
@@ -581,8 +555,7 @@ export default function AdminPeople() {
                       ),
                       given_name: <Td className={p.deleted_at != null ? "text-gray-400" : ""}>{p.given_name}</Td>,
                       age: <Td>{p.age}</Td>,
-                      // "wishes" is one logical column — adults get a single
-                      // colSpan=2 cell, children get one cell per wish type.
+                      // "wishes" is one logical column — adults get a single colSpan=2 cell, children get one cell per wish type.
                       wishes:
                         p.age >= 18 ? (
                           <WishCellAdult wishes={p.wishes} />

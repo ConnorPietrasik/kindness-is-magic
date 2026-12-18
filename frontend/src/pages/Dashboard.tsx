@@ -211,9 +211,6 @@ export default function Dashboard() {
   );
 }
 
-/**
- * ProfileCard — profile section with inline display name edit and password change.
- */
 function ProfileCard() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -323,9 +320,6 @@ function ProfileCard() {
   );
 }
 
-/**
- * ReferrerInfoCard — referrer profile info with invite code and inline self-edit.
- */
 interface ReferrerInfoCardProps {
   referrerInfo: ReferrerDetail;
 }
@@ -381,9 +375,6 @@ function ReferrerInfoCard({ referrerInfo }: ReferrerInfoCardProps) {
   );
 }
 
-/**
- * ReferrerSelfForm — inline form for editing referrer name and phone.
- */
 interface ReferrerSelfFormProps {
   initial: ReferrerDetail;
   onSubmit: (data: ReferrerPayload) => void;
@@ -392,8 +383,7 @@ interface ReferrerSelfFormProps {
 }
 
 function ReferrerSelfForm({ initial, onSubmit, onCancel, loading }: ReferrerSelfFormProps) {
-  // State tracks only the fields this form edits — never the whole detail, so
-  // unmanaged fields (id, pickup_window, ...) can't leak into the PATCH.
+  // Tracks only the fields this form edits — unmanaged fields can't leak into the PATCH.
   const [form, setForm] = useState<ReferrerPayload>(() => ({
     name: initial.name,
     phone_number: initial.phone_number,
@@ -451,20 +441,12 @@ function ReferrerSelfForm({ initial, onSubmit, onCancel, loading }: ReferrerSelf
   );
 }
 
-/**
- * ReferrerReviewDeadlineBanner — the referrer_review deadline banner on the
- * referrer dashboard. Mounted only for referrers (via the role check in the
- * page), so the shared deadlines query is never fetched for other roles.
- * The queue count next to it comes from the QueueAlert below, so no `extra`.
- */
+// Mounted only for referrers, so the shared deadlines query never runs for other roles.
 function ReferrerReviewDeadlineBanner() {
   const result = useDeadlineBanner("referrer_review");
   return <DeadlineBanner result={result} />;
 }
 
-/**
- * CopyableRow — label/value row with a copy-to-clipboard button.
- */
 interface CopyableRowProps {
   label: string;
   value: string;
@@ -498,26 +480,15 @@ function CopyableRow({ label, value }: CopyableRowProps) {
   );
 }
 
-/**
- * NavCard — clickable nav card with icon, label and description.
- *
- * Optionally a drag source/target for the admin tile reordering: pass
- * `draggable` plus the handlers to get the grab cursor, dimmed drag state
- * and focus ring. The non-admin role nav cards pass none of these and stay
- * plain links.
- */
 interface NavCardProps {
   to: string;
   icon: string;
   label: string;
   desc: string;
-  /** Make this card draggable (admin tile reordering). */
   draggable?: boolean;
-  /** Tooltip shown on drag-enabled cards. */
   dragTitle?: string;
   /** Stable key identifying the card (FLIP animation lookup). */
   tileKey?: string;
-  /** Dimmed while this card is the one being dragged. */
   dragging?: boolean;
   onDragStart?: (e: DragEvent<HTMLAnchorElement>) => void;
   onDragOver?: (e: DragEvent<HTMLAnchorElement>) => void;
@@ -526,7 +497,6 @@ interface NavCardProps {
   onKeyDown?: (e: KeyboardEvent<HTMLAnchorElement>) => void;
   onFocus?: () => void;
   onBlur?: () => void;
-  /** Selection ring while this card is focused (click or Tab). */
   focused?: boolean;
 }
 
@@ -573,17 +543,9 @@ function NavCard({
 }
 
 /**
- * AdminTiles — admin nav tile grid driven by the DASHBOARD_TILES registry,
- * with per-admin show/hide (gear popover) and drag-to-reorder, both
- * persisted to localStorage.
- *
- * Dragging reflows the grid LIVE: the dragged tile (dimmed) moves to its
- * would-be slot while the cursor is held and the other tiles slide out of
- * the way (FLIP, below), so the drop point is always visible. Releasing on
- * any tile commits the preview — Esc releases the drag the same way, so it
- * drops on whatever tile is under the pointer. Releasing (or Esc) outside
- * the grid reverts it. Hidden tiles hold their slot in the stored order
- * (useDashboardTiles).
+ * Admin nav tile grid (DASHBOARD_TILES), with per-admin show/hide and
+ * drag-to-reorder, both persisted. Dragging reflows the grid live; releasing
+ * commits the preview, Esc or a release outside the grid reverts it.
  */
 function AdminTiles() {
   const { visibleTiles, orderedTiles, defs, reorder, moveBy } = useDashboardTiles("admin");
@@ -591,8 +553,7 @@ function AdminTiles() {
   const [dragKey, setDragKey] = useState<string | null>(null);
   /**
    * Insertion index of the dragged tile within the visible tiles MINUS the
-   * dragged tile; null until the first hover decides it. The grid renders
-   * this preview — release commits it, cancel discards it.
+   * dragged tile; null until the first hover. Release commits it.
    */
   const [dragInsert, setDragInsert] = useState<number | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -603,9 +564,7 @@ function AdminTiles() {
     return def && visibleTiles.includes(def.key) ? [def] : [];
   });
 
-  // Live drag preview: base order with the dragged tile at `dragInsert`
-  // (its own slot until the first hover) — the grid the user sees is the
-  // grid they will get on release.
+  // Live drag preview: the grid the user will get on release
   let tiles = baseTiles;
   if (dragKey) {
     const dragging = baseTiles.find((t) => t.key === dragKey);
@@ -621,10 +580,9 @@ function AdminTiles() {
   const lastRects = useRef(new Map<string, { x: number; y: number; slot: number }>());
   const animations = useRef(new Map<string, Animation>());
 
-  // FLIP — slide tiles when a tile's SLOT (index among the grid's children)
-  // changed; layout shifts that don't reorder snap silently. Each slide starts
-  // from the tile's visual position (previous layout + in-flight offset), so
-  // rapid reflows re-target smoothly instead of jittering.
+  // FLIP — slide tiles whose SLOT changed; each slide starts from the tile's
+  // visual position (previous layout + in-flight offset), so rapid reflows
+  // re-target smoothly.
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
@@ -643,15 +601,12 @@ function AdminTiles() {
       return m;
     };
 
-    // "First" — current visual positions. The DOM is already at the NEW
-    // layout here, so these are (new layout + in-flight transform offset).
+    // "First": the DOM is already at the NEW layout, so these include the in-flight offset.
     const firstNow = measure();
     const prevRects = lastRects.current;
 
-    // Cancel the in-flight animations so "Last" is pure layout (and finished
-    // entries don't accumulate). In-flight keys are remembered: a tile whose
-    // slot didn't change but is mid-slide should finish its slide (e.g. the
-    // moment a drag releases), not snap to the layout.
+    // Cancel in-flight animations so "Last" is pure layout. In-flight keys are
+    // remembered: a tile mid-slide (slot unchanged) should finish its slide, not snap.
     const inFlight = new Set<string>();
     for (const [key, anim] of animations.current) {
       if (anim.playState === "finished") {
@@ -668,9 +623,8 @@ function AdminTiles() {
     const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) return;
 
-    // A genuine reorder moves a tile by at most the grid's own width or
-    // height. More than that means the stored baseline went stale without a
-    // render (e.g. a font swap) — snap instead of flying the tile in.
+    // A genuine reorder moves at most a grid width/height; more than that means
+    // a stale baseline — snap instead of flying the tile in.
     const gridRect = grid.getBoundingClientRect();
     const maxDx = gridRect.width;
     const maxDy = gridRect.height;
@@ -680,13 +634,11 @@ function AdminTiles() {
       if (!key) return;
       const target = last.get(key);
       const first = firstNow.get(key);
-      // Layout at the previous commit — where the tile sat before this render.
       const prev = prevRects.get(key);
       if (!target || !first || !prev) return;
-      // Same slot, no in-flight slide (font/resize/banner shift): no slide.
       if (prev.slot === slot && !inFlight.has(key)) return;
-      // Visual position = previous layout + in-flight transform offset; starting
-      // the new slide here is what makes rapid re-targets jump-free.
+      // Start the slide from the visual position (previous layout + in-flight
+      // offset) — that's what makes rapid re-targets jump-free.
       const dx = prev.x + (first.x - target.x) - target.x;
       const dy = prev.y + (first.y - target.y) - target.y;
       if (dx === 0 && dy === 0) return;
@@ -703,17 +655,11 @@ function AdminTiles() {
   });
 
   /**
-   * Set by an Esc keydown during the drag. Esc over a tile behaves like a
-   * normal release (the browser fires `drop` and commits), so this only
-   * matters for a dropless release that still lands inside the grid — over
-   * a gap between tiles — which then reverts instead of committing the
-   * last previewed slot.
+   * Set by an Esc keydown during the drag: makes a dropless Esc release over a
+   * grid gap revert instead of committing the last previewed slot.
    */
   const dragCancelled = useRef(false);
 
-  // While a drag is active, watch for Esc: it releases the drag like the
-  // mouse (drop → commit when over a tile), and this flag is what makes a
-  // dropless Esc release over a grid gap revert instead of committing.
   useEffect(() => {
     if (!dragKey) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -734,10 +680,8 @@ function AdminTiles() {
     return !!el?.closest?.("[data-tile-grid]");
   }
 
-  // A drag that starts anywhere in the grid that is NOT a tile (the grid
-  // background, the gaps) would otherwise take a giant default drag image —
-  // or a text-selection drag — and bypass the tile handlers entirely.
-  // Cancel it before the browser builds any image.
+  // A drag starting on the grid background or gaps would otherwise take a
+  // giant default drag image — cancel it before the browser builds one.
   useEffect(() => {
     const guard = (e: globalThis.DragEvent) => {
       const t = e.target as HTMLElement | null;
@@ -758,9 +702,8 @@ function AdminTiles() {
     setDragInsert(null);
     if (e.dataTransfer) {
       e.dataTransfer.effectAllowed = "move";
-      // The ghost must be exactly this tile, grabbed at the cursor. Relying
-      // on the browser's default image lets some browsers ghost a much
-      // larger region, which follows the cursor out of the window.
+      // The ghost must be exactly this tile — the browser default can ghost a
+      // much larger region.
       if (typeof e.dataTransfer.setDragImage === "function") {
         const rect = e.currentTarget.getBoundingClientRect();
         e.dataTransfer.setDragImage(
@@ -774,9 +717,8 @@ function AdminTiles() {
 
   function handleDragOver(e: DragEvent<HTMLAnchorElement>, key: string) {
     if (!dragKey) return;
-    // A valid drop target on EVERY tile, including the dragged one itself:
-    // after the reflow the cursor usually rests over the dragged tile's new
-    // slot, and releasing there must commit, not cancel.
+    // Every tile is a valid drop target, including the dragged one: after the
+    // reflow the cursor usually rests over the dragged tile's new slot.
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
     if (key === dragKey) return;
@@ -787,10 +729,8 @@ function AdminTiles() {
     const hIdx = others.findIndex((t) => t.key === key);
     if (hIdx === -1) return;
     const insert = pos === "before" ? hIdx : hIdx + 1;
-    // Render synchronously: while a native drag is in progress Chromium
-    // delivers no rAF ticks, and a plain state update from a dragover (a
-    // continuous event) would not paint until the next discrete event —
-    // the grid must visibly make room as the cursor moves.
+    // Synchronous render: Chromium delivers no rAF ticks during a native drag,
+    // so a plain state update wouldn't paint until the next discrete event.
     flushSync(() => {
       setDragInsert((cur) => (cur === insert ? cur : insert));
     });
@@ -802,9 +742,8 @@ function AdminTiles() {
     const baseIndex = baseTiles.findIndex((t) => t.key === dragKey);
     if (baseIndex === -1 || dragInsert === baseIndex) return; // no move
     const others = baseTiles.filter((t) => t.key !== dragKey);
-    // `dragInsert` is only set by a dragover over a real tile, so it indexes a
-    // neighbor in `others`; the check keeps that invariant explicit (and bails
-    // if state changed mid-drag) instead of relying on `!` assertions.
+    // `dragInsert` only indexes a neighbor in `others`; keep that explicit
+    // instead of relying on `!` assertions.
     if (dragInsert < 0 || dragInsert > others.length) return;
     const lastSlot = dragInsert === others.length;
     const target = lastSlot ? others[others.length - 1] : others[dragInsert];
@@ -819,9 +758,8 @@ function AdminTiles() {
   }
 
   function handleDragEnd(e: DragEvent<HTMLAnchorElement>) {
-    // A missing `drop` at dragend is normal (the cursor usually rests over the
-    // moved tile) — commit when the pointer ended inside the grid; revert only
-    // for an explicit Esc or a release outside it.
+    // A missing `drop` at dragend is normal — commit when the pointer ended
+    // inside the grid; revert only for an explicit Esc or a release outside it.
     if (dragKey && !dragCancelled.current && pointInGrid({ x: e.clientX, y: e.clientY })) {
       commitDrag();
     }
@@ -876,15 +814,10 @@ function AdminTiles() {
 }
 
 /**
- * TileToggle — gear icon button opening a popover with tile checkboxes.
- *
- * Uses useDashboardTiles internally. Unlike ColumnToggle, changes apply
- * immediately — tiles trigger no fetch, so there is no staged "Apply".
- * "Reset" restores the default-visible set AND the default order (same
- * full-reset semantics as ColumnToggle's Reset).
+ * Gear popover with tile checkboxes. Unlike ColumnToggle, changes apply
+ * immediately (tiles trigger no fetch). Reset restores the default set AND order.
  */
 interface TileToggleProps {
-  /** Role whose DASHBOARD_TILES entry drives the toggle (e.g. "admin"). */
   roleKey: string;
 }
 
@@ -917,9 +850,7 @@ function TileToggle({ roleKey }: TileToggleProps) {
         ⚙️
       </button>
       {open && (
-        // max-w keeps the popover inside the viewport on narrow screens: it is
-        // right-anchored to the gear button, so on a phone the fixed w-56 would
-        // run past the left screen edge and clip the checkboxes.
+        // max-w keeps the right-anchored popover inside the viewport on narrow screens
         <div className="absolute right-0 z-50 mt-1 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white p-3 shadow-2xl">
           <p className="mb-2 text-xs font-semibold uppercase text-gray-500">Tiles</p>
           <div className="max-h-72 space-y-1 overflow-y-auto">
@@ -945,9 +876,6 @@ function TileToggle({ roleKey }: TileToggleProps) {
   );
 }
 
-/**
- * PasswordRow — "Change password" button that expands into the password change form.
- */
 function PasswordRow() {
   const toast = useToast();
   const { logout } = useAuth();
@@ -1081,12 +1009,7 @@ function QueueAlert({ count, label, to, tone = "blue" }: QueueAlertProps) {
   );
 }
 
-/**
- * UnmatchedPaymentsAlert — Zeffy payments waiting for a manual match or a
- * "seen" acknowledgment (the local mirror's unmatched population). Amber
- * like the other money-adjacent queue alert; stacks with the wish-review
- * alert when both are non-empty.
- */
+/** Zeffy payments waiting for a manual match or a "seen" acknowledgment. */
 function UnmatchedPaymentsAlert({ count }: { count: number }) {
   return (
     <Link
@@ -1098,13 +1021,7 @@ function UnmatchedPaymentsAlert({ count }: { count: number }) {
   );
 }
 
-/**
- * NewEmailsAlert — the admin inbox banner: unread received emails, naming
- * the newest when the summary carries one (the fallback to a bare count is
- * defensive — the newest arrival's subject may be empty and its sender may
- * have no display name, in which case the banner falls through to the raw
- * address, and `newest` itself is null when the count can't name one).
- */
+/** Admin inbox banner: unread received emails, naming the newest when it can be named. */
 function NewEmailsAlert({ count, newest }: { count: number; newest: ReceivedUnreadSummary["newest"] }) {
   const detail = newest ? newest.subject || newest.from_name || newest.from_email : null;
   return (
@@ -1118,9 +1035,6 @@ function NewEmailsAlert({ count, newest }: { count: number; newest: ReceivedUnre
   );
 }
 
-/**
- * PendingApprovalBanner — dismissible banner for referrers awaiting approval.
- */
 function PendingApprovalBanner() {
   const [dismissed, setDismissed] = useState(false);
 

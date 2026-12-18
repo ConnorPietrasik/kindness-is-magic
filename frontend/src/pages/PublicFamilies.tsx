@@ -36,17 +36,8 @@ const FULLY_SPONSORED_MILESTONE = 5;
 /* ------------------------------------------------------------------ */
 
 /**
- * Which sponsorship paths are still open, derived from the list's global
- * counts (the same tiering the card markers use):
- *
- * * `starting` — nothing has been fully reviewed yet: no families to list,
- *   none sponsored. The season hasn't begun, so no banner — an empty
- *   in-scope set must not read as "all sponsored".
- * * `open` — the normal season: gift sponsorships are available.
- * * `cashOnly` — families remain, but shopping has started for every one of
- *   them, so only cash sponsorships (and general donations) are.
- * * `allSponsored` — nothing is left to sponsor; gift *and* cash claims are
- *   both refused once a family has a claim, leaving general donations.
+ * Which sponsorship paths are still open, from the list's global counts.
+ * `starting` (nothing reviewed yet) must not read as "all sponsored".
  */
 type Season = "starting" | "open" | "cashOnly" | "allSponsored";
 
@@ -60,8 +51,7 @@ function seasonFor(inScopeCount: number, availableCount: number, openGiftCount: 
 /* Status banner                                                       */
 /* ------------------------------------------------------------------ */
 
-/** `celebrate` for milestone news; `note` for the "already shopping" state —
- *  the sky tone the wish list uses for its "(already shopping)" marker. */
+/** `celebrate` for milestone news; `note` for the "already shopping" state. */
 const STATUS_TONES = {
   celebrate: "border-emerald-200 bg-emerald-50 text-emerald-800",
   note: "border-sky-200 bg-sky-50 text-sky-800",
@@ -108,8 +98,7 @@ const DEFAULT_FILTERS: FilterState = {
 function sanitizeFilters(raw: unknown): Partial<FilterState> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   return {
-    // The browse endpoint requires counts >= 1 (the inputs say min=1 too),
-    // so a stored "0" must be dropped, not sent as a 422.
+    // The endpoint requires counts >= 1 — a stored "0" must be dropped, not 422'd.
     minPersonCount: sanitizeNonNegativeInt(r.minPersonCount, 1),
     maxPersonCount: sanitizeNonNegativeInt(r.maxPersonCount, 1),
     sort: (SORT_CYCLE as readonly (string | null)[]).includes(r.sort as string | null) ? (r.sort as SortValue) : undefined,
@@ -123,30 +112,21 @@ export default function PublicFamilies() {
   const { isClaimCapable } = useAuth();
   const pagination = usePagination({ storageKey: "publicFamilies", defaultPageSize: 12, pageSizeOptions: [12] });
 
-  // View state (sort, filters, page) is persisted in localStorage so the
-  // browse view survives navigating to a wish list and back.
   const [filters, setFilters] = usePersistentState(listViewKey("publicFamilies", "filters"), DEFAULT_FILTERS, sanitizeFilters);
 
-  // "Sponsored by me" section — the claimant's own claims. The list
-  // endpoint excludes these families from the grid (server-side), so the
-  // section is the only place the claimant's sponsored families render.
+  // The list endpoint excludes the claimant's own families from the grid,
+  // so this section is the only place they render.
   const { data: myClaims } = useQuery({
     queryKey: donorClaims,
     queryFn: () => donorListClaims(),
     enabled: isClaimCapable,
   });
 
-  // Debounced filter values (300ms) gate the API call + page reset; the
-  // filters themselves persist to storage on every change.
   const debouncedFilters = useDebouncedState(filters, 300, () => pagination.goToPage(1));
 
-  // Build API params from debounced filters
   const apiParams: PublicFamiliesListParams = {
     page: pagination.page,
     page_size: pagination.pageSize,
-    // Guard live-typed values the same way rehydrated ones are guarded: the
-    // endpoint requires counts >= 1, so a typed "0"/"-1" is sent as no
-    // filter instead of 422-ing the request.
     min_person_count: parseNonNegativeInt(debouncedFilters.minPersonCount, 1),
     max_person_count: parseNonNegativeInt(debouncedFilters.maxPersonCount, 1),
   };
@@ -161,8 +141,6 @@ export default function PublicFamilies() {
   // once the response reports its total, clamp to the last valid page.
   usePageClamp(data ? data.total_pages : 0, pagination.page, pagination.goToPage);
 
-  // Gift drop-off deadline banner (public — the rows feed every role, anonymous
-  // included); renders nothing when no dated row is configured.
   const giftDropoffDeadline = useDeadlineBanner("gift_dropoff");
 
   if (isLoading) return <PageSpinner />;
@@ -205,8 +183,6 @@ export default function PublicFamilies() {
   const isViewNonDefault =
     filters.minPersonCount !== "" || filters.maxPersonCount !== "" || filters.sort !== null || pagination.page !== pagination.defaultPage;
 
-  // End-of-season state drives both the banner and the ways-to-help block —
-  // one condition, so the two can never disagree.
   const season = seasonFor(data.in_scope_count, data.available_count, data.open_gift_count);
 
   return (
@@ -341,14 +317,6 @@ export default function PublicFamilies() {
 /* Ways to help                                                        */
 /* ------------------------------------------------------------------ */
 
-/**
- * The sponsorship paths still open, keyed off the page's {@link Season}. The
- * gift bullet drops out as soon as shopping has started for every remaining
- * family (a gift claim on such a family is refused), and the cash bullet drops
- * out with it once nothing is left to sponsor — leaving the general donation.
- * `starting` follows the open playbook: nothing is closed, there's just
- * nothing to sponsor yet (the empty grid says so).
- */
 function WaysToHelp({ season }: { season: Season }) {
   const giftOpen = season === "open" || season === "starting";
   const cashOpen = season !== "allSponsored";
@@ -398,15 +366,11 @@ function WaysToHelp({ season }: { season: Season }) {
 /* Family Card                                                         */
 /* ------------------------------------------------------------------ */
 
-/** Per-card indicator: sponsored families show a green "(Sponsored)"
- *  marker; available families show 🎁 (open to gift sponsorship) or 💰
- *  (cash sponsorships only — shopping for the family has started). */
+/** 🎁 open to gift sponsorship, 💰 cash only, or "(Sponsored)". */
 function CardIndicator({ family }: { family: PublicFamilySummary }) {
   if (family.claim_status != null) {
     return <span className="text-sm font-semibold text-emerald-700">(Sponsored)</span>;
   }
-  // role="img" gives the emoji an accessible name (the glyph itself is
-  // not reliably announced)
   if (family.cash_only) {
     return (
       <span role="img" aria-label="Cash sponsorships only">
@@ -421,8 +385,6 @@ function CardIndicator({ family }: { family: PublicFamilySummary }) {
   );
 }
 
-/** Claim chip on a "Sponsored by me" card (the grid's FamilyCard uses the
- *  CardIndicator instead). */
 const CLAIM_CHIP: Record<string, { label: string; cls: string }> = {
   pending: { label: "Awaiting payment", cls: "bg-amber-100 text-amber-800" },
   active: { label: "Sponsored", cls: "bg-emerald-100 text-emerald-800" },

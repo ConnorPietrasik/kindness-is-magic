@@ -22,8 +22,7 @@ export const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {
   age: 72,
   person_age: 80,
   person_count: 96,
-  // Raw database key (adminWishes only — the display ID has its own entry
-  // above). Sized for the wrapping header label rather than the short cell.
+  // Raw database key — sized for the wrapping header label
   id: 128,
   family_limit: 96,
   amount_cents: 110,
@@ -156,10 +155,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "wish_review_requested_at", label: "Review Requested", visible: false },
     { key: "wish_rejection_reason", label: "Rejection Reason", visible: false },
   ],
-  // Admin "Referrer & Families" page — the same family columns as
-  // adminFamilies, but this page's own view (visibility/order/width are
-  // persisted separately; an admin may use the two tables for different
-  // purposes).
+  // Same family columns as adminFamilies, but a separately persisted view
   adminReferrerFamilies: [
     { key: "display_id", label: "ID", visible: true },
     { key: "family_name", label: "Family Name", visible: true },
@@ -189,9 +185,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "note", label: "Note", visible: false },
     { key: "created_at", label: "Created", visible: false },
   ],
-  // Admin "Family & People" page — the same person columns as adminPeople
-  // minus the Family column (the page is already about one family), as this
-  // page's own view (see adminReferrerFamilies).
+  // Same person columns as adminPeople minus Family (the page is about one family)
   adminFamilyPeople: [
     { key: "display_id", label: "ID", visible: true },
     { key: "given_name", label: "Name", visible: true },
@@ -210,14 +204,9 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "referrer_id", label: "Referrer ID", visible: false },
     { key: "family_id", label: "Family ID", visible: false },
   ],
-  // Owner chain grouped ahead of the wish's own attributes (defs order is the sheet
-  // layout; the default-visible set keeps today's relative order).
   adminWishes: [
     { key: "display_id", label: "ID", visible: true },
-    // The wish's raw database key — what the API, the logs, and a support
-    // ticket refer to — beside the presentational display ID above it. Hidden
-    // by default (the ID column covers day-to-day use), and already in every
-    // list request for mutations, so toggling it only changes the layout.
+    // Hidden by default, but already in every list request for mutations — toggling only changes layout
     { key: "id", label: "Raw Database ID", visible: false },
     // Person (owner) fields
     { key: "person_given_name", label: "Person", visible: true },
@@ -233,11 +222,8 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "family_bio", label: "Bio", visible: false },
     { key: "family_referrer_notes", label: "Referrer Notes", visible: false },
     { key: "family_cash_only", label: "Cash Only", visible: false },
-    // New column — hidden by default (the default-visible set is today's
-    // table). The family's active sponsorship (claim): a linked gift 🎁 /
-    // cash 💰 emoji pointing at the claim detail.
+    // The family's active sponsorship: a linked gift 🎁 / cash 💰 emoji
     { key: "family_sponsored", label: "Sponsored", visible: false },
-    // The family's wish_approval_status, shown under the approval workflow names
     { key: "family_wish_approval_status", label: "Family Approval", visible: false },
     // Referrer fields
     { key: "referrer_name", label: "Referrer", visible: false },
@@ -247,25 +233,19 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "type", label: "Type", visible: true },
     { key: "description", label: "Description", visible: true },
     { key: "size", label: "Size", visible: true },
-    // Hidden by default — the color is usually already in the description.
+    // Hidden by default — the color is usually already in the description
     { key: "color", label: "Color", visible: false },
     { key: "assigned_to", label: "Assigned To", visible: true },
     { key: "purchased_at", label: "Purchased", visible: true },
-    // New column — hidden by default (the default-visible set is today's table).
     { key: "printed_at", label: "Printed", visible: false },
     { key: "created_at", label: "Created", visible: false },
     { key: "purchased_where", label: "Purchased Where", visible: false },
     { key: "received_at", label: "Received At", visible: false },
     { key: "purchaser_note", label: "Purchaser Note", visible: false },
   ],
-  // Assigned-gifts pages — the family column key differs per page (admin:
-  // family_name, purchaser: family_display_id), so each page gets its own
-  // entry rather than sharing adminWishes. Same column set and grouping as
-  // adminWishes except family_verification_status, family_sponsored, and the
-  // raw database id (none useful in the assigned context); the purchaser
-  // registry additionally drops family PII, referrer identity/notes, and
-  // assigned_to (always the purchaser).
-  // New columns default hidden — the default-visible set is today's table.
+  // Assigned-gifts pages: same set as adminWishes minus verification,
+  // sponsored, and the raw id; the purchaser registry additionally drops
+  // family PII, referrer identity/notes, and assigned_to.
   adminAssignedGifts: [
     { key: "display_id", label: "ID", visible: true },
     // Person (owner) fields

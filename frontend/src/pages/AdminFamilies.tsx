@@ -172,20 +172,17 @@ export default function AdminFamilies() {
   // Active-tab row selection for the bulk delivery assignment
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchDeliveryOpen, setBatchDeliveryOpen] = useState(false);
-  // Snapshot of the pending bulk assignment when it would replace or clear a
-  // driver the selected families already have — the mutation only fires after
-  // the admin confirms.
+  // Snapshot of a bulk assignment that would replace/clear an existing driver —
+  // the mutation only fires after the admin confirms.
   const [pendingAssign, setPendingAssign] = useState<{ payload: FamilyBatchAssignDelivery; overwriteCount: number } | null>(null);
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminFamilies");
   const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminFamilies", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminFamilies", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminFamilies");
 
-  // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
 
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
@@ -196,7 +193,6 @@ export default function AdminFamilies() {
   const debouncedMinPersonCount = useDebouncedState(view.minPersonCount, 1000, () => pagination.goToPage(1));
   const debouncedMaxPersonCount = useDebouncedState(view.maxPersonCount, 1000, () => pagination.goToPage(1));
 
-  // Cycle sort: null → "person_count" → "-person_count" → null
   function handleSortToggle() {
     setView((prev) => {
       if (prev.sortField === null) return { ...prev, newestFirst: false, sortField: "person_count" };
@@ -206,8 +202,6 @@ export default function AdminFamilies() {
     pagination.goToPage(1);
   }
 
-  // "Newest first" and the column sort share the single `sort` param — enabling
-  // one clears the other.
   function handleNewestToggle() {
     setView((prev) => ({ ...prev, newestFirst: !prev.newestFirst, sortField: null }));
     pagination.goToPage(1);
@@ -235,7 +229,6 @@ export default function AdminFamilies() {
     isDeletedView ||
     pagination.page !== pagination.defaultPage;
 
-  // Build list params (no include_deleted — deleted uses separate endpoint)
   const listParams = useMemo<AdminFamiliesListParams>(
     () => ({
       ...pagination.params,
@@ -310,9 +303,7 @@ export default function AdminFamilies() {
       adminDeletedFamilies,
       adminPeople,
       adminDeletedPeople,
-      // Delete/restore cascades to the family's user account(s) (users
-      // lists), changes slip content, and moves the family in/out of the
-      // review queue.
+      // Cascades to the family's user account(s); moves it in/out of the review queue.
       adminUsers,
       adminDeletedUsers,
       adminPackingSlips,
@@ -321,9 +312,8 @@ export default function AdminFamilies() {
       adminWishCards,
       adminReviewQueue,
       adminFamiliesDropdown,
-      // Create/delete/restore (and reassignment on update) also move the
-      // family in or out of its referrer's scoped lists and change the
-      // referrer's family count (referrers list + every referrer detail).
+      // Also moves the family in/out of referrer-scoped lists and changes
+      // referrer family counts.
       adminReferrerFamiliesAll,
       adminDeletedReferrerFamiliesAll,
       adminReferrers,
@@ -340,13 +330,10 @@ export default function AdminFamilies() {
   // once the response reports its total, clamp to the last valid page.
   usePageClamp(pageInfo.totalPages, pagination.page, pagination.goToPage);
 
-  // Referrers lookup (for dropdown + display)
   const { referrerMap, referrersLoading } = useReferrersDropdown();
 
-  // Delivery users lookup (for dropdown)
   const { deliveryUserMap, deliveryUsersLoading } = useDeliveryUsers();
 
-  // Wish-lock row actions (unapprove / fully approve)
   const { resetMut, fullyApproveMut, onResetLock, onFullyApprove, confirmDialogs } = useWishLockActions();
 
   function handleCreate(formData: FamilyPayload) {
@@ -356,7 +343,6 @@ export default function AdminFamilies() {
   function handleUpdate(formData: FamilyPayload) {
     if (!editingId) return;
     const payload = normalizeUpdatePayload(formData, detail as FamilyDetail) as FamilyPayload;
-    // If family is admin-locked, ask for confirmation
     if (detail?.wish_approval_status === "fully_approved") {
       pendingPayload.current = payload;
       setLockEditConfirm(true);
@@ -399,15 +385,13 @@ export default function AdminFamilies() {
     return families.filter((f) => ids.has(f.id) && f.delivery_user_id != null && f.delivery_user_id !== targetId).length;
   };
 
-  // Bulk delivery assignment — one request for the whole selection (0 unassigns).
-  // The slips page filters by assigned/unassigned scope, so it refetches with the list.
+  // One request for the whole selection (0 unassigns); the slips page refetches with the list.
   const batchDeliveryMut = useMutation({
     mutationFn: (payload: FamilyBatchAssignDelivery) => adminBatchAssignFamilyDelivery(payload),
     onSuccess: (data, payload) => {
       queryClient.invalidateQueries({ queryKey: adminFamilies });
       queryClient.invalidateQueries({ queryKey: adminDeletedFamilies });
       queryClient.invalidateQueries({ queryKey: adminDeliverySlips });
-      // The referrer-scoped families tables can show the Delivery Person column too.
       queryClient.invalidateQueries({ queryKey: adminReferrerFamiliesAll });
       setSelectedIds(new Set());
       setBatchDeliveryOpen(false);
@@ -422,8 +406,7 @@ export default function AdminFamilies() {
     },
   });
 
-  // Look up the row the action came from (the prefill + context label need its
-  // contact_email / display fields, not just the id)
+  // The composer's prefill needs the row's fields, not just the id
   function handleSendEmail(id: number) {
     const fam = families.find((f) => f.id === id);
     if (fam) setSendEmailFamily(fam);
@@ -431,7 +414,6 @@ export default function AdminFamilies() {
 
   if (listLoading) return <PageSpinner />;
 
-  // Header cells per column key; unsortable columns render plain text (`sortable={false}`).
   const columnSearch = {
     family_name: view.searchName,
     family_wish: view.searchWish,
@@ -510,9 +492,8 @@ export default function AdminFamilies() {
   };
   const familyLabels: Record<string, string> = columnLabels(defs);
 
-  // The checkbox column exists only on the active tab — deleted families have
-  // nothing to assign. Everything that counts cells (the width template and the
-  // rows' colspans) follows it.
+  // The checkbox column exists only on the active tab; everything that counts
+  // cells follows it.
   const showSelection = !isDeletedView;
   const columnCount = displayColumns.length + 1 + (showSelection ? 1 : 0);
 
@@ -532,8 +513,6 @@ export default function AdminFamilies() {
           <CrudTabs
             viewTab={viewTab}
             onChange={(tab) => {
-              // Selections belong to the tab they were made on — carrying them
-              // across would hand the bulk request another tab's rows.
               setSelectedIds(new Set());
               handleTabChange(tab);
             }}
@@ -822,8 +801,6 @@ export default function AdminFamilies() {
               unassignLabel="No delivery person assigned"
               onSubmit={(userId) => {
                 const payload: FamilyBatchAssignDelivery = { family_ids: Array.from(selectedIds), delivery_user_id: userId };
-                // A selected family already on another driver would be
-                // overwritten (or cleared, when unassigning) — confirm first.
                 const overwriteCount = overwritingAssignees(payload.family_ids, userId);
                 if (overwriteCount > 0) {
                   setPendingAssign({ payload, overwriteCount });

@@ -11,35 +11,26 @@ import { wishText } from "./WishCell";
 /* ------------------------------------------------------------------ */
 
 export interface WishCard {
-  /** Stable React key — the wish's id (the family-wish card uses its wish id too). */
   key: string;
   kind: "person" | "family";
-  /** The wish's own display ID (owner's flat ID + type suffix, e.g. 3-2-1A;
-      family wish: 3-2-F) — rendered with a "#" prefix on the card. */
+  /** Owner's flat ID + type suffix (e.g. 3-2-1A; family wish: 3-2-F). */
   display_id: string;
-  /** "Son Alice" (personRoleLabel + given name) — person cards only. */
+  /** "Son Alice" — person cards only. */
   name: string | null;
-  /** Bare given name ("Alice") — person cards only; the pre-printed
-      overlay prints this ("FAMILY" in its name slot for family cards). */
   given_name: string | null;
-  /** The person's family role — person cards only, null for family cards.
-      The app stores no gender; the pre-printed overlay prints this role's
-      label ("Son", "Cat") in the card's Gender slot, as the owner wants. */
+  /** Person cards only. The app stores no gender, so the pre-printed overlay prints this role's
+   * label ("Son", "Cat") in the card's Gender slot. */
   role: PersonRole | null;
-  /** Person cards only. */
   age: number | null;
-  /** Capitalized wish type ("Practical", "Fun") — null for adult wishes
-      (the age line stands on its own) and for family cards. */
+  /** Null for adult wishes (the age line stands on its own) and family cards. */
   wish_type: string | null;
   description: string;
   size: string | null;
   color: string | null;
-  /** Purchaser/admin sheets only (null on the public sheet) — rendered
-      only when the print page's "include purchase info" option is on. */
+  /** Null on the public sheet; rendered only with the "include purchase info" option. */
   purchased_where: string | null;
   purchaser_note: string | null;
-  /** Purchaser/admin sheets only (null on the public sheet) — when the wish was
-      last marked printed. Feeds the sheet's print actions; never printed on the card. */
+  /** Null on the public sheet; feeds the sheet's print actions, never printed on the card. */
   printed_at: string | null;
 }
 
@@ -98,11 +89,9 @@ export function personCard(owner: WishCardPersonOwner, wish: CardWishSource): Wi
 }
 
 /**
- * Flatten a family-grouped wish-card response (the assigned-gift sheets)
- * into the printable card set: family blocks in list order, each block
- * leading with its family-wish card (when assigned), then people in id
- * order with each person's wishes in the order the endpoint sent them
- * (practical → fun → adult, then id — the sheet does not re-sort).
+ * Flatten a family-grouped wish-card response into the printable card set:
+ * family blocks in list order, each leading with its family-wish card, then
+ * people in id order. The sheet does not re-sort a person's wishes.
  */
 export function buildWishCardsFromGroups(groups: WishCardFamily[]): WishCard[] {
   const cards: WishCard[] = [];
@@ -139,34 +128,24 @@ export function buildWishCardsFromGroups(groups: WishCardFamily[]): WishCard[] {
 /* Print layout                                                        */
 /* ------------------------------------------------------------------ */
 
-/** The grid print layouts — the three densities `WishCardSheet` renders. */
+/** The three grid densities `WishCardSheet` renders. */
 export type WishCardGridLayout = "standard" | "compact" | "dense";
 
-/** Everything the layout picker can offer; "preprinted" is only selectable
-    where the options list includes it and the overlay is rendered. */
+/** "preprinted" is only selectable where the options list includes it and the overlay is rendered. */
 export type WishCardLayout = WishCardGridLayout | "preprinted";
 
-/** The grid layouts — the option list for grid-only sheet toolbars (the
-    labels carry the per-page counts). */
 export const WISH_CARD_GRID_LAYOUT_OPTIONS: { value: WishCardGridLayout; label: string }[] = [
   { value: "standard", label: "Standard — 4 per page" },
   { value: "compact", label: "Compact — 9 per page" },
   { value: "dense", label: "Dense — 12 per page" },
 ];
 
-/** Grid layouts + the pre-printed overlay — for the sheets that render
-    `PreprintedWishCardSheet` when "preprinted" is chosen. */
 export const WISH_CARD_SHEET_LAYOUT_OPTIONS: { value: WishCardLayout; label: string }[] = [
   ...WISH_CARD_GRID_LAYOUT_OPTIONS,
   { value: "preprinted", label: "Pre-printed cards — 4 per page" },
 ];
 
-/**
- * Print-layout picker for the sheet toolbars — `options` decides which
- * layouts the page offers, so a grid-only sheet can never select an overlay
- * it doesn't render. The option labels are self-describing, so the select
- * ships without a visible label (aria-label only).
- */
+/** Print-layout picker for the sheet toolbars — `options` decides which layouts the page offers. */
 export function WishCardLayoutSelect<L extends WishCardLayout>({
   value,
   onChange,
@@ -193,34 +172,22 @@ export function WishCardLayoutSelect<L extends WishCardLayout>({
 }
 
 export interface WishCardSheetProps {
-  /** One card element per card (keyed), in print order. */
   children: ReactNode;
-  /** Grid print layout — "standard" (2×2, 4 cards/US Letter page, the
-      default), "compact" (3×3, 9 cards/page), or "dense" (3×4, 12 cards/
-      page). The pre-printed overlay is not a grid layout — sheets that
-      offer it render `PreprintedWishCardSheet` instead. */
   layout?: WishCardGridLayout;
 }
 
 /**
- * The wish-card grid plus the print styles that ship with it.
- *
- * Standard: four cards per US Letter page (2×2), on screen and under print
- * media alike. Compact: nine per page (3×3); dense: twelve (3×4). In both
- * dense layouts the card box stays in plain inches (cut lines and the print
- * margins keep their shape) and the card content is zoomed instead, so the
- * screen preview matches the print. The styles are page-agnostic: they
- * target the grid/card classes, the page's `.no-print` chrome, and the
- * page's <main>.
+ * The wish-card grid plus its print styles. In the dense layouts the card
+ * box stays in plain inches and the content is zoomed instead, so the screen
+ * preview matches the print.
  */
 export function WishCardSheet({ children, layout = "standard" }: WishCardSheetProps) {
   return (
     <>
       <div className={layout === "standard" ? "wish-cards-grid" : `wish-cards-grid wish-cards-grid--${layout}`}>{children}</div>
       <style>{`
-        /* @page margin 0 — with any margin, the browser draws its print
-           header/footer (date, page title, URL) in that space. The visual
-           page margins come from the cards' own print margins instead. */
+        /* @page margin 0 — any margin makes the browser draw print
+           header/footer in it; visual margins come from the cards instead. */
         @page { size: letter; margin: 0; }
         .wish-cards-grid {
           display: grid;
@@ -230,8 +197,7 @@ export function WishCardSheet({ children, layout = "standard" }: WishCardSheetPr
         }
         .wish-card {
           min-height: 4.9in;
-          /* Keep each card whole — the browser moves it to the next page
-             instead of splitting it across pages. */
+          /* Keep each card whole across page breaks */
           break-inside: avoid;
           page-break-inside: avoid;
           overflow-wrap: break-word;
@@ -269,13 +235,10 @@ export function WishCardSheet({ children, layout = "standard" }: WishCardSheetPr
           .no-print { display: none !important; }
           body { background: white !important; }
           main { max-width: none !important; padding: 0 !important; }
-          /* Per-page visual margins: every card carries its own top/bottom
-             margin — block-level padding/margin would only apply at the
-             sheet's start/end, not on each page. 2 rows × (4.9in + 2×0.25in)
-             = 10.8in < 11in, so the 2×2 grid still fits per US Letter page. */
+          /* Per-page visual margins: block padding/margin would only apply at
+             the sheet's start/end, not on each page. */
           .wish-cards-grid { row-gap: 0; }
-          /* B&W print — the family card keeps a heavier border so the two
-             card styles stay distinguishable without color. */
+          /* B&W print — the family card keeps a heavier border. */
           .wish-card {
             margin: 0.25in 0;
             background: white !important;
@@ -304,10 +267,7 @@ export function WishCardView({
 }: {
   card: WishCard;
   showPurchase?: boolean;
-  /** Print the card's identifying header only — no wish type word, no wish
-      description and no size/color lines. The ID (whose trailing letter still
-      carries the type), the name/role and the age stay, so the card still says
-      whose gift it is without saying what was wished for. */
+  /** Print the card's identifying header only — the gift stays a surprise. */
   hideWishes?: boolean;
 }) {
   if (card.kind === "family") {
@@ -384,10 +344,8 @@ function SizeColorLines({ card }: { card: WishCard }) {
   );
 }
 
-/** Purchased location + purchaser note lines — both always shown (the
-    purchaser/admin sheets' "include purchase info" print option), each
-    pre-filled where the wish already has it, bare otherwise so the shopper
-    can write it in while shopping and enter it on the site later. */
+/** Always shown under the "include purchase info" option; bare lines so the
+    shopper can write it in while shopping and enter it on the site later. */
 function PurchaseLines({ card }: { card: WishCard }) {
   return (
     <>
@@ -402,22 +360,15 @@ function PurchaseLines({ card }: { card: WishCard }) {
 /* ------------------------------------------------------------------ */
 
 /**
- * The professionally pre-printed cards (printed by a shop from the owner's
- * PDF) already carry the logo, the field labels, and the card chrome, so
- * this layout prints only the values, positioned to land next to the
- * printed labels. Print at 100% scale, lay the sheet over the pre-printed
- * one, and cut the four cards out together — the slot positions on the page
- * are the alignment reference.
+ * The pre-printed cards (printed by a shop from the owner's PDF) already
+ * carry the logo, labels and chrome, so this layout prints only the values,
+ * positioned to land next to the printed labels. Print at 100% scale, lay
+ * the sheet over the pre-printed one, cut the four cards out together.
  *
- * Geometry (measured from the pre-printed sheet, US Letter 612×792pt, four
- * 306×396pt quadrants): each card's internal layout is identical, but each sits at a
- * different offset within its quadrant — so every slot carries its own
- * absolute position (PREPRINTED_SLOTS) rather than sharing one template.
- * Field rows sit at fixed offsets from the slot origin; values print in a
- * single column (PREPRINTED_VALUE_LEFT_PT) in Arial matching the labels.
- * `PreprintedPositions` holds the per-slot pt positions the sheet prints at
- * (the sheet page's fine-tune panel edits them; the defaults are the
- * measured positions).
+ * Each slot sits at a different offset within its quadrant of the pre-printed
+ * sheet, so every slot carries its own absolute position rather than sharing
+ * one template; `PreprintedPositions` holds them (the sheet's fine-tune panel
+ * edits them; defaults are the measured positions).
  */
 
 /** Top-left of each slot's `Family#:` label, pt from the page's top-left. */
@@ -432,16 +383,12 @@ const PREPRINTED_SLOTS: readonly { left: number; top: number }[] = [
 export const PREPRINTED_SLOT_LABELS = ["Top-left card", "Top-right card", "Bottom-left card", "Bottom-right card"] as const;
 
 /**
- * Card and value-column positions (pt from the page's top-left) — the
- * sheet's "fine-tune" numeric inputs edit these directly, so minor printer
- * alignment can be corrected without touching the code. The defaults are
- * the measured pre-printed positions.
+ * The sheet's "fine-tune" inputs edit these directly, so minor printer
+ * alignment can be corrected without touching the code.
  */
 export interface PreprintedPositions {
-  /** Left/top position per slot, in slot order (top-left, top-right,
-      bottom-left, bottom-right). */
+  /** One position per slot, in slot order. */
   slots: readonly { left: number; top: number }[];
-  /** Left position of the value column, shared by every slot. */
   valueLeft: number;
 }
 
@@ -458,11 +405,7 @@ const PREPRINTED_ROWS = [
   { field: "wish", top: 246 },
 ] as const;
 
-/**
- * Deep-frozen: the fine-tune panel's "Reset to default" reuses this exact
- * object, and freezing makes any in-place mutation by a consumer throw
- * (module code is strict) instead of silently poisoning the defaults.
- */
+/** Deep-frozen so a consumer can't poison the defaults the reset button reuses. */
 export const DEFAULT_PREPRINTED_POSITIONS: PreprintedPositions = Object.freeze({
   slots: Object.freeze(PREPRINTED_SLOTS.map((s) => Object.freeze({ left: s.left, top: s.top }))),
   valueLeft: PREPRINTED_VALUE_LEFT_PT,
@@ -471,11 +414,9 @@ export const DEFAULT_PREPRINTED_POSITIONS: PreprintedPositions = Object.freeze({
 type PreprintedField = (typeof PREPRINTED_ROWS)[number]["field"];
 
 /**
- * Split a wish display ID into the card's two ID slots: the family ID (the
- * first two segments, e.g. `3-2`) and the scoped ID (the rest, e.g. `1A`
- * / `F`) — the card must not repeat the family prefix in both. IDs that
- * don't split into ≥ 3 segments (degraded `0` owner IDs) fall back to
- * family `0` and the full ID as the scoped value.
+ * Split a wish display ID into the card's two ID slots: family ID (first two
+ * segments, e.g. `3-2`) and scoped ID (the rest, e.g. `1A`). Short IDs fall
+ * back to family `0` + the full ID.
  */
 export function splitPreprintedIds(displayId: string): { familyId: string; scopedId: string } {
   const parts = displayId.split("-");
@@ -483,9 +424,7 @@ export function splitPreprintedIds(displayId: string): { familyId: string; scope
   return { familyId: parts.slice(0, 2).join("-"), scopedId: parts.slice(2).join("-") };
 }
 
-/** Chunk the cards into pages of `perPage` (the sheet renders one page per
-    chunk). `perPage` is clamped to at least 1 — a zero/negative size would
-    never advance the loop. */
+/** `perPage` clamped to ≥ 1 — a zero/negative size would never advance the loop. */
 export function chunkCards<T>(items: T[], perPage: number): T[][] {
   const size = Math.max(1, perPage);
   const chunks: T[][] = [];
@@ -524,22 +463,13 @@ function PreprintedOverlayCard({ card, hideWishes }: { card: WishCard; hideWishe
 }
 
 export interface PreprintedWishCardSheetProps {
-  /** The cards in print order — chunked into pages of four, top-left →
-      bottom-right within each page. */
+  /** Chunked into pages of four, top-left → bottom-right within each page. */
   cards: WishCard[];
-  /** Card and value-column positions (default: the measured positions). */
   positions?: PreprintedPositions;
-  /** Leave the pre-printed "Wish:" line blank — the sheet prints the family,
-      ID, name, gender (role) and age values only, so the gift stays a surprise. */
   hideWishes?: boolean;
 }
 
-/**
- * The pre-printed overlay sheet: bare value blocks absolutely positioned at
- * the four measured slots on each 8.5×11in page. Ships its own print styles
- * (@page margin 0, per-page breaks, screen chrome hidden) — only one sheet
- * type is mounted at a time, so they never collide with the grid sheet's.
- */
+/** The pre-printed overlay sheet: value blocks positioned at the measured slots. */
 export function PreprintedWishCardSheet({
   cards,
   positions = DEFAULT_PREPRINTED_POSITIONS,
@@ -552,9 +482,8 @@ export function PreprintedWishCardSheet({
         {pages.map((page, pageIndex) => (
           <div key={pageIndex} className="preprinted-page mx-auto mb-4 border border-gray-200 bg-white shadow-sm">
             {page.map((card, slotIndex) => {
-              // Sanitization guarantees one position per slot and the chunk
-              // size equals the slot count, so the fallbacks are unreachable
-              // — they only satisfy the index types.
+              // The fallbacks are unreachable (sanitization guarantees one position
+              // per slot) — they only satisfy the index types.
               const position = positions.slots[slotIndex] ?? PREPRINTED_SLOTS[slotIndex] ?? { left: 0, top: 0 };
               return (
                 <div key={card.key} className="preprinted-slot" style={{ left: `${position.left}pt`, top: `${position.top}pt` }}>

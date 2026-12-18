@@ -105,19 +105,9 @@ const SPONSORSHIP_TYPE_FILTERS: FilterSelectOption[] = [
   { value: "cash", label: "Cash commitment" },
 ];
 
-/**
- * Sponsorship-filter selections that don't name a donor: "none" (unsponsored
- * families only — the default), "sponsored" (any active claim), and "any"
- * (sponsored and unsponsored together — no filter). Everything else in the
- * dropdown is a donor's user id.
- */
+/** Sponsorship-filter selections that don't name a donor — everything else in the dropdown is a donor's user id. */
 const SPONSORSHIP_FILTER_TOKENS = new Set(["none", "sponsored", "any"]);
 
-/**
- * True when a sponsorship-filter selection names a donor (a user id > 0 — no
- * user has id 0). Non-numeric tokens fail the `Number()` test on their own,
- * but the token set keeps the intent explicit for future tokens.
- */
 function isDonorIdValue(value: string): boolean {
   return !SPONSORSHIP_FILTER_TOKENS.has(value) && Number.isInteger(Number(value)) && Number(value) > 0;
 }
@@ -157,10 +147,7 @@ const PRINTED_VALUES = ["all", "true", "false"] as const;
 const CASH_ONLY_VALUES = ["all", "true", "false"] as const;
 const APPROVAL_VALUES = ["", "entering_wishes", "waiting_referrer", "waiting_admin", "fully_approved"] as const;
 const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
-// The sort fields this table can request: each column's sort field, plus
-// "display_id" — the backend's special multi-key display-ID hierarchy order
-// (not a registry column). Stale persisted values outside this list are
-// dropped: the backend would only silently fall back to the default sort.
+// "display_id" is the backend's special display-ID hierarchy order, not a registry column
 const WISH_SORT_FIELDS = [
   "description",
   "type",
@@ -194,8 +181,7 @@ const WISH_SORT_FIELDS = [
   "assigned_to_name",
 ] as const;
 
-// Lazily built (WISH_COLUMN_SEARCH / searchFieldFor live at the bottom of
-// this file); sanitize runs at mount, after module evaluation.
+// WISH_COLUMN_SEARCH is defined at the bottom of this file; sanitize runs after module evaluation
 function knownColumnSearchKeys(): Set<string> {
   const keys = new Set<string>();
   for (const [key, kind] of Object.entries(WISH_COLUMN_SEARCH)) {
@@ -223,9 +209,6 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
     const field = r.sortField.startsWith("-") ? r.sortField.slice(1) : r.sortField;
     if ((WISH_SORT_FIELDS as readonly string[]).includes(field)) sortField = r.sortField;
   }
-  // A saved selection survives when it is one of the tokens ("none" /
-  // "sponsored" / "any") or a donor user id (> 0, no user has id 0); anything
-  // else is stale and falls back to the default.
   const rawSponsoredBy = typeof r.sponsoredBy === "string" ? r.sponsoredBy : "";
   const sponsoredBy = SPONSORSHIP_FILTER_TOKENS.has(rawSponsoredBy) || isDonorIdValue(rawSponsoredBy) ? rawSponsoredBy : undefined;
   return {
@@ -237,9 +220,8 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
     cashOnly: (CASH_ONLY_VALUES as readonly string[]).includes(r.cashOnly as string) ? (r.cashOnly as string) : undefined,
     approvalStatus: (APPROVAL_VALUES as readonly string[]).includes(r.approvalStatus as string) ? (r.approvalStatus as string) : undefined,
     sponsoredBy,
-    // The sponsorship type only applies to sponsored families — with
-    // sponsoredBy resolving to "none" (unset or explicit), the combination is
-    // contradictory (the backend rejects it), so drop the saved type.
+    // A commitment type only applies to sponsored families, so sponsoredBy "none" makes the
+    // pair self-contradictory — drop the saved type.
     sponsorshipType:
       sponsoredBy !== undefined && sponsoredBy !== "none" && (r.sponsorshipType === "gifts" || r.sponsorshipType === "cash")
         ? r.sponsorshipType
@@ -262,9 +244,8 @@ export default function AdminWishes() {
   const [unmarkId, setUnmarkId] = useState<number | null>(null);
   const [batchAssignOpen, setBatchAssignOpen] = useState(false);
   const [batchMarkReceivedOpen, setBatchMarkReceivedOpen] = useState(false);
-  // Confirm gates for overwriting an existing assignment. Each gate snapshots
-  // what the dialog needs at open time, so a list refetch can't change the
-  // wording mid-confirm.
+  // Confirm gates for overwriting an assignment — each snapshots what the dialog
+  // needs at open time, so a list refetch can't change the wording mid-confirm.
   const [pendingAssign, setPendingAssign] = useState<{ payload: WishBatchAssign; overwriteCount: number } | null>(null);
   const [pendingUnassign, setPendingUnassign] = useState<{ wishId: number; assigneeName: string | null } | null>(null);
   const [pendingEditAssign, setPendingEditAssign] = useState<{ payload: Partial<AdminWishUpdate>; assigneeName: string | null } | null>(
@@ -275,7 +256,6 @@ export default function AdminWishes() {
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  // Sponsor options for the "Sponsorship" filter — donors with an active claim
   const sponsorsQuery = useQuery({ queryKey: adminClaimSponsors, queryFn: adminListClaimSponsors });
   const sponsoredByOptions = useMemo<FilterSelectOption[]>(() => {
     const sponsors = sponsorsQuery.data?.sponsors ?? [];
@@ -285,9 +265,7 @@ export default function AdminWishes() {
       { value: "any", label: "Sponsored or not" },
       ...sponsors.map((s) => ({ value: String(s.user_id), label: `${s.display_name} (${s.email})` })),
     ];
-    // A failed fetch can't confirm a saved sponsor id — render it as an
-    // explicit option so the select doesn't sit blank while the hidden
-    // filter stays active (the value is kept on error, not dropped).
+    // A failed fetch can't confirm a saved sponsor id — render it explicitly so the select isn't blank.
     const savedIsSponsorId = isDonorIdValue(view.sponsoredBy) && !sponsors.some((s) => String(s.user_id) === view.sponsoredBy);
     if (sponsorsQuery.isError && savedIsSponsorId) {
       options.push({ value: view.sponsoredBy, label: "Sponsors unavailable" });
@@ -295,9 +273,8 @@ export default function AdminWishes() {
     return options;
   }, [sponsorsQuery.data, sponsorsQuery.isError, view.sponsoredBy]);
 
-  // Drop a saved "Sponsorship" donor id once the sponsor list loads if it no
-  // longer has claims (a failed fetch is NOT evidence — keep the value; never
-  // drop the token values). Falling back to "none" also clears the type.
+  // Drop a saved sponsor id once the sponsor list loads if it no longer has claims
+  // (a failed fetch is NOT evidence — keep the value; never drop the tokens).
   useEffect(() => {
     if (sponsorsQuery.isLoading || sponsorsQuery.isError) return;
     const sponsorIds = new Set((sponsorsQuery.data?.sponsors ?? []).map((s) => String(s.user_id)));
@@ -306,7 +283,6 @@ export default function AdminWishes() {
     );
   }, [sponsorsQuery.data, sponsorsQuery.isLoading, sponsorsQuery.isError, setView]);
 
-  // Debounce search so the list doesn't refetch on every keystroke
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
   const debouncedColumnSearch = useDebouncedState(view.columnSearch, 1000, () => pagination.goToPage(1));
 
@@ -317,7 +293,6 @@ export default function AdminWishes() {
     [setView]
   );
 
-  // Sort: clicking a column header cycles asc → desc → clear (grouped-by-family default)
   const handleSortClick = (field: string) => {
     setView((prev) => {
       if (prev.sortField === field) return { ...prev, sortField: `-${field}` };
@@ -332,8 +307,7 @@ export default function AdminWishes() {
     pagination.resetPage();
   }
 
-  // Filters only — the admin's column sort survives; the page returns to 1
-  // because the result set widened.
+  // Column sort survives; the page resets because the result set widened
   function handleShowAllWishes() {
     setView((prev) => ({ ...DEFAULT_VIEW, sponsoredBy: "any", sortField: prev.sortField }));
     pagination.goToPage(1);
@@ -350,12 +324,6 @@ export default function AdminWishes() {
     view.search !== "" ||
     Object.values(view.columnSearch).some((v) => v !== "");
 
-  /**
-   * Offer the button whenever the list is narrower than what it produces: it
-   * hides in exactly the state it produces — Sponsorship open, nothing else
-   * narrowing — so it never sits in the header doing nothing. The column sort,
-   * the column order and the page are table preferences, not filters.
-   */
   const offersShowAllWishes = view.sponsoredBy !== "any" || isNarrowedByFilter;
 
   const isViewNonDefault =
@@ -372,18 +340,14 @@ export default function AdminWishes() {
     Object.values(view.columnSearch).some((v) => v !== "") ||
     pagination.page !== pagination.defaultPage;
 
-  // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminWishes");
   const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminWishes", visibleColumns);
-  // Actions column: default to the widest row's one-line content (tight fit,
-  // no wrapped ⋮ menu); a user drag overrides the measurement.
+  // Default to the widest row's one-line content; a user drag overrides the measurement
   const { cellRef: actionsCellRef, width: actionsWidth } = useContentColumnWidth();
   const staticWidths = useMemo(() => ({ actions: actionsWidth ?? ACTIONS_FALLBACK_WIDTH }), [actionsWidth]);
   const { widthFor, resizeProps } = useColumnWidths("adminWishes", staticWidths);
   const { widthClass, fitColumns } = useTableWidth("adminWishes");
 
-  // Visible columns in the user's custom order — that order is the sheet
-  // layout, and the body cells render in it too.
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
   const defByKey = useMemo(() => {
     const map: Record<string, ColumnDef> = {};
@@ -391,8 +355,7 @@ export default function AdminWishes() {
     return map;
   }, [defs]);
 
-  // Drop filters for columns that are no longer visible, so a hidden column
-  // can't keep filtering the list with no input left to clear it.
+  // Drop filters for hidden columns — no input left to clear them
   useEffect(() => {
     setView((prev) => {
       const visibleKeys = new Set<string>();
@@ -411,7 +374,6 @@ export default function AdminWishes() {
     });
   }, [visibleColumns, defs, setView]);
 
-  // Per-column search params — non-empty entries only (empty → omitted)
   const columnSearchParams = useMemo(() => {
     const params: Record<string, string> = {};
     for (const [key, value] of Object.entries(debouncedColumnSearch)) {
@@ -420,10 +382,8 @@ export default function AdminWishes() {
     return params;
   }, [debouncedColumnSearch]);
 
-  // Build list params from filters
   const listParams = useMemo<AdminWishesListParams>(() => {
-    // A commitment type implies sponsorship, so it replaces the sponsored flag
-    // instead of riding alongside it (the backend rejects that pair).
+    // A commitment type replaces the sponsored flag — the backend rejects that pair
     const type = view.sponsorshipType === "gifts" || view.sponsorshipType === "cash" ? view.sponsorshipType : undefined;
     const unsponsoredOnly = view.sponsoredBy === "none";
     return {
@@ -435,9 +395,7 @@ export default function AdminWishes() {
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       printed: view.printed !== "all" ? view.printed : undefined,
       family_cash_only: view.cashOnly === "true" ? true : view.cashOnly === "false" ? false : undefined,
-      // "sponsored" carries the flag only when no type is set — the backend
-      // rejects the flag+type combination, and the UI never lets a type be set
-      // alongside "none".
+      // The backend rejects the flag+type combination
       family_sponsored: unsponsoredOnly ? false : view.sponsoredBy === "sponsored" && !type ? true : undefined,
       family_sponsored_by: isDonorIdValue(view.sponsoredBy) ? Number(view.sponsoredBy) : undefined,
       family_sponsorship_type: unsponsoredOnly ? undefined : type,
@@ -480,7 +438,6 @@ export default function AdminWishes() {
     entityName: "Wish",
   });
 
-  // Users for assigned-to / batch-assign — admins + purchasers
   const { users, usersLoading, usersError } = useUsersDropdown("admin,purchaser");
 
   // Drop a saved assigned-to id once the dropdown loads if the user is gone
@@ -492,16 +449,13 @@ export default function AdminWishes() {
     );
   }, [users, usersLoading, usersError, setView]);
 
-  // Mark-purchased dialog prefills from the full wish detail — the list
-  // response is column-filtered, so hidden columns (e.g. purchaser_note)
-  // would be missing from the row.
+  // Prefill from the full wish detail — the list response is column-filtered
   const markWishQuery = useQuery({
     queryKey: adminWishDetail(markPurchasedId ?? 0),
     queryFn: () => adminGetWish(markPurchasedId ?? 0),
     enabled: markPurchasedId != null,
   });
 
-  // Mark-purchased mutation
   const markPurchasedMut = useMutation({
     mutationFn: ({ id, data }: { id: number; data: WishPurchaseMark }) => adminMarkPurchased(id, data),
     onSuccess: () => {
@@ -513,7 +467,6 @@ export default function AdminWishes() {
     },
   });
 
-  // Unmark-purchased mutation (undo — fires only after confirmation)
   const unmarkMut = useMutation({
     mutationFn: (id: number) => adminUnmarkPurchased(id),
     onSuccess: () => {
@@ -525,7 +478,6 @@ export default function AdminWishes() {
     },
   });
 
-  // Mark-printed mutation (row kebab — no dialog; reversible via Mark unprinted)
   const markPrintedMut = useMutation({
     mutationFn: (id: number) => adminMarkPrinted(id),
     onSuccess: (_data) => {
@@ -536,7 +488,6 @@ export default function AdminWishes() {
     },
   });
 
-  // Unmark-printed mutation (row kebab)
   const unmarkPrintedMut = useMutation({
     mutationFn: (id: number) => adminUnmarkPrinted(id),
     onSuccess: (_data) => {
@@ -547,7 +498,6 @@ export default function AdminWishes() {
     },
   });
 
-  // Batch unmark-printed mutation (bulk bar — clears only wishes actually marked)
   const batchUnmarkPrintedMut = useMutation({
     mutationFn: (wishIds: number[]) => adminBatchUnmarkPrinted({ wish_ids: wishIds }),
     onSuccess: (data) => {
@@ -559,7 +509,6 @@ export default function AdminWishes() {
     },
   });
 
-  // Batch mark-received mutation (received_at only — the purchase fields survive)
   const batchMarkReceivedMut = useMutation({
     mutationFn: (payload: WishBatchReceivedMark) => adminBatchMarkReceived(payload),
     onSuccess: (data, payload) => {
@@ -577,7 +526,6 @@ export default function AdminWishes() {
     },
   });
 
-  // Batch-assign mutation
   const batchAssignMut = useMutation({
     mutationFn: (payload: WishBatchAssign) => adminBatchAssignWishes(payload),
     onSuccess: (data, payload) => {
@@ -593,18 +541,14 @@ export default function AdminWishes() {
     },
   });
 
-  // Update handler — build typed payload from form state
   function handleUpdateWish(formData: WishFormState) {
     if (editingId == null || detail == null) return;
     const payload: Record<string, unknown> = normalizeUpdatePayload(formData, detail);
-    // Backend sentinels: 0 unassigns the FK; cleared optional strings pass
-    // through as "" (the clear sentinel).
     if ("assigned_to_id" in payload && payload.assigned_to_id === null) {
       payload.assigned_to_id = 0;
     }
     const typed = payload as Partial<AdminWishUpdate>;
-    // Confirm before overwriting a held assignee; the gate reads the wish
-    // detail, never the column-filtered list row.
+    // The confirm gate reads the wish detail, never the column-filtered list row
     if ("assigned_to_id" in payload && detail.assigned_to_id != null && typed.assigned_to_id !== detail.assigned_to_id) {
       setPendingEditAssign({ payload: typed, assigneeName: assigneeNameFor(editingId, detail.assigned_to_id) });
       return;
@@ -612,17 +556,9 @@ export default function AdminWishes() {
     updateMut.mutate({ id: editingId, data: typed });
   }
 
-  // Checkbox selection helpers
   const wishes = listData?.wishes ?? [];
 
-  /**
-   * Assignee display name from the list row — but only when the row's
-   * `assigned_to_id` still matches `assigneeId`. A stale row (list and detail
-   * disagree), an unknown wish, or the assignee-name column filtered out of
-   * the response (the key is absent — coerced to null here) all yield null,
-   * so the confirm falls back to generic wording instead of naming the wrong
-   * assignee.
-   */
+  /** Assignee name only while the row's `assigned_to_id` still matches; otherwise null, so the confirm uses generic wording. */
   const assigneeNameFor = (wishId: number, assigneeId: number): string | null => {
     const row = wishes.find((w) => w.id === wishId);
     return row != null && row.assigned_to_id === assigneeId ? (row.assigned_to_name ?? null) : null;
@@ -674,7 +610,6 @@ export default function AdminWishes() {
   // once the response reports its total, clamp to the last valid page.
   usePageClamp(pageInfo.totalPages, pagination.page, pagination.goToPage);
 
-  // Reset page on filter change
   const resetPage = () => {
     pagination.goToPage(1);
   };
@@ -800,8 +735,7 @@ export default function AdminWishes() {
                 ariaLabel="Sponsorship filter"
                 value={view.sponsoredBy}
                 onChange={(sponsoredBy) => {
-                  // Unsponsored means no claim, so no commitment type can apply:
-                  // clear it (visibly) and disable its select below.
+                  // Unsponsored means no claim — clear the type
                   setView((v) => ({ ...v, sponsoredBy, sponsorshipType: sponsoredBy === "none" ? "" : v.sponsorshipType }));
                   resetPage();
                 }}
@@ -896,8 +830,6 @@ export default function AdminWishes() {
                     id: <Td className="font-mono text-xs text-gray-500">{w.id}</Td>,
                     person_given_name: (
                       <Td>
-                        {/* person_given_name is null only for family wishes — person_id is
-                          not in the column-filtered list response */}
                         {w.person_given_name == null ? (
                           <span className="font-medium">Family</span>
                         ) : (
@@ -995,9 +927,7 @@ export default function AdminWishes() {
                     received_at: <Td className="text-xs text-gray-500">{w.received_at ? formatDay(w.received_at) : "—"}</Td>,
                     purchaser_note: <Td className="text-xs">{w.purchaser_note || "—"}</Td>,
                   };
-                  // Grouped and ascending display-ID layouts put the family
-                  // wish first in its block — a dark top border marks the
-                  // separator (the descending sort trails it, so no separator).
+                  // Grouped/ascending display-ID layouts put the family wish first in its block
                   const groupedLayout = view.sortField === "" || view.sortField === "display_id";
                   const isFamilyStart = groupedLayout && w.type === "family";
                   const rowClasses = [
@@ -1084,7 +1014,6 @@ export default function AdminWishes() {
                                       {
                                         label: "Unassign",
                                         variant: "secondary" as const,
-                                        // Gated behind a confirm — unassigning clears the current assignee
                                         onClick: () => setPendingUnassign({ wishId: w.id, assigneeName: w.assigned_to_name ?? null }),
                                         disabled: batchAssignMut.isPending || editingId != null,
                                       },
@@ -1144,8 +1073,7 @@ export default function AdminWishes() {
             onRetry={() => markWishQuery.refetch()}
             onSubmit={(data) => {
               if (markPurchasedId == null) return;
-              // No confirm gate: marking purchased only records the purchase,
-              // so whoever holds the wish keeps it.
+              // No confirm gate: marking purchased doesn't change the assignee
               markPurchasedMut.mutate({ id: markPurchasedId, data });
             }}
             onCancel={() => setMarkPurchasedId(null)}
@@ -1191,9 +1119,7 @@ export default function AdminWishes() {
             loadingLabel="Unassigning…"
             loading={batchAssignMut.isPending}
             onConfirm={() => {
-              // 0 is the backend's clear-FK sentinel — the batch endpoint unassigns instead of assigning.
-              // Stays open (spinner) while the mutation runs; the mutation's
-              // onSuccess closes it, an error leaves it open for retry/cancel
+              // 0 is the backend's clear-FK sentinel — the batch endpoint unassigns
               if (pendingUnassign != null) batchAssignMut.mutate({ wish_ids: [pendingUnassign.wishId], assigned_to_id: 0 });
             }}
             onCancel={() => setPendingUnassign(null)}
@@ -1216,9 +1142,7 @@ export default function AdminWishes() {
             loading={updateMut.isPending}
             confirmVariant={pendingEditAssign?.payload.assigned_to_id ? "warning-soft" : "danger"}
             onConfirm={() => {
-              // updateMut comes from useCrudManager (no per-call callbacks),
-              // so close on success via mutateAsync; an error keeps the gate
-              // open for retry/cancel (MutationErrors toasts the failure)
+              // mutateAsync (not the CRUD manager's mutate) so the gate closes only on success
               if (pendingEditAssign != null && editingId != null) {
                 updateMut
                   .mutateAsync({ id: editingId, data: pendingEditAssign.payload })
@@ -1241,10 +1165,7 @@ export default function AdminWishes() {
             unassignLabel="Unassigned"
             onSubmit={(userId) => {
               const payload: WishBatchAssign = { wish_ids: Array.from(selectedIds), assigned_to_id: userId };
-              // Any selected wish holding a different assignee would be
-              // overwritten (or cleared, when unassigning) — confirm first.
-              // The count is snapshotted so the dialog wording can't drift
-              // from the pending payload if the list refetches.
+              // Snapshot the count so the dialog wording can't drift if the list refetches
               const overwriteCount = overwritingAssignees(payload.wish_ids, payload.assigned_to_id);
               if (overwriteCount > 0) {
                 setPendingAssign({ payload, overwriteCount });
@@ -1469,14 +1390,7 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
 /* Per-column search                                                   */
 /* ------------------------------------------------------------------ */
 
-/**
- * Per-column search for the wishes table: column key → input kind.
- * Keys absent from the map get no search input ("type" is sortable only);
- * "display_id" is sortable only too — its sort field is the backend's
- * display-ID hierarchy order. Text inputs filter via the list-param field of
- * the same name (assigned_to → assigned_to_name); date columns send
- * `<field>_from` / `<field>_to`.
- */
+/** Column key → input kind; keys absent from the map get no search input. Date columns send `<field>_from` / `<field>_to`. */
 const WISH_COLUMN_SEARCH: Record<string, "text" | "date"> = {
   person_given_name: "text",
   person_role: "text",

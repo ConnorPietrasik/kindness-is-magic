@@ -48,14 +48,12 @@ export const adminInvites = ["adminInvites"] as const;
 
 export const adminSentEmails = ["adminSentEmails"] as const;
 
-/** One sent-email log row in full (history drill-in) — nested under the list key. */
 export const adminSentEmail = (id: number) => ["adminSentEmails", id] as const;
 
 // Admin — Received Email Inbox
 
 export const adminReceivedEmails = ["adminReceivedEmails"] as const;
 
-/** One received email in full (inbox drill-in) — nested under the list key. */
 export const adminReceivedEmail = (id: number) => ["adminReceivedEmails", id] as const;
 
 export const adminReceivedUnreadSummary = ["adminReceivedUnreadSummary"] as const;
@@ -76,11 +74,7 @@ export const adminEmailCampaign = (id: number) => ["adminEmailCampaigns", id] as
 export const adminEmailCampaignPreview = (selection: { roles: string[]; segments: string[]; extra_emails: string[] }) =>
   ["adminEmailCampaigns", "preview", selection] as const;
 
-/**
- * The email picture library. Every composer that can insert an image reads
- * it through this key, so an upload (or a hide) invalidates one cache entry
- * and every open composer picks the change up.
- */
+/** Every composer reads the library through this key, so one invalidation updates them all. */
 export const adminEmailImages = ["adminEmailImages"] as const;
 
 // Admin — Dropdown lookups
@@ -192,12 +186,7 @@ export const adminZeffyUnmatchedSummary = ["adminZeffyUnmatchedSummary"] as cons
 
 export const adminClaims = ["adminClaims"] as const;
 
-/**
- * Admin claim sponsors (distinct donors with active claims — dropdown
- * options). Admin-only endpoint: donor-side mutations that change the
- * sponsor set never fetch this query, so they don't invalidate it — the
- * admin wish list just refetches on its own staleTime.
- */
+/** Admin-only: donor-side mutations don't invalidate it — the admin list refetches on staleTime. */
 export const adminClaimSponsors = ["adminClaimSponsors"] as const;
 
 // Admin — Thank-you emails (fulfilled sponsors + general-donation donors)

@@ -476,21 +476,13 @@ export function adminRevokeInvite(id: number): Promise<ReferrerInviteSummary> {
   return apiPost(`/api/admin/invites/${id}/revoke`);
 }
 
-/**
- * Re-arm an unredeemed invite (lapsed or revoked) with a fresh expiry window.
- * The code is unchanged, so the invitee can still register with the code in
- * their original email. "Extend", not "refresh" — refresh is the session-token verb.
- */
+/** Re-arm an unredeemed invite (lapsed or revoked) with a fresh expiry; the code is unchanged. */
 export function adminExtendInvite(id: number): Promise<ReferrerInviteSummary> {
   return apiPost(`/api/admin/invites/${id}/extend`);
 }
 
-/**
- * Remind a pending email-locked invitee: re-arms a lapsed code (if needed)
- * and re-sends the invite email — code, Get Started link, expiry — to the
- * locked address. Soft-failure like invite creation: a blocked send (unsubscribed
- * / SMTP) resolves with `email_error` set; the re-arm still applied.
- */
+/** Re-arm a lapsed code if needed and re-send the invite email to the locked address.
+ * Soft failure: a blocked send resolves with `email_error` set; the re-arm still applied. */
 export function adminRemindInvite(id: number): Promise<ReferrerInviteRemindResponse> {
   return apiPost(`/api/admin/invites/${id}/remind`);
 }
@@ -502,13 +494,8 @@ export function adminListSentEmails(params?: AdminEmailsListParams): Promise<Ema
   return apiGet("/api/admin/emails", p);
 }
 
-/**
- * Admin sends a freeform ("custom") email to any recipient.
- *
- * A blank subject is sent as null (the server applies its default subject).
- * `normalizePayload` can't do this — `subject` isn't in its NULLABLE_FIELDS
- * whitelist — so it's handled explicitly here.
- */
+/** Send a custom email to any recipient. Blank subject → null (server default); handled
+ * explicitly here because `normalizePayload` doesn't cover `subject`. */
 export function adminSendCustomEmail(data: AdminSendEmailPayload): Promise<AdminSendEmailResult> {
   return apiPost("/api/admin/emails/send", { ...data, subject: data.subject ? data.subject : null });
 }
@@ -518,11 +505,7 @@ export function adminGetEmailSender(): Promise<SenderInfo> {
   return apiGet("/api/admin/emails/sender");
 }
 
-/**
- * Every app email template, rendered with example data — the Templates tab.
- *
- * A static server registry: one payload, pre-sorted into its audience groups.
- */
+/** Every app email template rendered with example data, pre-sorted into audience groups. */
 export function adminListEmailTemplates(): Promise<EmailTemplateListResponse> {
   return apiGet("/api/admin/emails/templates");
 }
@@ -560,14 +543,7 @@ export function adminClearReceivedEmailRead(id: number): Promise<ReceivedReadRes
   return apiDelete(`/api/admin/emails/received/${id}/read`);
 }
 
-/**
- * Admin replies to a received email.
- *
- * `subject` is passed through as-is: callers send `null` for a blank
- * subject (the server applies "Re: <original>"), the same explicit handling
- * `adminSendCustomEmail` does — `subject` isn't in `normalizePayload`'s
- * NULLABLE_FIELDS whitelist.
- */
+/** Reply to a received email; blank subject: send null (server applies "Re: <original>"). */
 export function adminReplyToReceivedEmail(id: number, data: AdminReplyEmailPayload): Promise<AdminSendEmailResult> {
   return apiPost(`/api/admin/emails/received/${id}/reply`, data);
 }
@@ -578,21 +554,14 @@ export function adminListEmailUnsubscribes(params?: EmailUnsubscribesListParams)
   return apiGet("/api/admin/emails/unsubscribes", p);
 }
 
-/**
- * Admin re-subscribes a recipient — removes their unsubscribe record and
- * restores all app emails for that address. The endpoint returns 204 (no body).
- */
+/** Remove the unsubscribe record and restore all app emails for the address. */
 export function adminResubscribeEmail(email: string): Promise<void> {
   return apiPost("/api/admin/emails/unsubscribes/resubscribe", { email });
 }
 
 // Admin — Email Campaigns (batch email)
 
-/**
- * List all email campaigns (newest first) with live progress counts.
- *
- * Small settings-style table — no pagination on the backend.
- */
+/** List all email campaigns (newest first, live progress counts); no pagination. */
 export function adminListEmailCampaigns(): Promise<{ campaigns: EmailCampaignSummary[] }> {
   return apiGet("/api/admin/email-campaigns");
 }
@@ -603,10 +572,7 @@ export function adminGetEmailCampaign(id: number, params?: AdminCampaignRecipien
   return apiGet(`/api/admin/email-campaigns/${id}`, p);
 }
 
-/**
- * Resolve a campaign selection to recipient counts without creating — the
- * blast size an admin sees before committing. No side effects.
- */
+/** Resolve a campaign selection to recipient counts without creating a campaign. */
 export function adminPreviewEmailCampaign(data: {
   roles: string[];
   segments: string[];
@@ -615,26 +581,14 @@ export function adminPreviewEmailCampaign(data: {
   return apiPost("/api/admin/email-campaigns/preview", data);
 }
 
-/**
- * Create an email campaign: freeze the recipient snapshot and queue delivery.
- *
- * A blank subject is sent as null (the server applies its default subject).
- * With `save_as_draft` the selection is stored without resolving (nothing
- * is sent until the draft is sent). With `scheduled_for` the first send is
- * delayed until that time. Delivery is paced by the background worker —
- * this returns as soon as the campaign is created, not when the emails
- * finish.
- */
+/** Create a campaign: freeze the recipient snapshot and queue delivery — returns immediately,
+ * the worker paces the sends. Blank subject → null (server default); `save_as_draft` sends
+ * nothing until sent; `scheduled_for` delays the first send. */
 export function adminCreateEmailCampaign(data: AdminCampaignCreatePayload): Promise<EmailCampaignSummary> {
   return apiPost("/api/admin/email-campaigns", data);
 }
 
-/**
- * Edit a campaign that has not started delivering (draft, or pending with
- * nothing sent yet). Partial update — only the provided fields change;
- * `scheduled_for: ""` clears the time (send as soon as possible). 409 once
- * delivery has started.
- */
+/** Partial update; editable only until delivery starts (409 after). `scheduled_for: ""` clears it. */
 export function adminUpdateEmailCampaign(id: number, data: AdminCampaignUpdatePayload): Promise<EmailCampaignSummary> {
   return apiPatch(`/api/admin/email-campaigns/${id}`, data);
 }
@@ -656,25 +610,13 @@ export function adminCancelEmailCampaign(id: number): Promise<EmailCampaignSumma
 
 // Admin — Email Images (the picture library)
 
-/**
- * The picture library, newest first.
- *
- * A settings-style list — no pagination on the backend. Every composer that
- * can insert an image reads it through this, so the payload stays small.
- */
+/** The picture library, newest first; no pagination. */
 export function adminListEmailImages(): Promise<EmailImageListResponse> {
   return apiGet("/api/admin/email-images");
 }
 
-/**
- * Upload one picture. The bytes travel base64-encoded in JSON — the app has
- * no multipart support (see `adminImportCsv` for the raw-body alternative the
- * CSV route uses).
- *
- * The caller is expected to have downscaled first (see `lib/imageUpload.ts`):
- * the server's cap is a guard, not the norm. 413 over the cap, 422 for a file
- * that isn't a PNG/JPEG/GIF/WebP.
- */
+/** Upload one picture — base64 in JSON (no multipart support). Callers downscale first
+ * (`lib/imageUpload.ts`); the server caps: 413 over, 422 for an unsupported type. */
 export function adminCreateEmailImage(data: EmailImageCreatePayload): Promise<EmailImage> {
   return apiPost("/api/admin/email-images", data);
 }
@@ -684,12 +626,7 @@ export function adminUpdateEmailImage(id: number, data: EmailImageUpdatePayload)
   return apiPatch(`/api/admin/email-images/${id}`, data);
 }
 
-/**
- * Delete a picture from the library (204, no body).
- *
- * A hard delete: the picture's URL switches to a friendly placeholder, so a
- * message still carrying it shows the placeholder instead of the picture.
- */
+/** Hard delete; the picture's URL then serves a placeholder. */
 export function adminDeleteEmailImage(id: number): Promise<void> {
   return apiDelete(`/api/admin/email-images/${id}`);
 }
@@ -987,10 +924,7 @@ export function donorCancelClaim(claimId: number): Promise<void> {
   return apiDelete(`/api/donor/claims/${claimId}`);
 }
 
-/**
- * Admin only, on a donor route: fulfill a claim — the claim page's admin
- * actions menu and the admin sponsorships list both call it.
- */
+/** Admin-only despite the donor route — both fulfillment surfaces call it. */
 export function donorFulfillClaim(claimId: number): Promise<FamilyClaimSummary> {
   return apiPost(`/api/donor/claims/${claimId}/fulfill`);
 }
@@ -1055,7 +989,7 @@ export function donorCartConfirm(): Promise<CartConfirmResult> {
 
 // Admin — Zeffy Payments (unmatched-payment reconciliation)
 
-/** The local mirror of the campaign's payments (standard pagination). Unmatched-only by default — the "Show matched" toggle flips ``show_matched``. */
+/** The local mirror of the campaign's payments; unmatched-only by default (`show_matched` flips it). */
 export function adminListZeffyPayments(params?: AdminZeffyPaymentsParams): Promise<ZeffyPaymentsResponse> {
   const p = params ? { ...params, columns: params.columns?.join(","), show_matched: params.show_matched ?? false } : undefined;
   return apiGet("/api/admin/zeffy/payments", p);
@@ -1145,8 +1079,7 @@ export interface PurchaserWishesListParams extends PaginationParams {
   search?: string;
   wish_type?: string;
   sort?: string;
-  // Per-column text search (no family PII — purchaser responses carry no
-  // family name/contact/phone/address and no referrer identity)
+  // Per-column text search (no family PII on purchaser responses)
   description?: string;
   size?: string;
   color?: string;
@@ -1157,9 +1090,7 @@ export interface PurchaserWishesListParams extends PaginationParams {
   family_bio?: string;
   purchased_where?: string;
   purchaser_note?: string;
-  // Per-column date ranges (YYYY-MM-DD). purchased_at / received_at are
-  // pure dates — inclusive calendar-day comparison; the datetime columns use
-  // inclusive Pacific-day boundaries (fixed UTC-8).
+  // Per-column date ranges (YYYY-MM-DD), inclusive day comparison
   purchased_at_from?: string;
   purchased_at_to?: string;
   received_at_from?: string;

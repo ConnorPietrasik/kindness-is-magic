@@ -82,12 +82,8 @@ const STATIC_COLUMN_WIDTHS = { actions: 200 };
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
 /**
- * The inner component is keyed by the route's family id, so navigating to a
- * different family's people page remounts it instead of reusing the
- * instance. That guarantees the persisted view state (tab) re-hydrates from
- * the new family's storage slot — without the key, a param change would
- * carry the previous family's view over *and* write it into the new family's
- * slot.
+ * Keyed by the route's family id so navigating between families remounts and
+ * re-hydrates the persisted view state from the new family's storage slot.
  */
 export default function AdminFamilyPeople() {
   const { id: famId } = useParams<{ id: string }>();
@@ -102,32 +98,22 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
   const deletedPeopleKey = adminDeletedFamilyPeople(famIdStr);
   const familyKey = adminFamilyDetail(famIdStr);
 
-  // Referrers lookup for the family edit form
   const { referrerMap, referrersLoading } = useReferrersDropdown();
 
-  // Delivery users lookup (for dropdown)
   const { deliveryUserMap, deliveryUsersLoading } = useDeliveryUsers();
 
-  // Read ?from=referrer to know if user came from a referrer's families page
   const [searchParams] = useSearchParams();
   const cameFromReferrer = searchParams.get("from") === "referrer";
 
-  // Family detail (fetch is shared with HierarchicalManage's parent query —
-  // this hook exists for the back link when coming from referrer, and also
-  // supplies the "Send email" recipient prefill via the same cache entry)
   const { data: familyDetail } = useQuery({
     queryKey: adminFamilyDetail(famIdStr),
     queryFn: () => adminGetFamily(famIdNum),
     enabled: cameFromReferrer,
   });
 
-  // Drives the header "Send email" composer (the recipient select inside it
-  // covers the family contact and, when the family has one, its referrer)
   const [sendEmailOpen, setSendEmailOpen] = useState(false);
 
-  // The composer's context block: the family's wishes, fetched only while the
-  // composer is open. Shares the table's cache entry — harmless while families
-  // stay under the endpoint's default page size; if this page ever gains
+  // Fetched only while the composer is open. If this page ever gains
   // pagination, give this query its own key segment.
   const { data: peopleForContext } = useQuery({
     queryKey: peopleKey,
@@ -135,10 +121,6 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
     enabled: sendEmailOpen,
   });
 
-  // Referrer recipient option: lazy fetch while the composer is open, so the
-  // admin can pick the referrer from the recipient select. Shares the
-  // adminReferrerDetail key with the AdminReferrerFamilies page (dedupes).
-  // The "0" key is never fetched (enabled gates it).
   const familyReferrerId = familyDetail?.referrer_id != null && familyDetail.referrer_id > 0 ? familyDetail.referrer_id : null;
   const { data: referrerDetail } = useQuery({
     queryKey: adminReferrerDetail(String(familyReferrerId ?? 0)),
@@ -146,24 +128,17 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
     enabled: sendEmailOpen && familyReferrerId != null,
   });
 
-  // Column visibility + user column order — this page's own view of the
-  // people column set (separate from the main people page's; an admin may
-  // use the two tables for different purposes). The registry omits the
-  // Family column — the page is already about one family.
   const { visibleColumns, apiColumns } = useColumnVisibility("adminFamilyPeople");
   const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminFamilyPeople", visibleColumns);
   const { widthClass } = useTableWidth("adminFamilyPeople");
 
-  // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
 
-  // Back link: go to referrer's families page only if that's where we came from
   const backLinkTo =
     cameFromReferrer && familyDetail?.referrer_id != null && familyDetail.referrer_id > 0
       ? route.adminReferrerFamilies(familyDetail.referrer_id)
       : ROUTES.ADMIN_FAMILIES;
 
-  // Known recipients for the composer select — the people this page is about
   const recipientOptions = useMemo(() => {
     const options: EmailRecipientOption[] = [];
     if (familyDetail?.contact_email) options.push({ email: familyDetail.contact_email, label: "Family contact" });
@@ -171,7 +146,6 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
     return options;
   }, [familyDetail, referrerDetail]);
 
-  // Read-only wishes summary shown inside the composer while it's open.
   const emailContext = useMemo(() => {
     if (!familyDetail) return null;
     const familyWish = familyDetail.family_wish ?? "";
@@ -245,9 +219,6 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
               ),
               invalidationKeys: [
                 familyKey,
-                // A full family edit changes list columns (name, contact,
-                // delivery), the family dropdown, the family's wish row, slip
-                // content, and the family name shown on user rows.
                 adminFamilies,
                 adminFamiliesDropdown,
                 adminPackingSlips,
@@ -257,9 +228,6 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
                 adminReviewQueue,
                 adminUsers,
                 adminDeletedUsers,
-                // Reassigning the family to another referrer (or unassigning)
-                // moves it between referrer-scoped lists and changes the
-                // referrers' family counts (referrers list + referrer details).
                 adminReferrerFamiliesAll,
                 adminDeletedReferrerFamiliesAll,
                 adminReferrers,
@@ -292,9 +260,6 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
               title: "People",
               createButtonLabel: "+ Add person",
               sortToggle: { label: "Newest first", value: "-created_at" },
-              // Person add/delete changes the family's people count in the
-              // families lists (flat + every referrer's scoped list), in the
-              // review queue, and row membership in the flat people lists.
               invalidationKeys: [
                 peopleKey,
                 deletedPeopleKey,
@@ -342,11 +307,6 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
   );
 }
 
-/**
- * One compact line per person for the composer's context block:
- * "Practical: Sweater (M, Blue) · Fun: Trampoline" (adults' single wish is
- * bare; "—" when the person has no wishes).
- */
 function personWishText(wishes: WishSummary[]): string {
   if (wishes.length === 0) return "—";
   return wishes
@@ -375,7 +335,6 @@ function FamilyCard(
   const approvalStatus = data?.wish_approval_status ?? "entering_wishes";
   const familyKey = adminFamilyDetail(String(famId));
 
-  // Fully-approve action (skips referrer review, makes the family visible to donors)
   const [approveConfirm, setApproveConfirm] = useState(false);
   const referrerKey = data?.referrer_id != null && data.referrer_id > 0 ? adminReferrerFamilies(String(data.referrer_id)) : null;
   const { fullyApproveMut } = useWishLockActions({
@@ -537,7 +496,6 @@ function FamilyCard(
 /* Children table render                                               */
 /* ------------------------------------------------------------------ */
 
-/** Header cells per column key (the paired wish headers render inline, below). */
 const personHeaders: Record<string, React.ReactNode> = {
   display_id: "ID",
   given_name: "Name",
@@ -565,7 +523,6 @@ function PeopleTable({
   onDropToEnd: (dragged: string[]) => void;
 }) {
   const actionColSpan = displayColumns.length + 1 + (displayColumns.includes("wishes") ? 1 : 0);
-  // This page's own width preference (separate view of the people column set).
   const { widthFor, resizeProps, defs } = useColumnWidths("adminFamilyPeople", STATIC_COLUMN_WIDTHS);
   const { fitColumns } = useTableWidth("adminFamilyPeople");
   const labels = columnLabels(defs);
@@ -575,7 +532,6 @@ function PeopleTable({
       fit={fitColumns}
       columns={[
         ...displayColumns.flatMap((key) =>
-          // "wishes" is two table columns (one header each) under one unit
           key === "wishes" ? [Math.round(widthFor(key) / 2), Math.round(widthFor(key) / 2)] : [widthFor(key)]
         ),
         widthFor("actions"),
@@ -594,9 +550,6 @@ function PeopleTable({
           <TableHead>
             {displayColumns.map((key) =>
               key === "wishes" ? (
-                // The two wish headers share one unit/width; only the pair's
-                // right edge carries the resize handle (tracks 1:1, resizes
-                // the whole pair).
                 <React.Fragment key={key}>
                   <DraggableTh unit={["wishes"]} onReorder={onReorder} onMoveBy={onMoveBy}>
                     Practical Wish
@@ -617,8 +570,6 @@ function PeopleTable({
           </TableHead>
           <TableBody>
             {rows.map((p) => {
-              // "wishes" is one logical column — adults get a single
-              // colSpan=2 cell, children get one cell per wish type.
               const personCells: Record<string, React.ReactNode> = {
                 display_id: (
                   <Td className="text-xs text-gray-400">

@@ -161,14 +161,9 @@ _CLEAR = object()
 
 
 def _validate_nullable_datetime(v):
-    """Before-validator for ``datetime | None | object`` partial-update fields.
-
-    Maps ``''`` to the ``_CLEAR`` sentinel and parses any other string into
-    a ``datetime``; anything that can't be a valid datetime is rejected.
-    The ``object`` union member would otherwise carry any value through
-    validation untouched (a valid string stays a string all the way to the
-    DB), so bad input would surface as a 500 when Postgres tries to cast
-    it — with this guard it 422s here instead.
+    """Maps ``''`` to ``_CLEAR`` and parses ISO strings; the explicit rejects
+    matter because the ``object`` union member would otherwise carry junk
+    through to a Postgres cast 500.
     """
     if v is None:
         return v
@@ -185,16 +180,9 @@ def _validate_nullable_datetime(v):
 
 
 def clearable_text(max_length: int, zero_as_clear: bool = False):
-    """Field type for a clearable partial-update text field.
-
-    Omitted or ``null`` → no-op; ``""`` → :data:`_CLEAR` (clear to NULL);
-    with *zero_as_clear* also ``"0"`` → ``_CLEAR`` (the UI's N/A marker for
-    wish size/color — it is not a storable value there).
-
-    Non-string input and over-length input 422. Both are enforced in the
-    validator rather than as field constraints because the ``object`` union
-    member (which exists only to carry the sentinel) would let any junk
-    value through validation and reach the DB.
+    """Omitted/``null`` → no-op; ``""`` → :data:`_CLEAR`; with *zero_as_clear*
+    also ``"0"`` → ``_CLEAR``. Length/type are enforced in the validator —
+    field constraints would be bypassed by the ``object`` union member.
     """
 
     def _validate(v: Any, info: ValidationInfo) -> Any:
@@ -212,22 +200,14 @@ def clearable_text(max_length: int, zero_as_clear: bool = False):
 
 
 def clearable_datetime():
-    """Field type for a clearable partial-update datetime field.
-
-    Omitted or ``null`` → no-op; ``""`` → :data:`_CLEAR` (clear to NULL);
-    ISO-8601 strings parse to datetime; anything else 422s (see
-    :func:`_validate_nullable_datetime`).
-    """
+    """Same contract as :func:`clearable_text` for datetimes."""
     return Annotated[datetime | None | object, Field(default=None), BeforeValidator(_validate_nullable_datetime)]
 
 
 def _validate_nullable_date(v):
-    """Before-validator for ``date | None | object`` partial-update fields.
-
-    Maps ``''`` to the ``_CLEAR`` sentinel and parses any other string into
-    a ``date``; anything that can't be a valid ISO date is rejected. A
-    ``datetime`` is rejected explicitly (it is a ``date`` subclass and
-    would otherwise be stored truncated).
+    """Maps ``''`` to ``_CLEAR`` and parses ISO date strings. A ``datetime``
+    is rejected explicitly — it is a ``date`` subclass and would otherwise be
+    stored truncated.
     """
     if v is None:
         return v
@@ -246,23 +226,13 @@ def _validate_nullable_date(v):
 
 
 def clearable_date():
-    """Field type for a clearable partial-update date field.
-
-    Omitted or ``null`` → no-op; ``""`` → :data:`_CLEAR` (clear to NULL);
-    ISO-8601 date strings parse to ``date``; anything else 422s (see
-    :func:`_validate_nullable_date`).
-    """
+    """Same contract as :func:`clearable_text` for dates."""
     return Annotated[date | None | object, Field(default=None), BeforeValidator(_validate_nullable_date)]
 
 
 def clearable_fk():
-    """Field type for a clearable partial-update FK field.
-
-    Omitted or ``null`` → no-op; ``0`` → :data:`_CLEAR` (clear the FK to
-    NULL — ids are SERIAL starting at 1, so 0 is never a valid id);
-    non-integer input 422s. Booleans are an ``int`` subclass in Python and
-    are rejected explicitly — without the check they would ride the
-    ``object`` union member through to the route's target-existence query.
+    """Omitted/``null`` → no-op; ``0`` → :data:`_CLEAR` (SERIAL ids start at 1).
+    Booleans are rejected explicitly — they are an ``int`` subclass.
     """
 
     def _validate(v: Any, info: ValidationInfo) -> Any:
@@ -296,14 +266,7 @@ class UpdateProfile(BaseModel):
         raise ValueError("display_name must be a string")
 
     def to_update_dict(self) -> dict:
-        """Return only fields that should be written to the DB.
-
-        * Field omitted → excluded (no-op)
-        * Field sent as ``null`` → excluded (no-op)
-        * Field sent as ``"Name"`` → included as the string
-        * Field sent as ``""`` → rejected (display_name is non-nullable)
-        * Field sent as non-string junk → rejected
-        """
+        """Omitted and ``null`` fields are excluded (no-op)."""
         result: dict[str, str | None] = {}
         dn = self.display_name
         if dn is not None:
@@ -512,11 +475,7 @@ class SendFamilyInviteRequest(BaseModel):
 
 
 class SendFamilyInviteResponse(BaseModel):
-    """Response from the send-family-invite endpoint.
-
-    Failures are communicated via HTTP status codes (429, 500).
-    A 200 response means the email was sent successfully.
-    """
+    """200 = sent; failures come as HTTP status codes (429, 500)."""
 
     message: str = "Invite email sent successfully."
 
@@ -547,12 +506,7 @@ class ReferrerInviteSummary(BaseModel):
 
 
 class ReferrerInviteRemindResponse(ReferrerInviteSummary):
-    """Remind response: the updated summary plus the soft send-failure note.
-
-    ``email_error`` is null when the reminder went out; set when the send
-    was blocked (unsubscribed / SMTP) — the re-arm still applied, mirroring
-    the create flow's soft-failure convention (``ReferrerInviteResponse``).
-    """
+    """``email_error`` set when the send was blocked — the re-arm still applied."""
 
     email_error: str | None = None
 
@@ -602,52 +556,31 @@ class SentEmailSummary(BaseModel):
 
 
 class SentEmailDetail(SentEmailSummary):
-    """One sent-email log row in full — the admin history view.
-
-    The summary plus the saved envelope and body: ``body_html`` is the
-    rendered body pre brand-chrome (the UI renders it inside the shared
-    preview frame), and ``cc_emails`` / ``bcc_emails`` the requested
-    envelope, normalized — stored even on blocked attempts. Only
-    ``custom_message`` rows carry these; the other kinds (and rows logged
-    before recording began) report null/empty and instead name the gallery
-    templates they were built from (``template_keys``), so the drill-in has
-    somewhere to point.
+    """Adds the saved envelope and body. Only ``custom_message`` rows carry
+    them; the other kinds report null/empty and name their gallery
+    templates (``template_keys``) instead.
     """
 
     body_html: str | None = None
     cc_emails: list[str] = Field(default_factory=list)
     bcc_emails: list[str] = Field(default_factory=list)
-    # Whether the actual send carried the unsubscribe footer (footer-less
-    # kinds — replies, internal notices — omit it; the preview mirrors it).
     include_unsubscribe_link: bool = True
-    # Gallery keys for the row's kind, derived from the registry at read time;
-    # empty for the freeform kinds.
     template_keys: list[str] = Field(default_factory=list)
 
 
 class EmailSenderInfo(BaseModel):
-    """The configured sending identity (``MAIL_FROM`` / ``MAIL_FROM_NAME``)
-    — the From line of every app email, shown by the admin previews so the
-    email is visible the way recipients will see it."""
+    """The From line of every app email."""
 
     from_name: str
     from_email: str
 
 
 class EmailTemplateExample(BaseModel):
-    """One app email template, rendered with example data (see
-    ``email_examples.py``).
-
-    ``html`` is the finished document — brand header, body, and the
-    unsubscribe footer a real send would carry — so the gallery can show it
-    as-is rather than rebuilding the chrome in the UI.
-    """
+    """``html`` is the finished document (header + footer included) — render as-is."""
 
     key: str
     label: str
     kind: EmailKind
-    # Who receives it — the gallery's grouping (an ``email_examples`` enum, not
-    # a DB one; sent as its value).
     audience: str
     trigger: str
     subject: str
@@ -686,11 +619,7 @@ class ReceivedEmailSummary(BaseModel):
 
 
 class ReceivedEmailDetail(ReceivedEmailSummary):
-    """One received email in full — the admin inbox drill-in.
-
-    The summary plus the stored body and the reply link:
-    ``replied_sent_email_id`` links the reply's ``SentEmail`` log row.
-    """
+    """``replied_sent_email_id`` links the reply's ``SentEmail`` log row."""
 
     to_email: str
     text_body: str | None = None
@@ -706,28 +635,19 @@ class ReceivedEmailListResponse(BaseModel):
 
 
 class ReceivedUnreadSummary(BaseModel):
-    """The admin dashboard banner: how many received emails are unread and
-    the newest — ``newest`` names the latest arrival for the banner text."""
+    """The admin dashboard banner payload."""
 
     count: int = 0
     newest: ReceivedEmailSummary | None = None
 
 
 class ReceivedReadResponse(BaseModel):
-    """Result of marking a received email read / clearing the acknowledgment."""
-
     id: int
     read_at: datetime | None = None
 
 
 class AdminReplyEmailRequest(BaseModel):
-    """Admin replies to a received email.
-
-    ``message`` is plain text, never HTML — rendered to escaped HTML
-    paragraphs like the custom send. A blank subject becomes
-    ``Re: <original subject>`` (or ``Re: (no subject)`` when the original
-    has none).
-    """
+    """Plain-text message; a blank subject becomes ``Re: <original>``."""
 
     subject: str | None = Field(None, max_length=200)
     message: str = Field(..., min_length=1, max_length=5000)
@@ -735,21 +655,14 @@ class AdminReplyEmailRequest(BaseModel):
     @field_validator("message")
     @classmethod
     def check_message_not_blank(cls, v: str) -> str:
-        # Whitespace-only would render as an empty HTML paragraph — reject
-        # it like the freeform send does.
         if not v.strip():
             raise ValueError("message must not be blank")
         return v
 
 
 class AdminSendEmailRequest(BaseModel):
-    """Admin sends a freeform ("custom") email to any recipient.
-
-    ``message`` is plain text, never HTML — the server renders it to
-    escaped HTML paragraphs. A blank subject is replaced by the default
-    subject server-side. ``cc_emails`` / ``bcc_emails`` are optional extra
-    envelope addresses — every entry is validated and normalized
-    (strip + lower) like the recipient.
+    """Plain-text message; blank subject → server default. CC/BCC entries are
+    validated and normalized (strip + lower) like the recipient.
     """
 
     recipient_email: str = Field(..., min_length=1, max_length=MAX_EMAIL_LENGTH)
@@ -874,18 +787,9 @@ class CampaignSelection(BaseModel):
 
 
 class AdminCampaignCreateRequest(CampaignSelection):
-    """Admin creates an email campaign.
-
-    Inherits the recipient selection (see ``CampaignSelection``).
-    ``message`` is plain text, never HTML (same cap/renderer as the single
-    custom email); a blank subject falls back to the default subject
-    server-side.
-
-    ``save_as_draft`` stores the selection without resolving or sending
-    (the draft can be edited and sent later — its recipients are resolved
-    at send time). ``scheduled_for`` (must be in the future) delays the
-    first send for an activated campaign; it may also be stored on a draft
-    as the intended send time. Both together: a draft to send later.
+    """Plain-text message; blank subject → server default. ``save_as_draft``
+    stores without resolving or sending; ``scheduled_for`` (future) delays
+    the first send.
     """
 
     subject: str | None = Field(None, max_length=200)
@@ -902,18 +806,9 @@ class AdminCampaignCreateRequest(CampaignSelection):
 
 
 class AdminCampaignUpdateRequest(BaseModel):
-    """Admin edits a campaign that has not started delivering (draft, or
-    pending with no sent/failed recipients) — the route 409s otherwise.
-
-    Partial-update convention: omitted or ``null`` fields are no-ops.
-    ``subject``/``message`` update in place (a blank subject falls back to
-    the default, as at creation). Providing any of ``roles`` /
-    ``segments`` / ``extra_emails`` replaces that dimension of the selection
-    (the others keep their stored values); the resulting selection must be
-    non-empty, and for an activated campaign whose snapshot is frozen (it
-    has recipient rows) the recipients are re-resolved. ``scheduled_for``
-    uses the ``clearable_datetime`` convention: ``""`` clears the time
-    (send ASAP).
+    """Editable only until delivery starts (the route 409s otherwise). Omitted
+    or ``null`` fields are no-ops; a provided selection dimension replaces
+    that dimension alone; ``scheduled_for: ""`` clears the time.
     """
 
     subject: str | None = Field(None, max_length=200)
@@ -941,22 +836,12 @@ class AdminCampaignUpdateRequest(BaseModel):
 
 
 class AdminCampaignPreviewRequest(CampaignSelection):
-    """Recipient selection for a campaign preview.
-
-    Only the selection travels — subject/message are irrelevant to the
-    resolved blast size, so the admin can preview before writing the body.
-    """
+    """Only the selection travels — the blast size is independent of the body."""
 
 
 class EmailCampaignPreviewResponse(BaseModel):
-    """Resolved recipient counts for a campaign selection (no campaign created).
-
-    ``by_role`` counts recipients whose final source is the role
-    resolution, keyed by role; ``by_segment`` counts those whose final
-    source is a segment, keyed by the winning segment; ``manual`` counts
-    explicit addresses. An address in several selections is counted once,
-    in the winning bucket (manual > segment > role) — the tallies sum to
-    ``total``.
+    """An address in several selections counts once, in the winning bucket
+    (manual > segment > role) — the tallies sum to ``total``.
     """
 
     total: int
@@ -966,12 +851,8 @@ class EmailCampaignPreviewResponse(BaseModel):
 
 
 class EmailCampaignSummary(BaseModel):
-    """Campaign row for the admin list/detail views.
-
-    ``pending_count`` / ``canceled_count`` are derived from the recipient
-    rows (the stored counters track only sent/failed). ``scheduled_for``
-    is NULL for campaigns that send as soon as the worker can reach them;
-    drafts carry it as the intended send time.
+    """``pending_count`` / ``canceled_count`` are derived from the recipient
+    rows. ``scheduled_for`` NULL = send ASAP; on a draft, the intended time.
     """
 
     id: int
@@ -1013,8 +894,6 @@ class EmailCampaignRecipientSummary(BaseModel):
     status: EmailCampaignRecipientStatus
     failure_reason: str | None = None
     sent_at: datetime | None = None
-    # Account display name when the address belongs to a user — NULL for
-    # manual addresses with no account.
     user_display_name: str | None = None
 
     model_config = {"from_attributes": True}
@@ -1035,13 +914,8 @@ class EmailCampaignDetailResponse(BaseModel):
 
 
 class EmailImageCreate(BaseModel):
-    """Admin uploads one picture for the library.
-
-    The bytes travel base64-encoded in JSON rather than as ``multipart/form-data``:
-    the app has no ``python-multipart`` dependency (which FastAPI's ``Form()``
-    requires), and metadata in a raw body or the URL query is worse on both
-    counts. Decoding, format sniffing, and the size cap are the route's job
-    (``email_images``), so an oversize upload answers 413 instead of 422.
+    """Base64 in JSON — the app has no ``python-multipart`` dependency. Decoding,
+    format sniffing and the size cap are the route's job (413 over the cap).
     """
 
     label: str = Field(..., min_length=1, max_length=EMAIL_IMAGE_LABEL_MAX_LENGTH)
@@ -1052,20 +926,14 @@ class EmailImageCreate(BaseModel):
     def clean_label(cls, v: str) -> str:
         cleaned = sanitize_plain_text(v)
         if not cleaned:
-            # Whitespace-only survives max_length/min_length (they see the raw
-            # text) and would store a blank name the library can't label.
             raise ValueError("label must not be blank")
         return cleaned
 
 
 class EmailImageUpdate(BaseModel):
-    """Admin relabels a library image.
-
-    Partial-update convention: omitted or ``null`` is a no-op. The label
-    cannot be cleared (non-nullable column — ``""`` is rejected). The bytes,
-    type, and token never change: replacing a picture means uploading a new
-    one, which keeps a URL already inside a sent email pointing at the image
-    that recipient saw.
+    """The bytes, type and token never change — replacing a picture means
+    uploading a new one, so URLs in sent emails keep pointing at what the
+    recipient saw.
     """
 
     label: Optional[str] = Field(None, min_length=1, max_length=EMAIL_IMAGE_LABEL_MAX_LENGTH)
@@ -1090,17 +958,11 @@ class EmailImageItem(BaseModel):
     content_type: str
     size_bytes: int
     created_at: datetime
-    # Display name of the uploading admin (soft-delete aware); None when the
-    # account is gone.
     created_by_name: str | None = None
 
 
 class EmailImageListResponse(BaseModel):
-    """The library, newest first.
-
-    No pagination/columns — a settings list of a handful of pictures, the
-    same deliberate deviation as deadlines and the campaign list.
-    """
+    """No pagination/columns — a settings list of a handful of pictures."""
 
     images: list[EmailImageItem]
 
@@ -1116,9 +978,7 @@ class FamilyCreate(BaseModel):
     bio: Optional[str] = Field(None, max_length=FAMILY_BIO_MAX_LENGTH)
     address: str = Field(..., min_length=1, max_length=ADDRESS_MAX_LENGTH)
     phone_number: str = Field(..., min_length=1, max_length=PHONE_NUMBER_MAX_LENGTH)
-    # Admin-write only (FamilyCreateByReferrer never carries these).
     cash_only: Optional[bool] = None
-    # Free-text delivery method (admin-write only).
     delivery_method: Optional[str] = Field(None, max_length=DELIVERY_METHOD_MAX_LENGTH)
 
     @field_validator("family_name", "family_wish", "contact_name", "address", "phone_number")
@@ -1138,7 +998,6 @@ class FamilyCreate(BaseModel):
     def clean_delivery_method(cls, v: str | None) -> str | None:
         if v is None:
             return v
-        # Store NULL rather than "" so "no value" has one representation.
         return sanitize_plain_text(v) or None
 
     @field_validator("phone_number")
@@ -1175,28 +1034,15 @@ class FamilyUpdate(BaseModel):
 
 
 class ReferrerFamilyUpdate(FamilyUpdate):
-    """Referrer: extends FamilyUpdate with referrer_notes.
-
-    Referrer notes are internal metadata visible only to referrers and admins.
-    Sending ``""`` clears the notes to NULL.
-    """
+    """Referrer notes — internal metadata; ``""`` clears to NULL."""
 
     referrer_notes: clearable_text(1000)
 
 
 class AdminFamilyUpdate(FamilyUpdate):
-    """Admin-only: extends FamilyUpdate with referrer_id, referrer_notes, and delivery_user_id.
-
-    Send ``0`` to unassign a referrer or delivery person (set FK to NULL).
-
-    ``cash_only`` locks the family to cash sponsorships (new gift claims
-    blocked, donors see an "(already shopping)" marker). Admin-write only —
-    deliberately NOT on the ``FamilyUpdate`` base, so referrer/family
-    self-service payloads ignore it.
-
-    ``delivery_method`` is the free-text way the family's gifts reach them;
-    sending ``""`` clears it back to NULL. Admin-write only, for the same
-    reason.
+    """``0`` unassigns an FK. ``cash_only`` locks the family to cash
+    sponsorships; both cash_only and delivery_method are admin-write only —
+    deliberately NOT on the ``FamilyUpdate`` base.
     """
 
     referrer_id: clearable_fk()
@@ -1207,13 +1053,7 @@ class AdminFamilyUpdate(FamilyUpdate):
 
 
 class FamilyBatchAssignDelivery(BaseModel):
-    """Assign one delivery person to many families at once.
-
-    Set *delivery_user_id* to ``0`` to unassign the selected families.
-    Mirrors ``WishBatchAssign``: a plain int, since ``0`` is the unassign
-    sentinel here rather than the partial-update ``_CLEAR`` machinery the
-    PATCH schemas use.
-    """
+    """``delivery_user_id: 0`` unassigns the selected families."""
 
     family_ids: list[int] = Field(..., min_length=1)
     delivery_user_id: int
@@ -1357,12 +1197,7 @@ class FamilyListResponse(BaseModel):
 
 
 def _normalize_size_or_color(v: str | None) -> str | None:
-    """Normalize an optional size/color tag: ``None``/``""``/``"0"`` → ``None`` (N/A); other values sanitize.
-
-    ``"0"`` is the UI's N/A marker for size/color. Used by the WishCreate
-    ``normalize_size`` / ``normalize_color`` validators (create path —
-    no ``_CLEAR`` sentinel).
-    """
+    """``None``/``""``/``"0"`` (the UI's N/A marker) → ``None``; other values sanitize."""
     if v is None or v == "" or v == "0":
         return None
     return sanitize_plain_text(v)
@@ -1384,27 +1219,19 @@ class WishCreate(BaseModel):
     @field_validator("size")
     @classmethod
     def normalize_size(cls, v: str | None) -> str | None:
-        """Map empty string or '0' to None (N/A size)."""
         return _normalize_size_or_color(v)
 
     @field_validator("color")
     @classmethod
     def normalize_color(cls, v: str | None) -> str | None:
-        """Map empty string or '0' to None (N/A color)."""
         return _normalize_size_or_color(v)
 
 
 class WishUpdate(BaseModel):
-    """Partial update for a wish.
-
-    Size/color: omitted or ``null`` is a no-op, ``""`` or ``"0"`` (the UI's
-    N/A marker) clears to NULL — the ``_CLEAR`` sentinel is resolved by
-    :func:`app.response_builders.partial_update`.
-    """
+    """Size/color clear on ``""`` or ``"0"`` (the UI's N/A marker)."""
 
     type: WishType | None = None
     description: Optional[str] = Field(None, min_length=1, max_length=WISH_DESCRIPTION_MAX_LENGTH)
-    # "0" is the UI's N/A marker for size/color — it clears like "".
     size: clearable_text(WISH_SIZE_MAX_LENGTH, zero_as_clear=True)
     color: clearable_text(WISH_COLOR_MAX_LENGTH, zero_as_clear=True)
 
@@ -1436,11 +1263,7 @@ class WishSummary(BaseModel):
 
 
 class DonorWishSummary(BaseModel):
-    """Donor-facing wish shape — content only (claim detail + public wish list).
-
-    Carries no purchase-tracking fields: the purchased state is set by org
-    roles (purchaser/admin) and is not exposed to donors.
-    """
+    """Content only — purchase tracking is org-role and never exposed to donors."""
 
     id: int
     display_id: str | None = None
@@ -1461,16 +1284,8 @@ class WishDetail(WishSummary):
 
 
 class AdminWishUpdate(BaseModel):
-    """Admin-only partial update for a wish.
-
-    Includes definition fields (type, description, size, color) and
-    purchase-tracking fields (assigned_to_id, purchased_at, purchased_where,
-    received_at, purchaser_note).
-    """
-
     type: WishType | None = None
     description: Optional[str] = Field(None, min_length=1, max_length=WISH_DESCRIPTION_MAX_LENGTH)
-    # "0" is the UI's N/A marker for size/color — it clears like "".
     size: clearable_text(WISH_SIZE_MAX_LENGTH, zero_as_clear=True)
     color: clearable_text(WISH_COLOR_MAX_LENGTH, zero_as_clear=True)
     assigned_to_id: clearable_fk()
@@ -1488,11 +1303,7 @@ class AdminWishUpdate(BaseModel):
 
 
 class WishPurchaseMark(BaseModel):
-    """Body for the mark-purchased endpoint.
-
-    ``purchased_at`` is optional — omitted (or null) defaults to today
-    (Pacific calendar day); ``''`` clears it to NULL.
-    """
+    """``purchased_at`` omitted/null → today (Pacific); ``''`` clears."""
 
     purchased_at: clearable_date()
     purchased_where: clearable_text(200)
@@ -1501,24 +1312,15 @@ class WishPurchaseMark(BaseModel):
 
 
 class WishBatchAssign(BaseModel):
-    """Batch-assign multiple wishes to a user.
-
-    Set *assigned_to_id* to ``0`` to unassign the selected wishes.
-    """
+    """``assigned_to_id: 0`` unassigns the selected wishes."""
 
     wish_ids: list[int] = Field(..., min_length=1)
     assigned_to_id: int
 
 
 class WishBatchMarkPurchased(BaseModel):
-    """Batch-mark multiple wishes as purchased.
-
-    Semantics mirror the single mark-purchased endpoints: ``purchased_at``
-    is taken from the body (omitted/null defaults to today, ``''`` clears),
-    ``purchased_where`` is overwritten (``None`` or ``''`` clears), and
-    ``received_at`` follows the partial-update sentinel convention (``""``
-    clears, omitted is a no-op).  ``purchaser_note`` is not touched — notes
-    are per-item.
+    """Same date semantics as the single mark-purchased; ``purchaser_note``
+    is not touched — notes are per-item.
     """
 
     wish_ids: list[int] = Field(..., min_length=1)
@@ -1528,13 +1330,8 @@ class WishBatchMarkPurchased(BaseModel):
 
 
 class WishBatchReceivedMark(BaseModel):
-    """Batch-mark multiple wishes as received.
-
-    ``received_at`` follows the same convention as ``purchased_at`` above:
-    omitted/null defaults to today (Pacific calendar day), ``''`` clears it
-    to NULL. Nothing else is touched — in particular ``purchased_at`` is
-    left alone, since a wish can be received without a recorded purchase
-    (gifts arriving from sources other than a purchaser).
+    """Nothing but ``received_at`` is touched — a gift can arrive without a
+    recorded purchase.
     """
 
     wish_ids: list[int] = Field(..., min_length=1)
@@ -1542,36 +1339,15 @@ class WishBatchReceivedMark(BaseModel):
 
 
 class WishBatchPrintMark(BaseModel):
-    """Body for the batch-mark-printed / batch-unmark-printed endpoints.
-
-    Both actions take the same shape: the selected wish IDs (min one). Mark
-    sets ``printed_at`` to now on every wish; unmark clears it where set.
-    """
-
     wish_ids: list[int] = Field(..., min_length=1)
 
 
 class WishSponsorship(BaseModel):
-    """The active sponsorship of a wish's owner family (admin wish list).
-
-    Carries the claim id (for linking to the sponsorship) and the donor's
-    commitment type (gift vs. cash) so the list can show the sponsorship
-    kind at a glance.
-    """
-
     claim_id: int
     commitment_type: CommitmentType
 
 
 class WishListSummary(BaseModel):
-    """Flat wish summary for the admin list view.
-
-    Person-wish rows resolve their family/referrer through the person;
-    family-wish rows resolve them directly. Person fields are None on
-    family-wish rows; family/referrer fields are None when the owner family
-    (or its referrer) doesn't exist (or the referrer is soft-deleted).
-    """
-
     id: int
     display_id: str | None = None
     type: WishType
@@ -1592,8 +1368,6 @@ class WishListSummary(BaseModel):
     family_bio: str | None = None
     family_referrer_notes: str | None = None
     family_cash_only: bool | None = None
-    # The owner family's active (non-deleted) claim, or None when the family
-    # is unsponsored (and when the column was not requested).
     family_sponsored: WishSponsorship | None = None
     family_wish_approval_status: WishApprovalStatus | None = None
     referrer_name: str | None = None
@@ -1620,12 +1394,8 @@ class WishListResponse(BaseModel):
 
 
 class PurchaserWishSummary(BaseModel):
-    """Wish summary for purchaser self-service views.
-
-    Carries the non-PII context: person role/age/note, family bio/cash-only
-    flag, referrer pickup window, ``family_id`` / ``family_display_id`` for
-    wishlist linking, and ``wish_approval_status`` (gates the public wishlist
-    link on ``fully_approved``). No family PII, no referrer identity or notes.
+    """Non-PII context only. ``wish_approval_status`` gates the public
+    wishlist link on ``fully_approved``.
     """
 
     id: int
@@ -1646,7 +1416,6 @@ class PurchaserWishSummary(BaseModel):
     wish_approval_status: WishApprovalStatus | None = None
     referrer_pickup_window: datetime | None = None
     assigned_to_id: int | None = None
-    # Pure dates (no time-of-day) — see WishSummary.
     purchased_at: date | None = None
     purchased_where: str | None = None
     received_at: date | None = None
@@ -1656,11 +1425,7 @@ class PurchaserWishSummary(BaseModel):
 
 
 class PurchaserWishUpdate(BaseModel):
-    """Partial update for a wish by a purchaser.
-
-    Purchasers can only update purchaser_note and received_at.
-    Uses exclude_unset=True so omitted fields are no-ops.
-    """
+    """Purchasers can only update purchaser_note and received_at."""
 
     purchaser_note: clearable_text(400)
     received_at: clearable_date()
@@ -1677,12 +1442,8 @@ class PurchaserWishListResponse(BaseModel):
 
 
 class WishCardWish(DonorWishSummary):
-    """Wish shape on the purchaser/admin wish-card sheets.
-
-    Adds the purchase-tracking fields the cards can optionally print
-    (purchased location + purchaser note) — the sheets are org-role only,
-    unlike the donor-facing ``DonorWishSummary`` — plus ``printed_at``
-    (sheet-page print-tracking UI; not printed on the card itself).
+    """Adds the optionally-printed purchase fields; ``printed_at`` is
+    sheet-page tracking, not printed on the card.
     """
 
     purchased_where: str | None = None
@@ -1701,12 +1462,8 @@ class WishCardPerson(BaseModel):
 
 
 class WishCardFamily(BaseModel):
-    """One family block on a wish-card sheet (no family PII).
-
-    A family appears iff at least one of its wishes is assigned to the
-    sheet's owner; a person appears iff at least one of the person's wishes
-    is assigned; ``family_wish`` is set iff the family's family wish itself
-    is assigned.
+    """A family (or person) appears iff ≥1 of its wishes is in the sheet's set — by default
+    the ones assigned to the viewer; ``family_wish`` iff the family wish itself is.
     """
 
     display_id: str
@@ -1794,11 +1551,7 @@ class PersonUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _validate_wishes_match_age(self) -> "PersonUpdate":
-        """When both age and wishes are sent, validate they match.
-
-        If only wishes are sent (no age), validation happens in the route
-        handler against the existing person's age.
-        """
+        """Wishes without age are validated in the route against the stored age."""
         if self.wishes is not None and self.age is not None:
             validate_wishes_for_age(self.wishes, self.age)
         return self
@@ -1854,11 +1607,7 @@ class AdminUserCreate(BaseModel):
 
 
 class AdminUserUpdate(BaseModel):
-    """Admin-only: partial update for a user.
-
-    No password field — password changes go through the dedicated reset endpoint.
-    ``display_name`` cannot be cleared (non-nullable column).
-    """
+    """No password field — use the reset endpoint; ``display_name`` can't be cleared."""
 
     display_name: Optional[str] = Field(None, max_length=DISPLAY_NAME_MAX_LENGTH)
     role: Optional[UserRole] = None
@@ -1882,8 +1631,6 @@ class UserPasswordReset(BaseModel):
 
 
 class UserDetail(BaseModel):
-    """User detail response, including joined names."""
-
     id: int
     email: str
     display_name: str
@@ -1910,12 +1657,7 @@ class UserListResponse(BaseModel):
 
 
 class DeadlineCreate(BaseModel):
-    """Admin: create a deadline row.
-
-    ``type`` is a closed enum (the three deadline types) — admins create
-    rows, not types. ``due_date`` may be omitted (undated rows are inert
-    until a date is set). ``mode`` defaults to ``display``.
-    """
+    """``due_date`` may be omitted — undated rows are inert."""
 
     type: DeadlineType
     label: str = Field(..., min_length=1, max_length=100)
@@ -1929,12 +1671,7 @@ class DeadlineCreate(BaseModel):
 
 
 class DeadlineUpdate(BaseModel):
-    """Admin: partial update for a deadline row.
-
-    Omitted/null fields are no-ops. ``due_date`` follows the clearable-date
-    convention (``""`` clears to NULL). ``label`` cannot be cleared
-    (non-nullable column — ``""`` is rejected).
-    """
+    """``due_date: ""`` clears to NULL; ``label`` cannot be cleared."""
 
     label: Optional[str] = Field(None, min_length=1, max_length=100)
     due_date: clearable_date()
@@ -1949,8 +1686,6 @@ class DeadlineUpdate(BaseModel):
 
 
 class DeadlineItem(BaseModel):
-    """Deadline row — shared by the public and admin list endpoints."""
-
     id: int
     type: DeadlineType
     label: str
@@ -1962,11 +1697,7 @@ class DeadlineItem(BaseModel):
 
 
 class DeadlineListResponse(BaseModel):
-    """Deadline list response.
-
-    No pagination/columns — a handful-of-rows settings list (a deliberate
-    deviation from the admin list-endpoint convention).
-    """
+    """No pagination/columns — a handful-of-rows settings list."""
 
     deadlines: list[DeadlineItem]
 
@@ -1975,18 +1706,8 @@ class DeadlineListResponse(BaseModel):
 
 
 class PublicFamilySummary(BaseModel):
-    """Minimal family info for the public browse page.
-
-    Excludes all PII (family_name, contact_name, phone_number, address).
-    Only ``display_id`` is exposed so donors can identify the family anonymously.
-
-    ``cash_only`` drives the gift-vs-cash indicator on available families
-    (gift-eligible vs cash-only sponsorship).
-
-    ``claim_status`` is set on sponsored families: "active" or "fulfilled"
-    ("pending" is owner-only visibility, and the viewer's own sponsored
-    families are excluded from the list, so it never occurs here).
-    Available families have it null.
+    """No PII — only ``display_id`` identifies the family. ``claim_status``
+    is "active"/"fulfilled" on sponsored families, null when available.
     """
 
     id: int
@@ -2009,15 +1730,12 @@ class PublicFamilyListResponse(BaseModel):
     page: int = 1
     page_size: int = 12
     total_pages: int = 0
-    # Number of families whose sponsorship is fulfilled (global, filter-independent)
+    # End-of-season banner counts — global and filter-independent. ``available_count`` is the
+    # in-scope families with no live claim; ``open_gift_count`` the available ones not cash-locked.
+    # See ``families_routes`` for where they are computed.
     fulfilled_count: int = 0
-    # Zero with a nonzero in_scope_count means every family has a sponsor;
-    # in_scope_count itself is zero before the season is reviewed — must not
-    # read as "all sponsored". All counts are global, filter-independent.
     in_scope_count: int = 0
-    # Families with no live claim (the browse list's "available" tiers).
     available_count: int = 0
-    # Of those, the ones still open to gift sponsorships (not cash-locked).
     open_gift_count: int = 0
 
 
@@ -2027,7 +1745,6 @@ class PublicFamilyListResponse(BaseModel):
 class PersonWishItem(BaseModel):
     """Single person on the public wish list."""
 
-    # Flat display ID (e.g. ``3-2-1``) — the person's hierarchical position.
     display_id: str
     given_name: str
     role: PersonRole
@@ -2039,11 +1756,7 @@ class PersonWishItem(BaseModel):
 
 
 class FamilyWishListResponse(BaseModel):
-    """Public family wish list (family info + per-person wishes).
-
-    Note: ``family_name`` is intentionally excluded for privacy / legal compliance.
-    Only ``display_id`` is exposed so donors can identify the family anonymously.
-    """
+    """``family_name`` is intentionally excluded — ``display_id`` identifies the family."""
 
     display_id: str
     bio: str | None = None
@@ -2052,7 +1765,6 @@ class FamilyWishListResponse(BaseModel):
     claimed_by_current_user: bool = False
     claim_status: str | None = None
     claim_id: int | None = None
-    # Admin-set lock: shopping has started, cash sponsorships only.
     cash_only: bool = False
 
 
@@ -2060,8 +1772,6 @@ class FamilyWishListResponse(BaseModel):
 
 
 class PackingSlipPersonItem(BaseModel):
-    """Single person on a packing slip (no PII beyond given_name)."""
-
     display_id: str
     given_name: str
     role: PersonRole
@@ -2071,7 +1781,7 @@ class PackingSlipPersonItem(BaseModel):
 
 
 class PackingSlipItem(BaseModel):
-    """One family on a packing slip (no family_name/contact_name/bio)."""
+    """Volunteer-safe: no family_name/contact_name/bio."""
 
     id: int
     display_id: str
@@ -2083,11 +1793,7 @@ class PackingSlipItem(BaseModel):
 
 
 class DeliverySlipItem(BaseModel):
-    """One family on a delivery slip.
-
-    Unlike the packing slip, this deliberately carries family PII — the
-    driver needs it to identify the household and call if lost.
-    """
+    """Deliberately carries family PII — the driver needs it."""
 
     id: int
     display_id: str
@@ -2095,8 +1801,6 @@ class DeliverySlipItem(BaseModel):
     address: str
     contact_name: str
     phone_number: str
-    # Free-text handoff method ("Pick-up"/"Delivery" are the common values);
-    # null when the admin hasn't set one.
     delivery_method: str | None = None
 
 
@@ -2265,14 +1969,7 @@ class FamilyClaimDetail(BaseModel):
 
 
 class AdminClaim(FamilyClaimSummary):
-    """A claim row for the admin sponsorships view.
-
-    Adds the donor's display name and email (name is the primary identifier,
-    email the operator contact point), the family name (searchable here —
-    ``FamilyInfo`` is deliberately PII-free for donors, but admins see names
-    elsewhere) and the deletion timestamp (null while the sponsorship is
-    active) to the standard claim summary. Covers active and cancelled
-    (soft-deleted) claims — the only admin surface where cancelled
+    """Active and cancelled claims — the only admin surface where cancelled
     sponsorships are readable.
     """
 
@@ -2338,23 +2035,14 @@ class CartItem(BaseModel):
 
 
 class CartResponse(BaseModel):
-    """GET /api/donor/cart — the server half of the cart page.
-
-    The frontend merges these committed items with the local uncommitted
-    ones. ``payment_expires_at`` is the earliest expiry across items; the
-    line/total prices here are the source of truth the server recompute at
-    checkout relies on. ``cash_claim_amount_usd`` /
-    ``cash_claim_groceries_amount_usd`` are the live per-claim prices served
-    so the frontend prices the uncommitted (local) lines from the server
-    instead of mirroring the config in build-time constants — env-overridden
-    prices (e.g. a live $1 test donation) then show up in the cart.
+    """The server half of the cart page; the frontend merges these committed
+    items with the local uncommitted ones. The live price fields exist so the
+    frontend never mirrors config in build-time constants.
     """
 
     items: list[CartItem]
     item_count: int
     total_usd: int
-    # Live per-claim prices from config (env-overridable) — price of a base
-    # cash claim and of the optional groceries add-on.
     cash_claim_amount_usd: int
     cash_claim_groceries_amount_usd: int
     payment_expires_at: datetime | None = None
@@ -2387,15 +2075,8 @@ class CartCheckoutRequest(BaseModel):
 
 
 class CartCheckoutResponse(BaseModel):
-    """Checkout result: the Zeffy URL (donor email pre-filled, percent-encoded) and the committed claim ids.
-
-    The amount can't be pre-filled (Zeffy forms don't accept an amount URL
-    parameter) — the donor enters the whole-cart total by hand, guided by
-    the cart page's how-to-pay instructions.
-
-    The frontend opens ``zeffy_url`` in a new tab and drops the returned
-    claim ids' families from local storage (they are now server-side, still
-    listed from GET /api/donor/cart).
+    """Zeffy forms can't pre-fill the amount — the donor enters the total by
+    hand; the returned claim ids drop out of local storage.
     """
 
     zeffy_url: str

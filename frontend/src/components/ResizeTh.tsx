@@ -1,5 +1,3 @@
-/** ResizeTh — a fixed table header cell with a drag-to-resize splitter, for columns outside the reorderable column registry (e.g. */
-
 import {
   type ComponentProps,
   type DragEvent,
@@ -12,14 +10,8 @@ import {
 } from "react";
 import { COLUMN_WIDTH_STEP, type ResizeProps } from "../hooks/useColumnWidths";
 
-/**
- * MIME type a column-reorder drag stamps itself with on dragstart.
- *
- * `DataTransfer.types` is readable during `dragover` (the data isn't), which is
- * how a header outside the reorder registry — the trailing Actions column — can
- * tell a column drag is in flight without reaching into DraggableTh's module
- * state for the active unit.
- */
+/** MIME type a column-reorder drag stamps itself with — readable during `dragover`,
+ * so headers outside the reorder registry can tell a column drag is in flight. */
 export const COLUMN_REORDER_MIME = "application/x-kim-column-reorder";
 
 /** The violet insertion-point edge a drop target paints — `before`/`after` are the two edges a registry column uses. */
@@ -28,26 +20,18 @@ export const DROP_INDICATORS = {
   after: "!bg-violet-50/60 !shadow-[inset_-3px_0_0_0_#8b5cf6]",
 } as const;
 
-/**
- * Broadcast on `window` when a reorder gesture finishes — dropped, cancelled,
- * or landed outside every header. `DraggableTh` fires it from both its drop and
- * its `dragend`, so it stands in for the `dragend` event, which never reaches a
- * cell that isn't the drag's source.
- */
+/** Broadcast when a reorder gesture finishes; stands in for `dragend`, which never
+ * reaches a cell that isn't the drag's source. */
 export const DRAG_END_EVENT = "kim:column-drag-end";
 
-/**
- * Drop-target behaviour for a fixed trailing column (no registry key of its
- * own): a reorder drag landing here means "put it last", so the cell isn't a
- * dead zone. Spread `thProps` onto the cell and read `dropActive`.
- */
+/** Drop-target behaviour for a fixed trailing column: a reorder drag landing here
+ * means "put it last". Spread `thProps` onto the cell and read `dropActive`. */
 export function useTrailingDrop(onDropToEnd?: (dragged: string[]) => void) {
   const [dropActive, setDropActive] = useState(false);
   const isDropTarget = onDropToEnd != null;
 
-  // A gesture that ends without dropping here — Esc, or a release over some
-  // other header — delivers neither a drop nor (necessarily) a dragleave, so
-  // the source's broadcast is what retires the indicator.
+  // A gesture ending elsewhere delivers neither drop nor dragleave — the
+  // source's broadcast retires the indicator.
   useEffect(() => {
     if (!isDropTarget) return;
     const clear = () => setDropActive(false);
@@ -66,8 +50,7 @@ export function useTrailingDrop(onDropToEnd?: (dragged: string[]) => void) {
   }
 
   function handleDragLeave(e: DragEvent<HTMLTableCellElement>) {
-    // dragleave also fires when moving onto a child of the cell (the splitter,
-    // the row's action menu), so only clear once the pointer has left for good.
+    // dragleave also fires when moving onto a child — only clear once the pointer left for good.
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
     setDropActive(false);
   }
@@ -75,10 +58,8 @@ export function useTrailingDrop(onDropToEnd?: (dragged: string[]) => void) {
   function handleDrop(e: DragEvent<HTMLTableCellElement>) {
     if (!isColumnDrag(e)) return;
     e.preventDefault();
-    // `types` named the MIME but the payload can still read back empty. A bare
-    // split would yield [""], and appending that to the stored order would
-    // poison it (and trip `isDefaultOrder`) with nothing on screen to explain
-    // why — hence the filter, not just the length check below.
+    // The payload can read back empty; a bare split would yield [""], poisoning
+    // the stored order — hence the filter, not just the length check.
     const dragged = (e.dataTransfer?.getData(COLUMN_REORDER_MIME) ?? "").split(",").filter(Boolean);
     setDropActive(false);
     if (dragged.length > 0) onDropToEnd?.(dragged);
@@ -103,20 +84,14 @@ export interface ResizeHandlers {
   onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
 }
 
-/** The most recent resize gesture, across every header instance. Each hook
- * instance registers here while its gesture is live, so a new gesture can
- * retire an orphan left by another header (a missed release keeps its window
- * listeners attached, and those would resize the orphaned column in
- * lockstep with the new drag). Like `activeDragUnit` in DraggableTh, one
- * resize gesture is the design — the module slot just makes that enforceable
- * across instances. */
+/** The most recent resize gesture, across every header instance — a new gesture
+ * retires an orphan left by another header (a missed release would otherwise
+ * keep resizing the orphaned column in lockstep). */
 let liveGesture: { end: () => void; pointerId: number } | null = null;
 
-/** Pointer-drag resize state, shared by every resizable header cell.
- *
- * Moves are handled by window-level listeners (not on the splitter itself) so
- * the gesture survives pointer-capture loss and a fast jump past the splitter;
- * callbacks are read through `latest` because the listeners outlive any render. */
+/** Moves are handled by window-level listeners so the gesture survives
+ * pointer-capture loss; callbacks are read through `latest` because the
+ * listeners outlive any render. */
 export function useResizeDrag({ resizeKey, resizeWidth, onResize, onResizeCommit }: ResizeDragOptions) {
   const [resizing, setResizing] = useState(false);
   const drag = useRef<{ pointerId: number; startX: number; width: number } | null>(null);
@@ -132,28 +107,19 @@ export function useResizeDrag({ resizeKey, resizeWidth, onResize, onResizeCommit
 
   function handleResizeStart(e: ReactPointerEvent<HTMLElement>) {
     if (!resizeKey || !onResize) return;
-    // Left button only — a right/middle-button press on the splitter must not
-    // hijack the gesture (context menus, middle-click paste, …).
     if (e.button !== 0) return;
     if (drag.current) {
-      // A live gesture only exists while its pointer is down, so a fresh
-      // button-0 press on the *same* pointer means the previous gesture's
-      // release was missed somewhere the page can't hear it (docked devtools,
-      // an open context menu) — take the gesture over from the new position
-      // rather than refusing to resize. Touch pointers are distinct per
-      // finger, so a second finger landing mid-drag never lands here and
-      // can't clobber the in-flight gesture (or leak its listeners).
+      // A fresh button-0 press on the *same* pointer means the previous
+      // gesture's release was missed somewhere the page can't hear — take the
+      // gesture over. Distinct touch pointers can't clobber it.
       if (drag.current.pointerId !== e.pointerId) return;
       e.preventDefault();
       e.stopPropagation();
       drag.current = { pointerId: e.pointerId, startX: e.clientX, width: resizeWidth };
       return;
     }
-    // Another header's orphan holding the *same* pointer: its release was
-    // missed and no hover move reached the page before this press. Retire it
-    // so the new drag doesn't resize the orphaned column too. A gesture on a
-    // different pointer is a live multi-touch drag, not an orphan — leave it
-    // running (the pointerId checks in move/end keep the two independent).
+    // Retire another header's orphan on the *same* pointer; a different
+    // pointer is a live multi-touch drag, not an orphan.
     if (liveGesture && liveGesture.pointerId === e.pointerId) liveGesture.end();
     // Stop text selection while the resize drag runs.
     e.preventDefault();
@@ -165,10 +131,8 @@ export function useResizeDrag({ resizeKey, resizeWidth, onResize, onResizeCommit
     const move = (event: PointerEvent) => {
       const start = drag.current;
       if (!start || event.pointerId !== start.pointerId) return;
-      // A release can land somewhere the page never hears about (docked
-      // devtools, an open <select> popup), so the gesture's true end may be
-      // the first move that arrives with no button held — finish then rather
-      // than letting the column follow a bare hover.
+      // The release may land where the page never hears it — the true end is
+      // the first move with no button held.
       if (!(event.buttons & 1)) {
         end();
         return;
@@ -178,10 +142,8 @@ export function useResizeDrag({ resizeKey, resizeWidth, onResize, onResizeCommit
       live.onResize(live.resizeKey, start.width + (event.clientX - start.startX));
     };
     const end = (event?: PointerEvent) => {
-      // Only the dragging pointer may end the gesture — another pointer's
-      // up/cancel (e.g. a second finger tapping elsewhere) is irrelevant.
-      // The unmount cleanup and the blur handler call `end` without an
-      // event, which always detaches.
+      // Only the dragging pointer may end the gesture; `end` without an event
+      // (unmount/blur cleanup) always detaches.
       if (event && event.pointerId !== drag.current?.pointerId) return;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
@@ -195,9 +157,7 @@ export function useResizeDrag({ resizeKey, resizeWidth, onResize, onResizeCommit
       latest.current.onResizeCommit?.();
     };
 
-    // A release over browser chrome (tab strip, devtools) or a tab switch
-    // never delivers pointerup — a focus loss stands in for it, committing
-    // the width reached so far rather than stranding the gesture.
+    // A release over browser chrome never delivers pointerup — focus loss stands in for it.
     const endOnBlur = () => end();
 
     window.addEventListener("pointermove", move);
@@ -227,8 +187,6 @@ interface ResizeHandleProps {
 /** The splitter on a resizable header's right edge. */
 export function ResizeHandle({ resizeKey, resizeLabel, resizing, handlers, onDoubleClick }: ResizeHandleProps) {
   return (
-    // aria-hidden: a pointer affordance, not a control — must stay out of
-    // the column's accessible name.
     <span
       data-resize-handle=""
       data-resize-column={resizeKey}
@@ -250,10 +208,7 @@ export function ResizeHandle({ resizeKey, resizeLabel, resizing, handlers, onDou
 interface ResizeThProps extends ResizeProps {
   children?: ReactNode;
   colSpan?: number;
-  /**
-   * Makes this cell a drop target for a column-reorder drag: dropping on it
-   * moves the dragged column to the end of the order. See `useTrailingDrop`.
-   */
+  /** Makes this cell a drop target for reorder drags — see `useTrailingDrop`. */
   onDropToEnd?: (dragged: string[]) => void;
 }
 
@@ -274,7 +229,6 @@ export function ResizeTh({
   onDropToEnd,
 }: ResizeThProps) {
   const { resizing, resizeHandlers } = useResizeDrag({ resizeKey, resizeWidth, onResize, onResizeCommit });
-  // Same focus ring as DraggableTh, so the header row reads consistently.
   const [selected, setSelected] = useState(false);
   const { dropActive, thProps } = useTrailingDrop(onDropToEnd);
 

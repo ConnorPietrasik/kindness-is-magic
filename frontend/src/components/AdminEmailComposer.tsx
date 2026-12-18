@@ -1,8 +1,6 @@
 /**
- * AdminEmailComposer — right-docked, non-modal drawer for sending a freeform
- * email with a live preview. Drag-resizable edge with a parked-rail state
- * (form state survives parking); two-column side-by-side above
- * TWO_COLUMN_MIN_WIDTH, full-width sheet below `lg`.
+ * Right-docked, non-modal drawer for sending a freeform email with a live
+ * preview. Drag-resizable, with a parked-rail state (form state survives).
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,31 +33,26 @@ const OTHER = "other";
 
 /** Narrowest panel width at which form and preview sit side by side (px). */
 const TWO_COLUMN_MIN_WIDTH = 680;
-// Mirrors Tailwind's `lg` — below it the drawer is a full-width sheet, so the
-// px width and the two-column layout only apply at lg and up.
 const LG_BREAKPOINT = 1024;
 /** Popup roles that get Escape before the drawer does (each closes itself). */
 const POPUP_ROLES_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 
 /** A known recipient the entry point can offer in the recipient select. */
 export interface EmailRecipientOption {
-  /** The address sent to (the select option's value). */
   email: string;
-  /** Short role shown before the address, e.g. "Family contact". */
   label: string;
 }
 
 export interface AdminEmailComposerProps {
   open: boolean;
-  /** Context line under the title, e.g. "Family 2-1 — The Johnsons". Omit for a generic compose. */
+  /** Context line under the title; omit for a generic compose. */
   contextLabel?: string | null;
   /** Optional read-only reference block under the title (e.g. the family's wishes). */
   context?: ReactNode | null;
   /** Recipient preselected (a matching option) or pretyped (Other free text). */
   prefilledRecipient?: string | null;
-  /** Subject prefilled when the dialog opens (the admin still edits before sending). */
+  /** Subject and message body prefilled when the dialog opens. */
   prefilledSubject?: string | null;
-  /** Message body prefilled when the dialog opens (the admin still edits before sending). */
   prefilledMessage?: string | null;
   /** Known recipients offered as a select (plus "Other…" free text). Omit for a plain editable field. */
   recipientOptions?: EmailRecipientOption[] | null;
@@ -87,7 +80,6 @@ export function AdminEmailComposer({
   const [otherRecipient, setOtherRecipient] = useState("");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  // Cc/Bcc free text (parsed on send; blank → no envelope addresses)
   const [ccText, setCcText] = useState("");
   const [bccText, setBccText] = useState("");
   // The picture picker (a modal over this non-modal drawer)
@@ -106,8 +98,6 @@ export function AdminEmailComposer({
     expand,
   } = useResizablePanel("kim:emailComposerWidth");
 
-  // Track the lg breakpoint in JS too: the panel is CSS-full-width below it,
-  // so the px width and the two-column layout only apply at lg and up.
   const [isLg, setIsLg] = useState(() => window.innerWidth >= LG_BREAKPOINT);
   useEffect(() => {
     const onWindowResize = () => setIsLg(window.innerWidth >= LG_BREAKPOINT);
@@ -118,11 +108,8 @@ export function AdminEmailComposer({
   const panelRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
 
-  // Close on Escape (the drawer is non-modal, so there's no backdrop to
-  // click) — but only when no popup is stacked on top of it. A confirm dialog
-  // or open menu closes itself on Escape and gets the key first; the drawer
-  // yields. Popups are detected by role, so any dialog/menu in the document
-  // qualifies (the drawer's own panel is the one dialog we ignore).
+  // Close on Escape only when no popup is stacked on top — popups close
+  // themselves first (detected by role; the drawer's own panel is ignored).
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -135,14 +122,11 @@ export function AdminEmailComposer({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
-  // Put focus in the drawer when it opens (when it closes, focus falls back
-  // to the page, which is the point of a non-modal drawer).
   useEffect(() => {
     if (open) panelRef.current?.focus();
   }, [open]);
 
-  // When it parks, move focus to the resize handle — the element that can
-  // restore the panel with an arrow key (the rail body is pointer-only).
+  // On park, move focus to the resize handle — the keyboard-reachable restore.
   useEffect(() => {
     if (collapsed) handleRef.current?.focus();
   }, [collapsed]);
@@ -152,14 +136,12 @@ export function AdminEmailComposer({
   const isOther = recipientChoice === OTHER;
   const recipient = isOther ? otherRecipient : recipientChoice;
 
-  // The prefill, when it matches a known recipient — its email (a stable
-  // string, so the reset effect below can depend on it directly) — else ""
+  // The prefill's email when it matches a known recipient (stable, so the
+  // reset effect can depend on it), else ""
   const prefillMatch = options.find((o) => o.email === prefilledRecipient)?.email ?? "";
 
-  // Reset the form whenever the dialog opens — and when its prefill or option
-  // match changes while open (e.g. the lazy referrer fetch landing). The
-  // prefill lands in the select when it matches a known recipient, else in
-  // the Other free-text field; subject/message prefill land in their inputs.
+  // Reset the form whenever the dialog opens, or its prefill/option match
+  // changes while open (e.g. a lazy fetch landing).
   useEffect(() => {
     if (open) {
       if (prefillMatch) setRecipientChoice(prefillMatch);
@@ -180,25 +162,19 @@ export function AdminEmailComposer({
   const ccEmails = parseManualEmails(ccText);
   const bccEmails = parseManualEmails(bccText);
 
-  // Obvious typos are flagged before submit — the server stays the authority
-  // (it also enforces the length limit and the mail layer's stricter rules).
+  // Obvious typos are flagged before submit — the server stays the authority.
   const invalidCc = ccEmails.filter((email) => !isValidEmail(email));
   const invalidBcc = bccEmails.filter((email) => !isValidEmail(email));
   const hasCcBccError = invalidCc.length > 0 || invalidBcc.length > 0;
 
-  // The library the message's picture markers resolve against — the picker
-  // reads and updates the same entry, so an upload is immediately insertable
-  // and a delete shows up as the message's own missing-image warning. While the
-  // library is loading or failed it has no tokens to check against, so markers
-  // aren't flagged (a genuinely bad one fails at send with the server's 422).
+  // Same library entry the picker reads/updates, so uploads are immediately
+  // insertable and deletes surface as missing-image warnings. While loading or
+  // failed, markers aren't flagged (a bad one fails at send with a 422).
   const library = useEmailImageLibrary(open);
   const missingImages = library.isLoading || library.isError ? [] : missingImageTokens(message, library.tokens);
 
   const canSend = trimmedRecipient.length > 0 && message.trim().length > 0 && !hasCcBccError && missingImages.length === 0;
 
-  // The configured From line for the preview (env-driven on the server,
-  // changes only with a deploy — cache forever). The drawer is always
-  // mounted by its page, so fetch only while it is open.
   const { data: sender } = useQuery({
     queryKey: adminEmailSender,
     queryFn: adminGetEmailSender,
@@ -209,15 +185,13 @@ export function AdminEmailComposer({
   const sendMut = useMutation({
     mutationFn: (data: AdminSendEmailPayload) => adminSendCustomEmail(data),
     onSuccess: (result) => {
-      // A SentEmail row is recorded for every attempt (sent, unsubscribed,
-      // invalid address, or SMTP failure) — always refresh the log.
+      // Every attempt records a SentEmail row — always refresh the log.
       queryClient.invalidateQueries({ queryKey: adminSentEmails });
       if (result.sent) {
         toast.success("Email sent");
         // Only a real delivery counts (skipped sends above don't reach here).
         onSent?.(trimmedRecipient);
       } else if (result.reason === "unsubscribed") {
-        // The response names exactly which To/Cc/Bcc address(es) matched.
         const blocked = result.unsubscribed_emails ?? [];
         toast.info(
           blocked.length > 0
@@ -225,8 +199,7 @@ export function AdminEmailComposer({
             : "Send skipped — the recipient has unsubscribed from our emails."
         );
       } else if (result.reason === "invalid_address") {
-        // The response names exactly which To/Cc/Bcc address(es) the mail
-        // layer rejected — the To may be fine, so don't blame the recipient.
+        // The response names the rejected envelope field — the To may be fine.
         const invalid = result.invalid_emails ?? [];
         const partLabels = { to: "Recipient", cc: "Cc", bcc: "Bcc" } as const;
         toast.error(
@@ -242,8 +215,6 @@ export function AdminEmailComposer({
       onClose();
     },
     onError: (err: unknown) => {
-      // Request-level failure (validation, rate limit, network) — stay open so
-      // the admin can fix and retry.
       toast.error(formatApiError(err, "Failed to send email."));
     },
   });
@@ -267,9 +238,7 @@ export function AdminEmailComposer({
   }
 
   return (
-    // Non-modal on desktop: the wrapper is pointer-transparent so the page
-    // behind stays fully interactive; the drawer (and the mobile-only backdrop)
-    // re-enable pointer events for themselves.
+    // The wrapper is pointer-transparent so the page behind stays interactive.
     <div className="pointer-events-none fixed inset-0 z-50">
       {/* Below lg the drawer is a full-width sheet: light backdrop, tap to close. */}
       <div className="pointer-events-auto absolute inset-0 bg-black/20 lg:hidden" onClick={onClose} role="presentation" />
@@ -321,9 +290,8 @@ export function AdminEmailComposer({
         </div>
 
         {collapsed ? (
-          /* Parked rail: click the rail, pull the edge, or double-click it to
-             restore. The form's state is kept, so the draft survives. */
-          /* Keyboard restore lives on the adjacent slider handle (arrow keys). */
+          /* Parked rail: click, pull the edge, or double-click to restore;
+             keyboard restore lives on the adjacent slider handle. */
           /* biome-ignore lint/a11y/useKeyWithClickEvents: restore is reachable on the focusable resize handle next to this rail */
           <div className="flex min-h-0 flex-1 cursor-pointer flex-col items-center gap-4 py-3" onClick={expand}>
             <button
@@ -469,9 +437,7 @@ export function AdminEmailComposer({
                 <details
                   className="rounded-lg border border-gray-200 bg-gray-50"
                   onToggle={(e) => {
-                    // An invalid address blocks Send — keep the reason
-                    // visible: the section can't stay collapsed while an
-                    // error is active (it starts collapsed).
+                    // Keep the reason visible — the section starts collapsed.
                     if (hasCcBccError && !e.currentTarget.open) e.currentTarget.open = true;
                   }}
                 >

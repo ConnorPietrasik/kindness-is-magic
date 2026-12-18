@@ -59,10 +59,9 @@ export interface WishCardsPageProps {
   /** Back-link label (e.g. "Assigned Gifts", "My Assigned Gifts", "Manage Wishes"). */
   backLabel: string;
   /**
-   * Page heading — defaults to "Wish Cards". The admin's own sheet passes
-   * "My Wish Cards" because its dashboard also carries the "Blank Wish Cards"
-   * tile, and the two must not read as the same thing; a purchaser has only one
-   * wish-card sheet, so their heading needs no qualifier.
+   * Page heading — defaults to "Wish Cards"; the admin's own sheet passes
+   * "My Wish Cards" because the dashboard also carries a "Blank Wish Cards"
+   * tile.
    */
   title?: string;
   /** Batch-mark every wish on the sheet as printed (the role's batch-mark-printed endpoint). */
@@ -83,22 +82,16 @@ export function WishCardsPage({
   unmarkPrintedFn,
   invalidationKeys,
 }: WishCardsPageProps) {
-  // Print layout — local UI state (the sheet is print-only; the choice is not
-  // server data and is not persisted).
+  // Print layout — local UI state, not persisted
   const [layout, setLayout] = useState<WishCardLayout>("standard");
-  // Include purchase info — local UI state, like the layout: off by default,
-  // not persisted. Adds a purchased-where + purchaser-note line to every card
-  // (pre-filled where set, bare for handwriting otherwise).
+  // Include purchase info — off by default, not persisted; adds a purchased-where
+  // + purchaser-note line to every card.
   const [showPurchase, setShowPurchase] = useState(false);
-  // Hide wish details — local UI state, off by default, not persisted. Prints
-  // the card header only (ID, name/role/age) so the gift stays a surprise.
-  // Independent of the option above: a card can carry blank write-in
-  // purchase lines with no wish on it.
+  // Hide wish details — prints the card header only so the gift stays a surprise.
+  // Independent of the option above.
   const [hideWishes, setHideWishes] = useState(false);
-  // Pre-printed card positions — persisted (localStorage), unlike the
-  // layout: printer alignment is a standing property of the setup. The
-  // values are absolute pt positions, defaulting to the measured
-  // pre-printed spots.
+  // Pre-printed card positions — persisted: printer alignment is a standing
+  // property of the setup.
   const [positions, setPositions] = usePersistentState<PreprintedPositions>(
     PREPRINTED_POSITIONS_KEY,
     DEFAULT_PREPRINTED_POSITIONS,
@@ -110,10 +103,7 @@ export function WishCardsPage({
   const [unmarkConfirmOpen, setUnmarkConfirmOpen] = useState(false);
   const queryClient = useQueryClient();
   const toast = useToast();
-  // Optional selection from the list pages' print actions (comma-separated;
-  // non-numeric junk is dropped, mirroring AdminPackingSlips). A param that
-  // parses to nothing (absent or whitespace-only) means "no selection" —
-  // same fetch and copy as no param.
+  // Non-numeric junk is dropped; a param that parses to nothing means "no selection".
   const [searchParams] = useSearchParams();
   const wishIdsParam = searchParams.get("wish_ids");
   const parsedWishIds = wishIdsParam
@@ -124,8 +114,7 @@ export function WishCardsPage({
     : undefined;
   const wishIds = parsedWishIds && parsedWishIds.length > 0 ? parsedWishIds : undefined;
   const isSelected = (wishIds?.length ?? 0) > 0;
-  // The pre-printed overlay prints bare values onto the professionally
-  // printed cards — no purchase-info lines (the cards have no such fields).
+  // The pre-printed overlay has no purchase-info lines — the cards have no such fields.
   const isPreprinted = layout === "preprinted";
 
   const { data, isLoading, isError, error } = useQuery({
@@ -139,12 +128,9 @@ export function WishCardsPage({
   const sheetWishIds = cards.map((card) => Number(card.key));
   const markedCount = cards.filter((card) => card.printed_at !== null).length;
 
-  // afterprint listener — the single path to the post-print popup, covering
-  // the Print button, Ctrl+P, and the browser print menu alike (the event
-  // fires when the print dialog closes, for any print of this document).
-  // Idempotent: it opens the popup only when the sheet has cards and the
-  // popup isn't already open (some browsers fire the print events more than
-  // once per cycle). Refs keep the once-registered listener current.
+  // afterprint is the single path to the post-print popup (covers the Print
+  // button, Ctrl+P, and the browser menu). Idempotent — some browsers fire
+  // the print events more than once per cycle.
   const cardsRef = useRef(cards);
   useEffect(() => {
     cardsRef.current = cards;
@@ -162,15 +148,13 @@ export function WishCardsPage({
     return () => window.removeEventListener("afterprint", onAfterPrint);
   }, []);
 
-  // Sheet + list queries refresh after either mutation (the sheet's root key
-  // prefix-matches the actual sheet query key, which appends the wish IDs).
+  // The sheet's root key prefix-matches the query key (which appends the wish IDs)
   const invalidateAfterPrintMark = () => {
     [...invalidationKeys, queryKey].forEach((key) => {
       queryClient.invalidateQueries({ queryKey: Array.isArray(key) ? key : [key] });
     });
   };
 
-  // Mark-printed mutation (post-print popup confirmation)
   const markPrintedMut = useMutation({
     mutationFn: () => markPrintedFn(sheetWishIds),
     onSuccess: () => {
@@ -180,9 +164,7 @@ export function WishCardsPage({
     },
   });
 
-  // Mark-unprinted mutation (toolbar action, opens after confirmation) —
-  // the toast reports the server's count (wishes actually cleared), not the
-  // sheet's marked count at render time
+  // The toast reports the server's count, not the sheet's marked count
   const unmarkPrintedMut = useMutation({
     mutationFn: () => unmarkPrintedFn(sheetWishIds),
     onSuccess: (data) => {
@@ -385,12 +367,9 @@ export function WishCardsPage({
 }
 
 /**
- * One numeric pt input for the fine-tune panel. Keeps a free-text draft so
- * the field can be cleared and re-typed (a bare `valueAsNumber` would snap
- * to 0 mid-edit); only valid finite numbers commit, and the draft re-syncs
- * when the value changes externally (the reset button). `inputLabel` gives
- * the input an accessible name that includes its slot context (the visible
- * "Left"/"Top" caption is shared by every row).
+ * One numeric pt input. Keeps a free-text draft so the field can be cleared
+ * and re-typed (a bare `valueAsNumber` would snap to 0 mid-edit); only valid
+ * finite numbers commit.
  */
 function PositionInput({
   label,

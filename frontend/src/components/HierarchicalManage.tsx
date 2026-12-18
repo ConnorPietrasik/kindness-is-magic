@@ -1,9 +1,8 @@
 /**
- * HierarchicalManage — shared wrapper for parent-detail + child-CRUD pages:
- * parent info card with view/edit toggle, then a children section (optional
- * tabs, add/create/edit forms, table, pagination, confirm + error handling).
- * The component owns all mutations; the caller provides API functions, form
- * components, and render callbacks, and keeps the page chrome.
+ * Shared wrapper for parent-detail + child-CRUD pages: parent info card with
+ * view/edit toggle, then a children section (optional tabs, forms, table,
+ * pagination, confirm + error handling). The component owns all mutations;
+ * the caller provides API functions, form components, and render callbacks.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,17 +35,14 @@ export interface HierarchicalManageChildCallbacks {
   isEditing: (id: number) => boolean;
   isDeleting: boolean;
   isRestoring: boolean;
-  /** Currently editing entity id (for inline row expansion). Undefined in non-HierarchicalManage usage. */
+  /** Id of the row being edited inline. */
   editingId?: number | null;
-  /** Whether the edit detail is still loading. */
   detailLoading?: boolean;
-  /** Edit detail data (typed as unknown — cast in the render callback). */
+  /** Edit detail data (unknown — cast in the render callback). */
   detail?: unknown;
   /** Form component to render inside the expanded row. */
   editFormComponent?: ComponentType<unknown>;
-  /** Props to spread into the edit form component. */
   editFormProps?: unknown;
-  /** Cancel editing (close the expanded row). */
   cancelForm?: () => void;
 }
 
@@ -54,32 +50,19 @@ export interface HierarchicalManageChildCallbacks {
  * Context passed to `child.render` so the caller can adapt row rendering.
  */
 export interface HierarchicalManageRenderContext {
-  /** Whether the current view is the deleted tab (if tabs are configured) */
   isDeletedView: boolean;
-  /** Current parent data (if available) */
   parentData?: unknown;
 }
 
-/**
- * Data passed to `parent.render` so the caller can build the parent card.
- */
 export interface HierarchicalManageParentRenderProps<ParentDetail> {
-  /** Fetched parent data (null while loading) */
   data: ParentDetail | null;
-  /** Whether the edit form is visible */
   isEditing: boolean;
-  /** Toggle edit mode */
   onToggleEdit: () => void;
-  /** Whether the parent update mutation is in-flight */
   isSaving: boolean;
-  /** onSubmit handler wired to the internal mutation */
   onSave: (formData: unknown) => void;
 }
 
-/**
- * Base props that form components must accept.
- * Each form (FamilyForm, PersonForm, etc.) extends this with its own fields.
- */
+/** Base props every child form component must accept. */
 export interface HierarchicalManageBaseFormProps {
   title: string;
   initial?: Record<string, unknown>;
@@ -91,23 +74,16 @@ export interface HierarchicalManageBaseFormProps {
 
 // Grouped prop interfaces
 
-/** Parent section configuration. */
 export interface HierarchicalManageParentConfig<ParentDetail, ParentPayload> {
-  /** Parent entity id (from route params) */
   id: number;
-  /** React Query key for the parent detail query */
   queryKey: readonly string[];
-  /** Fetches parent detail by id */
   fetchFn: (id: number) => Promise<ParentDetail>;
-  /** Updates the parent entity */
   updateApi: (id: number, data: ParentPayload) => Promise<ParentDetail>;
-  /** Normalise form data into an update payload. Defaults to identity. */
+  /** Defaults to identity. */
   normaliseFn?: (formData: ParentPayload, original: ParentDetail) => ParentPayload;
-  /** Renders the parent card (display rows + edit toggle + form) */
   render: (props: HierarchicalManageParentRenderProps<ParentDetail>) => React.JSX.Element;
-  /** Additional query keys to invalidate after parent update */
   invalidationKeys?: ReadonlyArray<string | readonly string[]>;
-  /** Entity name for success toast messages (e.g. "Referrer"). Omit to disable. */
+  /** Entity name for toasts (e.g. "Referrer"); omit to disable. */
   entityName?: string;
 }
 
@@ -119,110 +95,61 @@ export interface HierarchicalManageChildConfig<
   ChildPayload,
   ChildFormProps extends HierarchicalManageBaseFormProps,
 > {
-  /** React Query key for the children list query (active tab) */
   queryKey: readonly string[];
-  /**
-   * Fetches the children list. Receives the pagination params (when controls
-   * are enabled) plus the sort toggle's value — with pagination off only
-   * `sort` is forwarded, so every field is optional. Omitted fields are left
-   * to the endpoint's defaults.
-   */
+  /** Pagination params plus the sort toggle's value; with pagination off only
+   * `sort` is forwarded. */
   listFn: (params?: Partial<AdminListParams>) => Promise<ListResponse>;
-  /** Fetches a single child by id (for editing) */
   detailFn: (id: number) => Promise<ChildDetail>;
-  /** Creates a new child */
   createApi: (data: ChildPayload) => Promise<ChildDetail>;
-  /** Updates an existing child */
   updateApi: (id: number, data: ChildPayload) => Promise<ChildDetail>;
-  /** Soft-deletes a child */
   deleteApi: (id: number) => Promise<void>;
-  /** Restores a soft-deleted child (optional) */
   restoreApi?: (id: number) => Promise<ChildDetail>;
-  /** Normalise form data for create. Defaults to identity. */
+  /** Both normalise fns default to identity. */
   createNormaliseFn?: (formData: ChildPayload) => ChildPayload;
-  /** Normalise form data for update. Defaults to identity. */
   updateNormaliseFn?: (formData: ChildPayload, original: ChildDetail) => ChildPayload;
-  /** Default form values for create */
   formDefault: ChildPayload;
-  /** React component for the child form */
   formComponent: ComponentType<ChildFormProps>;
-  /** Extra props merged into the child form */
   formExtra?: Omit<ChildFormProps, keyof HierarchicalManageBaseFormProps>;
-  /** Renders the children table */
   render: (
     children: ChildSummary[],
     callbacks: HierarchicalManageChildCallbacks,
     context: HierarchicalManageRenderContext
   ) => React.JSX.Element;
-  /** Section title above the children table */
   title: string;
-  /** Label for the create button */
   createButtonLabel: string;
-  /** Additional query keys to invalidate after child mutations */
   invalidationKeys: ReadonlyArray<string | readonly string[]>;
-  /**
-   * Entity name used in child toast messages and child form titles
-   * (e.g. "Family"). Omit to disable toasts; form titles then fall back to
-   * the button label ("Edit" for the edit form).
-   */
+  /** Used in toasts and form titles; omit to disable toasts. */
   entityName?: string;
-  /**
-   * If true, disable create/edit/delete operations (read-only mode). Pass a
-   * function to decide from the fetched parent data (e.g. a lock state) — it
-   * receives `undefined` until the parent has loaded, and is re-evaluated on
-   * every parent refetch.
-   */
+  /** Boolean, or a predicate on the fetched parent data (receives `undefined` until loaded). */
   isReadonly?: boolean | ((parentData: unknown) => boolean);
-  /**
-   * Optional sort toggle in the children header (e.g. { label: "Newest first",
-   * value: "-created_at" }). When enabled, `sort: value` is merged into the
-   * children list params — and thus the query key — so on/off are separate
-   * cache entries. The list resets to page 1 when toggled. Hidden on the
-   * deleted tab (its endpoint has no sort param).
-   */
+  /** Merged into the children list params (and thus the query key); hidden on the deleted tab. */
   sortToggle?: { label: string; value: string };
 }
 
 /** Optional deleted tab configuration. */
 export interface HierarchicalManageTabsDeletedConfig<ListResponse> {
-  /** React Query key for the deleted list query */
   queryKey: readonly string[];
-  /** Fetches the deleted items list. Receives the list params (see the child `listFn`). */
+  /** Same params as the child `listFn`. */
   listFn: (params?: Partial<AdminListParams>) => Promise<ListResponse>;
-  /** If true, disable create/edit/delete in deleted view (restore-only) */
+  /** Restore-only: disables create/edit/delete in the deleted view. */
   readonly?: boolean;
 }
 
-/** Optional pagination configuration. */
 export interface HierarchicalManagePaginationConfig {
-  /** Enable pagination controls */
   enabled: boolean;
-  /** Default page size. Default: 20 */
   defaultPageSize?: number;
 }
 
-/** Optional dialog text overrides. */
 export interface HierarchicalManageDialogsConfig {
-  /** Description shown in the delete confirmation dialog */
   deleteDescription?: ReactNode;
-  /** Description shown in the restore confirmation dialog */
   restoreDescription?: ReactNode;
-  /** Label on the restore confirm button. Default: "Yes, restore" */
   restoreConfirmLabel?: ReactNode;
-  /** Label on the restore button while in-flight. Default: "Restoring…" */
   restoreLoadingLabel?: ReactNode;
-  /** Button variant for the restore confirm button. Default: "secondary" */
   restoreVariant?: ButtonVariant;
 }
 
 // Main props interface
 
-/**
- * Props for the HierarchicalManage wrapper.
- *
- * Props are grouped into `parent`, `child`, and optional `tabs` /
- * `pagination` / `dialogs` objects.
- */
 export interface HierarchicalManageProps<
   ParentDetail,
   ParentPayload,
@@ -232,28 +159,17 @@ export interface HierarchicalManageProps<
   ChildPayload,
   ChildFormProps extends HierarchicalManageBaseFormProps,
 > {
-  /** Parent section configuration */
   parent: HierarchicalManageParentConfig<ParentDetail, ParentPayload>;
-  /** Children section configuration */
   child: HierarchicalManageChildConfig<ListResponse, ChildSummary, ChildDetail, ChildPayload, ChildFormProps>;
-  /** Optional deleted tab configuration */
   tabs?: {
     deleted: HierarchicalManageTabsDeletedConfig<ListResponse>;
   };
-  /** Optional pagination configuration */
   pagination?: HierarchicalManagePaginationConfig;
-  /** Optional dialog text overrides */
   dialogs?: HierarchicalManageDialogsConfig;
   /**
-   * Resource id for localStorage persistence of the children list view
-   * (page/pageSize under `kim:listView:<storageKey>:page` when pagination is
-   * enabled, and the active/deleted tab under `:tab` whenever this key is
-   * set — even without a deleted tab, where it just re-persists `"active"`).
-   * Scope it to the page instance — typically `"<page>:<entityId>"` — so
-   * state from one entity (e.g. a referrer's family list) never leaks into
-   * another. Also renders a "Clear filters" button in the children header
-   * while the saved view is non-default. Omit to keep the view in-memory
-   * (existing behavior).
+   * localStorage persistence for the children list view. Scope it per page
+   * instance (e.g. `"<page>:<entityId>"`) so state never leaks across
+   * entities. Omit to keep the view in-memory.
    */
   storageKey?: string;
 }
@@ -298,17 +214,13 @@ export function HierarchicalManage<
   const [sortOn, setSortOn] = useState(false);
   const sortValue = !isDeletedView && sortOn && childConfig.sortToggle ? childConfig.sortToggle.value : undefined;
 
-  // Toggling the sort changes the list query key — reset to page 1 so the new
-  // ordering is visible (tab switches already reset pagination via useCrudTabs).
   const handleSortToggle = useCallback(() => {
     setSortOn((v) => !v);
     if (usePaginationControls) paginationCtrl.goToPage(1);
   }, [usePaginationControls, paginationCtrl.goToPage]);
 
   /* ── Children view persistence (opt-in via storageKey) ──── */
-  // Non-default when the saved tab is "deleted" or the saved page differs
-  // from the default — drives the "Clear filters" escape hatch. The page size
-  // is a display preference, so it never counts as a non-default view.
+  // The page size is a display preference, so it never counts as a non-default view.
   const childViewNonDefault =
     storageKey != null &&
     ((hasDeletedTab && isDeletedView) || (usePaginationControls && paginationCtrl.page !== paginationCtrl.defaultPage));
@@ -356,10 +268,6 @@ export function HierarchicalManage<
   const [showEditParent, setShowEditParent] = useState(false);
 
   /* ── Children CRUD ─────────────────────────────────────── */
-  // The sort toggle is folded into the list params (and thus the query key) so
-  // on/off are separate cache entries. The page's listFn forwards whatever is
-  // present to the endpoint — with pagination off that's just `sort`, and the
-  // endpoint applies its own page defaults.
   const childListParams = usePaginationControls
     ? sortValue
       ? { ...paginationCtrl.params, sort: sortValue }
@@ -394,10 +302,8 @@ export function HierarchicalManage<
     [listTotal, paginationCtrl.page, paginationCtrl.pageSize]
   );
 
-  // A persisted page can be stale (the list shrank since it was saved) —
-  // once the response reports its total, clamp to the last valid page.
-  // Skipped when pagination is disabled: the child list then ignores the
-  // page state entirely.
+  // A persisted page can be stale (the list shrank) — clamp once the total is known.
+  // Skipped when pagination is disabled.
   usePageClamp(usePaginationControls ? pageInfo.totalPages : 0, paginationCtrl.page, paginationCtrl.goToPage);
 
   /* ── Child form handlers ───────────────────────────────── */
@@ -415,9 +321,6 @@ export function HierarchicalManage<
 
   /* ── Child form props (built internally) ───────────────── */
   const childCreateFormProps: ChildFormProps = {
-    // "Add <entity>" (e.g. "Add Person") — same naming as the flat CRUD pages
-    // ("Add Person" / "Edit Person"); the button label stands in when the
-    // config omits entityName.
     title: childConfig.entityName ? `Add ${childConfig.entityName}` : childConfig.createButtonLabel.replace(/^\+ /, ""),
     initial: childConfig.formDefault as unknown as Record<string, unknown>,
     isEdit: false,
@@ -430,7 +333,6 @@ export function HierarchicalManage<
   const childEditFormProps: ChildFormProps =
     crud.detail != null
       ? ({
-          // "Edit <entity>" (e.g. "Edit Person") — same naming as parent form titles
           title: childConfig.entityName ? `Edit ${childConfig.entityName}` : "Edit",
           initial: crud.detail as unknown as Record<string, unknown>,
           isEdit: true,
@@ -477,8 +379,7 @@ export function HierarchicalManage<
     return <InlineSpinner />;
   }
 
-  // A failed parent fetch would otherwise render a blank parent card with
-  // no indication of why
+  // Otherwise a failed parent fetch would render a blank card with no explanation
   if (parentIsError || !parentData) {
     return (
       <div className="rounded-xl border border-gray-200 bg-white py-12 text-center shadow-sm">
@@ -586,15 +487,11 @@ export function HierarchicalManage<
 
 // Helpers
 
-/** Default normalise — identity (caller can provide normaliseUpdatePayload) */
 function defaultNormalise<T, O = unknown>(data: T, _original?: O): T {
   return data;
 }
 
-/**
- * Extract the children array from a paginated list response.
- * Handles: { people: [] }, { families: [] }, { referrers: [] }, etc.
- */
+/** Extract the children array from a list response: known child keys first, then any array field. */
 function extractChildrenArray<ListResponse>(listData: ListResponse | undefined): unknown[] {
   if (!listData) return [];
   const data = listData as Record<string, unknown>;

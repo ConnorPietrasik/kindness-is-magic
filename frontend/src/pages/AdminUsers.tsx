@@ -140,13 +140,11 @@ export default function AdminUsers() {
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminUsers");
   const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminUsers", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminUsers", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminUsers");
 
-  // Visible columns in the user's custom order (drives header + row render).
   const displayColumns = useMemo(() => orderedKeys.filter((k) => visibleColumns.includes(k)), [orderedKeys, visibleColumns]);
 
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
@@ -160,7 +158,6 @@ export default function AdminUsers() {
   const isViewNonDefault =
     view.role !== "" || view.search !== "" || view.sortField !== "" || isDeletedView || pagination.page !== pagination.defaultPage;
 
-  // Build list params from filters (no include_deleted — deleted uses separate endpoint)
   const listParams = useMemo<AdminUsersListParams>(
     () => ({
       ...pagination.params,
@@ -172,7 +169,6 @@ export default function AdminUsers() {
     [pagination.params, apiColumns, view.role, debouncedSearch, view.sortField]
   );
 
-  // CRUD manager for users
   const {
     listData,
     listLoading,
@@ -202,13 +198,8 @@ export default function AdminUsers() {
     invalidationKeys: [
       adminUsers,
       adminDeletedUsers,
-      // Create/delete changes the role-filtered user dropdowns on the
-      // family and wish pages (delivery, admin+purchaser).
       adminUsersDropdown,
-      // Delete unassigns the user's wishes and delivery families (wish
-      // lists, packing slips, delivery slips) and clears the families'
-      // delivery columns; the user's display name also shows in the wish
-      // list's Assigned-to and the families' delivery-name columns.
+      // Cascades: unassigns the user's wishes and delivery families.
       adminWishes,
       adminPackingSlips,
       adminDeliverySlips,
@@ -218,11 +209,9 @@ export default function AdminUsers() {
     entityName: "User",
   });
 
-  // Dropdown lookups (only active)
   const { referrers } = useReferrersDropdown();
   const { families } = useFamiliesDropdown();
 
-  // Reset password mutation (special — not standard CRUD)
   const resetPasswordMut = useMutation({
     mutationFn: ({ id, data }: { id: number; data: UserPasswordReset }) => adminResetUserPassword(id, data),
     onSuccess: () => {
@@ -233,7 +222,6 @@ export default function AdminUsers() {
     },
   });
 
-  // Handlers — construct typed payloads from form state
   function handleCreateUser(formData: UserFormState) {
     createMut.mutate({
       email: formData.email,
@@ -250,18 +238,13 @@ export default function AdminUsers() {
     const payload: AdminUserUpdate = {
       display_name: formData.display_name,
       role: formData.role,
-      // 0 is the backend sentinel for "set FK to NULL".
-      // AdminUserUpdate types this as number | null, so 0 is a valid number.
       referrer_id: formData.role === "referrer" ? formData.referrer_id : 0,
       family_id: formData.role === "family" ? formData.family_id : 0,
     };
-    // Call adminUpdateUser directly — useCrudManager's Payload is AdminUserCreate
-    // which doesn't match AdminUserUpdate (missing email/password). The hook
-    // still handles list invalidation and toasts via its onSuccess callback.
+    // Direct call: the CRUD manager's Payload type doesn't match AdminUserUpdate.
     updateMut.mutate({ id: editingId, data: normalizeUpdatePayload(payload, detail) as AdminUserCreate });
   }
 
-  // Reset password form state
   const [resetForm, setResetForm] = useState({ password: "", confirmPassword: "" });
   const [resetPasswordError, setResetPasswordError] = useState("");
 
@@ -289,7 +272,6 @@ export default function AdminUsers() {
 
   if (listLoading) return <PageSpinner />;
 
-  // Header cells per column key.
   const userHeaders: Record<string, React.ReactNode> = {
     email: "Email",
     display_name: "Display Name",
@@ -599,7 +581,6 @@ const defaultUserForm: UserFormState = {
   family_id: null,
 };
 
-/** Internal form state — mirrors the inputs the user fills in. */
 interface UserFormState {
   email: string;
   display_name: string;
@@ -633,8 +614,6 @@ function UserForm({ title, initial, isEdit, referrers, families, onCreate, onUpd
     family_id: initial.family_id ?? null,
   }));
 
-  // Re-populate only when the *user* being edited changes, not on every new
-  // `initial` object identity (background refetches of the same detail).
   const userId = initial?.id;
   const [loadedId, setLoadedId] = useState<number | undefined>(userId);
   useEffect(() => {
