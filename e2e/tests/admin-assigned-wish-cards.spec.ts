@@ -2,7 +2,7 @@
  * Admin Assigned Wish Cards — the admin's own printable sheet (their "My
  * Assigned Gifts"), the same cards as the purchaser's sheet.
  *
- *  - Both entry points open the page: the dashboard "Wish Cards" tile and
+ *  - Both entry points open the page: the dashboard "My Wish Cards" tile and
  *    the "Print all assigned" button on the My Assigned Gifts page.
  *  - The sheet holds one card per assigned wish, grouped by family —
  *    family-wish card first in each block, then people — the same cards as
@@ -134,7 +134,7 @@ test.describe.serial("Admin Assigned Wish Cards", () => {
        substring-matches the "Blank Wish Cards" tile's */
     await page.locator('a[data-tile-key="assigned-wish-cards"]').click();
     await expect(page).toHaveURL("/admin/assigned-wish-cards");
-    await expect(page.getByRole("heading", { name: "Wish Cards" })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("heading", { name: "My Wish Cards" })).toBeVisible({ timeout: 10_000 });
 
     /* Assigned-gifts "Print all assigned" entry point */
     await page.goto("/admin/assigned-gifts");

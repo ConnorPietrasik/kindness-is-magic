@@ -21,6 +21,7 @@ export default function AdminAssignedWishCards() {
       queryKey={adminWishCards}
       backTo={ROUTES.ADMIN_ASSIGNED_GIFTS}
       backLabel="My Assigned Gifts"
+      title="My Wish Cards"
       markPrintedFn={(ids) => adminBatchMarkPrinted({ wish_ids: ids })}
       unmarkPrintedFn={(ids) => adminBatchUnmarkPrinted({ wish_ids: ids })}
       invalidationKeys={[adminWishes]}

@@ -337,15 +337,16 @@ export default function HelpAdmin() {
                 caption="One card per assigned gift — the ID, who it is for, and exactly what to buy."
               />
               <p>
-                When you buy the gifts on this list, print your <strong>Wish Cards</strong> sheet — the <strong>Print all assigned</strong>{" "}
-                button at the top of the page, or the card on your dashboard. It has one card per gift you are assigned, grouped by family
-                in the list's default order. Print only a few instead: the row's ⋮ menu has <strong>Print wish card</strong> for a single
-                gift, and the <strong>Print wish cards</strong> button in the bulk actions bar above the list prints just the checked rows.
-                Print the sheet and attach each card to the gift you buy for it. The big number on the card is the wish's ID — the person's
-                ID plus a letter for the wish type (family wishes end in -F). The <strong>Print layout</strong> dropdown next to the Print
-                button chooses the sheet's density — full-size cards, or smaller ones that fit more per page. Check{" "}
-                <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line to every card — filled in where the
-                wish already has them, blank otherwise so you can write them in while shopping and enter them on the site later.
+                When you buy the gifts on this list, print the <strong>My Wish Cards</strong> sheet — the{" "}
+                <strong>Print all assigned</strong> button at the top of the page, or the card on your dashboard. It has one card per gift
+                you are assigned, grouped by family in the list's default order. Print only a few instead: the row's ⋮ menu has{" "}
+                <strong>Print wish card</strong> for a single gift, and the <strong>Print wish cards</strong> button in the bulk actions bar
+                above the list prints just the checked rows. Print the sheet and attach each card to the gift you buy for it. The big number
+                on the card is the wish's ID — the person's ID plus a letter for the wish type (family wishes end in -F). The{" "}
+                <strong>Print layout</strong> dropdown next to the Print button chooses the sheet's density — full-size cards, or smaller
+                ones that fit more per page. Check <strong>Include purchase info</strong> to add a purchased-where and purchaser-note line
+                to every card — filled in where the wish already has them, blank otherwise so you can write them in while shopping and enter
+                them on the site later.
               </p>
               <p>
                 <strong>Hide wish details</strong> prints the cards the other way round: each keeps its ID, the person's name and role, and

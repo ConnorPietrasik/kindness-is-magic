@@ -84,7 +84,7 @@ export const DASHBOARD_TILES: Record<string, DashboardTileDef[]> = {
       key: "assigned-wish-cards",
       route: ROUTES.ADMIN_ASSIGNED_WISH_CARDS,
       icon: "🎴",
-      label: "Wish Cards",
+      label: "My Wish Cards",
       desc: "Print wish cards for your assigned gifts",
       visible: true,
     },

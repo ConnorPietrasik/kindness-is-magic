@@ -477,7 +477,7 @@ test.describe.serial("help page screenshots", () => {
       ["admin-deadlines", "/admin/deadlines", { heading: "Event Deadlines" }],
       ["admin-wishes", "/admin/wishes", { heading: "Manage Wishes" }],
       ["admin-assigned-gifts", "/admin/assigned-gifts", { heading: "My Assigned Gifts" }],
-      ["admin-assigned-wish-cards", "/admin/assigned-wish-cards", { heading: "Wish Cards" }],
+      ["admin-assigned-wish-cards", "/admin/assigned-wish-cards", { heading: "My Wish Cards" }],
       ["admin-packing-slips", "/admin/packing-slips", { selector: ".packing-slip-card" }],
       ["admin-delivery-slips", "/admin/delivery-slips", { selector: ".delivery-slip-card" }],
       ["admin-wish-cards", "/admin/wish-cards", { heading: "Blank Wish Cards" }],

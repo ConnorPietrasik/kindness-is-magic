@@ -105,6 +105,13 @@ export interface WishCardsPageProps {
   backTo: string;
   /** Back-link label (e.g. "Assigned Gifts", "My Assigned Gifts", "Manage Wishes"). */
   backLabel: string;
+  /**
+   * Page heading — defaults to "Wish Cards". The admin's own sheet passes
+   * "My Wish Cards" because its dashboard also carries the "Blank Wish Cards"
+   * tile, and the two must not read as the same thing; a purchaser has only one
+   * wish-card sheet, so their heading needs no qualifier.
+   */
+  title?: string;
   /** Batch-mark every wish on the sheet as printed (the role's batch-mark-printed endpoint). */
   markPrintedFn: (wishIds: number[]) => Promise<unknown>;
   /** Batch-clear the printed mark for every wish on the sheet (the role's batch-unmark-printed endpoint). */
@@ -118,6 +125,7 @@ export function WishCardsPage({
   queryKey,
   backTo,
   backLabel,
+  title = "Wish Cards",
   markPrintedFn,
   unmarkPrintedFn,
   invalidationKeys,
@@ -256,7 +264,7 @@ export function WishCardsPage({
         {/* No-print toolbar */}
         <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900">Wish Cards</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-gray-900">{title}</h1>
             <p className="mt-1 text-sm text-gray-600">
               {isPreprinted
                 ? isSelected
