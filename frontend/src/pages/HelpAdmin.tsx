@@ -414,7 +414,7 @@ export default function HelpAdmin() {
                   <strong>Awaiting payment</strong>: a cash sponsorship with an open payment window.
                 </li>
                 <li>
-                  <strong>Active</strong>: the sponsorship is committed and in motion.
+                  <strong>Active</strong>: the sponsorship is committed and in motion — including a cash one still awaiting payment.
                 </li>
                 <li>
                   <strong>Fulfilled</strong>: the gifts / money have been delivered and the sponsorship is complete.
@@ -441,8 +441,13 @@ export default function HelpAdmin() {
               </p>
               <h3>Finding a sponsorship</h3>
               <p>
-                Search by donor name, donor email or family name, and use the status filter to narrow the list to active or cancelled
-                sponsorships.
+                Search by donor name, donor email or family name, and use the status filter to narrow the list to one state — active,
+                fulfilled or cancelled. The filter starts on <strong>All</strong>, which is the only view showing every sponsorship: a
+                fulfilled one is no longer counted as active.
+              </p>
+              <p>
+                Click a column heading to sort the list by it, click again to reverse the direction, and a third time to drop the sort and
+                go back to newest first. Like the filters, the sort is saved — it survives a reload.
               </p>
             </>
           ),

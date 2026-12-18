@@ -23,6 +23,10 @@
  * sponsorships cannot be cancelled, so the fixture is created once and
  * reused on every run (found by family-name search) instead of leaking one
  * orphan claim row per run.
+ *
+ * The two trailing tests cover the list's own view state — the status
+ * filter's lifecycle buckets and the Status column's sort — reading the states
+ * the six paths above leave behind rather than seeding anything of their own.
  */
 import { test, expect, request as playwrightRequest } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -593,6 +597,78 @@ test.describe.serial("Admin — Sponsorships", () => {
       // shows as #<pk> (display IDs are positions among active families)
       await page.goto(`/donor/claims/${testData.paidClaimId}`);
       await expect(page.getByRole("heading", { name: `Family #${testData.paidFamilyId}` })).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  // The two tests below read the states the earlier ones leave behind, which is
+  // why this file is serial: the run's four sponsorships end up as one restored
+  // cash claim (active), the donor's cancelled gift claim, and the two fulfilled
+  // gift claims (from the list and from the claim page).
+
+  test("the status filter partitions the lifecycle states", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+    try {
+      await page.goto("/admin/sponsorships");
+      // Every family this run created shares the prefix, so one search narrows
+      // the shared list down to exactly this run's four sponsorships.
+      await page.getByLabel("Donor name, email or family name").fill(`E2E Family ${SUFFIX}`);
+      const rows = page.getByRole("row").filter({ hasText: `E2E Family ${SUFFIX}` });
+      await expect(rows).toHaveCount(4);
+
+      const statusFilter = page.getByLabel("Sponsorship status filter");
+
+      // Fulfilled: the two gift sponsorships the earlier tests closed out
+      await statusFilter.selectOption("fulfilled");
+      await expect(rows).toHaveCount(2);
+
+      // Active no longer counts them — it means "committed and not yet done",
+      // so only the restored cash claim is left.
+      await statusFilter.selectOption("active");
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText("cash");
+
+      // Cancelled: the donor's gift claim. 2 + 1 + 1 = 4 — the three buckets
+      // partition the list with no row in two of them.
+      await statusFilter.selectOption("cancelled");
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText("gifts");
+
+      await statusFilter.selectOption("");
+      await expect(rows).toHaveCount(4);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("sorting by status orders the lifecycle states", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+    try {
+      await page.goto("/admin/sponsorships");
+      await page.getByLabel("Donor name, email or family name").fill(`E2E Family ${SUFFIX}`);
+      const rows = page.getByRole("row").filter({ hasText: `E2E Family ${SUFFIX}` });
+      await expect(rows).toHaveCount(4);
+
+      await page.getByRole("button", { name: "Sort by Status" }).click();
+      await expect(page.getByRole("button", { name: "Sort by Status, ascending" })).toBeVisible();
+      // The sort is a new query key, so the table refetches before it settles
+      await expect(rows).toHaveCount(4);
+
+      // Ascending puts the dead state last, whatever the shared list holds
+      // around it — the ranks differ, so no tie can reorder these.
+      const texts = await rows.allInnerTexts();
+      expect(texts.findIndex((text) => text.includes("Cancelled"))).toBe(3);
+
+      // Reversing puts it first
+      await page.getByRole("button", { name: "Sort by Status, ascending" }).click();
+      await expect(page.getByRole("button", { name: "Sort by Status, descending" })).toBeVisible();
+      await expect(rows).toHaveCount(4);
+
+      const reversed = await rows.allInnerTexts();
+      expect(reversed.findIndex((text) => text.includes("Cancelled"))).toBe(0);
     } finally {
       await context.close();
     }

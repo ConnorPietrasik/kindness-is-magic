@@ -25,7 +25,14 @@ from app.config import (
     ZEFFY_FORM_URL,
 )
 from app.column_filter import column_filtered_page
-from app.search_sort import CLAIM_SORT_FIELDS, build_sort_clause, escape_like, pacific_today
+from app.search_sort import (
+    CLAIM_SORT_FIELDS,
+    CLAIM_STATUS_RANKS,
+    build_sort_clause,
+    claim_lifecycle_rank,
+    escape_like,
+    pacific_today,
+)
 from app.database import get_db, is_active_claim_race
 from app.deadlines import CASH_ONLY_GIFT_BLOCKED_DETAIL, GIFT_CLAIM_BLOCKED_DETAIL, is_type_armed
 from app.display_ids import compute_display_ids
@@ -566,7 +573,7 @@ def list_claims(
 
 @claims_admin_router.get("", response_model=AdminClaimListResponse, response_model_exclude_unset=True)
 def list_admin_claims(
-    status: Literal["active", "cancelled"] | None = Query(None),
+    status: Literal["active", "fulfilled", "cancelled"] | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     columns: str | None = Query(None),
@@ -577,9 +584,15 @@ def list_admin_claims(
 ) -> dict:
     """List sponsorships (claims) for admins, newest first.
 
-    ``status`` narrows to ``active`` (not soft-deleted) or ``cancelled``
-    (soft-deleted: donor/admin cancels and lapsed payment windows); omitted
-    means all. ``search`` matches the donor's name or email, or the family
+    ``status`` narrows to one lifecycle state — ``active`` (committed and not
+    yet done, an unpaid cash sponsorship included), ``fulfilled`` (the gifts or
+    the money have arrived), or ``cancelled`` (soft-deleted: donor/admin cancels
+    and lapsed payment windows); omitted means all. The three are mutually
+    exclusive and follow the Status column's precedence, so a sponsorship
+    fulfilled and then cancelled is only a ``cancelled`` row. Note ``active`` no
+    longer means "not soft-deleted" — fulfilled rows are their own state.
+
+    ``search`` matches the donor's name or email, or the family
     name. ``sort`` orders by any field in ``CLAIM_SORT_FIELDS`` (``-`` prefix for
     descending); the default is newest first.
 
@@ -589,10 +602,8 @@ def list_admin_claims(
     after money was taken and the lookup for the restore endpoint.
     """
     query = db.query(FamilyClaim).join(User, User.id == FamilyClaim.donor_user_id).join(Family, Family.id == FamilyClaim.family_id)
-    if status == "active":
-        query = query.filter(FamilyClaim.deleted_at.is_(None))
-    elif status == "cancelled":
-        query = query.filter(FamilyClaim.deleted_at.isnot(None))
+    if status is not None:
+        query = query.filter(claim_lifecycle_rank() == CLAIM_STATUS_RANKS[status])
 
     if search is not None:
         pattern = f"%{escape_like(search)}%"

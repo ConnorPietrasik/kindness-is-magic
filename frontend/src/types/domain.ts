@@ -1265,8 +1265,17 @@ export interface AdminClaim extends FamilyClaimSummary {
 
 /** Query params for the admin sponsorships list. */
 export interface AdminClaimsListParams extends AdminListParams {
-  /** active = not soft-deleted, cancelled = soft-deleted. Omitted = all. */
-  status?: "active" | "cancelled";
+  /**
+   * Lifecycle state to narrow to; omitted (the default) means all. The three
+   * are mutually exclusive and follow the Status column's precedence, so a
+   * sponsorship fulfilled and then cancelled is only "cancelled".
+   *
+   * "active" means committed and not yet done — an unpaid cash sponsorship
+   * included, since the payment window is a refinement the Status cell renders
+   * inside active rather than a state of its own. It is no longer
+   * "not soft-deleted": fulfilled rows are their own state.
+   */
+  status?: "active" | "fulfilled" | "cancelled";
   /** Donor name, email or family name. */
   search?: string;
 }

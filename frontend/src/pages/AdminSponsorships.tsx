@@ -1,9 +1,9 @@
 /**
  * Admin — Sponsorships
  *
- * Every sponsorship (claim) — active and cancelled. The only admin surface
- * that lists sponsorships as entities: the donor list is per-donor, family
- * pages show a claim badge, and the Zeffy page only sees unpaid claims.
+ * Every sponsorship (claim) — active, fulfilled and cancelled. The only admin
+ * surface that lists sponsorships as entities: the donor list is per-donor,
+ * family pages show a claim badge, and the Zeffy page only sees unpaid claims.
  * Cancelled sponsorships (donor/admin cancels, lapsed payment windows) are
  * invisible everywhere else — GET-by-id 404s them — so this page is also
  * the audit view for cancellations after money was taken and the lookup
@@ -17,6 +17,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { ColumnHeader } from "../components/ColumnHeader";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
@@ -58,28 +59,68 @@ import { type AdminClaim, type AdminClaimsListParams, fulfillBlockedReason, isFu
 /** Default widths for fixed columns outside the toggleable registry. */
 const STATIC_COLUMN_WIDTHS = { actions: 240 };
 
-const STATUS_FILTERS: { value: "" | "active" | "cancelled"; label: string }[] = [
+// Mirrors the backend's claim lifecycle buckets, which follow the Status
+// column's precedence. "All" is the default and the only view that shows every
+// row — "active" no longer means "not cancelled", so no single option (or pair
+// of them) covers the whole table.
+const STATUS_FILTERS: { value: "" | "active" | "fulfilled" | "cancelled"; label: string }[] = [
   { value: "", label: "All" },
   { value: "active", label: "Active" },
+  { value: "fulfilled", label: "Fulfilled" },
   { value: "cancelled", label: "Cancelled" },
 ];
+
+/**
+ * Backend sort field per column key — a key absent here renders a plain-text
+ * header. Note these are not the column registry's field names: `COLUMN_FIELD_MAP`
+ * lists the fields a cell *renders* (the Status cell reads three, including the
+ * payment refinement), while the sort orders by the derived lifecycle rank.
+ */
+const COLUMN_SORT_FIELD: Record<string, string> = {
+  donor_name: "donor_display_name",
+  donor_email: "donor_email",
+  family: "family_name",
+  commitment: "commitment_type",
+  sponsorship_status: "sponsorship_status",
+};
 
 /* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
 /* ------------------------------------------------------------------ */
 
 interface AdminSponsorshipsView {
-  status: "" | "active" | "cancelled";
+  status: "" | "active" | "fulfilled" | "cancelled";
   search: string;
+  sortField: string;
 }
 
-const DEFAULT_VIEW: AdminSponsorshipsView = { status: "", search: "" };
+const DEFAULT_VIEW: AdminSponsorshipsView = { status: "", search: "", sortField: "" };
+
+// Mirrors the backend's CLAIM_SORT_FIELDS so a stored sort never reaches the API
+// with a value it would silently ignore.
+const SORT_FIELDS = [
+  "donor_display_name",
+  "donor_email",
+  "family_name",
+  "commitment_type",
+  "created_at",
+  "paid_at",
+  "deleted_at",
+  "sponsorship_status",
+  "id",
+] as const;
 
 function sanitizeView(raw: unknown): Partial<AdminSponsorshipsView> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  let sortField: string | undefined;
+  if (typeof r.sortField === "string" && r.sortField !== "") {
+    const field = r.sortField.startsWith("-") ? r.sortField.slice(1) : r.sortField;
+    if ((SORT_FIELDS as readonly string[]).includes(field)) sortField = r.sortField;
+  }
   return {
-    status: r.status === "active" || r.status === "cancelled" ? r.status : undefined,
+    status: r.status === "active" || r.status === "fulfilled" || r.status === "cancelled" ? r.status : undefined,
     search: typeof r.search === "string" ? r.search : undefined,
+    sortField,
   };
 }
 
@@ -109,12 +150,22 @@ export default function AdminSponsorships() {
 
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
 
+  // Sort: clicking a column header cycles asc → desc → clear
+  const handleSortClick = (field: string) => {
+    setView((prev) => {
+      if (prev.sortField === field) return { ...prev, sortField: `-${field}` };
+      if (prev.sortField === `-${field}`) return { ...prev, sortField: "" };
+      return { ...prev, sortField: field };
+    });
+    pagination.goToPage(1);
+  };
+
   function handleClearView() {
     setView(DEFAULT_VIEW);
     pagination.resetPage();
   }
 
-  const isViewNonDefault = view.status !== "" || view.search !== "" || pagination.page !== pagination.defaultPage;
+  const isViewNonDefault = view.status !== "" || view.search !== "" || view.sortField !== "" || pagination.page !== pagination.defaultPage;
 
   const listParams = useMemo<AdminClaimsListParams>(
     () => ({
@@ -122,8 +173,9 @@ export default function AdminSponsorships() {
       columns: apiColumns,
       status: view.status || undefined,
       search: debouncedSearch || undefined,
+      sort: view.sortField || undefined,
     }),
-    [pagination.params, apiColumns, view.status, debouncedSearch]
+    [pagination.params, apiColumns, view.status, debouncedSearch, view.sortField]
   );
 
   const { data: listData, isLoading } = useQuery({
@@ -183,14 +235,6 @@ export default function AdminSponsorships() {
   const restoreHint = (claim: AdminClaim) =>
     claim.commitment_type === "gifts" ? "Gift sponsorships cannot be restored" : "Paid sponsorships cannot be restored";
 
-  // Header cells per column key.
-  const sponsorshipHeaders: Record<string, React.ReactNode> = {
-    donor_name: "Donor",
-    donor_email: "Email",
-    family: "Family",
-    commitment: "Commitment",
-    sponsorship_status: "Status",
-  };
   const sponsorshipLabels: Record<string, string> = columnLabels(defs);
 
   return (
@@ -234,10 +278,10 @@ export default function AdminSponsorships() {
 
           {/* Info note */}
           <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800">
-            All sponsorships — active and cancelled (cancelled includes lapsed cash payment windows). Cancelled sponsorships are hidden
-            everywhere else; restoring an unpaid cash one re-opens it with a fresh payment window. Paid sponsorships cannot be cancelled or
-            restored. Mark fulfilled closes a sponsorship out: a cash one needs its payment recorded first, and fulfilling a gift one also
-            marks the family's wishes as received.
+            All sponsorships — active, fulfilled and cancelled (cancelled includes lapsed cash payment windows). Cancelled sponsorships are
+            hidden everywhere else; restoring an unpaid cash one re-opens it with a fresh payment window. Paid sponsorships cannot be
+            cancelled or restored. Mark fulfilled closes a sponsorship out: a cash one needs its payment recorded first, and fulfilling a
+            gift one also marks the family's wishes as received.
           </div>
 
           {/* Table */}
@@ -248,11 +292,26 @@ export default function AdminSponsorships() {
           ) : (
             <Table columns={[...displayColumns.map((key) => widthFor(key)), widthFor("actions")]} fit={fitColumns}>
               <TableHead>
-                {displayColumns.map((key) => (
-                  <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, sponsorshipLabels[key])}>
-                    {sponsorshipHeaders[key]}
-                  </DraggableTh>
-                ))}
+                {displayColumns.map((key) => {
+                  const sortFieldForColumn = COLUMN_SORT_FIELD[key];
+                  return (
+                    <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, sponsorshipLabels[key])}>
+                      {sortFieldForColumn ? (
+                        /* No per-column search on this page — only the sort button */
+                        <ColumnHeader
+                          label={sponsorshipLabels[key] ?? key}
+                          field={sortFieldForColumn}
+                          sortField={view.sortField}
+                          columnSearch={{}}
+                          onSort={handleSortClick}
+                          onSearchChange={() => {}}
+                        />
+                      ) : (
+                        sponsorshipLabels[key]
+                      )}
+                    </DraggableTh>
+                  );
+                })}
                 <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
                   Actions
                 </ResizeTh>

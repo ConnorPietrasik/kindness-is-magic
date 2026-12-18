@@ -309,7 +309,7 @@ export const adminZeffyUnmatchedSummary = ["adminZeffyUnmatchedSummary"] as cons
 // Admin — Sponsorships (claims: active + cancelled)
 // ---------------------------------------------------------------------------
 
-/** Admin sponsorships list (status + pagination params passed at call site) */
+/** Admin sponsorships list (filter, sort and pagination params passed at call site) */
 export const adminClaims = ["adminClaims"] as const;
 
 /**

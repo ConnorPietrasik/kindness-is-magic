@@ -505,6 +505,44 @@ FAMILY_SORT_FIELDS_DELETED: dict[str, ColumnElement] = {
     "person_count": FAMILY_PERSON_COUNT_INCL_DELETED,
 }
 
+# ---------------------------------------------------------------------------
+# Claim lifecycle (admin sponsorships)
+# ---------------------------------------------------------------------------
+
+# The sponsorship lifecycle, in ascending sort order. ``fulfilled_at`` is the
+# only boundary between active and fulfilled — an unpaid cash sponsorship is
+# active (committed and in motion, just not paid for yet); the payment window is
+# a refinement the admin list renders inside its Status cell, not a lifecycle
+# state of its own. ``deleted_at`` outranks both, so a sponsorship fulfilled and
+# then cancelled reads as cancelled.
+CLAIM_LIFECYCLE_ACTIVE = 0
+CLAIM_LIFECYCLE_FULFILLED = 1
+CLAIM_LIFECYCLE_CANCELLED = 2
+
+# ``status`` query-param value → rank. One definition drives both the status sort
+# field and the status filter, so the ordering and the filtering cannot drift.
+CLAIM_STATUS_RANKS: dict[str, int] = {
+    "active": CLAIM_LIFECYCLE_ACTIVE,
+    "fulfilled": CLAIM_LIFECYCLE_FULFILLED,
+    "cancelled": CLAIM_LIFECYCLE_CANCELLED,
+}
+
+
+def claim_lifecycle_rank() -> ColumnElement:
+    """CASE rank (0–2) for a claim's sponsorship lifecycle.
+
+    Mirrors the admin sponsorships list's Status column: cancelled (soft-deleted)
+    first, then fulfilled, then active. Distinct from
+    ``response_builders.claim_status_for``, which has no cancelled state and
+    refines active with a payment-expiry test.
+    """
+    return case(
+        (FamilyClaim.deleted_at.isnot(None), CLAIM_LIFECYCLE_CANCELLED),
+        (FamilyClaim.fulfilled_at.isnot(None), CLAIM_LIFECYCLE_FULFILLED),
+        else_=CLAIM_LIFECYCLE_ACTIVE,
+    )
+
+
 CLAIM_SORT_FIELDS: dict[str, ColumnElement] = {
     "donor_display_name": User.display_name,
     "donor_email": User.email,
@@ -513,6 +551,8 @@ CLAIM_SORT_FIELDS: dict[str, ColumnElement] = {
     "created_at": FamilyClaim.created_at,
     "paid_at": FamilyClaim.paid_at,
     "deleted_at": FamilyClaim.deleted_at,
+    # Derived lifecycle state, not a column — see claim_lifecycle_rank().
+    "sponsorship_status": claim_lifecycle_rank(),
     "id": FamilyClaim.id,
 }
 

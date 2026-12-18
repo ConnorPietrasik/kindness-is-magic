@@ -1395,6 +1395,96 @@ class TestAdminClaimsList:
         # The cancelled claim is still invisible everywhere else
         assert test_client.get(f"/api/donor/claims/{cancelled_id}").status_code == 404
 
+    def _fulfill(self, test_client: TestClient, claim_id: int) -> None:
+        """Admin fulfills a claim (logs the client in as admin)."""
+        _admin_login(test_client)
+        resp = test_client.post(f"/api/donor/claims/{claim_id}/fulfill")
+        assert resp.status_code == 200, resp.json()
+
+    def test_status_filter_buckets_the_three_lifecycle_states(self, test_client: TestClient, db: Session, admin_user):
+        """Each status value returns exactly its lifecycle bucket; no filter returns all.
+
+        The buckets are mutually exclusive and follow the Status column's
+        precedence, so they partition the table — which is what makes the
+        default (no filter) the only view that shows every row.
+        """
+        active_id, _ = self._gift_claim(test_client, db, cancel=False)
+        fulfilled_id, _ = self._gift_claim(test_client, db, cancel=False)
+        cancelled_id, _ = self._gift_claim(test_client, db, cancel=True)
+        self._fulfill(test_client, fulfilled_id)
+
+        _admin_login(test_client)
+        all_ids = {c["id"] for c in test_client.get("/api/admin/claims").json()["claims"]}
+        assert all_ids == {active_id, fulfilled_id, cancelled_id}
+
+        for state, expected in (("active", {active_id}), ("fulfilled", {fulfilled_id}), ("cancelled", {cancelled_id})):
+            body = test_client.get("/api/admin/claims", params={"status": state}).json()
+            assert {c["id"] for c in body["claims"]} == expected, state
+            assert body["total"] == 1, state
+
+    def test_unpaid_cash_claim_is_active(self, test_client: TestClient, db: Session, admin_user):
+        """An unpaid cash sponsorship is active — the payment window is not a lifecycle state."""
+        _admin_login(test_client)
+        data = _create_claimed_family(db)
+        resp = test_client.post(f"/api/families/{data['family'].id}/claim", json={"commitment_type": "cash"})
+        assert resp.status_code == 201
+        assert resp.json()["payment_status"] == "pending"
+
+        # Unpaid, exactly as the admin list's Status cell reads it
+        assert test_client.get("/api/admin/claims", params={"status": "active"}).json()["total"] == 1
+        assert test_client.get("/api/admin/claims", params={"status": "fulfilled"}).json()["total"] == 0
+
+    def test_fulfilled_then_cancelled_is_cancelled_only(self, test_client: TestClient, db: Session, admin_user):
+        """Cancellation outranks fulfillment — the row is a Cancelled row, not a Fulfilled one."""
+        claim_id, _ = self._gift_claim(test_client, db, cancel=False)
+        self._fulfill(test_client, claim_id)
+        # Gift claims carry no paid_at, so cancelling a fulfilled one is allowed
+        assert test_client.delete(f"/api/donor/claims/{claim_id}").status_code == 204
+
+        assert test_client.get("/api/admin/claims", params={"status": "cancelled"}).json()["total"] == 1
+        assert test_client.get("/api/admin/claims", params={"status": "fulfilled"}).json()["total"] == 0
+
+    def test_status_active_excludes_fulfilled(self, test_client: TestClient, db: Session, admin_user):
+        """``active`` no longer means "not soft-deleted" — fulfilled rows are their own state."""
+        active_id, _ = self._gift_claim(test_client, db, cancel=False)
+        fulfilled_id, _ = self._gift_claim(test_client, db, cancel=False)
+        self._fulfill(test_client, fulfilled_id)
+
+        _admin_login(test_client)
+        body = test_client.get("/api/admin/claims", params={"status": "active"}).json()
+        assert [c["id"] for c in body["claims"]] == [active_id]
+
+    def test_sort_sponsorship_status(self, test_client: TestClient, db: Session, admin_user):
+        """Status sorts active → fulfilled → cancelled ascending, reversed descending."""
+        from app.models import FamilyClaim
+
+        active_id, _ = self._gift_claim(test_client, db, cancel=False)
+        fulfilled_id, _ = self._gift_claim(test_client, db, cancel=False)
+        cancelled_id, _ = self._gift_claim(test_client, db, cancel=True)
+        self._fulfill(test_client, fulfilled_id)
+
+        # Equal creation instants — the lifecycle rank alone decides the order
+        for claim_id in (active_id, fulfilled_id, cancelled_id):
+            claim = db.query(FamilyClaim).filter_by(id=claim_id).first()
+            claim.created_at = datetime(2021, 6, 1, tzinfo=timezone.utc)
+        db.commit()
+
+        _admin_login(test_client)
+        asc = test_client.get("/api/admin/claims", params={"sort": "sponsorship_status"}).json()
+        assert [c["id"] for c in asc["claims"]] == [active_id, fulfilled_id, cancelled_id]
+        desc = test_client.get("/api/admin/claims", params={"sort": "-sponsorship_status"}).json()
+        assert [c["id"] for c in desc["claims"]] == [cancelled_id, fulfilled_id, active_id]
+
+    def test_sort_composes_with_status_filter(self, test_client: TestClient, db: Session, admin_user):
+        """A status filter narrows the rows; the sort still orders what is left."""
+        active_id, _ = self._gift_claim(test_client, db, cancel=False)
+        other_active_id, _ = self._gift_claim(test_client, db, cancel=False)
+
+        _admin_login(test_client)
+        body = test_client.get("/api/admin/claims", params={"status": "active", "sort": "-donor_email"}).json()
+        assert {c["id"] for c in body["claims"]} == {active_id, other_active_id}
+        assert body["total"] == 2
+
     def test_lapsed_cash_claim_visible(self, test_client: TestClient, db: Session, admin_user):
         """A cash claim soft-deleted by the expiry sweep is findable here."""
         from app.models import FamilyClaim

@@ -159,9 +159,67 @@ describe("AdminSponsorships", () => {
     await screen.findByRole("combobox", { name: "Sponsorship status filter" });
     expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
 
+    // "All" is the default and sends no status param at all — narrowing `active`
+    // makes it the only view that shows every row, so it must stay the default.
+    expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ status: undefined }));
+
     await user.selectOptions(screen.getByRole("combobox", { name: "Sponsorship status filter" }), "cancelled");
     await waitFor(() => {
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ status: "cancelled" }));
+    });
+  });
+
+  it("the Fulfilled option passes the fulfilled status param", async () => {
+    const user = userEvent.setup();
+    const listSpy = vi.spyOn(api, "adminListClaims").mockResolvedValue(emptyList);
+
+    wrap();
+    await screen.findByRole("combobox", { name: "Sponsorship status filter" });
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Sponsorship status filter" }), "fulfilled");
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ status: "fulfilled" }));
+    });
+  });
+
+  it("clicking a column header cycles sort (asc → desc → clear) and passes the sort param", async () => {
+    const user = userEvent.setup();
+    // A non-empty list: the table only renders headers when there are rows.
+    const listSpy = vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim()));
+
+    wrap();
+
+    // Each sort change is a new query key, so the refetch goes through the page
+    // spinner and the header unmounts — re-acquire it before the next click.
+    let header = await screen.findByRole("button", { name: "Sort by Donor" });
+    expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: undefined }));
+
+    await user.click(header);
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "donor_display_name" }));
+    });
+
+    header = await screen.findByRole("button", { name: "Sort by Donor, ascending" });
+    await user.click(header);
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-donor_display_name" }));
+    });
+
+    header = await screen.findByRole("button", { name: "Sort by Donor, descending" });
+    await user.click(header);
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: undefined }));
+    });
+  });
+
+  it("the Status column sorts by the derived lifecycle rank", async () => {
+    const user = userEvent.setup();
+    const listSpy = vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim()));
+
+    wrap();
+    await user.click(await screen.findByRole("button", { name: "Sort by Status" }));
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "sponsorship_status" }));
     });
   });
 
@@ -454,7 +512,10 @@ describe("AdminSponsorships — persisted view state", () => {
   it("Clear filters resets the saved view but keeps the page size", async () => {
     // total 300 at 100/page → the saved page 3 is valid (no clamp refetch mid-test)
     vi.spyOn(api, "adminListClaims").mockResolvedValue({ ...listWith(makeClaim()), total: 300 });
-    localStorage.setItem("kim:listView:adminSponsorships:filters", JSON.stringify({ status: "active", search: "old" }));
+    localStorage.setItem(
+      "kim:listView:adminSponsorships:filters",
+      JSON.stringify({ status: "active", search: "old", sortField: "-family_name" })
+    );
     localStorage.setItem("kim:listView:adminSponsorships:page", JSON.stringify({ page: 3, pageSize: 100 }));
 
     wrap();
@@ -463,8 +524,33 @@ describe("AdminSponsorships — persisted view state", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
 
-    expect(JSON.parse(localStorage.getItem("kim:listView:adminSponsorships:filters")!)).toEqual({ status: "", search: "" });
+    expect(JSON.parse(localStorage.getItem("kim:listView:adminSponsorships:filters")!)).toEqual({ status: "", search: "", sortField: "" });
     // Page back to 1, picked page size kept (a display preference, not part of the view).
     expect(JSON.parse(localStorage.getItem("kim:listView:adminSponsorships:page")!)).toEqual({ page: 1, pageSize: 100 });
+  });
+
+  it("hydrates a stored sort", async () => {
+    vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim()));
+    localStorage.setItem("kim:listView:adminSponsorships:filters", JSON.stringify({ sortField: "-family_name" }));
+
+    wrap();
+    expect(await screen.findByText("alice@example.com")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(api.adminListClaims).toHaveBeenCalledWith(expect.objectContaining({ sort: "-family_name" }));
+    });
+    expect(screen.getByRole("button", { name: "Sort by Family, descending" })).toBeInTheDocument();
+  });
+
+  it("drops a stored sort field the backend does not know", async () => {
+    const listSpy = vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim()));
+    localStorage.setItem("kim:listView:adminSponsorships:filters", JSON.stringify({ sortField: "bogus" }));
+
+    wrap();
+    expect(await screen.findByText("alice@example.com")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: undefined }));
+    });
   });
 });
