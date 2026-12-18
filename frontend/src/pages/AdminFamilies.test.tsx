@@ -976,7 +976,7 @@ describe("AdminFamilies — persisted view state", () => {
     });
   });
 
-  it("Clear filters resets the saved view", async () => {
+  it("Clear filters resets the saved view but keeps the page size", async () => {
     mockListApis();
     // 101 families at 50/page → page 2 is valid (no clamp refetch mid-test)
     vi.spyOn(api, "adminListFamilies").mockResolvedValue({ ...mockListResponse, total: 101, page: 2, page_size: 50, total_pages: 3 });
@@ -1007,10 +1007,26 @@ describe("AdminFamilies — persisted view state", () => {
       sortField: null,
       newestFirst: false,
     });
-    expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilies:page")!)).toEqual({ page: 1, pageSize: 20 });
+    // The page goes back to 1 (the result set widened); the page size is a
+    // display preference, so the picked 50 survives the reset.
+    expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilies:page")!)).toEqual({ page: 1, pageSize: 50 });
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
     });
+  });
+
+  it("does not treat a non-default page size as a non-default view", async () => {
+    mockListApis();
+    localStorage.setItem("kim:listView:adminFamilies:page", JSON.stringify({ page: 1, pageSize: 50 }));
+
+    wrap(<AdminFamilies />);
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    // Only the size differs — nothing for "Clear filters" to reset, so it
+    // stays hidden instead of sitting there as a no-op.
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
   });
 
   it("hides Clear filters while the view is at defaults", async () => {

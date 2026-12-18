@@ -188,16 +188,11 @@ export default function AdminThankYou() {
 
   function handleClearView() {
     setView(DEFAULT_VIEW);
-    pagination.reset();
+    pagination.resetPage();
   }
 
   const isViewNonDefault =
-    view.thanked !== "" ||
-    view.source !== "" ||
-    view.search !== "" ||
-    view.sortField !== "" ||
-    pagination.page !== pagination.defaultPage ||
-    pagination.pageSize !== pagination.defaultPageSize;
+    view.thanked !== "" || view.source !== "" || view.search !== "" || view.sortField !== "" || pagination.page !== pagination.defaultPage;
 
   const listParams = useMemo<AdminThankYouDonorsListParams>(
     () => ({

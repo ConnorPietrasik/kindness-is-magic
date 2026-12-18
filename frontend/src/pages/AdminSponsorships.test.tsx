@@ -307,7 +307,7 @@ describe("AdminSponsorships — persisted view state", () => {
     });
   });
 
-  it("Clear filters resets the saved view", async () => {
+  it("Clear filters resets the saved view but keeps the page size", async () => {
     // total 300 at 100/page → the saved page 3 is valid (no clamp refetch mid-test)
     vi.spyOn(api, "adminListClaims").mockResolvedValue({ ...listWith(makeClaim()), total: 300 });
     localStorage.setItem("kim:listView:adminSponsorships:filters", JSON.stringify({ status: "active", search: "old" }));
@@ -320,6 +320,7 @@ describe("AdminSponsorships — persisted view state", () => {
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
 
     expect(JSON.parse(localStorage.getItem("kim:listView:adminSponsorships:filters")!)).toEqual({ status: "", search: "" });
-    expect(JSON.parse(localStorage.getItem("kim:listView:adminSponsorships:page")!)).toEqual({ page: 1, pageSize: 50 });
+    // Page back to 1, picked page size kept (a display preference, not part of the view).
+    expect(JSON.parse(localStorage.getItem("kim:listView:adminSponsorships:page")!)).toEqual({ page: 1, pageSize: 100 });
   });
 });

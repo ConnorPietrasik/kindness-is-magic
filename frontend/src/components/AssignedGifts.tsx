@@ -526,7 +526,7 @@ export function AssignedGiftsView<
 
   function handleClearView() {
     setView(DEFAULT_VIEW);
-    pagination.reset();
+    pagination.resetPage();
   }
 
   const isViewNonDefault =
@@ -536,8 +536,7 @@ export function AssignedGiftsView<
     view.search !== "" ||
     view.sortField !== "" ||
     Object.values(view.columnSearch).some((v) => v !== "") ||
-    pagination.page !== pagination.defaultPage ||
-    pagination.pageSize !== pagination.defaultPageSize;
+    pagination.page !== pagination.defaultPage;
 
   // Column visibility + user column order (each page persists under its own
   // key). apiColumns carries the essential always-include fields (e.g. the

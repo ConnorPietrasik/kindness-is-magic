@@ -8,9 +8,10 @@
  * - Admin /admin/families: search + sort + page number + page size survive
  *   (a) the header back button from a family's people page, (b) leaving via
  *   the dashboard and returning, and (c) a reload; "Clear filters" then
- *   restores the default view. A persisted page past the last page (the list
- *   shrank since it was saved) clamps back to the last page instead of
- *   rendering an empty list.
+ *   restores the default filters/sort/page while leaving the page size
+ *   (a display preference, like the table settings) where it was. A persisted
+ *   page past the last page (the list shrank since it was saved) clamps back
+ *   to the last page instead of rendering an empty list.
  * - Donor /donor/claims: the status filter survives a round trip to a
  *   sponsorship detail via the header back link.
  *
@@ -65,11 +66,14 @@ test.describe("Admin families — persisted view state", () => {
     await newestBtn.click();
     await expect(newestBtn).toHaveAttribute("aria-pressed", "true");
 
-    // Smaller page size (persists alongside the page number)
+    // Smaller page size (persists alongside the page number — and survives
+    // "Clear filters", since it's a display preference rather than part of
+    // the saved view)
     const pageSize = page.getByLabel("Items per page");
     await pageSize.selectOption("10");
 
-    // The non-default view makes the clear affordance visible
+    // The non-default view makes the clear affordance visible (on the page
+    // number below, and on the sort — the size alone wouldn't show it)
     await expect(clearBtn).toBeVisible();
 
     // Page number: navigate to page 2 — the value persisted alongside sort
@@ -133,13 +137,13 @@ test.describe("Admin families — persisted view state", () => {
     await expect(search).toHaveValue("e2e-views-no-match");
     await expect(newestBtn).toHaveAttribute("aria-pressed", "true");
 
-    // --- Clear filters restores the default view ---
+    // --- Clear filters restores the default view (minus the page size) ---
     await clearBtn.click();
     await page.waitForLoadState("networkidle");
 
     await expect(search).toHaveValue("");
     await expect(newestBtn).toHaveAttribute("aria-pressed", "false");
-    await expect(pageSize).toHaveValue("20");
+    await expect(pageSize).toHaveValue("10");
     await expect(clearBtn).not.toBeVisible();
 
     await context.close();

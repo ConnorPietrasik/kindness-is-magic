@@ -95,15 +95,11 @@ export default function AdminInviteCodes() {
 
   function handleClearView() {
     setView(DEFAULT_VIEW);
-    pagination.reset();
+    pagination.resetPage();
   }
 
   const isViewNonDefault =
-    view.showRedeemed !== undefined ||
-    view.showExpired !== undefined ||
-    view.search !== "" ||
-    pagination.page !== pagination.defaultPage ||
-    pagination.pageSize !== pagination.defaultPageSize;
+    view.showRedeemed !== undefined || view.showExpired !== undefined || view.search !== "" || pagination.page !== pagination.defaultPage;
 
   const listParams = useMemo<InviteListParams>(
     () => ({

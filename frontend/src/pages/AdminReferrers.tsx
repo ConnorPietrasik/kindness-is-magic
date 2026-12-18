@@ -157,15 +157,10 @@ export default function AdminReferrers() {
   function handleClearView() {
     setView(DEFAULT_VIEW);
     handleTabChange("active"); // also resets pagination to page 1
-    pagination.reset(); // also resets the page size
+    pagination.resetPage();
   }
 
-  const isViewNonDefault =
-    view.approvalStatus !== "" ||
-    view.search !== "" ||
-    isDeletedView ||
-    pagination.page !== pagination.defaultPage ||
-    pagination.pageSize !== pagination.defaultPageSize;
+  const isViewNonDefault = view.approvalStatus !== "" || view.search !== "" || isDeletedView || pagination.page !== pagination.defaultPage;
 
   // Build list params (no include_deleted — deleted uses separate endpoint)
   const listParams = useMemo<AdminReferrersListParams>(

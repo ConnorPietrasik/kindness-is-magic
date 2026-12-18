@@ -373,7 +373,7 @@ export default function AdminWishes() {
 
   function handleClearView() {
     setView(DEFAULT_VIEW);
-    pagination.reset();
+    pagination.resetPage();
   }
 
   // Filters only — the admin's column sort survives; the page returns to 1
@@ -414,8 +414,7 @@ export default function AdminWishes() {
     view.sortField !== "" ||
     view.search !== "" ||
     Object.values(view.columnSearch).some((v) => v !== "") ||
-    pagination.page !== pagination.defaultPage ||
-    pagination.pageSize !== pagination.defaultPageSize;
+    pagination.page !== pagination.defaultPage;
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminWishes");

@@ -22,8 +22,10 @@ interface ClearViewButtonProps {
  * cluster, where revealing it would reshuffle (or wrap) the controls beside
  * it. Pages with a roomy header may render it directly in the header instead.
  *
- * Deliberately does NOT touch column visibility/order or table width — those
- * are separate preferences with their own reset controls.
+ * Deliberately does NOT touch column visibility/order, table width or the page
+ * size — those are display preferences with their own controls, not part of
+ * the view. "Clear filters" puts the page back on 1; the "Per page" selector
+ * keeps whatever you picked.
  */
 export function ClearViewButton({ isNonDefault, onClear }: ClearViewButtonProps) {
   if (!isNonDefault) return null;

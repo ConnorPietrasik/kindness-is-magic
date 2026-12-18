@@ -12,6 +12,13 @@
  * Persisted views should also call `usePageClamp` (below) so a stale saved
  * page can't point past the last page once the list reports its total.
  *
+ * The two halves are not equal citizens of a saved view: `page` belongs to it
+ * (clearing a filter widens the result set, so the page goes back to the
+ * default), while `pageSize` is a display preference that outlives the view —
+ * the same standing as column visibility, column order and table width, each
+ * of which has its own reset control. `resetPage()` is that "Clear filters"
+ * reset: page only.
+ *
  * @example
  * ```tsx
  * const pagination = usePagination();
@@ -70,8 +77,11 @@ export interface PaginationControls {
   goToNext: (totalPages: number) => void;
   /** Go to the previous page */
   goToPrev: () => void;
-  /** Reset to defaults */
-  reset: () => void;
+  /**
+   * Return to the default page — the "Clear filters" reset. The page size is a
+   * display preference, not part of the saved view, so it is left alone.
+   */
+  resetPage: () => void;
 }
 
 export interface UsePaginationOptions {
@@ -163,10 +173,9 @@ export function usePagination(options: UsePaginationOptions = {}): {
   const goToNext = useCallback((_totalPages: number) => setPage((p) => (p + 1 <= _totalPages ? p + 1 : p)), []);
   const goToPrev = useCallback(() => setPage((p) => Math.max(p - 1, 1)), []);
 
-  const reset = useCallback(() => {
+  const resetPage = useCallback(() => {
     setPage(defaultPage);
-    setPageSizeState(defaultPageSize);
-  }, [defaultPage, defaultPageSize]);
+  }, [defaultPage]);
 
   return {
     page,
@@ -181,7 +190,7 @@ export function usePagination(options: UsePaginationOptions = {}): {
     goToLast,
     goToNext,
     goToPrev,
-    reset,
+    resetPage,
   };
 }
 

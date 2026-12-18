@@ -153,17 +153,28 @@ describe("usePagination", () => {
     expect(result.current.page).toBe(1);
   });
 
-  it("reset returns to defaults", () => {
+  it("resetPage returns to the default page and keeps the page size", () => {
     const { result } = renderHook(() => usePagination({ defaultPage: 1, defaultPageSize: 20 }));
 
     act(() => {
       result.current.goToPage(5);
       result.current.setPageSize(50);
-      result.current.reset();
+      result.current.resetPage();
     });
 
     expect(result.current.page).toBe(1);
-    expect(result.current.pageSize).toBe(20);
+    expect(result.current.pageSize).toBe(50);
+  });
+
+  it("resetPage returns to a non-1 default page", () => {
+    const { result } = renderHook(() => usePagination({ defaultPage: 3 }));
+
+    act(() => {
+      result.current.goToPage(7);
+      result.current.resetPage();
+    });
+
+    expect(result.current.page).toBe(3);
   });
 
   /* ── pageSizeOptions ────────────────────────────────────── */
@@ -256,15 +267,16 @@ describe("usePagination", () => {
     expect(JSON.parse(localStorage.getItem(listViewKey("test", "page"))!)).toEqual({ page: 1, pageSize: 50 });
   });
 
-  it("persists reset back to defaults", () => {
+  it("persists resetPage without touching the stored page size", () => {
     const { result } = renderHook(() => usePagination({ storageKey: "test" }));
 
     act(() => {
+      result.current.setPageSize(50);
       result.current.goToPage(5);
-      result.current.reset();
+      result.current.resetPage();
     });
 
-    expect(JSON.parse(localStorage.getItem(listViewKey("test", "page"))!)).toEqual({ page: 1, pageSize: 20 });
+    expect(JSON.parse(localStorage.getItem(listViewKey("test", "page"))!)).toEqual({ page: 1, pageSize: 50 });
   });
 });
 

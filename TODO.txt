@@ -1,6 +1,5 @@
 Add the warehouse front image to the gift donor email
 
-Make "clear filters" not affect page size
 On admin manage wishes page, cash-sponsored needs to show by default. Probably a new "Unsponsored + Cash" option? The goal is to see everything that doesn't have a gift sponsored
 Make admins able to mark their own sponsorships as fulfilled / change the donor that a sponsorship is attached to
 Add sorts for sponsorship page

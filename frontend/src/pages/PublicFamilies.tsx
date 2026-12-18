@@ -204,15 +204,11 @@ export default function PublicFamilies() {
 
   function handleClearView() {
     setFilters(DEFAULT_FILTERS);
-    pagination.reset();
+    pagination.resetPage();
   }
 
   const isViewNonDefault =
-    filters.minPersonCount !== "" ||
-    filters.maxPersonCount !== "" ||
-    filters.sort !== null ||
-    pagination.page !== pagination.defaultPage ||
-    pagination.pageSize !== pagination.defaultPageSize;
+    filters.minPersonCount !== "" || filters.maxPersonCount !== "" || filters.sort !== null || pagination.page !== pagination.defaultPage;
 
   // End-of-season state drives both the banner and the ways-to-help block —
   // one condition, so the two can never disagree.

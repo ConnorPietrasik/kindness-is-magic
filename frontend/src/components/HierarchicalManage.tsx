@@ -331,17 +331,16 @@ export function HierarchicalManage<
   }, [usePaginationControls, paginationCtrl.goToPage]);
 
   /* ── Children view persistence (opt-in via storageKey) ──── */
-  // Non-default when the saved tab is "deleted" or the saved page/pageSize
-  // differs from defaults — drives the "Clear filters" escape hatch.
+  // Non-default when the saved tab is "deleted" or the saved page differs
+  // from the default — drives the "Clear filters" escape hatch. The page size
+  // is a display preference, so it never counts as a non-default view.
   const childViewNonDefault =
     storageKey != null &&
-    ((hasDeletedTab && isDeletedView) ||
-      (usePaginationControls &&
-        (paginationCtrl.page !== paginationCtrl.defaultPage || paginationCtrl.pageSize !== paginationCtrl.defaultPageSize)));
+    ((hasDeletedTab && isDeletedView) || (usePaginationControls && paginationCtrl.page !== paginationCtrl.defaultPage));
 
   function handleClearChildView() {
     if (hasDeletedTab) handleTabChange("active");
-    if (usePaginationControls) paginationCtrl.reset();
+    if (usePaginationControls) paginationCtrl.resetPage();
   }
 
   /* ── Derived CRUD config based on active tab ───────────── */

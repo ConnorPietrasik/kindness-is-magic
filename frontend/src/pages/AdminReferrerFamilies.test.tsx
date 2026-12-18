@@ -170,7 +170,7 @@ describe("AdminReferrerFamilies", () => {
       expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
     });
 
-    it("Clear filters resets the saved view", async () => {
+    it("Clear filters resets the saved view but keeps the page size", async () => {
       const user = userEvent.setup();
       vi.spyOn(api, "adminListDeletedFamilies").mockResolvedValue({ families: [], total: 0, page: 1, page_size: 50, total_pages: 0 });
       localStorage.setItem("kim:listView:adminReferrerFamilies:2:page", JSON.stringify({ page: 2, pageSize: 50 }));
@@ -182,10 +182,11 @@ describe("AdminReferrerFamilies", () => {
       await user.click(screen.getByRole("button", { name: "Clear filters" }));
 
       expect(JSON.parse(localStorage.getItem("kim:listView:adminReferrerFamilies:2:tab")!)).toBe("active");
-      expect(JSON.parse(localStorage.getItem("kim:listView:adminReferrerFamilies:2:page")!)).toEqual({ page: 1, pageSize: 20 });
+      // Page back to 1, picked page size kept (a display preference, not part of the view).
+      expect(JSON.parse(localStorage.getItem("kim:listView:adminReferrerFamilies:2:page")!)).toEqual({ page: 1, pageSize: 50 });
       expect(screen.getByRole("tab", { name: "Active" })).toHaveAttribute("aria-selected", "true");
       await waitFor(() => {
-        expect(api.adminListReferrerFamilies).toHaveBeenCalledWith(2, expect.objectContaining({ page: 1, page_size: 20 }));
+        expect(api.adminListReferrerFamilies).toHaveBeenCalledWith(2, expect.objectContaining({ page: 1, page_size: 50 }));
       });
       expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
     });

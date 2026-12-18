@@ -97,14 +97,10 @@ export default function AdminSponsorships() {
 
   function handleClearView() {
     setView(DEFAULT_VIEW);
-    pagination.reset();
+    pagination.resetPage();
   }
 
-  const isViewNonDefault =
-    view.status !== "" ||
-    view.search !== "" ||
-    pagination.page !== pagination.defaultPage ||
-    pagination.pageSize !== pagination.defaultPageSize;
+  const isViewNonDefault = view.status !== "" || view.search !== "" || pagination.page !== pagination.defaultPage;
 
   const listParams = useMemo<AdminClaimsListParams>(
     () => ({

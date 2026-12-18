@@ -101,11 +101,10 @@ export default function AdminZeffyPayments() {
 
   function handleClearView() {
     setView(DEFAULT_VIEW);
-    pagination.reset();
+    pagination.resetPage();
   }
 
-  const isViewNonDefault =
-    view.showMatched || pagination.page !== pagination.defaultPage || pagination.pageSize !== pagination.defaultPageSize;
+  const isViewNonDefault = view.showMatched || pagination.page !== pagination.defaultPage;
 
   const {
     data: listData,
