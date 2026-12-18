@@ -34,7 +34,8 @@ export default function HelpDelivery() {
               <h3>The family cards</h3>
               <p>
                 Each card shows the family's display ID, address, contact name, phone, and how many people are in the home. The display ID
-                (like 1-1) is how you match a packed bag to a family.
+                (like 1-1) is how you match a packed bag to a family. When an admin has set a delivery method, the card shows it beside the
+                display ID.
               </p>
             </>
           ),
@@ -51,14 +52,18 @@ export default function HelpDelivery() {
                 caption="Print them and clip them to your bag."
               />
               <p>
-                Each card carries the family's display ID, family name, address, contact, and phone. Print them from the{" "}
-                <strong>Print</strong> button in the top right, and clip them to the bags: the display ID on a card matches the label on the
-                bag, so a bag always goes to the right address.
+                Each card carries the family's display ID, family name, address, contact, phone, and — when an admin has set one — a Method
+                line. Print them from the <strong>Print</strong> button in the top right, and clip them to the bags: the display ID on a
+                card matches the label on the bag, so a bag always goes to the right address.
               </p>
               <h3>Day of delivery</h3>
               <ul>
                 <li>Match each bag's label to its delivery card by display ID before you leave.</li>
                 <li>Call the contact on the card to agree on a time, and check the address against the card before you knock.</li>
+                <li>
+                  A <strong>Method</strong> line on a card means the family has a handoff preference on file — pick-up or delivery, or
+                  something an admin typed. Read it before you drive out.
+                </li>
               </ul>
             </>
           ),

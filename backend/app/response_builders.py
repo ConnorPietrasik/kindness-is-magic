@@ -958,6 +958,7 @@ def build_family_detail(
     flat_display_id: bool = False,
     include_referrer_notes: bool = False,
     include_contact_email: bool = False,
+    include_delivery_method: bool = False,
     include_delivery: bool = True,
     include_claim: bool = True,
     claim_map: dict[int, FamilyClaim] | None = None,
@@ -978,6 +979,10 @@ def build_family_detail(
     user's email (admin-only send-email prefill; only the admin detail
     endpoint opts in). The ``contact_email`` key is always present in the
     result — None when not resolved or when no linked user exists.
+    Pass ``include_delivery_method=True`` to populate the family's free-text
+    delivery method (admin views only). The key is always present; it is None
+    when the caller doesn't opt in, so referrer responses that share
+    FamilyDetail never carry the value.
     Pass ``include_delivery=False`` to skip the delivery-user lookup
     (for family self-service views that don't expose delivery info).
     Pass ``include_claim=False`` to skip claim lookups.
@@ -1067,6 +1072,7 @@ def build_family_detail(
         "wish_review_requested_at": fam.wish_review_requested_at,
         "wish_rejection_reason": fam.wish_rejection_reason,
         "cash_only": fam.cash_only,
+        "delivery_method": fam.delivery_method if include_delivery_method else None,
         "claim_status": claim_status,
         "claim_commitment_type": claim_commitment_type,
         "claim_donor_name": claim_donor_name,
@@ -1190,7 +1196,9 @@ def load_family_list_context(
     )
 
 
-def build_family_list_item(fam: Family, ctx: FamilyListContext, *, display_id: str | None = None) -> dict:
+def build_family_list_item(
+    fam: Family, ctx: FamilyListContext, *, display_id: str | None = None, include_delivery_method: bool = False
+) -> dict:
     """Build a dict suitable for ``FamilyDetail`` (list views).
 
     All ``FamilyDetail`` fields are always present (matching a full
@@ -1199,6 +1207,11 @@ def build_family_list_item(fam: Family, ctx: FamilyListContext, *, display_id: s
     the same as when items were built as ``FamilyDetail`` instances directly.
     Pass ``display_id`` to override the context's computed display IDs
     (e.g. ``"DELETED"`` on the soft-deleted list).
+    Pass ``include_delivery_method=True`` to populate the family's free-text
+    delivery method — admin list views only. Unlike the other fields it has no
+    lookup behind it, so the gate is a plain flag: the key stays present and is
+    ``None`` when the caller doesn't opt in, keeping the referrer list (which
+    shares this builder) from carrying the value.
     """
     claim = ctx.claim_map.get(fam.id)
     return {
@@ -1223,6 +1236,7 @@ def build_family_list_item(fam: Family, ctx: FamilyListContext, *, display_id: s
         "wish_rejection_reason": fam.wish_rejection_reason,
         "cash_only": fam.cash_only,
         "referrer_notes": fam.referrer_notes,
+        "delivery_method": fam.delivery_method if include_delivery_method else None,
         "claim_status": claim_status_for(claim) if claim is not None else None,
         "claim_commitment_type": claim.commitment_type.value if claim is not None else None,
         "claim_donor_name": ctx.donor_map.get(claim.donor_user_id) if claim is not None else None,
@@ -1543,6 +1557,7 @@ def build_delivery_slips(db: Session, families: list[Family]) -> list[DeliverySl
             address=fam.address,
             contact_name=fam.contact_name,
             phone_number=fam.phone_number,
+            delivery_method=fam.delivery_method,
         )
         for fam in ordered_families
     ]

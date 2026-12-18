@@ -14,6 +14,7 @@ const makeSlip = (overrides: Partial<DeliverySlipItem> = {}): DeliverySlipItem =
   address: "123 Main St",
   contact_name: "Alice Johnson",
   phone_number: "555-0100",
+  delivery_method: null,
   ...overrides,
 });
 
@@ -104,6 +105,20 @@ describe("DeliverySlipsView", () => {
 
     expect(screen.getByText("The Johnsons")).toBeInTheDocument();
     expect(screen.queryByText("Phone:")).not.toBeInTheDocument();
+  });
+
+  it("renders the delivery method when set", () => {
+    renderView({ data: [makeSlip({ delivery_method: "Pick-up" })] });
+
+    expect(screen.getByText("Method:")).toBeInTheDocument();
+    expect(screen.getByText("Pick-up")).toBeInTheDocument();
+  });
+
+  it("omits the method line when delivery_method is null", () => {
+    renderView({ data: [makeSlip({ delivery_method: null })] });
+
+    expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    expect(screen.queryByText("Method:")).not.toBeInTheDocument();
   });
 
   it("shows the empty state with the provided message", () => {

@@ -182,6 +182,10 @@ export interface FamilyDetail {
    * list responses when the column is hidden, always present in detail. */
   cash_only?: boolean;
   referrer_notes: string | null;
+  /** Free-text way the family's gifts reach them ("Pick-up"/"Delivery" are the common
+   * values). Admin-set; null when unset. Omitted in column-filtered list responses
+   * when the column is hidden, and never populated on referrer responses. */
+  delivery_method?: string | null;
   /** Admin-only recipient prefill: the family contact user's email. Populated only
    * by admin endpoints (null elsewhere, incl. referrer self-service). */
   contact_email: string | null;
@@ -247,6 +251,9 @@ export interface FamilyPayload {
   referrer_notes?: string | null;
   /** Admin-only: lock the family to cash sponsorships ("already shopping"). */
   cash_only?: boolean;
+  /** Admin-only: free-text way the family's gifts reach them ("Pick-up"/"Delivery"
+   * are the common values, but any short string is accepted). */
+  delivery_method?: string | null;
 }
 
 /** Payload for family self-service update — no referrer_notes. */
@@ -1041,6 +1048,8 @@ export interface DeliverySlipItem {
   address: string;
   contact_name: string;
   phone_number: string;
+  /** Free-text handoff method ("Pick-up"/"Delivery" are the common values); null when unset. */
+  delivery_method: string | null;
 }
 
 /** Summary of a family assigned to a delivery person (returned by /api/delivery/families). */
@@ -1051,6 +1060,8 @@ export interface DeliveryFamilySummary {
   address: string;
   phone_number: string;
   contact_name: string;
+  /** Free-text handoff method ("Pick-up"/"Delivery" are the common values); null when unset. */
+  delivery_method: string | null;
   person_count: number;
 }
 

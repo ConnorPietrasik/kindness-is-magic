@@ -13,6 +13,7 @@ const ALL_COLUMNS = [
   "contact_name",
   "referrer_id",
   "delivery",
+  "delivery_method",
   "claim",
   "cash_only",
   "referrer_notes",
@@ -275,6 +276,21 @@ describe("FamilyTableRow", () => {
 
   it("shows an em dash in the referrer notes cell when there is no note", () => {
     renderRow({ visibleColumns: ["referrer_notes"] });
+
+    expect(screen.getByText("—")).toBeInTheDocument();
+  });
+
+  it("shows the delivery method text when present", () => {
+    renderRow({
+      family: makeFamily({ delivery_method: "Curbside at the church lot" }),
+      visibleColumns: ["delivery_method"],
+    });
+
+    expect(screen.getByText("Curbside at the church lot")).toBeInTheDocument();
+  });
+
+  it("shows an em dash in the delivery method cell when there is none", () => {
+    renderRow({ visibleColumns: ["delivery_method"] });
 
     expect(screen.getByText("—")).toBeInTheDocument();
   });

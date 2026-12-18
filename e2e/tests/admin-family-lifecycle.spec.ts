@@ -1,5 +1,6 @@
 /**
- * Admin Family Lifecycle — create, edit, soft-delete, deleted tab, restore, cascade-delete people, fully approve.
+ * Admin Family Lifecycle — create, edit, soft-delete, deleted tab, restore, cascade-delete people,
+ * display IDs, fully approve, bulk delivery assignment, and the delivery method.
  *
  * Self-contained: creates families via the admin UI so they are guaranteed to appear in the table.
  * Uses unique suffixes so parallel workers never collide on shared CSV data.
@@ -440,6 +441,71 @@ test.describe.serial("Admin Family Lifecycle — bulk delivery assignment", () =
     await expect(page.locator(".delivery-slip-card").filter({ hasText: BULK_FAMILY_A })).toHaveCount(0, {
       timeout: 10_000,
     });
+
+    await context.close();
+  });
+});
+
+// ── Delivery method (admin-set, free text) ─────────────────────────────────
+
+let deliveryMethodFamilyId: number | undefined;
+
+test.describe.serial("Admin Family Lifecycle — delivery method", () => {
+  test.afterAll(async ({ request }) => {
+    if (deliveryMethodFamilyId) {
+      const authed = await loginViaApi(request);
+      await deleteFamilyViaApi(authed, deliveryMethodFamilyId);
+      await authed.dispose();
+    }
+  });
+
+  test("admin sets a custom delivery method on a family and it reaches the slip", async ({ browser }) => {
+    const suffix = Math.random().toString(36).slice(2, 8);
+    const familyName = `E2E Method Family ${suffix}`;
+    // Deliberately not one of the suggested values — the field is free text.
+    const method = `Curbside ${suffix}`;
+
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    /* Create the family with a delivery method typed into the form */
+    await page.goto("/admin/families");
+    await page.getByRole("button", { name: "+ Add family" }).click();
+    await expect(page.getByLabel("Referrer")).toBeVisible({ timeout: 10_000 });
+    await page.getByLabel("Referrer").selectOption({ index: 1 });
+    await page.getByLabel("Family Name", { exact: true }).fill(familyName);
+    await page.getByLabel("Contact Name", { exact: true }).fill("Method Contact");
+    await page.getByLabel("Family Wish", { exact: true }).fill("Method wish");
+    await page.getByLabel("Address", { exact: true }).fill("none");
+    await page.getByLabel("Phone Number", { exact: true }).fill("5551234567");
+    await page.getByLabel("Delivery Method", { exact: true }).fill(method);
+    await page.getByRole("button", { name: "Create" }).click();
+
+    /* Reveal the hidden Delivery Method column and check the cell */
+    const row = await findRowInTable(page, familyName);
+    expect(row).not.toBeNull();
+    const rawId = await (row as Locator).getAttribute("data-id");
+    if (rawId) deliveryMethodFamilyId = parseInt(rawId, 10);
+
+    await page.getByRole("button", { name: "Table settings" }).click();
+    await page.getByLabel("Delivery Method", { exact: true }).check();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(page.getByRole("columnheader", { name: "Delivery Method" })).toBeVisible({ timeout: 10_000 });
+    await expect(row as Locator).toContainText(method, { timeout: 10_000 });
+
+    /* Edit it to a suggested value — the form pre-fills the current one */
+    await (row as Locator).getByRole("button", { name: "Edit" }).click();
+    const methodInput = page.getByLabel("Delivery Method", { exact: true });
+    await expect(methodInput).toHaveValue(method, { timeout: 10_000 });
+    await methodInput.fill("Delivery");
+    await page.getByRole("button", { name: "Update" }).click();
+    await expect(row as Locator).toContainText("Delivery", { timeout: 10_000 });
+
+    /* The driver sees it on the printed slip */
+    await page.goto("/admin/delivery-slips");
+    const card = page.locator(".delivery-slip-card").filter({ hasText: familyName });
+    await expect(card).toBeVisible({ timeout: 10_000 });
+    await expect(card).toContainText("Method: Delivery");
 
     await context.close();
   });

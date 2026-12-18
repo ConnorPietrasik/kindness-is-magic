@@ -24,6 +24,7 @@ export const defaultFamilyForm: FamilyFormState = {
   address: "",
   phone_number: "",
   referrer_notes: null,
+  delivery_method: null,
 };
 
 /** Shape of the form state used by FamilyForm.
@@ -41,6 +42,8 @@ export interface FamilyFormState {
   referrer_notes: string | null;
   // Admin-only cash-only lock ("already shopping")
   cash_only?: boolean;
+  // Admin-only free-text handoff method; "" from the input, null when unset
+  delivery_method?: string | null;
   // Admin-only fields (present when initial data includes them)
   referrer_id?: number | null;
   delivery_user_id?: number | null;

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { DELIVERY_METHOD_MAX_LENGTH, DELIVERY_METHOD_SUGGESTIONS } from "../lib/constants";
 import { ROUTES } from "../lib/routes";
 import { validatePhoneNumber } from "../lib/validators";
 import type { FamilyDetail, FamilyPayload } from "../types/domain";
@@ -27,6 +28,8 @@ interface FamilyFormProps {
   showReferrerNotes?: boolean;
   /** When true, show the cash-only lock checkbox (admin mode) */
   showCashOnly?: boolean;
+  /** When true, show the free-text delivery method field (admin mode) */
+  showDeliveryMethod?: boolean;
   onSubmit: (formData: FamilyPayload) => void;
   onCancel: () => void;
   loading?: boolean;
@@ -38,6 +41,7 @@ interface FamilyFormProps {
  * Admin-only features (gated by props):
  * - `referrerMap` — shows a referrer selector on both create and edit.
  * - `deliveryUserMap` — shows a delivery person selector on edit.
+ * - `showDeliveryMethod` — shows the free-text delivery method field (create and edit).
  */
 export function FamilyForm({
   title,
@@ -50,12 +54,16 @@ export function FamilyForm({
   showOptionalFields = true,
   showReferrerNotes,
   showCashOnly,
+  showDeliveryMethod,
   onSubmit,
   onCancel,
   loading,
 }: FamilyFormProps) {
   const [form, setForm] = useState<FamilyFormState>(() => ({ ...defaultFamilyForm, ...initial }));
   const [phoneError, setPhoneError] = useState<string | null>(null);
+  // The create form and an inline edit row can be open at once, so the
+  // suggestions list needs a per-instance id rather than a fixed one.
+  const deliveryMethodListId = useId();
 
   // Re-populate only when the *family* being edited changes, not on every new
   // `initial` object identity (background refetches of the same detail).
@@ -226,6 +234,30 @@ export function FamilyForm({
                 </option>
               ))}
             </FormField>
+          )}
+
+          {/* Delivery method — admin only. Free text with the two common values as
+           * suggestions, so an admin can type anything else. */}
+          {showDeliveryMethod && (
+            <div>
+              <FormField
+                label="Delivery Method"
+                fieldProps={{
+                  value: form.delivery_method || "",
+                  onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("delivery_method", e.target.value),
+                  maxLength: DELIVERY_METHOD_MAX_LENGTH,
+                  list: deliveryMethodListId,
+                  placeholder: "Pick-up or Delivery",
+                  autoComplete: "off",
+                }}
+              />
+              <datalist id={deliveryMethodListId}>
+                {DELIVERY_METHOD_SUGGESTIONS.map((method) => (
+                  <option key={method} value={method} />
+                ))}
+              </datalist>
+              <p className="mt-1 text-xs text-gray-400">How this family gets their gifts. Type your own if neither fits.</p>
+            </div>
           )}
 
           {/* Cash only — admin only */}

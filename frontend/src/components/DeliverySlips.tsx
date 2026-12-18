@@ -151,6 +151,11 @@ function DeliverySlipCard({ family }: DeliverySlipCardProps) {
         <p>
           <span className="font-semibold">Family:</span> {family.family_name}
         </p>
+        {family.delivery_method && (
+          <p>
+            <span className="font-semibold">Method:</span> {family.delivery_method}
+          </p>
+        )}
         <p>
           <span className="font-semibold">Address:</span> {family.address}
         </p>

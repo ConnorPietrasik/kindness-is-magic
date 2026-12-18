@@ -22,6 +22,7 @@ from app.models import (
     CONTACT_NAME_MAX_LENGTH,
     DeadlineMode,
     DeadlineType,
+    DELIVERY_METHOD_MAX_LENGTH,
     DISPLAY_NAME_MAX_LENGTH,
     EMAIL_IMAGE_LABEL_MAX_LENGTH,
     EmailCampaignRecipientSource,
@@ -1139,6 +1140,9 @@ class FamilyCreate(BaseModel):
     # create schema; the referrer create schema (FamilyCreateByReferrer) never
     # carries the field.
     cash_only: Optional[bool] = None
+    # Admin-write only delivery method (free text, "Pick-up"/"Delivery" being
+    # the common values) — likewise absent from FamilyCreateByReferrer.
+    delivery_method: Optional[str] = Field(None, max_length=DELIVERY_METHOD_MAX_LENGTH)
 
     @field_validator("family_name", "family_wish", "contact_name", "address", "phone_number")
     @classmethod
@@ -1151,6 +1155,17 @@ class FamilyCreate(BaseModel):
         if v is None:
             return v
         return sanitize_plain_text(v)
+
+    @field_validator("delivery_method")
+    @classmethod
+    def clean_delivery_method(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        # Whitespace-only sanitizes to "" — store NULL rather than an empty
+        # string, so "no value" has one representation (the PATCH path reaches
+        # the same place: _resolve_sentinels maps "" to _CLEAR on a nullable
+        # column).
+        return sanitize_plain_text(v) or None
 
     @field_validator("phone_number")
     @classmethod
@@ -1204,12 +1219,17 @@ class AdminFamilyUpdate(FamilyUpdate):
     blocked, donors see an "(already shopping)" marker). Admin-write only —
     deliberately NOT on the ``FamilyUpdate`` base, so referrer/family
     self-service payloads ignore it.
+
+    ``delivery_method`` is the free-text way the family's gifts reach them;
+    sending ``""`` clears it back to NULL. Admin-write only, for the same
+    reason.
     """
 
     referrer_id: clearable_fk()
     referrer_notes: clearable_text(1000)
     delivery_user_id: clearable_fk()
     cash_only: Optional[bool] = None
+    delivery_method: clearable_text(DELIVERY_METHOD_MAX_LENGTH)
 
 
 class FamilyBatchAssignDelivery(BaseModel):
@@ -1248,6 +1268,10 @@ class FamilyDetail(BaseModel):
     wish_rejection_reason: Optional[str] = None
     cash_only: bool = False
     referrer_notes: str | None = None
+    # Free-text way the family's gifts reach them ("Pick-up"/"Delivery" are
+    # the common values). Populated only by admin endpoints — null on the
+    # referrer routes, which share this schema.
+    delivery_method: str | None = None
     # Admin-only recipient prefill: the family contact user's email.
     # Populated only by admin endpoints (null elsewhere, incl. referrer
     # self-service, which shares this schema).
@@ -2130,6 +2154,9 @@ class DeliverySlipItem(BaseModel):
     address: str
     contact_name: str
     phone_number: str
+    # Free-text handoff method ("Pick-up"/"Delivery" are the common values);
+    # null when the admin hasn't set one.
+    delivery_method: str | None = None
 
 
 # ---------------------------------------------------------------------------

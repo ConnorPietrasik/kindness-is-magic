@@ -25,6 +25,7 @@ const mockFamilyDetail: FamilyDetail = {
   wish_review_requested_at: null,
   wish_rejection_reason: null,
   referrer_notes: "Called twice, prefers email",
+  delivery_method: "Pick-up",
   contact_email: null,
   claim_status: null,
   claim_commitment_type: null,
@@ -307,5 +308,82 @@ describe("FamilyForm", () => {
     await user.click(screen.getByText("Update"));
 
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ cash_only: true }));
+  });
+
+  /* ── Delivery method (admin only) ──────────────────── */
+
+  it("does not show the delivery method field by default", () => {
+    render(wrap(<FamilyForm {...defaultProps} title="Edit Family" isEdit={true} initial={mockFamilyDetail} />));
+
+    expect(screen.queryByLabelText("Delivery Method")).not.toBeInTheDocument();
+  });
+
+  it("shows the delivery method field when showDeliveryMethod is true", () => {
+    render(wrap(<FamilyForm {...defaultProps} title="Edit Family" isEdit={true} initial={mockFamilyDetail} showDeliveryMethod />));
+
+    expect(screen.getByLabelText("Delivery Method")).toBeInTheDocument();
+    expect(screen.getByText(/Type your own if neither fits/)).toBeInTheDocument();
+  });
+
+  it("offers Pick-up and Delivery as suggestions but accepts free text", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    render(
+      wrap(
+        <FamilyForm {...defaultProps} title="Edit Family" isEdit={true} initial={mockFamilyDetail} showDeliveryMethod onSubmit={onSubmit} />
+      )
+    );
+
+    const input = screen.getByLabelText("Delivery Method") as HTMLInputElement;
+    // `input.list` resolves the referenced <datalist> for us
+    const suggestionValues = input.list ? Array.from(input.list.querySelectorAll("option"), (o) => (o as HTMLOptionElement).value) : [];
+    expect(suggestionValues).toEqual(["Pick-up", "Delivery"]);
+
+    // Free text is the point — a value outside the suggestions is kept as typed
+    await user.clear(input);
+    await user.type(input, "Curbside at the church lot");
+    await user.click(screen.getByText("Update"));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ delivery_method: "Curbside at the church lot" }));
+  });
+
+  it("pre-fills the delivery method from initial data", () => {
+    render(
+      wrap(
+        <FamilyForm
+          {...defaultProps}
+          title="Edit Family"
+          isEdit={true}
+          initial={{ ...mockFamilyDetail, delivery_method: "Delivery" }}
+          showDeliveryMethod
+        />
+      )
+    );
+
+    expect(screen.getByLabelText("Delivery Method")).toHaveValue("Delivery");
+  });
+
+  it("sends an empty-string delivery method so the backend clears it", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    render(
+      wrap(
+        <FamilyForm
+          {...defaultProps}
+          title="Edit Family"
+          isEdit={true}
+          initial={{ ...mockFamilyDetail, delivery_method: "Pick-up" }}
+          showDeliveryMethod
+          onSubmit={onSubmit}
+        />
+      )
+    );
+
+    await user.clear(screen.getByLabelText("Delivery Method"));
+    await user.click(screen.getByText("Update"));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ delivery_method: "" }));
   });
 });

@@ -114,6 +114,7 @@ export function FamilyTableRow({
       </Td>
     ),
     delivery: <Td>{f.delivery_user_name || (f.delivery_user_id != null ? `ID ${f.delivery_user_id}` : "—")}</Td>,
+    delivery_method: <Td className="text-xs text-gray-500">{f.delivery_method || "—"}</Td>,
     claim: (
       <Td>
         {f.claim_status != null ? (

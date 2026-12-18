@@ -415,7 +415,7 @@ export default function AdminFamilies() {
       queryClient.invalidateQueries({ queryKey: adminFamilies });
       queryClient.invalidateQueries({ queryKey: adminDeletedFamilies });
       queryClient.invalidateQueries({ queryKey: adminDeliverySlips });
-      // The referrer-scoped families tables can show the Delivery column too.
+      // The referrer-scoped families tables can show the Delivery Person column too.
       queryClient.invalidateQueries({ queryKey: adminReferrerFamiliesAll });
       setSelectedIds(new Set());
       setBatchDeliveryOpen(false);
@@ -486,7 +486,8 @@ export default function AdminFamilies() {
       />
     ),
     referrer_id: "Referrer",
-    delivery: "Delivery",
+    delivery: "Delivery Person",
+    delivery_method: "Delivery Method",
     claim: "Sponsorship",
     cash_only: "Cash Only",
     referrer_notes: "Referrer Notes",
@@ -655,6 +656,7 @@ export default function AdminFamilies() {
                 deliveryUsersLoading={deliveryUsersLoading}
                 showReferrerNotes
                 showCashOnly
+                showDeliveryMethod
                 onSubmit={handleCreate}
                 onCancel={cancelForm}
                 loading={!!createMut?.isPending}
@@ -759,6 +761,7 @@ export default function AdminFamilies() {
                                   deliveryUsersLoading={deliveryUsersLoading}
                                   showReferrerNotes
                                   showCashOnly
+                                  showDeliveryMethod
                                   onSubmit={handleUpdate}
                                   onCancel={cancelForm}
                                   loading={!!updateMut?.isPending}

@@ -2,7 +2,7 @@
  * Admin — Delivery Slips
  *
  * Print-optimized delivery slips (display ID, where to drive, family name,
- * contact, phone) for verified families.
+ * contact, phone, delivery method) for verified families.
  *
  * URL-driven: optional `family_ids` (row-action filter, takes precedence)
  * plus a scope bar — everyone | assigned (to anyone) | assigned (to a

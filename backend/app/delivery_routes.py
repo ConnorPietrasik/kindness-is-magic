@@ -31,9 +31,9 @@ def list_families(
     """List families assigned to the current delivery person.
 
     Returns summary info: display_id, family_name, address, phone_number,
-    contact_name, person_count.  Only verified, non-deleted families are
-    included, grouped by referrer (families with no referrer first), then
-    family id — the order the delivery slips print in.
+    contact_name, delivery_method, person_count.  Only verified, non-deleted
+    families are included, grouped by referrer (families with no referrer
+    first), then family id — the order the delivery slips print in.
     """
     families = (
         db.query(Family)
@@ -62,6 +62,7 @@ def list_families(
                 "address": f.address,
                 "phone_number": f.phone_number,
                 "contact_name": f.contact_name,
+                "delivery_method": f.delivery_method,
                 "person_count": count_map.get(f.id, 0),
             }
         )

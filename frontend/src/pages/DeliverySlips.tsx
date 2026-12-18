@@ -2,7 +2,8 @@
  * Delivery — Delivery Slips
  *
  * Print-optimized delivery slips (display ID, where to drive, family name,
- * contact, phone) scoped to the delivery person's assigned families.
+ * contact, phone, delivery method) scoped to the delivery person's assigned
+ * families.
  * Reuses the `deliveryFamilies` query — no dedicated endpoint. Rendering
  * (cards, empty/error states, print styles) is shared with the admin page
  * via `DeliverySlipsView`.

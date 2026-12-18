@@ -387,6 +387,8 @@ export async function createFamilyViaApi(
     phoneNumber: string;
     address: string;
     bio?: string;
+    /** Free-text handoff method shown to the delivery person ("Pick-up"/"Delivery" are the common values). */
+    deliveryMethod?: string;
   },
 ): Promise<{ familyId: number }> {
   const resp = await request.post("/api/admin/families", {
@@ -398,6 +400,7 @@ export async function createFamilyViaApi(
       phone_number: data.phoneNumber,
       bio: data.bio,
       address: data.address,
+      delivery_method: data.deliveryMethod,
     },
   });
   if (!resp.ok()) {

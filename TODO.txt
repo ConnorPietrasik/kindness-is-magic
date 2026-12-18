@@ -1,10 +1,9 @@
 Add the warehouse front image to the gift donor email
-Refine the delivery assignment stuff - whole process, with string "Pick-up", "Delivery",  or an admin-typed string as the delivery method.
 
+Make "clear filters" not affect page size
 On admin manage wishes page, cash-sponsored needs to show by default. Probably a new "Unsponsored + Cash" option? The goal is to see everything that doesn't have a gift sponsored
 Make admins able to mark their own sponsorships as fulfilled / change the donor that a sponsorship is attached to
 Add sorts for sponsorship page
-Make "clear filters" not affect page size
 Unscope all the IDs pretty much everywhere for admins / referrers / purchasers
 Add (A/B) or (X) next to the person's ID for the admin family & people page
 Search by display_id on the admin manage wishes page
@@ -36,3 +35,4 @@ NEXT SEASON - Referrer part of ID changed to a letter instead of a number
 NEXT SEASON - Display IDs should be constant regardless of whether a referrer randomly deletes a family
 NEXT SEASON - Staff job (or better name); like admin but with less ability to accidentally break things. No wish assignment
 NEXT SEASON - "Claimable wishes" queue for fully approved + cash-only but unassigned; admins + purchasers + staff can all grab wishes from there
+NEXT SEASON - Full volunteer management

@@ -247,6 +247,14 @@ class WishApprovalStatus(str, enum.Enum):
     fully_approved = "fully_approved"
 
 
+# Column width of Family.delivery_method — the free-text handoff note. Not
+# CSV-imported, so it lives here rather than in the import-validated block
+# above (same shape as EMAIL_IMAGE_LABEL_MAX_LENGTH); the JSON API mirrors it
+# as a pydantic max_length and the frontend caps its input to match
+# (DELIVERY_METHOD_MAX_LENGTH in src/lib/constants.ts).
+DELIVERY_METHOD_MAX_LENGTH = 60
+
+
 class Family(Base):
     __tablename__ = "family"
     __table_args__ = (
@@ -286,6 +294,14 @@ class Family(Base):
     # gift claims are blocked while cash sponsorships stay open. Donors see an
     # "(already shopping)" marker. Admin-write only (AdminFamilyUpdate).
     cash_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+
+    # How this family's gifts reach them — free text, so admins can record
+    # anything ("Pick-up" and "Delivery" are the common values the UI
+    # suggests, never an enforced vocabulary). NULL means not set: whitespace-
+    # only input is stored as NULL on both the create and the clear paths.
+    # Admin-write (FamilyCreate / AdminFamilyUpdate); read by admins and
+    # delivery people only — never emitted to referrer, family, or donor views.
+    delivery_method: Mapped[str | None] = mapped_column(String(DELIVERY_METHOD_MAX_LENGTH), nullable=True, default=None)
 
     # Wish approval workflow fields
     wish_lock_level: Mapped[WishLockLevel] = mapped_column(

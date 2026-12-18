@@ -179,9 +179,13 @@ function ReferrerFamiliesPage({ refIdNum }: { refIdNum: number }) {
               updateNormaliseFn: (formData, original) => normalizeUpdatePayload(formData, original) as FamilyPayload,
               formDefault: defaultFamilyForm as unknown as FamilyPayload,
               formComponent: FamilyForm,
-              formExtra: { showReferrerNotes: true, showCashOnly: true, deliveryUserMap, deliveryUsersLoading } as Partial<
-                React.ComponentProps<typeof FamilyForm>
-              >,
+              formExtra: {
+                showReferrerNotes: true,
+                showCashOnly: true,
+                showDeliveryMethod: true,
+                deliveryUserMap,
+                deliveryUsersLoading,
+              } as Partial<React.ComponentProps<typeof FamilyForm>>,
               render: (rows, callbacks, ctx) => (
                 <FamiliesTable
                   rows={rows as FamilyDetail[]}
@@ -344,7 +348,8 @@ const familyHeaders: Record<string, React.ReactNode> = {
   bio: "Bio",
   contact_name: "Contact",
   referrer_id: "Referrer",
-  delivery: "Delivery",
+  delivery: "Delivery Person",
+  delivery_method: "Delivery Method",
   claim: "Sponsorship",
   cash_only: "Cash Only",
   referrer_notes: "Referrer Notes",

@@ -490,6 +490,7 @@ function FamilyCard(
           deliveryUsersLoading={deliveryUsersLoading}
           showReferrerNotes
           showCashOnly
+          showDeliveryMethod
           onSubmit={onSave}
           onCancel={() => onToggleEdit()}
           loading={isSaving}
@@ -506,9 +507,9 @@ function FamilyCard(
             <InfoRow
               label="Delivery Person"
               value={data.delivery_user_name || (data.delivery_user_id != null ? `ID ${data.delivery_user_id}` : null)}
-              isLast
               truncate
             />
+            <InfoRow label="Delivery Method" value={data.delivery_method} isLast truncate />
           </div>
         )
       )}

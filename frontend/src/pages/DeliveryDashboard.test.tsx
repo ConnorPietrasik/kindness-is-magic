@@ -29,6 +29,7 @@ const mockFamily: DeliveryFamilySummary = {
   address: "123 Main St",
   phone_number: "555-0100",
   contact_name: "Alice Johnson",
+  delivery_method: null,
   person_count: 3,
 };
 
@@ -70,6 +71,28 @@ describe("DeliveryDashboard", () => {
     expect(screen.getByText("The Johnsons")).toBeInTheDocument();
     expect(screen.getByText("Alice Johnson")).toBeInTheDocument();
     expect(screen.getByText("3 people")).toBeInTheDocument();
+  });
+
+  it("shows the delivery method as a labelled badge when set", async () => {
+    vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockDeliveryUser);
+    vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([{ ...mockFamily, delivery_method: "Pick-up" }]);
+
+    wrap(<DeliveryDashboard />);
+
+    expect(await screen.findByText("Method:")).toBeInTheDocument();
+    expect(screen.getByText("Pick-up")).toBeInTheDocument();
+  });
+
+  it("omits the delivery method badge when unset", async () => {
+    vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockDeliveryUser);
+    vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([mockFamily]);
+
+    wrap(<DeliveryDashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Pick-up")).not.toBeInTheDocument();
   });
 
   it("links to the delivery slips page", async () => {

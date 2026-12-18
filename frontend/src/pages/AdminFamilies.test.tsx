@@ -836,11 +836,11 @@ describe("AdminFamilies — bulk delivery assignment", () => {
 
     await user.click(rowCheckbox("The Johnsons"));
 
-    // Showing the Delivery column changes what the list asks for, not which
+    // Showing the Delivery Person column changes what the list asks for, not which
     // rows it returns — the help text sends admins here to see the result of
     // an assignment, so the selection has to survive the trip.
     await user.click(screen.getByRole("button", { name: "Table settings" }));
-    await user.click(screen.getByRole("checkbox", { name: "Delivery" }));
+    await user.click(screen.getByRole("checkbox", { name: "Delivery Person" }));
     await user.click(screen.getByRole("button", { name: "Apply" }));
 
     expect(rowCheckbox("The Johnsons")).toBeChecked();

@@ -98,7 +98,7 @@ export function normalizeKeyOrder(stored: unknown, defs: Array<{ key: string }>)
  * NULLABLE_FIELDS — fields that the backend stores as `NULL` when empty.
  * Used by `normalizePayload` (create operations) to convert `""` → `null`.
  */
-const NULLABLE_FIELDS = new Set(["bio", "note", "pickup_window", "referrer_notes", "due_date"]);
+const NULLABLE_FIELDS = new Set(["bio", "note", "pickup_window", "referrer_notes", "delivery_method", "due_date"]);
 
 /** Datetime fields that need canonical comparison in `normalizeUpdatePayload`. */
 const DATETIME_FIELDS = new Set(["pickup_window", "scheduled_for"]);
