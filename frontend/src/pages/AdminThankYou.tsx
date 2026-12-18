@@ -162,7 +162,7 @@ export default function AdminThankYou() {
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminThankYou");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminThankYou", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminThankYou", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminThankYou", STATIC_COLUMN_WIDTHS);
   const thankYouLabels = columnLabels(defs);
   const { widthClass, fitColumns } = useTableWidth("adminThankYou");
@@ -332,7 +332,9 @@ export default function AdminThankYou() {
                     </DraggableTh>
                   );
                 })}
-                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+                <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
+                  Actions
+                </ResizeTh>
               </TableHead>
               <TableBody>
                 {donors.map((donor) => {

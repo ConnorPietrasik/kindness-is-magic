@@ -89,7 +89,7 @@ export default function Home() {
       </section>
 
       {/* ── How it works ──────────────────────────────────────────── */}
-      <section id="how-it-works" className="scroll-mt-14 bg-white px-4 py-16 sm:px-6 sm:py-20">
+      <section id="how-it-works" className="scroll-mt-(--header-bar-height) bg-white px-4 py-16 sm:px-6 sm:py-20">
         <div className="mx-auto max-w-5xl">
           <Reveal>
             <h2 className="text-center text-3xl font-bold tracking-tight text-gray-900">How it works</h2>
@@ -150,7 +150,7 @@ export default function Home() {
       </section>
 
       {/* ── Founder ───────────────────────────────────────────────── */}
-      <section id="founder" className="scroll-mt-14 bg-slate-50 px-4 py-16 sm:px-6 sm:py-20">
+      <section id="founder" className="scroll-mt-(--header-bar-height) bg-slate-50 px-4 py-16 sm:px-6 sm:py-20">
         <Reveal className="mx-auto grid max-w-5xl items-center gap-10 md:grid-cols-2">
           <div>
             <h2 className="text-3xl font-bold tracking-tight text-gray-900">Meet the founder</h2>
@@ -170,7 +170,7 @@ export default function Home() {
       </section>
 
       {/* ── Mission ───────────────────────────────────────────────── */}
-      <section id="mission" className="scroll-mt-14 bg-white px-4 py-16 sm:px-6 sm:py-20">
+      <section id="mission" className="scroll-mt-(--header-bar-height) bg-white px-4 py-16 sm:px-6 sm:py-20">
         <Reveal className="mx-auto max-w-3xl text-center">
           <h2 className="text-3xl font-bold tracking-tight text-gray-900">Our mission</h2>
           <p className="mt-4 text-xl leading-relaxed text-gray-700">

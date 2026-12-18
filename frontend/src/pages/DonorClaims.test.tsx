@@ -268,9 +268,9 @@ describe("DonorClaims", () => {
 
       // jsdom drag events carry no clientX; the component treats that as
       // the left edge, so the column drops before the target.
-      fireEvent.dragStart(created, { dataTransfer: {} });
-      fireEvent.dragOver(family, { dataTransfer: {} });
-      fireEvent.drop(family, { dataTransfer: {} });
+      fireEvent.dragStart(created, { dataTransfer: { setData: () => {} } });
+      fireEvent.dragOver(family, { dataTransfer: { setData: () => {} } });
+      fireEvent.drop(family, { dataTransfer: { setData: () => {} } });
 
       expect(headerOrder()).toEqual(["Created", "Family", "Status", "Commitment", "Actions"]);
       expect(JSON.parse(localStorage.getItem("kim:columnOrder:donorClaims")!)).toEqual(["created", "family", "status", "commitment"]);

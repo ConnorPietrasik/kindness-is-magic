@@ -52,7 +52,7 @@ export function EmailUnsubscribesTab() {
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminEmailUnsubscribes");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminEmailUnsubscribes", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminEmailUnsubscribes", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminEmailUnsubscribes", STATIC_COLUMN_WIDTHS);
   const { fitColumns } = useTableWidth("adminEmailUnsubscribes");
   const unsubscribeLabels = columnLabels(defs);
@@ -130,7 +130,9 @@ export function EmailUnsubscribesTab() {
                 {unsubscribeHeaders[key]}
               </DraggableTh>
             ))}
-            <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+            <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
+              Actions
+            </ResizeTh>
           </TableHead>
           <TableBody>
             {preferences.map((pref) => {

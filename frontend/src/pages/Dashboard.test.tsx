@@ -434,12 +434,12 @@ describe("Dashboard — admin tile drag", () => {
     const wishes = await screen.findByRole("link", { name: /Manage Wishes/ });
     const users = screen.getByRole("link", { name: /Manage Users/ });
 
-    fireEvent.dragStart(wishes, { dataTransfer: {} });
+    fireEvent.dragStart(wishes, { dataTransfer: { setData: () => {} } });
 
     // Left half of "Manage Users" → the grid reflows immediately, before any
     // drop: "Manage Wishes" now sits where the release will land.
     users.getBoundingClientRect = () => rect(0, 200);
-    fireEvent.dragOver(users, { dataTransfer: {} });
+    fireEvent.dragOver(users, { dataTransfer: { setData: () => {} } });
     let labels = (await gridLabels(/Manage Wishes/))!;
     expect(labels[0]).toContain("Manage Wishes");
     expect(labels[1]).toContain("Manage Users");
@@ -447,14 +447,14 @@ describe("Dashboard — admin tile drag", () => {
     // jsdom events carry no clientX, so shifting the mocked rect left puts
     // the (0,0) pointer in the right half → "after".
     users.getBoundingClientRect = () => rect(-200, 200);
-    fireEvent.dragOver(users, { dataTransfer: {} });
+    fireEvent.dragOver(users, { dataTransfer: { setData: () => {} } });
     labels = (await gridLabels(/Manage Wishes/))!;
     expect(labels[1]).toContain("Manage Wishes");
     expect(labels[2]).toContain("Manage Referrers");
 
     // The preview is local state — nothing persists until the drop.
     expect(localStorage.getItem("kim:dashboardTileOrder:admin")).toBe(JSON.stringify(allKeys));
-    fireEvent.drop(users, { dataTransfer: {} });
+    fireEvent.drop(users, { dataTransfer: { setData: () => {} } });
 
     const expected = [...allKeys];
     expected.splice(expected.indexOf("wishes"), 1);
@@ -470,13 +470,13 @@ describe("Dashboard — admin tile drag", () => {
     const wishes = await screen.findByRole("link", { name: /Manage Wishes/ });
     const users = screen.getByRole("link", { name: /Manage Users/ });
 
-    fireEvent.dragStart(wishes, { dataTransfer: {} });
+    fireEvent.dragStart(wishes, { dataTransfer: { setData: () => {} } });
     users.getBoundingClientRect = () => rect(0, 200);
-    fireEvent.dragOver(users, { dataTransfer: {} });
+    fireEvent.dragOver(users, { dataTransfer: { setData: () => {} } });
 
     // After the reflow the cursor typically rests over the dimmed drag tile
     // itself — releasing there must commit, not cancel.
-    fireEvent.drop(wishes, { dataTransfer: {} });
+    fireEvent.drop(wishes, { dataTransfer: { setData: () => {} } });
 
     const expected = [...allKeys];
     expected.splice(expected.indexOf("wishes"), 1);
@@ -492,9 +492,9 @@ describe("Dashboard — admin tile drag", () => {
     const wishes = await screen.findByRole("link", { name: /Manage Wishes/ });
     const users = screen.getByRole("link", { name: /Manage Users/ });
 
-    fireEvent.dragStart(wishes, { dataTransfer: {} });
+    fireEvent.dragStart(wishes, { dataTransfer: { setData: () => {} } });
     users.getBoundingClientRect = () => rect(0, 200);
-    fireEvent.dragOver(users, { dataTransfer: {} });
+    fireEvent.dragOver(users, { dataTransfer: { setData: () => {} } });
     let labels = (await gridLabels(/Manage Wishes/))!;
     expect(labels[0]).toContain("Manage Wishes");
 
@@ -511,8 +511,8 @@ describe("Dashboard — admin tile drag", () => {
 
     const wishes = await screen.findByRole("link", { name: /Manage Wishes/ });
 
-    fireEvent.dragStart(wishes, { dataTransfer: {} });
-    fireEvent.drop(wishes, { dataTransfer: {} });
+    fireEvent.dragStart(wishes, { dataTransfer: { setData: () => {} } });
+    fireEvent.drop(wishes, { dataTransfer: { setData: () => {} } });
 
     // No dragover ever decided a new slot — storage still holds the default
     // order (written on mount by the persistence effect).

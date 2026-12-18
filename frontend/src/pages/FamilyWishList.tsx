@@ -235,7 +235,7 @@ export default function FamilyWishList() {
           .print-only { display: flex !important; }
           body { background: white; }
           table { border-collapse: collapse !important; }
-          th, td { border: 1px solid #d1d5db !important; padding: 0.5rem !important; }
+          th, td { border: 1px solid #d1d5db !important; padding: 0.5rem !important; box-shadow: none !important; }
         }
       `}</style>
     </div>

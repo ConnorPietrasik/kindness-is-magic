@@ -1,7 +1,8 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FitWidthProvider } from "./FitWidthProvider";
-import { Table } from "./Table";
+import { COLUMN_REORDER_MIME, DROP_INDICATORS } from "./ResizeTh";
+import { Table, Th } from "./Table";
 
 afterEach(() => {
   cleanup();
@@ -117,6 +118,24 @@ describe("Table", () => {
     expect(wrapper.className).not.toContain("mx-auto");
   });
 
+  it("pins the header row under the header bar, scoped to that row", () => {
+    const { container } = render(<Table columns={[180, 200]}>{rows}</Table>);
+
+    const wrapper = container.querySelector("div") as HTMLElement;
+    // The horizontal scroller has to survive — that is what the columns need
+    // when they exceed the container — while `overflow-y` stays out of the
+    // scroll-container set so the header can pin to the page rather than to a
+    // box that never scrolls vertically.
+    expect(wrapper.className).toContain("overflow-x-auto");
+    expect(wrapper.className).toContain("overflow-y-clip");
+    expect(wrapper.className).toContain("top-(--header-bar-height)");
+    expect(wrapper.className).toContain("[&_thead_th]:sticky");
+    // The hairline's gray must stay inline in the shadow literal: a
+    // `shadow-<color>` utility would set `--tw-shadow-color` on the cell,
+    // which DraggableTh's drop-indicator shadow resolves its color through.
+    expect(wrapper.className).not.toContain("shadow-gray");
+  });
+
   it("keeps its full width (and scrolls) when the columns don't fit", () => {
     stubWidth(300);
 
@@ -126,6 +145,33 @@ describe("Table", () => {
     expect(container.querySelector("table")?.style.width).toBe("700px");
     expect(container.querySelector("table")?.style.minWidth).toBe("700px");
     expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
+  it("a plain header cell accepts a column dropped on it as 'move to the end'", () => {
+    // The trailing Actions cell has no registry key of its own, so a column
+    // drag landing on it is the only way to say "put it last".
+    const onDropToEnd = vi.fn();
+    const { container } = render(
+      <table>
+        <thead>
+          <tr>
+            <Th onDropToEnd={onDropToEnd}>Actions</Th>
+            <Th>Not a drop target</Th>
+          </tr>
+        </thead>
+      </table>
+    );
+    const cell = container.querySelector("th") as HTMLElement;
+    const plain = container.querySelectorAll("th")[1] as HTMLElement;
+    const drag = { types: [COLUMN_REORDER_MIME], getData: () => "name", setData: () => {} };
+
+    fireEvent.dragOver(cell, { dataTransfer: drag });
+    fireEvent.dragOver(plain, { dataTransfer: drag });
+    expect(cell.className).toContain(DROP_INDICATORS.before);
+    expect(plain.className).not.toContain(DROP_INDICATORS.before);
+
+    fireEvent.drop(cell, { dataTransfer: drag });
+    expect(onDropToEnd).toHaveBeenCalledWith(["name"]);
   });
 
   describe("fit width reporting (FitWidthProvider)", () => {

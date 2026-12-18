@@ -131,7 +131,7 @@ function ReferrerFamiliesPage({ refIdNum }: { refIdNum: number }) {
   // families column set (separate from the main families page's; an admin
   // may use the two tables for different purposes).
   const { visibleColumns, apiColumns } = useColumnVisibility("adminReferrerFamilies");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminReferrerFamilies", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminReferrerFamilies", visibleColumns);
   const { widthClass } = useTableWidth("adminReferrerFamilies");
 
   // Visible columns in the user's custom order (drives header + row render).
@@ -190,6 +190,7 @@ function ReferrerFamiliesPage({ refIdNum }: { refIdNum: number }) {
                   displayColumns={displayColumns}
                   onReorder={reorder}
                   onMoveBy={moveBy}
+                  onDropToEnd={moveToEnd}
                   onResetLock={onResetLock}
                   onFullyApprove={onFullyApprove}
                   onSendEmail={(id) => {
@@ -362,6 +363,7 @@ function FamiliesTable({
   displayColumns,
   onReorder,
   onMoveBy,
+  onDropToEnd,
   onResetLock,
   onFullyApprove,
   onSendEmail,
@@ -373,6 +375,7 @@ function FamiliesTable({
   displayColumns: string[];
   onReorder: (dragged: string[], targetKey: string, position: "before" | "after") => void;
   onMoveBy: (unit: string[], delta: -1 | 1) => void;
+  onDropToEnd: (dragged: string[]) => void;
   onResetLock: (id: number, familyName: string) => void;
   onFullyApprove: (id: number, familyName: string) => void;
   onSendEmail: (id: number) => void;
@@ -401,7 +404,9 @@ function FamiliesTable({
             {familyHeaders[key]}
           </DraggableTh>
         ))}
-        <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+        <ResizeTh onDropToEnd={onDropToEnd} {...resizeProps("actions", "Actions")}>
+          Actions
+        </ResizeTh>
       </TableHead>
       <TableBody>
         {rows.map((f) => (

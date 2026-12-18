@@ -84,7 +84,7 @@ export default function AdminInviteCodes() {
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminInvites");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminInvites", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminInvites", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminInvites", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminInvites");
 
@@ -279,7 +279,9 @@ export default function AdminInviteCodes() {
                     {inviteHeaders[key]}
                   </DraggableTh>
                 ))}
-                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+                <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
+                  Actions
+                </ResizeTh>
               </TableHead>
               <TableBody>
                 {invites.map((invite) => {

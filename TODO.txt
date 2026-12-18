@@ -7,7 +7,6 @@ Add sorts for sponsorship page
 Make "clear filters" not affect page size
 Unscope all the IDs pretty much everywhere for admins / referrers / purchasers
 Add (A/B) or (X) next to the person's ID for the admin family & people page
-Keep column headers on the screen for admin pages when you scroll down a huge list
 Search by display_id on the admin manage wishes page
 Automatic delivery grouping suggestions based on area? Maybe a full efficient route?
 Add a "do you want to reassign to yourself?" popup when marking something purchased

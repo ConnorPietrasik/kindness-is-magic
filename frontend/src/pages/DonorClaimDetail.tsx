@@ -212,7 +212,7 @@ function WishTable({
   people: { given_name: string; role: PersonRole; age: number; note: string | null; wishes: DonorWishSummary[] }[];
   columnOrder: UseColumnOrderResult;
 }) {
-  const { orderedKeys, reorder, moveBy } = columnOrder;
+  const { orderedKeys, reorder, moveToEnd, moveBy } = columnOrder;
 
   const unitFor = (key: string) => (key === "practical_wish" || key === "fun_wish" ? WISH_UNIT : [key]);
 
@@ -232,7 +232,7 @@ function WishTable({
             {wishHeaders[key]}
           </DraggableTh>
         ))}
-        {hasNotes(people) && <Th>Note</Th>}
+        {hasNotes(people) && <Th onDropToEnd={moveToEnd}>Note</Th>}
       </TableHead>
       <TableBody>
         {people.map((person, idx) => {

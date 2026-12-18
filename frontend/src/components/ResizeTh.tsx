@@ -6,10 +6,108 @@
  *
  * The drag state and splitter markup are shared with DraggableTh through
  * `useResizeDrag` and `ResizeHandle`, so both header kinds behave identically.
+ * This module is also where the reorder gesture's shared vocabulary lives
+ * (`COLUMN_REORDER_MIME`, `DROP_INDICATORS`, `DRAG_END_EVENT`,
+ * `useTrailingDrop`) — DraggableTh and Table's `Th` import from here, so the
+ * dependency only runs one way.
  */
 
-import { type KeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { COLUMN_WIDTH_STEP, type ResizeProps } from "../hooks/useColumnWidths";
+
+/**
+ * MIME type a column-reorder drag stamps itself with on dragstart.
+ *
+ * `DataTransfer.types` is readable during `dragover` (the data isn't), which is
+ * how a header outside the reorder registry — the trailing Actions column — can
+ * tell a column drag is in flight without reaching into DraggableTh's module
+ * state for the active unit.
+ */
+export const COLUMN_REORDER_MIME = "application/x-kim-column-reorder";
+
+/** The violet insertion-point edge a drop target paints — `before`/`after` are the two edges a registry column uses. */
+export const DROP_INDICATORS = {
+  before: "!bg-violet-50/60 !shadow-[inset_3px_0_0_0_#8b5cf6]",
+  after: "!bg-violet-50/60 !shadow-[inset_-3px_0_0_0_#8b5cf6]",
+} as const;
+
+/**
+ * Broadcast on `window` when a reorder gesture finishes — dropped, cancelled,
+ * or landed outside every header. `DraggableTh` fires it from both its drop and
+ * its `dragend`, so it stands in for the `dragend` event, which never reaches a
+ * cell that isn't the drag's source.
+ */
+export const DRAG_END_EVENT = "kim:column-drag-end";
+
+/**
+ * Drop-target behaviour for a header cell that is not itself a registry column
+ * — a fixed trailing column (Actions, or the wish table's Note) that has no key
+ * of its own to reorder against. A column-reorder drag landing here means "put
+ * it last": without this the header is a dead zone, the indicator vanishes as
+ * the drag crosses onto it, and the drop silently does nothing.
+ *
+ * Spread `thProps` onto the cell and read `dropActive` for the indicator. With
+ * no `onDropToEnd` the props come back empty and the cell behaves exactly as
+ * before.
+ */
+export function useTrailingDrop(onDropToEnd?: (dragged: string[]) => void) {
+  const [dropActive, setDropActive] = useState(false);
+  const isDropTarget = onDropToEnd != null;
+
+  // A gesture that ends without dropping here — Esc, or a release over some
+  // other header — delivers neither a drop nor (necessarily) a dragleave, so
+  // the source's broadcast is what retires the indicator.
+  useEffect(() => {
+    if (!isDropTarget) return;
+    const clear = () => setDropActive(false);
+    window.addEventListener(DRAG_END_EVENT, clear);
+    return () => window.removeEventListener(DRAG_END_EVENT, clear);
+  }, [isDropTarget]);
+
+  const isColumnDrag = (e: DragEvent<HTMLTableCellElement>) =>
+    isDropTarget && Array.from(e.dataTransfer?.types ?? []).includes(COLUMN_REORDER_MIME);
+
+  function handleDragOver(e: DragEvent<HTMLTableCellElement>) {
+    if (!isColumnDrag(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    setDropActive(true);
+  }
+
+  function handleDragLeave(e: DragEvent<HTMLTableCellElement>) {
+    // dragleave also fires when moving onto a child of the cell (the splitter,
+    // the row's action menu), so only clear once the pointer has left for good.
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDropActive(false);
+  }
+
+  function handleDrop(e: DragEvent<HTMLTableCellElement>) {
+    if (!isColumnDrag(e)) return;
+    e.preventDefault();
+    // `types` named the MIME but the payload can still read back empty. A bare
+    // split would yield [""], and appending that to the stored order would
+    // poison it (and trip `isDefaultOrder`) with nothing on screen to explain
+    // why — hence the filter, not just the length check below.
+    const dragged = (e.dataTransfer?.getData(COLUMN_REORDER_MIME) ?? "").split(",").filter(Boolean);
+    setDropActive(false);
+    if (dragged.length > 0) onDropToEnd?.(dragged);
+  }
+
+  const thProps: Pick<ComponentProps<"th">, "onDragOver" | "onDragLeave" | "onDrop"> = onDropToEnd
+    ? { onDragOver: handleDragOver, onDragLeave: handleDragLeave, onDrop: handleDrop }
+    : {};
+
+  return { dropActive, thProps };
+}
 
 interface ResizeDragOptions {
   resizeKey?: string;
@@ -176,6 +274,11 @@ export function ResizeHandle({ resizeKey, resizeLabel, resizing, handlers, onDou
 interface ResizeThProps extends ResizeProps {
   children?: ReactNode;
   colSpan?: number;
+  /**
+   * Makes this cell a drop target for a column-reorder drag: dropping on it
+   * moves the dragged column to the end of the order. See `useTrailingDrop`.
+   */
+  onDropToEnd?: (dragged: string[]) => void;
 }
 
 /**
@@ -192,10 +295,12 @@ export function ResizeTh({
   onResizeCommit,
   children,
   colSpan,
+  onDropToEnd,
 }: ResizeThProps) {
   const { resizing, resizeHandlers } = useResizeDrag({ resizeKey, resizeWidth, onResize, onResizeCommit });
   // Same focus ring as DraggableTh, so the header row reads consistently.
   const [selected, setSelected] = useState(false);
+  const { dropActive, thProps } = useTrailingDrop(onDropToEnd);
 
   function handleKeyDown(e: KeyboardEvent<HTMLTableCellElement>) {
     // Only react when the header cell itself is focused, not inside it.
@@ -209,6 +314,7 @@ export function ResizeTh({
   return (
     <th
       {...(colSpan !== undefined && { colSpan })}
+      {...thProps}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onFocus={() => setSelected(true)}
@@ -216,7 +322,7 @@ export function ResizeTh({
       title="Alt+arrows to resize"
       className={`relative select-none px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 focus:outline-none ${
         selected ? "ring-2 ring-inset ring-btn-start/50" : ""
-      }`}
+      } ${dropActive ? DROP_INDICATORS.before : ""}`}
     >
       {children}
       <ResizeHandle

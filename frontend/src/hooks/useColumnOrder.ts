@@ -13,6 +13,14 @@ export interface UseColumnOrderResult {
   /** Move a drag unit so it sits immediately before/after the target key. */
   reorder: (dragged: string[], targetKey: string, position: "before" | "after") => void;
   /**
+   * Move a drag unit to the end of the order — what dropping a column on the
+   * fixed trailing column (Actions) means. A no-op when the unit is already
+   * last. When `visibleKeys` was provided, the unit lands after the last
+   * *visible* column, so hidden columns are never reshuffled behind it for a
+   * move with no visible effect.
+   */
+  moveToEnd: (dragged: string[]) => void;
+  /**
    * Shift a unit one step left (-1) or right (+1) — keyboard reorder.
    * When `visibleKeys` was provided, steps one *visible* column at a time
    * (hidden columns are skipped), matching what the user sees.
@@ -113,6 +121,19 @@ export function useColumnOrder(resourceKey: string, visibleKeys?: string[]): Use
     if (next) setOrderedKeys(next);
   };
 
+  const moveToEnd = (dragged: string[]) => {
+    // Reusing `reorder` against the last visible key: dropping the unit "after"
+    // it is the same move, and `reorderKeys` already returns null when the
+    // target is part of the dragged unit (i.e. already last), so this is a true
+    // no-op there. Targeting the last *stored* key instead would land the unit
+    // behind trailing hidden columns — a stored-order change with no visible
+    // effect that flips `isDefaultOrder` and lights up "Reset order" for
+    // nothing (the adminWishes registry ends with hidden-by-default columns).
+    const keys = visibleKeys ? orderedKeys.filter((k) => visibleKeys.includes(k)) : orderedKeys;
+    const last = keys[keys.length - 1];
+    if (last !== undefined) reorder(dragged, last, "after");
+  };
+
   const moveBy = (unit: string[], delta: -1 | 1) => {
     if (visibleKeys) {
       // One press = one visible column: move the unit immediately
@@ -143,5 +164,5 @@ export function useColumnOrder(resourceKey: string, visibleKeys?: string[]): Use
 
   const isDefaultOrder = defs.length === orderedKeys.length && defs.every((d, i) => d.key === orderedKeys[i]);
 
-  return { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder, defs };
+  return { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder, defs };
 }

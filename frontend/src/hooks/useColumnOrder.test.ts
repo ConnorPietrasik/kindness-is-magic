@@ -111,6 +111,67 @@ describe("useColumnOrder", () => {
     expect(result.current.orderedKeys).toEqual(["name", "age", "practical_wish", "fun_wish"]);
   });
 
+  it("moveToEnd appends a unit to the end of the order", () => {
+    const { result } = renderHook(() => useColumnOrder("adminReferrers"));
+
+    act(() => {
+      result.current.moveToEnd(["name"]);
+    });
+
+    expect(result.current.orderedKeys[result.current.orderedKeys.length - 1]).toBe("name");
+    expect(result.current.orderedKeys).toHaveLength(DEFAULT_REFERRER_ORDER.length);
+  });
+
+  it("moveToEnd is a no-op when the unit is already last", () => {
+    const { result } = renderHook(() => useColumnOrder("donorClaimWishes"));
+
+    act(() => {
+      result.current.moveToEnd(["fun_wish"]);
+    });
+
+    expect(result.current.orderedKeys).toEqual(["name", "age", "practical_wish", "fun_wish"]);
+  });
+
+  it("moveToEnd lands after the last visible column, not behind trailing hidden ones", () => {
+    // Hidden columns sit both between the visible ones ("color") and after
+    // them (adminWishes' registry ends with hidden-by-default columns); the
+    // unit must land right after the last visible column — visibly last,
+    // without disturbing the stored positions around it.
+    const { result } = renderHook(() => useColumnOrder("adminWishes", WISHES_VISIBLE));
+
+    act(() => {
+      result.current.moveToEnd(["size"]);
+    });
+
+    expect(result.current.orderedKeys.filter((k) => WISHES_VISIBLE.includes(k))).toEqual([
+      "display_id",
+      "person_given_name",
+      "family_name",
+      "type",
+      "description",
+      "assigned_to",
+      "purchased_at",
+      "size",
+    ]);
+    expect(result.current.orderedKeys[result.current.orderedKeys.indexOf("purchased_at") + 1]).toBe("size");
+  });
+
+  it("moveToEnd is a true no-op for the last visible column when hidden columns trail it", () => {
+    // Targeting the last *stored* key would reshuffle the trailing hidden
+    // columns behind the unit — a stored-order change with no visible effect
+    // that trips `isDefaultOrder` and shows "Reset order" for nothing.
+    const { result } = renderHook(() => useColumnOrder("adminWishes", WISHES_VISIBLE));
+    const before = result.current.orderedKeys;
+    expect(result.current.isDefaultOrder).toBe(true);
+
+    act(() => {
+      result.current.moveToEnd(["purchased_at"]);
+    });
+
+    expect(result.current.orderedKeys).toEqual(before);
+    expect(result.current.isDefaultOrder).toBe(true);
+  });
+
   it("moveBy shifts a unit one step and clamps at the edges", () => {
     const { result } = renderHook(() => useColumnOrder("donorClaims"));
 

@@ -59,8 +59,8 @@ describe("DraggableTh", () => {
     const beta = screen.getByRole("columnheader", { name: "Beta" });
     beta.getBoundingClientRect = () => rect(0, 200);
 
-    fireEvent.dragStart(alpha, { dataTransfer: {} });
-    fireEvent.drop(beta, { dataTransfer: {} });
+    fireEvent.dragStart(alpha, { dataTransfer: { setData: () => {} } });
+    fireEvent.drop(beta, { dataTransfer: { setData: () => {} } });
 
     expect(onReorder).toHaveBeenCalledTimes(1);
     expect(onReorder).toHaveBeenCalledWith(["alpha"], "beta", "before");
@@ -72,8 +72,8 @@ describe("DraggableTh", () => {
     const beta = screen.getByRole("columnheader", { name: "Beta" });
     beta.getBoundingClientRect = () => rect(-200, 200);
 
-    fireEvent.dragStart(alpha, { dataTransfer: {} });
-    fireEvent.drop(beta, { dataTransfer: {} });
+    fireEvent.dragStart(alpha, { dataTransfer: { setData: () => {} } });
+    fireEvent.drop(beta, { dataTransfer: { setData: () => {} } });
 
     expect(onReorder).toHaveBeenCalledWith(["alpha"], "beta", "after");
   });
@@ -84,13 +84,13 @@ describe("DraggableTh", () => {
     const beta = screen.getByRole("columnheader", { name: "Beta" });
     beta.getBoundingClientRect = () => rect(0, 200);
 
-    fireEvent.dragStart(alpha, { dataTransfer: {} });
+    fireEvent.dragStart(alpha, { dataTransfer: { setData: () => {} } });
     expect(beta.className).not.toContain("bg-violet-50/60");
 
-    fireEvent.dragOver(beta, { dataTransfer: {} });
+    fireEvent.dragOver(beta, { dataTransfer: { setData: () => {} } });
     expect(beta.className).toContain("bg-violet-50/60");
 
-    fireEvent.drop(beta, { dataTransfer: {} });
+    fireEvent.drop(beta, { dataTransfer: { setData: () => {} } });
     expect(beta.className).not.toContain("bg-violet-50/60");
   });
 
@@ -116,12 +116,12 @@ describe("DraggableTh", () => {
     const beta = screen.getByRole("columnheader", { name: "Beta" });
     const gamma = screen.getByRole("columnheader", { name: "Gamma" });
 
-    fireEvent.dragStart(alpha, { dataTransfer: {} });
-    fireEvent.dragOver(beta, { dataTransfer: {} });
+    fireEvent.dragStart(alpha, { dataTransfer: { setData: () => {} } });
+    fireEvent.dragOver(beta, { dataTransfer: { setData: () => {} } });
     expect(beta.className).toContain("bg-violet-50/60");
 
     // Moving on: the previous column stops showing the indicator
-    fireEvent.dragOver(gamma, { dataTransfer: {} });
+    fireEvent.dragOver(gamma, { dataTransfer: { setData: () => {} } });
     expect(gamma.className).toContain("bg-violet-50/60");
     expect(beta.className).not.toContain("bg-violet-50/60");
     expect(alpha.className).not.toContain("bg-violet-50/60");
@@ -137,18 +137,18 @@ describe("DraggableTh", () => {
     const beta = screen.getByRole("columnheader", { name: "Beta" });
     beta.getBoundingClientRect = () => rect(0, 200);
 
-    fireEvent.dragStart(alpha, { dataTransfer: {} });
-    fireEvent.dragOver(beta, { dataTransfer: {} });
+    fireEvent.dragStart(alpha, { dataTransfer: { setData: () => {} } });
+    fireEvent.dragOver(beta, { dataTransfer: { setData: () => {} } });
     expect(beta.className).toContain("bg-violet-50/60");
 
     // Hovering the dragged column's own header again: the indicator follows
     // the cursor even though a drop there would be a no-op
-    fireEvent.dragOver(alpha, { dataTransfer: {} });
+    fireEvent.dragOver(alpha, { dataTransfer: { setData: () => {} } });
     expect(alpha.className).toContain("bg-violet-50/60");
     expect(beta.className).not.toContain("bg-violet-50/60");
 
     // Dropping on the source column still does nothing
-    fireEvent.drop(alpha, { dataTransfer: {} });
+    fireEvent.drop(alpha, { dataTransfer: { setData: () => {} } });
   });
 
   it("hides the indicator when the cursor leaves the header", () => {
@@ -158,7 +158,7 @@ describe("DraggableTh", () => {
     // Beta spans x 0–200
     beta.getBoundingClientRect = () => rect(0, 200);
 
-    fireEvent.dragStart(alpha, { dataTransfer: {} });
+    fireEvent.dragStart(alpha, { dataTransfer: { setData: () => {} } });
     fireEvent.dragOver(beta, { clientX: 50 });
     expect(beta.className).toContain("bg-violet-50/60");
 
@@ -191,8 +191,8 @@ describe("DraggableTh", () => {
     const one = screen.getByRole("columnheader", { name: "Pair One" });
     const two = screen.getByRole("columnheader", { name: "Pair Two" });
 
-    fireEvent.dragStart(one, { dataTransfer: {} });
-    fireEvent.drop(two, { dataTransfer: {} });
+    fireEvent.dragStart(one, { dataTransfer: { setData: () => {} } });
+    fireEvent.drop(two, { dataTransfer: { setData: () => {} } });
 
     expect(onReorder).not.toHaveBeenCalled();
   });
@@ -216,8 +216,8 @@ describe("DraggableTh", () => {
     const input = screen.getByLabelText("filter");
     const beta = screen.getByRole("columnheader", { name: "Beta" });
 
-    fireEvent.dragStart(input, { dataTransfer: {} });
-    fireEvent.drop(beta, { dataTransfer: {} });
+    fireEvent.dragStart(input, { dataTransfer: { setData: () => {} } });
+    fireEvent.drop(beta, { dataTransfer: { setData: () => {} } });
 
     expect(onReorder).not.toHaveBeenCalled();
   });
@@ -589,9 +589,9 @@ describe("DraggableTh", () => {
       const beta = screen.getByRole("columnheader", { name: "Beta" });
 
       // A drag starting on the handle must not arm a reorder.
-      fireEvent.dragStart(handle, { dataTransfer: {} });
+      fireEvent.dragStart(handle, { dataTransfer: { setData: () => {} } });
       beta.getBoundingClientRect = () => rect(0, 200);
-      fireEvent.drop(beta, { dataTransfer: {} });
+      fireEvent.drop(beta, { dataTransfer: { setData: () => {} } });
 
       expect(onReorder).not.toHaveBeenCalled();
     });

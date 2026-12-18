@@ -41,8 +41,7 @@ const VIEWPORT_MARGIN = 8;
  * at its max scroll and the trigger sits near the fold) the menu flips
  * above the trigger, or is clamped inside the viewport when neither side
  * fits. `ResizeObserver` + capture-phase `scroll` listeners keep it glued
- * to the trigger through scrolling. At a z-index
- * below the sticky header, it tucks under it rather than covering it.
+ * to the trigger through scrolling.
  */
 export function ActionsDropdown({ items, disabled: propDisabled, triggerTitle = "More actions", children }: ActionsDropdownProps) {
   const [open, setOpen] = useState(false);

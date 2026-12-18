@@ -165,7 +165,7 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
   // use the two tables for different purposes). The registry omits the
   // Family column — the page is already about one family.
   const { visibleColumns, apiColumns } = useColumnVisibility("adminFamilyPeople");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminFamilyPeople", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminFamilyPeople", visibleColumns);
   const { widthClass } = useTableWidth("adminFamilyPeople");
 
   // Visible columns in the user's custom order (drives header + row render).
@@ -300,6 +300,7 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
                   displayColumns={displayColumns}
                   onReorder={reorder}
                   onMoveBy={moveBy}
+                  onDropToEnd={moveToEnd}
                 />
               ),
               title: "People",
@@ -566,6 +567,7 @@ function PeopleTable({
   displayColumns,
   onReorder,
   onMoveBy,
+  onDropToEnd,
 }: {
   rows: PersonDetail[];
   callbacks: HierarchicalManageChildCallbacks;
@@ -573,6 +575,7 @@ function PeopleTable({
   displayColumns: string[];
   onReorder: (dragged: string[], targetKey: string, position: "before" | "after") => void;
   onMoveBy: (unit: string[], delta: -1 | 1) => void;
+  onDropToEnd: (dragged: string[]) => void;
 }) {
   const actionColSpan = displayColumns.length + 1 + (displayColumns.includes("wishes") ? 1 : 0);
   // This page's own width preference (separate view of the people column set).
@@ -625,7 +628,9 @@ function PeopleTable({
                 </DraggableTh>
               )
             )}
-            <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+            <ResizeTh onDropToEnd={onDropToEnd} {...resizeProps("actions", "Actions")}>
+              Actions
+            </ResizeTh>
           </TableHead>
           <TableBody>
             {rows.map((p) => {

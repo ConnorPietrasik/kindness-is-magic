@@ -102,7 +102,7 @@ function TemplateCard({ template, open, onToggle }: { template: EmailTemplateExa
 
       {open && (
         // scroll-mt clears the sticky header when ?template= scrolls here.
-        <div id={`email-template-${template.key}`} className="scroll-mt-20">
+        <div id={`email-template-${template.key}`} className="scroll-mt-(--header-bar-height)">
           {(template.notes || !template.include_unsubscribe_link) && (
             <div className="space-y-1 border-t border-gray-100 px-6 py-3 text-xs text-gray-500">
               {template.notes && <p>{template.notes}</p>}

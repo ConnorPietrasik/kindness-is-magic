@@ -145,7 +145,7 @@ export default function AdminReferrers() {
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminReferrers");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminReferrers", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminReferrers", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminReferrers", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminReferrers");
 
@@ -358,7 +358,9 @@ export default function AdminReferrers() {
                       {referrerHeaders[key]}
                     </DraggableTh>
                   ))}
-                  <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+                  <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
+                    Actions
+                  </ResizeTh>
                 </TableHead>
                 <TableBody>
                   {referrers.map((r) => {

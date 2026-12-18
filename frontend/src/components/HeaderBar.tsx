@@ -88,7 +88,7 @@ export const HeaderBar = memo(({ left, right, className = "" }: HeaderBarProps) 
 
   return (
     <header
-      className={`relative sticky top-0 z-50 flex items-center justify-between bg-gradient-to-r from-brand-dark to-brand-light px-4 text-white shadow-md h-14 sm:px-6 ${className}`}
+      className={`relative sticky top-0 z-50 flex items-center justify-between bg-gradient-to-r from-brand-dark to-brand-light px-4 text-white shadow-md h-(--header-bar-height) sm:px-6 ${className}`}
     >
       <div className="z-10 flex items-center gap-3">
         {logo}

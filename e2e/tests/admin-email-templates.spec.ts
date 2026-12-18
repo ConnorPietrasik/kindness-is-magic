@@ -85,14 +85,18 @@ test.describe("Admin email templates", () => {
     await expect(focused).toHaveAttribute("aria-expanded", "true");
     await expect(entry(page, "referrer-invite")).toHaveAttribute("aria-expanded", "false");
 
-    // Scrolled into view, clear of the sticky header (h-14). The scroll target is
+    // Scrolled into view, clear of the sticky header. The scroll target is
     // the entry's panel (which carries the scroll margin), not the toggle button
     // above it — the button's top rides up under the header by design.
+    //
+    // Measured against the bar rather than a literal: the panel's scroll margin
+    // *is* the header's height, so it lands exactly on the bar's bottom edge.
+    const headerBottom = await page.evaluate(() => document.querySelector("header")!.getBoundingClientRect().bottom);
     const panel = page.locator("#email-template-payment-expired");
     await expect(panel).toBeInViewport();
     await expect
       .poll(async () => (await panel.boundingBox())?.y ?? -1, { timeout: 5_000 })
-      .toBeGreaterThanOrEqual(56);
+      .toBeGreaterThanOrEqual(headerBottom);
 
     await context.close();
   });

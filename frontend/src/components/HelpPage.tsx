@@ -66,7 +66,7 @@ export function HelpPage({ title, intro, sections, backTo, backLabel = "Back", r
           <h1 className="text-3xl font-bold tracking-tight text-gray-900">{title}</h1>
           {intro != null && <div className="prose prose-slate mt-4 max-w-none">{intro}</div>}
           {sections.map((section) => (
-            <section key={section.id} id={section.id} className="scroll-mt-20 pt-6">
+            <section key={section.id} id={section.id} className="scroll-mt-(--header-bar-height) pt-6">
               <div className="prose prose-slate max-w-none">
                 <h2>{section.title}</h2>
                 {section.body}

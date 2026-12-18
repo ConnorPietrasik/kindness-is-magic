@@ -53,7 +53,7 @@ export function SentEmailsTab() {
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminSentEmails");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminSentEmails", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminSentEmails", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminSentEmails", STATIC_COLUMN_WIDTHS);
   const { fitColumns } = useTableWidth("adminSentEmails");
   const emailLabels = columnLabels(defs);
@@ -159,7 +159,9 @@ export function SentEmailsTab() {
                 {emailHeaders[key]}
               </DraggableTh>
             ))}
-            <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+            <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
+              Actions
+            </ResizeTh>
           </TableHead>
           <TableBody>
             {emails.map((email) => {

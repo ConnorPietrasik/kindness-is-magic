@@ -2,6 +2,8 @@
 @plugin "@tailwindcss/typography";
 
 @theme {
+  /* HeaderBar's height — sticky table header cells pin just below it. */
+  --header-bar-height: 3.5rem;
   --color-brand-dark: #4c1d95;
   --color-brand-light: #6d28d9;
   --color-btn-start: #6366f1;

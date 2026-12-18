@@ -419,9 +419,9 @@ describe("DonorClaimDetail", () => {
         ({ left: 0, width: 200, top: 0, bottom: 0, right: 200, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
       // jsdom drag events carry no clientX; the component treats that as
       // the left edge, so the unit drops before the target.
-      fireEvent.dragStart(source, { dataTransfer: {} });
-      fireEvent.dragOver(target, { dataTransfer: {} });
-      fireEvent.drop(target, { dataTransfer: {} });
+      fireEvent.dragStart(source, { dataTransfer: { setData: () => {} } });
+      fireEvent.dragOver(target, { dataTransfer: { setData: () => {} } });
+      fireEvent.drop(target, { dataTransfer: { setData: () => {} } });
     };
 
     it("drag reorders the wish table columns and persists the order", async () => {

@@ -149,7 +149,7 @@ export default function AdminPeople() {
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminPeople");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminPeople", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminPeople", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminPeople", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminPeople");
 
@@ -564,7 +564,9 @@ export default function AdminPeople() {
                     {peopleHeaders[key]}
                   </DraggableTh>
                 ))}
-                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+                <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
+                  Actions
+                </ResizeTh>
               </TableHead>
               <TableBody>
                 {people.length === 0 ? (

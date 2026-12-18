@@ -617,9 +617,9 @@ describe("PurchaserAssignedGifts", () => {
 
     // jsdom drag events carry no clientX; the component treats that as the
     // left edge, so the column drops before the target.
-    fireEvent.dragStart(color, { dataTransfer: {} });
-    fireEvent.dragOver(size, { dataTransfer: {} });
-    fireEvent.drop(size, { dataTransfer: {} });
+    fireEvent.dragStart(color, { dataTransfer: { setData: () => {} } });
+    fireEvent.dragOver(size, { dataTransfer: { setData: () => {} } });
+    fireEvent.drop(size, { dataTransfer: { setData: () => {} } });
 
     expect(headerOrder()).toEqual(["", "ID", "Person⇅", "Type⇅", "Description⇅", "Color⇅", "Size⇅", "Purchased⇅", "Actions"]);
     // The full registry (hidden columns included) in the default order with

@@ -188,7 +188,7 @@ export default function AdminFamilies() {
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminFamilies");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminFamilies", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminFamilies", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminFamilies", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminFamilies");
 
@@ -694,7 +694,9 @@ export default function AdminFamilies() {
                     {familyHeaders[key]}
                   </DraggableTh>
                 ))}
-                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+                <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
+                  Actions
+                </ResizeTh>
               </TableHead>
               <TableBody>
                 {families.length === 0 ? (

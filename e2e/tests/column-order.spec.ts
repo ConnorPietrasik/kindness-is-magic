@@ -71,8 +71,41 @@ const FAMILY_HEADERS_REORDERED = [
 /** The referrer-scoped table's own (unchanged) default and reordered orders. */
 const SCOPED_FAMILY_HEADERS = FAMILY_HEADERS.slice(1);
 const SCOPED_FAMILY_HEADERS_REORDERED = FAMILY_HEADERS_REORDERED.slice(1);
+/** "Referrer" dropped on the fixed Actions column, i.e. moved to the end. */
+const FAMILY_HEADERS_WITH_TRAILER_LAST = [
+  "",
+  "ID",
+  "Family Name",
+  "Family Wish",
+  "Contact",
+  "Cash Only",
+  "Referrer Notes",
+  "Referrer",
+  "Actions",
+];
 
 const familyHeaders = (page: import("@playwright/test").Page) => page.locator("thead").getByRole("columnheader");
+
+/**
+ * Drag a header to an absolute x. The Actions column is rendered by
+ * `ResizeTh`, not `DraggableTh`, and its resize splitter sits over the cell, so
+ * Playwright's `dragTo` refuses to drop there — the trailing-column test drives
+ * the mouse directly instead.
+ */
+async function dragHeaderTo(page: import("@playwright/test").Page, source: string, targetX: number) {
+  const box = await page.getByRole("columnheader", { name: source, exact: true }).boundingBox();
+  if (!box) throw new Error(`no header named ${source}`);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(targetX, y, { steps: 12 });
+  // The browser only names a hover target on `dragover`, which it fires on a
+  // timer — nudge and settle so the drop resolves before the button is released.
+  await page.mouse.move(targetX + 3, y);
+  await page.mouse.move(targetX, y);
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+}
 
 test.describe("Admin families — column order", () => {
   test("drag reorders columns, order persists across reload, reset restores default", async ({ browser }) => {
@@ -103,6 +136,29 @@ test.describe("Admin families — column order", () => {
     await resetOrder.click();
     await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS);
     await expect(resetOrder).not.toBeVisible();
+
+    await context.close();
+  });
+
+  test("dropping on the fixed Actions column moves the column to the end", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+    await page.goto("/admin/families");
+    await page.waitForLoadState("networkidle");
+    await resetColumnsViaTableSettings(page);
+    await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS);
+
+    // "Referrer" sits mid-row; dropping it on Actions puts it last, immediately
+    // before the fixed column. Actions is not a registry column, so the drop
+    // resolves to "append" rather than to a key of its own.
+    const actions = page.getByRole("columnheader", { name: "Actions" });
+    const dropX = (await actions.boundingBox())!.x + 8;
+    await dragHeaderTo(page, "Referrer", dropX);
+    await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS_WITH_TRAILER_LAST);
+
+    // Dropping the already-last column on Actions is a no-op, not a crash.
+    await dragHeaderTo(page, "Referrer", (await actions.boundingBox())!.x + 8);
+    await expect(familyHeaders(page)).toHaveText(FAMILY_HEADERS_WITH_TRAILER_LAST);
 
     await context.close();
   });

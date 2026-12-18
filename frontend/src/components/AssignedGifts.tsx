@@ -543,7 +543,7 @@ export function AssignedGiftsView<
   // key). apiColumns carries the essential always-include fields (e.g. the
   // mark-purchased dialog's prefill fields) — see useColumnVisibility.
   const { visibleColumns, defs, apiColumns } = useColumnVisibility(columnResourceKey);
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder(columnResourceKey, visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder(columnResourceKey, visibleColumns);
   // Actions column: default to the widest row's one-line content (tight fit,
   // no wrapped ⋮ menu); a user drag overrides the measurement.
   const { cellRef: actionsCellRef, width: actionsWidth } = useContentColumnWidth();
@@ -906,7 +906,9 @@ export function AssignedGiftsView<
                 )}
               </DraggableTh>
             ))}
-            <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+            <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
+              Actions
+            </ResizeTh>
           </TableHead>
           <TableBody>
             {wishes.map((w) => {

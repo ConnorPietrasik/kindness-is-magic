@@ -419,7 +419,7 @@ export default function AdminWishes() {
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminWishes");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminWishes", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminWishes", visibleColumns);
   // Actions column: default to the widest row's one-line content (tight fit,
   // no wrapped ⋮ menu); a user drag overrides the measurement.
   const { cellRef: actionsCellRef, width: actionsWidth } = useContentColumnWidth();
@@ -936,7 +936,9 @@ export default function AdminWishes() {
                     />
                   </DraggableTh>
                 ))}
-                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+                <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
+                  Actions
+                </ResizeTh>
               </TableHead>
               <TableBody>
                 {wishes.map((w) => {

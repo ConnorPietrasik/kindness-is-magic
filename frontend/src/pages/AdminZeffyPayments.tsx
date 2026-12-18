@@ -88,7 +88,7 @@ export default function AdminZeffyPayments() {
 
   // Column visibility + user column order
   const { visibleColumns, apiColumns, defs } = useColumnVisibility("adminZeffyPayments");
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminZeffyPayments", visibleColumns);
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("adminZeffyPayments", visibleColumns);
   const { widthFor, resizeProps } = useColumnWidths("adminZeffyPayments", STATIC_COLUMN_WIDTHS);
   const { widthClass, fitColumns } = useTableWidth("adminZeffyPayments");
 
@@ -256,7 +256,9 @@ export default function AdminZeffyPayments() {
                     {paymentHeaders[key]}
                   </DraggableTh>
                 ))}
-                <ResizeTh {...resizeProps("actions", "Actions")}>Actions</ResizeTh>
+                <ResizeTh onDropToEnd={moveToEnd} {...resizeProps("actions", "Actions")}>
+                  Actions
+                </ResizeTh>
               </TableHead>
               <TableBody>
                 {payments.map((payment) => {

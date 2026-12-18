@@ -21,9 +21,8 @@
 
 import { type DragEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { COLUMN_WIDTH_STEP } from "../hooks/useColumnWidths";
-import { ResizeHandle, useResizeDrag } from "./ResizeTh";
+import { COLUMN_REORDER_MIME, DRAG_END_EVENT, DROP_INDICATORS, ResizeHandle, useResizeDrag } from "./ResizeTh";
 
-const DRAG_END_EVENT = "kim:column-drag-end";
 const DRAG_OVER_EVENT = "kim:column-drag-over";
 
 /** One drag gesture is active at a time, so module state is safe. */
@@ -114,7 +113,13 @@ export function DraggableTh({
       return;
     }
     activeDragUnit = unit;
-    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+    // The unit rides on the drag itself, so a header outside the registry (the
+    // trailing Actions cell) can recognise this drag and read the unit back on
+    // drop — see COLUMN_REORDER_MIME.
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData(COLUMN_REORDER_MIME, unit.join(","));
+    }
   }
 
   function handleDragOver(e: DragEvent<HTMLTableCellElement>) {
@@ -177,12 +182,9 @@ export function DraggableTh({
     }
   }
 
-  const indicator =
-    dropPos === "before"
-      ? "bg-violet-50/60 shadow-[inset_3px_0_0_0_#8b5cf6]"
-      : dropPos === "after"
-        ? "bg-violet-50/60 shadow-[inset_-3px_0_0_0_#8b5cf6]"
-        : "";
+  // `!`-important so the indicator outranks the pinned header cell's own
+  // background and bottom rule (see Table).
+  const indicator = dropPos ? DROP_INDICATORS[dropPos] : "";
 
   return (
     <th

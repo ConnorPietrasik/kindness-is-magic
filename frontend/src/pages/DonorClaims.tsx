@@ -49,7 +49,7 @@ export default function DonorClaims() {
   const giftDropoffDeadline = useDeadlineBanner("gift_dropoff");
 
   // User column order (all registry columns are always visible here).
-  const { orderedKeys, reorder, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("donorClaims");
+  const { orderedKeys, reorder, moveToEnd, moveBy, resetOrder, isDefaultOrder } = useColumnOrder("donorClaims");
 
   const {
     data: claims,
@@ -127,7 +127,7 @@ export default function DonorClaims() {
                   {claimHeaders[key]}
                 </DraggableTh>
               ))}
-              <Th>Actions</Th>
+              <Th onDropToEnd={moveToEnd}>Actions</Th>
             </TableHead>
             <TableBody>
               {claims.map((claim) => (

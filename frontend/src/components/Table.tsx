@@ -1,5 +1,6 @@
 import { forwardRef, memo, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import { FitWidthContext } from "./FitWidthProvider";
+import { DROP_INDICATORS, useTrailingDrop } from "./ResizeTh";
 
 /**
  * The wrapper's content-box width — computed the way ResizeObserver reports
@@ -43,6 +44,8 @@ interface TableProps {
 
 /**
  * Table — styled table wrapper with overflow handling.
+ *
+ * The header row pins under the app's header bar while the page scrolls.
  *
  * Not memoized: callers build the `columns` array fresh each render, so a
  * reference-equality memo would never short-circuit.
@@ -109,6 +112,19 @@ export function Table({ className = "", children, columns, slackMode = "last", f
         // effect above) — as a container class feeding the measured width
         // it would be the fit-content loop `useTableWidth` avoids.
         fit && sized ? "w-fit max-w-full mx-auto" : ""
+      } ${
+        // Sticky header. `overflow-x-auto` alone would make the wrapper a
+        // scroll container in both axes, pinning the header to a box that never
+        // scrolls vertically; `overflow-y-clip` takes the y axis out of that set
+        // and leaves the horizontal scroller alone. Scoped to `thead th` so a
+        // `<tfoot>` or a body row-header never picks the contract up.
+        // The hairline is a shadow rather than a `border-b` because a
+        // collapsed table border does not paint on a stuck cell, and it carries
+        // its gray inline: a `shadow-<color>` utility would set
+        // `--tw-shadow-color` on the cell, and any other shadow on the cell
+        // (DraggableTh's drop indicator) resolves its color through that same
+        // variable.
+        "overflow-y-clip [&_thead_th]:sticky [&_thead_th]:top-(--header-bar-height) [&_thead_th]:z-20 [&_thead_th]:bg-gray-50 [&_thead_th]:shadow-[inset_0_-1px_0_0_var(--color-gray-200)]"
       } ${className}`}
     >
       <table
@@ -136,7 +152,7 @@ interface TableHeadProps {
  * TableHead — header row with uppercase muted text.
  */
 export const TableHead = memo(({ children }: TableHeadProps) => (
-  <thead className="border-b border-gray-200 bg-gray-50">
+  <thead>
     <tr>{children}</tr>
   </thead>
 ));
@@ -155,19 +171,32 @@ interface ThProps {
   colSpan?: number;
   /** Drop the horizontal padding and center the content — for content-sized columns (e.g. the select-all checkbox) where `px-4` would overflow the cell. */
   bare?: boolean;
+  /**
+   * Makes this cell a drop target for a column-reorder drag: dropping on it
+   * moves the dragged column to the end of the order. For the fixed trailing
+   * column (Actions), which has no key of its own to reorder against. See
+   * `useTrailingDrop`.
+   */
+  onDropToEnd?: (dragged: string[]) => void;
 }
 
 /**
  * Th — header cell.
  */
-export const Th = memo(({ children, colSpan, bare = false }: ThProps) => (
-  <th
-    {...(colSpan !== undefined && { colSpan })}
-    className={`py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 ${bare ? "text-center" : "px-4"}`}
-  >
-    {children}
-  </th>
-));
+export const Th = memo(({ children, colSpan, bare = false, onDropToEnd }: ThProps) => {
+  const { dropActive, thProps } = useTrailingDrop(onDropToEnd);
+  return (
+    <th
+      {...(colSpan !== undefined && { colSpan })}
+      {...thProps}
+      className={`py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 ${bare ? "text-center" : "px-4"} ${
+        dropActive ? DROP_INDICATORS.before : ""
+      }`}
+    >
+      {children}
+    </th>
+  );
+});
 
 interface TrProps extends React.HTMLAttributes<HTMLTableRowElement> {
   className?: string;

@@ -332,9 +332,9 @@ describe("AdminFamilyPeople", () => {
         ({ left: 0, width: 200, top: 0, bottom: 0, right: 200, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
       // jsdom drag events carry no clientX; the component treats that as
       // the left edge, so the unit drops before the target.
-      fireEvent.dragStart(source, { dataTransfer: {} });
-      fireEvent.dragOver(target, { dataTransfer: {} });
-      fireEvent.drop(target, { dataTransfer: {} });
+      fireEvent.dragStart(source, { dataTransfer: { setData: () => {} } });
+      fireEvent.dragOver(target, { dataTransfer: { setData: () => {} } });
+      fireEvent.drop(target, { dataTransfer: { setData: () => {} } });
     };
 
     it("renders the columns in this page's own persisted order, independent of the main people page", async () => {

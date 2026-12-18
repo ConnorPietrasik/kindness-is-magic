@@ -211,8 +211,9 @@ test.describe("help: discovery and layout", () => {
       .getByRole("link", { name: "Guides for other roles" })
       .click();
 
-    /* scroll-mt-20 pins the section 80px below the viewport top once settled.
-       A large y means the document was still growing while the scroll ran. */
+    /* The section's scroll margin (the header bar's height) pins it just below
+       the sticky header once settled. A large y means the document was still
+       growing while the scroll ran. */
     await expect
       .poll(async () => (await page.locator("#role-guides").boundingBox())?.y, {
         timeout: 10_000,
