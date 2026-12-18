@@ -421,6 +421,60 @@ describe("DonorClaimDetail", () => {
     });
   });
 
+  // An admin's own sponsorship gets the admin actions on top of the owner's.
+  const adminOwnClaim: FamilyClaimDetail = {
+    ...mockClaim,
+    donor_user_id: mockAdminUser.id,
+    donor_display_name: mockAdminUser.display_name,
+  };
+
+  it("offers Mark fulfilled on an admin's own sponsorship, alongside the owner actions", async () => {
+    const user = userEvent.setup();
+    const fulfillSpy = vi.spyOn(api, "donorFulfillClaim").mockResolvedValue(mockClaim);
+    renderClaim(mockAdminUser, adminOwnClaim);
+
+    await waitFor(() => {
+      expect(screen.getByText("2-1")).toBeInTheDocument();
+    });
+
+    // The donor is named even when it's them
+    expect(screen.getByText("Donor")).toBeInTheDocument();
+
+    await openActionsMenu(user);
+    expect(await screen.findByRole("menuitem", { name: "Edit details" })).toBeInTheDocument();
+    const fulfill = await screen.findByRole("menuitem", { name: "Mark fulfilled" });
+    expect(fulfill).toBeEnabled();
+    // One Cancel entry, not two
+    expect(screen.getAllByRole("menuitem", { name: "Cancel sponsorship" })).toHaveLength(1);
+
+    await user.click(fulfill);
+    await user.click(await screen.findByRole("button", { name: "Yes, fulfill" }));
+
+    await waitFor(() => {
+      expect(fulfillSpy).toHaveBeenCalledWith(1);
+    });
+  });
+
+  it("links admins back to the admin sponsorships list", async () => {
+    renderClaim(mockAdminUser);
+
+    await waitFor(() => {
+      expect(screen.getByText("2-1")).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("link", { name: "← Sponsorships" })).toHaveAttribute("href", "/admin/sponsorships");
+  });
+
+  it("links donors back to their own sponsorships", async () => {
+    renderClaim(mockDonorUser);
+
+    await waitFor(() => {
+      expect(screen.getByText("2-1")).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("link", { name: "← My Sponsorships" })).toHaveAttribute("href", "/donor/claims");
+  });
+
   it("warns that fulfilling a gift sponsorship also receives the wishes", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "donorFulfillClaim").mockResolvedValue(mockClaim);

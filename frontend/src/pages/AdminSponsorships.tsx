@@ -163,9 +163,7 @@ export default function AdminSponsorships() {
       queryClient.invalidateQueries({ queryKey: thankYouDonors });
       queryClient.invalidateQueries({ queryKey: publicFamilies });
       queryClient.invalidateQueries({ queryKey: familyWishList(fulfilled.family.id) });
-      // The donor's own view of the claim. Reachable, not hypothetical: this
-      // button has no owner gate (the endpoint is admin-only, owner or not),
-      // so an admin can fulfill a sponsorship they bought themselves.
+      // The donor's own view of the claim — an admin can fulfill their own.
       queryClient.invalidateQueries({ queryKey: donorClaims });
       queryClient.invalidateQueries({ queryKey: donorClaim(fulfilled.id) });
       if (fulfilled.commitment_type === "gifts") {

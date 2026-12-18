@@ -64,8 +64,8 @@ export default function DonorClaimDetail() {
           error={error}
           heading="Unable to Load Sponsorship"
           fallback="This sponsorship doesn't exist or you don't have access."
-          to={ROUTES.DONOR_CLAIMS}
-          linkLabel="← Back to my sponsorships"
+          to={isAdmin ? ROUTES.ADMIN_SPONSORSHIPS : ROUTES.DONOR_CLAIMS}
+          linkLabel={isAdmin ? "← Back to sponsorships" : "← Back to my sponsorships"}
         />
       </div>
     );
@@ -156,7 +156,8 @@ export default function DonorClaimDetail() {
               <InfoRow label="Groceries" value="Included" />
             )}
             {data.notes && <InfoRow label="Notes" value={data.notes} />}
-            {!isOwner && <InfoRow label="Donor" value={data.donor_display_name} />}
+            {/* Shown to admins even on their own sponsorship. */}
+            {(isAdmin || !isOwner) && <InfoRow label="Donor" value={data.donor_display_name} />}
           </div>
         </Card>
 
@@ -273,6 +274,11 @@ function WishTable({
 /* Claim Actions Menu                                                  */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The sponsorship's actions. Admins sponsor families too, so the admin entries
+ * never consult ownership — the fulfill endpoint is owner-blind. Edit details
+ * is owner-only; Cancel is either.
+ */
 function ClaimActionsMenu({ claim, isOwner, isAdmin }: { claim: FamilyClaimDetail; isOwner: boolean; isAdmin: boolean }) {
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showFulfillConfirm, setShowFulfillConfirm] = useState(false);
@@ -357,16 +363,7 @@ function ClaimActionsMenu({ claim, isOwner, isAdmin }: { claim: FamilyClaimDetai
                 },
               ] as const)
             : []),
-          ...(isOwner && canCancel
-            ? ([
-                {
-                  label: "Cancel sponsorship",
-                  variant: "danger" as const,
-                  onClick: () => setShowCancelConfirm(true),
-                },
-              ] as const)
-            : []),
-          ...(isAdmin && !isOwner && isFulfillable(claim)
+          ...(isAdmin && isFulfillable(claim)
             ? ([
                 {
                   label: "Mark fulfilled",
@@ -376,7 +373,7 @@ function ClaimActionsMenu({ claim, isOwner, isAdmin }: { claim: FamilyClaimDetai
                 },
               ] as const)
             : []),
-          ...(isAdmin && !isOwner && canCancel
+          ...(canCancel && (isOwner || isAdmin)
             ? ([
                 {
                   label: "Cancel sponsorship",
@@ -508,9 +505,13 @@ function hasNotes(people: { note: string | null }[]): boolean {
 }
 
 function BackToClaims() {
+  const { isAdmin } = useAuth();
   return (
-    <Link to={ROUTES.DONOR_CLAIMS} className="text-sm text-white/80 transition-colors hover:text-white">
-      ← My Sponsorships
+    <Link
+      to={isAdmin ? ROUTES.ADMIN_SPONSORSHIPS : ROUTES.DONOR_CLAIMS}
+      className="text-sm text-white/80 transition-colors hover:text-white"
+    >
+      {isAdmin ? "← Sponsorships" : "← My Sponsorships"}
     </Link>
   );
 }

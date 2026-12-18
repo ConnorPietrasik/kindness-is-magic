@@ -1195,6 +1195,8 @@ export function isPendingCash(claim: { commitment_type: CommitmentType; payment_
  * 400s an already-fulfilled claim, and 404s a claim whose family was deleted
  * out from under it (the family lookup is its last step). A cancelled row
  * isn't a caller's concern — those surfaces render their own action instead.
+ *
+ * Ownership is irrelevant: the endpoint is admin-only and owner-blind.
  */
 export function isFulfillable(claim: { fulfilled_at: string | null; family: ClaimFamilyInfo }): boolean {
   return claim.fulfilled_at == null && !claim.family.deleted;

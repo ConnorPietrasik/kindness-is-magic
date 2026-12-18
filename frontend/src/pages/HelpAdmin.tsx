@@ -400,8 +400,9 @@ export default function HelpAdmin() {
             <>
               <p>
                 This page lists every sponsorship in the program: who sponsored which family, what they committed to, and where the payment
-                stands.
+                stands. Sponsorships you make yourself land here too.
               </p>
+              <p>The tile is hidden on your dashboard by default — the gear button above the tiles turns it back on.</p>
               <HelpImage
                 src={adminSponsorships}
                 alt="The sponsorships page with a table of donor name, family, commitment, status, and actions"
@@ -426,9 +427,9 @@ export default function HelpAdmin() {
               <p>A paid sponsorship is final: once the payment lands, it stays attached to the family.</p>
               <p>
                 You fulfill a sponsorship from this list with the row's <strong>Mark fulfilled</strong> button, or from its own page (the
-                row's <strong>View</strong> link). Fulfilling a <strong>gift</strong> sponsorship also marks the family's wishes as received
-                — the ones without a received date yet, so a date you recorded yourself is kept. Cash sponsorships are money and touch no
-                wishes.
+                row's <strong>View</strong> link) — including one you sponsored yourself. Fulfilling a <strong>gift</strong> sponsorship
+                also marks the family's wishes as received — the ones without a received date yet, so a date you recorded yourself is kept.
+                Cash sponsorships are money and touch no wishes.
               </p>
               <p>
                 A cash sponsorship can only be fulfilled once its payment is recorded, so the button stays greyed out until then. Marking a

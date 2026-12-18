@@ -1,7 +1,7 @@
 /**
  * Admin — Sponsorships — cancelled sponsorships are invisible to every
  * other surface; the admin Sponsorships page is where operators find and
- * restore them. Five paths, all UI-driven:
+ * restore them. Six paths, all UI-driven:
  *
  *  1. Admin cancels an unpaid cash claim from the claim detail → it appears
  *     under the Cancelled filter on the Sponsorships page → restore brings
@@ -13,10 +13,13 @@
  *     the non-enumerable family shows as #<pk>.
  *  5. A donor's gift claim: the admin fulfills it straight from the list —
  *     the row closes out in place instead of needing the claim page.
+ *  6. The admin's OWN gift claim: its page carries the admin action too —
+ *     ownership doesn't hide Mark fulfilled.
  *
- * Paths 1–2 and 5 create isolated donor + family scenarios so parallel workers
- * don't collide with each other or with CSV-seeded data. Paths 3–4 share a
- * PERSISTENT fixture (a paid cash claim under the admin account): paid
+ * Paths 1–2, 5 and 6 create isolated family scenarios (6's "donor" is the
+ * admin itself) so parallel workers don't collide with each other or with
+ * CSV-seeded data. Paths 3–4
+ * share a PERSISTENT fixture (a paid cash claim under the admin account): paid
  * sponsorships cannot be cancelled, so the fixture is created once and
  * reused on every run (found by family-name search) instead of leaking one
  * orphan claim row per run.
@@ -56,22 +59,29 @@ const testData: {
   donorUserId?: number;
   donorEmail?: string;
   donorPassword?: string;
+  // The scenario referrers' linked users are NOT tracked: deleting a referrer
+  // cascade soft-deletes its user account(s), so a per-user cleanup delete
+  // would only 404.
   // scenario 1: admin's UNPAID cash claim (canceled + restored by the admin)
   cashReferrerId?: number;
-  cashReferrerUserId?: number;
   cashFamilyId?: number;
   cashClaimId?: number;
   // scenario 2: the donor's GIFT claim (canceled by the donor)
   giftReferrerId?: number;
-  giftReferrerUserId?: number;
   giftFamilyId?: number;
   giftClaimId?: number;
+  // Set when the donor-cancel test has soft-deleted the claim itself —
+  // afterAll then skips its cleanup delete (re-cancelling 404s).
+  giftClaimCancelled?: boolean;
   // scenario 5: a donor's gift claim the admin fulfills from the list
   fulfillReferrerId?: number;
-  fulfillReferrerUserId?: number;
   fulfillFamilyId?: number;
   fulfillClaimId?: number;
   fulfillDonorUserId?: number;
+  // scenario 6: the admin's OWN gift claim (fulfilled from the claim page)
+  ownReferrerId?: number;
+  ownFamilyId?: number;
+  ownClaimId?: number;
   // scenario 3: the PAID cash claim (cancel must not be offered) — PERSISTENT
   // fixture (not cleaned up in afterAll; its ids are not tracked)
   paidFamilyId?: number;
@@ -213,16 +223,49 @@ test.describe.serial("Admin — Sponsorships", () => {
     // Hygiene: restore any stale admin-owned, unpaid, soft-deleted cash claims
     // left by an earlier crashed run (they would collide with test 2's
     // "row disappears" assertion). Our own seeds happen below.
-    // Claims whose family was also deleted can't be restored (404 — a family
-    // deleted out from under a cancelled claim is not sponsorable again), so
-    // they linger in the Cancelled filter as audit rows; test 2 narrows by
-    // family name for exactly this reason.
+    // Claims whose family was also deleted are skipped: restore 404s on them
+    // (a family deleted out from under a cancelled claim is not sponsorable
+    // again), so they linger in the Cancelled filter as audit rows; test 2
+    // narrows by family name for exactly this reason.
+    // Cash only: the restore endpoint 400s gifts ("Only cash sponsorships can
+    // be restored"), and the admin-owned cancelled gift claims this spec's
+    // own cleanup leaves behind would each log a spurious failure otherwise.
     const stale = await api.get("/api/admin/claims", { params: { status: "cancelled", page_size: 200 } });
     if (stale.ok()) {
-      for (const item of (await stale.json()).claims as Array<{ id: number; donor_email: string; paid_at: string | null }>) {
-        if (item.donor_email === getAdminEmail() && item.paid_at == null) {
+      for (const item of (
+        (await stale.json()).claims as Array<{
+          id: number;
+          donor_email: string;
+          commitment_type: string;
+          paid_at: string | null;
+          family: { deleted: boolean };
+        }>
+      )) {
+        if (
+          item.donor_email === getAdminEmail() &&
+          item.commitment_type === "cash" &&
+          item.paid_at == null &&
+          !item.family.deleted
+        ) {
           const resp = await api.post(`/api/donor/claims/${item.id}/restore`);
           if (!resp.ok()) console.log(`stale restore of claim ${item.id}: ${resp.status()}`);
+        }
+      }
+    }
+
+    // Hygiene: cancel any UNFULFILLED admin-owned gift claims left active by
+    // an earlier crashed run (or made by hand on this shared dev stack).
+    // Scenario 6 seeds one below, and the gift cap (GIFT_CLAIM_CAP = 5) counts
+    // the admin's unfulfilled gift claims — at the cap the seed 400s and the
+    // whole file fails. No other spec creates admin gift claims (they all use
+    // donor accounts), so pruning these can't collide with a parallel worker.
+    const adminGifts = await api.get("/api/admin/claims", { params: { status: "active", page_size: 200 } });
+    if (adminGifts.ok()) {
+      for (const item of (
+        (await adminGifts.json()).claims as Array<{ id: number; donor_email: string; commitment_type: string; fulfilled_at: string | null }>
+      )) {
+        if (item.donor_email === getAdminEmail() && item.commitment_type === "gifts" && item.fulfilled_at == null) {
+          await deleteClaimViaApi(api, item.id);
         }
       }
     }
@@ -240,7 +283,6 @@ test.describe.serial("Admin — Sponsorships", () => {
     // Scenario 1: admin's unpaid cash claim (recovery path)
     const cash = await seedFamily(api, SUFFIX);
     testData.cashReferrerId = cash.referrerId;
-    testData.cashReferrerUserId = cash.referrerUserId;
     testData.cashFamilyId = cash.familyId;
     const cashClaim = await api.post(`/api/families/${cash.familyId}/claim`, { data: { commitment_type: "cash" } });
     if (!cashClaim.ok()) throw new Error(`cash claim seed failed (${cashClaim.status()})`);
@@ -249,7 +291,6 @@ test.describe.serial("Admin — Sponsorships", () => {
     // Scenario 2: the donor's gift claim
     const gift = await seedFamily(api, `${SUFFIX}-gift`);
     testData.giftReferrerId = gift.referrerId;
-    testData.giftReferrerUserId = gift.referrerUserId;
     testData.giftFamilyId = gift.familyId;
     const donorApi = await playwrightRequest.newContext();
     await donorApi.post("/api/auth/login", { data: { email: donor.email, password: donor.password } });
@@ -264,7 +305,6 @@ test.describe.serial("Admin — Sponsorships", () => {
     // whatever gift claims earlier runs left behind.
     const fulfill = await seedFamily(api, `${SUFFIX}-fulfill`);
     testData.fulfillReferrerId = fulfill.referrerId;
-    testData.fulfillReferrerUserId = fulfill.referrerUserId;
     testData.fulfillFamilyId = fulfill.familyId;
     const fulfillDonor = await createDonorWithUser(api, {
       email: `e2e-donor-fulfill-${SUFFIX}@example.com`,
@@ -278,6 +318,17 @@ test.describe.serial("Admin — Sponsorships", () => {
     if (!fulfillClaim.ok()) throw new Error(`fulfill claim seed failed (${fulfillClaim.status()})`);
     testData.fulfillClaimId = (await fulfillClaim.json()).id;
     await fulfillDonorApi.dispose();
+
+    // Scenario 6: the admin's own gift claim. The test needs an admin-owned
+    // one, and the admin account is the only identity with a context here —
+    // safe to borrow because the gift-cap prune above clears the admin's
+    // unfulfilled gift claims first.
+    const own = await seedFamily(api, `${SUFFIX}-own`);
+    testData.ownReferrerId = own.referrerId;
+    testData.ownFamilyId = own.familyId;
+    const ownClaim = await api.post(`/api/families/${own.familyId}/claim`, { data: { commitment_type: "gifts" } });
+    if (!ownClaim.ok()) throw new Error(`own claim seed failed (${ownClaim.status()})`);
+    testData.ownClaimId = (await ownClaim.json()).id;
 
     // Scenario 3: the PAID cash claim — persistent fixture (see
     // ensurePaidFixture): created once, reused on every run, never cleaned up.
@@ -295,17 +346,23 @@ test.describe.serial("Admin — Sponsorships", () => {
     // just orphan the claim (and re-creating it per run is what the fixture
     // design avoids).
     if (testData.cashClaimId) await deleteClaimViaApi(authed, testData.cashClaimId);
-    if (testData.giftClaimId) await deleteClaimViaApi(authed, testData.giftClaimId);
+    // The donor-cancel test soft-deletes this claim itself — a second cancel
+    // would 404 (deleted claims aren't findable), so only clean up when the
+    // test didn't run to completion.
+    if (testData.giftClaimId && !testData.giftClaimCancelled) await deleteClaimViaApi(authed, testData.giftClaimId);
     if (testData.fulfillClaimId) await deleteClaimViaApi(authed, testData.fulfillClaimId);
+    // A fulfilled gift claim was never paid, so the cancel path still takes it.
+    if (testData.ownClaimId) await deleteClaimViaApi(authed, testData.ownClaimId);
     if (testData.cashFamilyId) await deleteFamilyViaApi(authed, testData.cashFamilyId);
     if (testData.giftFamilyId) await deleteFamilyViaApi(authed, testData.giftFamilyId);
     if (testData.fulfillFamilyId) await deleteFamilyViaApi(authed, testData.fulfillFamilyId);
+    if (testData.ownFamilyId) await deleteFamilyViaApi(authed, testData.ownFamilyId);
     if (testData.cashReferrerId) await deleteReferrerViaApi(authed, testData.cashReferrerId);
     if (testData.giftReferrerId) await deleteReferrerViaApi(authed, testData.giftReferrerId);
     if (testData.fulfillReferrerId) await deleteReferrerViaApi(authed, testData.fulfillReferrerId);
-    if (testData.cashReferrerUserId) await deleteUserViaApi(authed, testData.cashReferrerUserId);
-    if (testData.giftReferrerUserId) await deleteUserViaApi(authed, testData.giftReferrerUserId);
-    if (testData.fulfillReferrerUserId) await deleteUserViaApi(authed, testData.fulfillReferrerUserId);
+    if (testData.ownReferrerId) await deleteReferrerViaApi(authed, testData.ownReferrerId);
+    // (The scenario referrers' users were cascade-disabled by
+    // deleteReferrerViaApi above — nothing left to delete there.)
     if (testData.donorUserId) await deleteUserViaApi(authed, testData.donorUserId);
     if (testData.fulfillDonorUserId) await deleteUserViaApi(authed, testData.fulfillDonorUserId);
     await authed.dispose();
@@ -409,6 +466,36 @@ test.describe.serial("Admin — Sponsorships", () => {
     }
   });
 
+  test("admin fulfills their own sponsorship from the claim page", async ({ browser }) => {
+    if (!testData.ownClaimId) {
+      test.skip();
+      return;
+    }
+
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+    try {
+      await page.goto(`/donor/claims/${testData.ownClaimId}`);
+      await expect(page.getByText("Family Members & Wishes")).toBeVisible({ timeout: 10_000 });
+
+      // The donor is named even though it is the admin.
+      await expect(page.getByText("Donor", { exact: true })).toBeVisible();
+
+      await page.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Mark fulfilled" }).click();
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog).toContainText("wishes will also be marked as received");
+      await dialog.getByRole("button", { name: "Yes, fulfill" }).click();
+
+      await expect(page.getByRole("alert")).toContainText("marked as fulfilled");
+      // Closed out — the action is gone from the menu
+      await page.getByRole("button", { name: "More actions" }).click();
+      await expect(page.getByRole("menuitem", { name: "Mark fulfilled" })).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("donor cancels a gift sponsorship; admin sees it with a disabled restore", async ({ browser }) => {
     if (!testData.donorEmail || !testData.donorPassword || !testData.giftClaimId) {
       test.skip();
@@ -426,6 +513,8 @@ test.describe.serial("Admin — Sponsorships", () => {
       await donor.page.getByRole("menuitem", { name: "Cancel sponsorship" }).click();
       await donor.page.getByRole("button", { name: "Yes, cancel" }).click();
       await expect(donor.page.getByText("Sponsorship cancelled")).toBeVisible();
+      // The claim is already soft-deleted — tell afterAll not to cancel again.
+      testData.giftClaimCancelled = true;
     } finally {
       await donor.context.close();
     }
