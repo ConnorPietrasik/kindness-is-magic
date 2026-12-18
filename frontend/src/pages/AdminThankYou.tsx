@@ -1,15 +1,4 @@
-/**
- * Admin — Thank-You Emails
- *
- * The donors owed a personal thank-you: sponsors with fulfilled
- * sponsorships since Nov 1, 2026, plus people who gave through the general
- * donation link (campaign payments not tied to a sponsorship) since then.
- * Each row offers a
- * personalized draft — the shared email composer opens pre-filled and a
- * successful send auto-marks the donor thanked — and a manual
- * "Mark thanked" / "Mark unthanked" for out-of-band thanking (a card in
- * person, an email from the admin's own client, …).
- */
+/** Admin — Thank-You Emails */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type React from "react";

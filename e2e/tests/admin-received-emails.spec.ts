@@ -1,19 +1,4 @@
-/**
- * Admin received-email inbox — the mirror of the org mailbox (seeded into the
- * bundled imap-mock service and ingested by the backend's IMAP poller), the
- * dashboard's unread-email banner, and the reply flow.
- *
- * Self-contained: seeds two messages into the mock mailbox in beforeAll —
- * one fully specified and one deliberately subject-less (the mock omits the
- * Subject header, exercising the "(no subject)" display path end to end) —
- * and waits for ingestion via the API before any UI assertion — waiting for
- * the background poller is setup synchronization, not the verification
- * itself. afterAll resets the mock's mailbox and marks the ingested rows
- * read (via the API — the inbox banner counts every unread row, so leaving
- * ours unread would pollute the dashboard assertions of every other admin
- * spec). The SentEmail rows the reply creates are a natural by-product of
- * the flow and stay (the log is append-only).
- */
+/** Admin received-email inbox — the mirror of the org mailbox seeded via the bundled imap-mock. */
 import { test, expect } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 import { loginAsAdmin } from "../helpers/auth";

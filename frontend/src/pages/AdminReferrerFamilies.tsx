@@ -1,10 +1,4 @@
-/**
- * Admin — Referrer Detail + Families Management
- *
- * View/edit a specific referrer and manage their families.
- * Thin wrapper around HierarchicalManage exercising all features:
- * tabs (active/deleted), pagination, restore confirmation, dialogs.
- */
+/** Admin — Referrer Detail + Families Management */
 
 import { useQuery } from "@tanstack/react-query";
 import React, { useMemo, useState } from "react";

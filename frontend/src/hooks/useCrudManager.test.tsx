@@ -6,9 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastContainer } from "../context/ToastContext";
 import { useCrudManager } from "./useCrudManager";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 let queryClient: QueryClient;
 
 function wrap(initialCache: [string | string[], unknown][] = []) {
@@ -55,9 +53,7 @@ function makeFns({
   return { listFn, detailFn, createFn, updateFn, deleteFn, restoreFn };
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 describe("useCrudManager", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -1,10 +1,4 @@
-/**
- * Wish cell components for person list tables.
- *
- * Renders wish descriptions with inline size and color (e.g. "Sweater (M, Blue)").
- * Adults (age ≥ 18) get a single wish spanning Fun + Practical columns.
- * Children get separate columns per wish type.
- */
+/** Wish cell components for person list tables. */
 
 import type { WishSummary } from "../types";
 import { Td } from "./Table";

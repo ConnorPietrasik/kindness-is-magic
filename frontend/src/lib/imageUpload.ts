@@ -1,21 +1,3 @@
-/**
- * Preparing a picture for the email library, and the name an upload starts
- * from (the upload prompt pre-fills it; the admin edits it before storing).
- *
- * A picture in an email is fetched by the recipient's mail client when they
- * open it — often on a phone, often on cellular — so a 4 MB phone photo costs
- * the donor that much data to see where to drop gifts off. The upload path
- * therefore downscales in the browser first: a canvas resize to a bounded
- * longest edge, which lands a photo in the few-hundred-KB range without
- * looking soft at the 600px width an email body renders at.
- *
- * Re-encoding is skipped when the file is already small (or when the browser
- * can't decode it at all), so a screenshot or a tidy 200 KB image uploads
- * byte-exact rather than being degraded for nothing. A re-encoded picture is
- * flattened onto white — transparency and animation are lost — and the caller
- * tells the admin so. The server keeps its own cap as a guard, not as the norm.
- */
-
 import { EMAIL_IMAGE_LABEL_MAX_LENGTH } from "./emailPreview";
 
 /** Longest edge (px) a stored picture is resized to. */

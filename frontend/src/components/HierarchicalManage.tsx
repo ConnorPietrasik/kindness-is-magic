@@ -1,26 +1,9 @@
 /**
- * HierarchicalManage — shared wrapper for parent-detail + child-CRUD pages.
- *
- * Encapsulates the repeated layout:
- *
- *   ┌─ Parent info card (view / edit toggle) ─────────────────┐
- *   │  Title + badge                                          │
- *   │  InfoRow fields  or  EditForm                           │
- *   └──────────────────────────────────────────────────────────┘
- *   ── Children section ──────────────────────────────────────
- *   │  [Tabs: Active / Deleted]  (optional)                    │
- *   │  [+ Add Child]                                          │
- *   │  Create form  (conditional)                              │
- *   │  Edit form  (conditional)                               │
- *   │  Table via child.render                                 │
- *   │  Pagination  (optional)                                  │
- *   │  ConfirmDialog + MutationErrors                         │
- *   └──────────────────────────────────────────────────────────┘
- *
- * The component owns all mutations. The caller provides API functions,
- * form components, optional normalise functions, and render callbacks.
- *
- * Page-level chrome (HeaderBar, <main>, outer layout) stays in the caller.
+ * HierarchicalManage — shared wrapper for parent-detail + child-CRUD pages:
+ * parent info card with view/edit toggle, then a children section (optional
+ * tabs, add/create/edit forms, table, pagination, confirm + error handling).
+ * The component owns all mutations; the caller provides API functions, form
+ * components, and render callbacks, and keeps the page chrome.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,9 +24,7 @@ import { MutationErrors } from "./MutationErrors";
 import { Pagination } from "./Pagination";
 import { InlineSpinner } from "./Spinner";
 
-// ---------------------------------------------------------------------------
 // Types
-// ---------------------------------------------------------------------------
 
 /**
  * Callbacks passed to `child.render` for action buttons in table rows.
@@ -108,9 +89,7 @@ export interface HierarchicalManageBaseFormProps {
   loading?: boolean;
 }
 
-// ---------------------------------------------------------------------------
 // Grouped prop interfaces
-// ---------------------------------------------------------------------------
 
 /** Parent section configuration. */
 export interface HierarchicalManageParentConfig<ParentDetail, ParentPayload> {
@@ -236,9 +215,7 @@ export interface HierarchicalManageDialogsConfig {
   restoreVariant?: ButtonVariant;
 }
 
-// ---------------------------------------------------------------------------
 // Main props interface
-// ---------------------------------------------------------------------------
 
 /**
  * Props for the HierarchicalManage wrapper.
@@ -281,9 +258,7 @@ export interface HierarchicalManageProps<
   storageKey?: string;
 }
 
-// ---------------------------------------------------------------------------
 // Component
-// ---------------------------------------------------------------------------
 
 export function HierarchicalManage<
   ParentDetail,
@@ -609,9 +584,7 @@ export function HierarchicalManage<
   );
 }
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 /** Default normalise — identity (caller can provide normaliseUpdatePayload) */
 function defaultNormalise<T, O = unknown>(data: T, _original?: O): T {

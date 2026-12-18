@@ -1,14 +1,4 @@
-/**
- * Purchaser — Assigned Gifts
- *
- * Paginated list of wishes assigned to the current purchaser. Table,
- * filters, dialogs, and the inline edit form live in `AssignedGiftsView`;
- * this page renders the family cell as a link to the public wishlist
- * (only when the family is admin-locked — the public endpoint 404s
- * otherwise).
- *
- * Purchasers cannot unassign wishes or edit wish definitions.
- */
+/** Purchaser — Assigned Gifts */
 
 import { Link, useNavigate } from "react-router-dom";
 import { AssignedGiftsView, PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH, PURCHASER_ASSIGNED_GIFT_SORT_FIELDS } from "../components/AssignedGifts";

@@ -7,9 +7,7 @@ from sqlalchemy.orm import Session
 
 from tests.conftest import login_as, make_family
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 ADMIN_EMAIL = "admin@test.com"
 ADMIN_PASSWORD = "AdminPass123!"

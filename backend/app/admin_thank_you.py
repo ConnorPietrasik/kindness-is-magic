@@ -1,40 +1,13 @@
-"""Admin routes for the thank-you-emails section.
+"""Admin routes for the thank-you-emails section (all require_admin).
 
-All endpoints are guarded with ``require_admin``.
-
-* ``GET /`` — the donors owed a thank-you: sponsors with at least one
-  fulfilled sponsorship plus general-donation buyers, merged per lowercased
-  email. Both populations are derived live (no snapshot table):
-
-  * claim side — a donor account holding an active (non-deleted) claim
-    with ``fulfilled_at`` set; the donor lookup deliberately includes
-    soft-deleted accounts (the claim is the candidate — its email is
-    still owed a thank-you);
-  * general side — mirrored Zeffy payments stored on no live claim, with a
-    buyer email and not fully refunded. The mirror spans the org's Zeffy
-    campaigns: the general-donation campaign's rows arrive through their
-    own form, and the dedicated campaign's unmatched rows may be wrong-form
-    general donations (a donor who paid on the sponsorship form without a
-    cart to match) — both are candidates. A matched payment is never a
-    candidate: it is a sponsorship, not a general donation. The mirror's
-    "seen" state is NOT filtered — it is the reconciliation page's
-    "no action needed" acknowledgment, not a candidate signal.
-
-  Only donations on or after ``THANK_YOU_DONATION_CUTOFF`` (config) count:
-  the cutoff prunes individual donations, so a donor who gave both before
-  and after it still appears — with counts and totals covering only the
-  in-window donations — while a donor whose every donation predates the
-  cutoff is not a candidate at all.
-
-  Standard page envelope, ``columns`` supported. Local read — works
-  unconfigured.
+* ``GET /`` — donors owed a thank-you: sponsors with a fulfilled claim, plus
+  general-donation buyers, merged per lowercased email. Both populations are
+  derived live (no snapshot table). Only donations on or after
+  ``THANK_YOU_DONATION_CUTOFF`` count — the cutoff prunes individual
+  donations; donors who gave across it appear with in-window counts only.
 * ``POST /thanked`` / ``POST /unthanked`` — the per-donor thanked state
-  (the ``DonorThank`` row): the manual mark for out-of-band thanking, and
-  the page's auto-mark after a thank-you email is sent. Idempotent
-  (re-marking refreshes the timestamp and actor). The email rides in the
-  body, not the path — the request middleware logs every path (PII
-  minimization: no donor emails in logs), mirroring the resubscribe
-  endpoint's body-carrying precedent.
+  (``DonorThank`` row), idempotent. The email rides in the body, not the
+  path, so donor addresses stay out of the request logs (PII minimization).
 """
 
 import logging
@@ -66,9 +39,7 @@ thank_you_admin_router = APIRouter(
     tags=["admin-thank-you"],
 )
 
-# Sortable fields for the Python-sorted donor list (the rows are derived
-# aggregates, so the sort runs in Python via parse_sort_field rather than a
-# SQLAlchemy column registry). "thanked_at" reads the donor's DonorThank row.
+# Sortable fields for the Python-sorted donor list (rows are derived aggregates).
 THANK_YOU_SORT_FIELDS: frozenset[str] = frozenset(
     {
         "email",
@@ -149,17 +120,9 @@ def _general_donation_rows(db: Session):
 
 
 def _collect_candidates(db: Session) -> dict[str, dict]:
-    """Merge the two candidate populations into one dict keyed by
-    lowercased donor email.
-
-    The claim side runs first so the account's display name takes
-    precedence over the buyer name (falling back to the *newest* buyer
-    name — rows are oldest-first, so last write wins).
-
-    ``latest_activity_at`` — the newest of the two side dates — is derived
-    in the final pass: a listable candidate always has at least one side,
-    so it is non-null in practice (the default sort's newest-first order
-    must not sink single-side donors the way a None date would).
+    """Merge the two candidate populations into one dict keyed by lowercased donor
+    email. The claim side runs first so the account display name takes precedence
+    over the buyer name.
     """
     candidates: dict[str, dict] = {}
 
@@ -315,9 +278,7 @@ def list_thank_you_donors(
     """
     candidates = _collect_candidates(db)
 
-    # Thanked state for the whole population (small table — one read). The
-    # actor lookup follows the column request, as in the sent-email log: a
-    # soft-deleted actor shows thanked_by_name=None.
+    # Thanked state for the whole population (small table — one read).
     thanks_by_email = {t.email: t for t in db.query(DonorThank).all()}
     cols = ColumnRequest.parse(columns)
     actor_ids: set[int] = set()
@@ -354,12 +315,8 @@ def list_thank_you_donors(
         for candidate, thanks in page_rows
     ]
 
-    # Always include the fields the client needs regardless of the column
-    # selection (the zeffy page's precedent): email drives the row's actions,
-    # source the filter chips, a missing thanked_at reads as "unthanked" —
-    # and the draft dialog (context block + subject/paragraphs) is built from
-    # the row's claim/general side, so hiding a table column must not hollow
-    # out the draft.
+    # always_include: these fields drive actions, chips, and the draft dialog —
+    # hiding a table column must not hollow them out.
     return column_filtered_page(
         items,
         columns,

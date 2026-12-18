@@ -2,9 +2,7 @@ import { memo } from "react";
 import { PAGE_SIZE_OPTIONS } from "../hooks/usePagination";
 import { Button } from "./Button";
 
-// ---------------------------------------------------------------------------
 // Types
-// ---------------------------------------------------------------------------
 
 interface PaginationProps {
   /** Current page (1-indexed) */
@@ -23,9 +21,7 @@ interface PaginationProps {
   onPageSizeChange?: (pageSize: number) => void;
 }
 
-// ---------------------------------------------------------------------------
 // Page number generation (with ellipsis)
-// ---------------------------------------------------------------------------
 
 /**
  * Generate an array of page numbers / ellipsis markers for display.
@@ -62,9 +58,7 @@ function generatePageRange(page: number, totalPages: number): (number | "…")[]
   return pages;
 }
 
-// ---------------------------------------------------------------------------
 // Component
-// ---------------------------------------------------------------------------
 
 export const Pagination = memo(function Pagination({
   page,

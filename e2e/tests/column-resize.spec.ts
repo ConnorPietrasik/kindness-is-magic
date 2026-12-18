@@ -1,19 +1,4 @@
-/**
- * Column resize e2e coverage for the admin list tables.
- *
- * Verifies the full user loop for the per-column widths: drag a header's
- * right-edge splitter to resize, Alt+Left/Right on a focused header to step
- * the width, double-click the splitter to reset one column, confirm a resize
- * survives a reload (localStorage), and confirm the Table settings reset
- * restores every default width.
- *
- * Everything runs on the admin families table — the header row renders
- * regardless of rows, so no family data is needed and no cleanup is required.
- * Each test opens its own context (localStorage is per-context) and first
- * restores default column preferences via the Table settings reset (see
- * resetColumnsViaTableSettings) so its baseline widths hold no matter what
- * localStorage the storageState file carries.
- */
+/** Column resize e2e coverage for the admin list tables. */
 import { expect, test, type Page } from "@playwright/test";
 import { resetColumnsViaTableSettings } from "../helpers/assertions";
 

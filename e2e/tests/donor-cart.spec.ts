@@ -1,33 +1,4 @@
-/**
- * Donor cart — cash sponsorship checkout (against the bundled Zeffy mock).
- *
- * The dev/e2e stack's backend is pointed at the `zeffy-mock` compose service
- * (ZEFFY_API_BASE in .env), so checkout and manual confirm run the real
- * reconciliation code without a single call to the real, org-rate-limited
- * Zeffy API. Tests skip (with a reason) when the mock or its .env wiring is
- * missing — see e2e/AGENTS.md.
- *
- * Cases:
- *  - the modal's cash option only fills the local cart ($500, +$100 after the
- *    groceries toggle); a carted family stays visible in the public browse
- *    and still claimable (cart ≠ claim)
- *  - checkout opens a popup whose URL carries only the donor's email —
- *    Zeffy can't pre-fill the amount, so the donor enters the total from the
- *    cart page's how-to-pay instructions (incl. setting the 11% Zeffy tip to
- *    $0, with a screenshot); the committed item renders "Awaiting payment"
- *  - a checked-out family is listed as "(Sponsored)" in the default public
- *    list, shows "Awaiting payment" on the claims list, and gets
- *    owner-only "payment pending" wording on the wish list
- *  - 409 race: a family claimed by another donor while it sits in the first
- *    donor's local cart is named in the toast and dropped
- *  - Remove (committed item) releases the family — it reappears in a second
- *    donor's default list, who can then claim it
- *  - manual confirm: stale payment ignored / mismatch banner / exact-amount
- *    payment applied → success panel
- *
- * Shared module state (donors, families, claim ids) → describe.serial.
- * All entities are API-created and cleaned up in afterAll.
- */
+/** Donor cart — cash sponsorship checkout (against the bundled Zeffy mock). */
 import { test, expect, request as playwrightRequest, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import {
   createReferrerWithUserAndCredentials,

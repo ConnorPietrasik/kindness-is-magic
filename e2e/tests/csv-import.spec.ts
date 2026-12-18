@@ -1,9 +1,4 @@
-/**
- * CSV Import — upload via UI, malformed CSV errors.
- *
- * Self-contained: uses admin storageState for auth.
- * The demo CSV is idempotent — re-running produces "skipped" counts.
- */
+/** CSV Import — upload via UI, malformed CSV errors. */
 import { test, expect } from "@playwright/test";
 
 test.describe("CSV Import", () => {

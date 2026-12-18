@@ -1,29 +1,4 @@
-/**
- * Role Downstream — purchaser assigned gifts, delivery slips, and the public
- * wish list.
- *
- * Self-contained: each of the three serial groups below builds its own data
- * chain (referrer → family → person → wishes) with only the extras its tests
- * need (purchaser/delivery users, unapproved second family, chain approval).
- * The groups therefore schedule as separate batches and run in parallel
- * across workers. A single serial block for the whole file instead pinned
- * one worker for the sum of all tests and made this file the suite's
- * wall-time floor.
- *
- * Why describe.serial per group: the tests share the group's module-level
- * state (names + created IDs) and one data chain per setup, so they must run
- * in a single worker where beforeAll/afterAll run exactly once. A plain
- * describe is unsafe: module state is cached per worker process (not
- * re-imported per test), and a worker that receives the group's tests in
- * multiple batches re-runs beforeAll with the SAME import-time values — the
- * second setup reuses the referrer's email and fails with 409 (emails stay
- * reserved even after soft-delete). Each group gets its own random suffix so
- * groups can never collide with each other either.
- * The unmark test is the one in-group dependency: describe.serial runs it
- * after the single-mark test, which buys the first unpurchased row (the
- * coat); the unmark test ends with the coat unmarked, so no later test
- * depends on its state.
- */
+/** Role Downstream — purchaser assigned gifts, delivery slips, and the public wish list. */
 import { test, expect } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 import {

@@ -17,9 +17,7 @@ def _get_user_or_raise(
     return current_user
 
 
-# ---------------------------------------------------------------------------
 # Role guards
-# ---------------------------------------------------------------------------
 
 
 def require_admin(current_user: User = Depends(_get_user_or_raise)) -> User:
@@ -90,9 +88,7 @@ def require_claim_capable(current_user: User = Depends(_get_user_or_raise)) -> U
     return current_user
 
 
-# ---------------------------------------------------------------------------
 # Wish edit lock
-# ---------------------------------------------------------------------------
 
 _FAMILY_LOCKED_MSG = "Your family profile is locked for editing. Contact your referrer to request changes."
 _REFERRER_LOCKED_MSG = "This family is locked (admin-approved). Contact an admin to make changes."
@@ -141,9 +137,7 @@ def _parse_path_id(raw: str, label: str) -> int:
         )
 
 
-# ---------------------------------------------------------------------------
 # Family ownership guard
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -200,9 +194,7 @@ def require_family_owner(
     return FamilyOwner(user=current_user, family=fam)
 
 
-# ---------------------------------------------------------------------------
 # Shared person ownership guard
-# ---------------------------------------------------------------------------
 
 
 @dataclass

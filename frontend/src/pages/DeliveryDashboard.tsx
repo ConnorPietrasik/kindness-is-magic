@@ -1,8 +1,4 @@
-/**
- * Delivery — Dashboard
- *
- * Shows assigned families as info cards and links to delivery slips.
- */
+/** Delivery — Dashboard */
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";

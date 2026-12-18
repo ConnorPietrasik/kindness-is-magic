@@ -95,9 +95,7 @@ def _sent_rows(db: Session, kind: EmailKind) -> list[SentEmail]:
     return db.query(SentEmail).filter(SentEmail.kind == kind, SentEmail.recipient_email == DONOR_EMAIL).order_by(SentEmail.sent_at).all()
 
 
-# ---------------------------------------------------------------------------
 # Commitment toggle (PATCH /api/donor/claims/{id})
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -397,9 +395,7 @@ def _login_donor(test_client: TestClient) -> TestClient:
     return test_client
 
 
-# ---------------------------------------------------------------------------
 # Cash claim guards
-# ---------------------------------------------------------------------------
 
 
 class TestCashGuards:
@@ -431,9 +427,7 @@ class TestCashGuards:
         assert resp.json()["fulfilled_at"] is not None
 
 
-# ---------------------------------------------------------------------------
 # Admin mark-paid
-# ---------------------------------------------------------------------------
 
 
 class TestAdminMarkPaid:
@@ -540,9 +534,7 @@ class TestAdminMarkPaid:
         assert claim.paid_at is not None
 
 
-# ---------------------------------------------------------------------------
 # Admin restore (revive a soft-deleted unpaid cash claim)
-# ---------------------------------------------------------------------------
 
 
 class TestAdminRestore:
@@ -656,9 +648,7 @@ class TestAdminRestore:
         assert resp.status_code == 400
 
 
-# ---------------------------------------------------------------------------
 # Expiry sweep (run_claim_expiry — the hourly cycle, exercised directly)
-# ---------------------------------------------------------------------------
 
 
 class TestExpirySweep:

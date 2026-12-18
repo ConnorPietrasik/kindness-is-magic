@@ -74,19 +74,10 @@ def _build_purchaser_wish_item(
 ) -> dict:
     """Build a dict suitable for PurchaserWishSummary.
 
-    Reuses ``build_wish_detail`` for the shared wish+person fields,
-    then swaps ``person_family_name`` for ``family_id`` (no PII).
-    *person* is ``None`` for family wishes.
-    Includes ``wish_approval_status`` so the frontend can gate the
-    public wishlist link on ``fully_approved`` (family is already loaded
-    via joinedload — no extra query), ``family_display_id`` and
-    ``display_id`` (both pre-computed by the caller from batched
-    position maps) for presentational display, and the non-PII
-    person/family/referrer context (person role/age/note; family
-    bio/cash-only flag; the owner family's referrer pickup window —
-    *referrer* pre-fetched by the caller; soft-deleted referrers are
-    None). Family PII (name, contact, phone, address) and the referrer's
-    identity/notes stay excluded.
+    Reuses ``build_wish_detail`` for shared wish+person fields, then swaps
+    ``person_family_name`` for ``family_id`` — family PII (name, contact, phone,
+    address) and referrer identity/notes stay excluded. Includes
+    ``wish_approval_status`` and the caller-precomputed display IDs.
     """
     data = build_wish_detail(wish, person, db, display_id=display_id)
     family = _wish_family(wish)
@@ -121,10 +112,8 @@ def list_wishes(
     search: str | None = Query(None),
     wish_type: WishType | None = Query(None),
     sort: str | None = Query(None),
-    # Per-column text search: one optional param per text-searchable field
-    # (named after the item field) — substring ILIKE with LIKE wildcards
-    # escaped, whole (case-insensitive) value for the closed-vocabulary
-    # role/age fields, ANDed together.
+    # Per-column text search, ANDed: substring ILIKE (wildcards escaped) for
+    # free text, whole value for closed-vocabulary fields.
     description: str | None = Query(None),
     size: str | None = Query(None),
     color: str | None = Query(None),
@@ -150,34 +139,14 @@ def list_wishes(
 ) -> PurchaserWishListResponse:
     """List wishes assigned to the current purchaser.
 
-    Default order matches the admin wish list: grouped by owner family
-    (referrer, family, person) with the family wish first in each family
-    block, then wish type (practical, fun, adult) and wish id.
-
-    Supports ``purchased`` and ``printed`` filters: ``true`` (purchased /
-    printed only), ``false`` (unpurchased / unprinted only), ``all`` (no
-    filter); ``search`` — case-insensitive
-    match on wish description or person given name (family names are
-    excluded: purchaser responses carry no family PII); and ``wish_type``
-    (same values the admin endpoint accepts).
-
-    Each text-searchable field also has its own optional param (named
-    after the item field; substring, case-insensitive, LIKE wildcards
-    escaped — the closed-vocabulary role/age fields match as whole values)
-    and ``purchased_at`` / ``received_at`` / ``printed_at`` /
-    ``created_at`` / ``referrer_pickup_window`` each have ``<field>_from`` /
-    ``<field>_to`` inclusive day params; all of them AND with the other
-    filters. An explicit ``sort`` naming a ``PURCHASER_WISH_SORT_FIELDS``
-    column (``-`` prefix for descending) orders by that single column
-    instead, with NULLs last in both directions and an id tie-breaker;
-    unknown or empty values fall back to the grouped default.
+    Default order matches the admin wish list (grouped by owner family, family
+    wish first, then type). Supports ``purchased`` / ``printed`` / ``all``
+    filters, ``search`` (wish description or person given name — no family PII),
+    ``wish_type``, per-field text and date-range params, and an explicit ``sort``
+    naming a ``PURCHASER_WISH_SORT_FIELDS`` column (NULLs last, id tie-breaker);
+    unknown values fall back to the grouped default.
     """
-    # Phase 1: filter query.  The explicit Person outer-join is needed for
-    # the given-name search; the family joins serve the grouped default
-    # order (owner family = the person's family or the wish's own family)
-    # and the owner-family coalesce search/sort expressions; the referrer
-    # join (soft-delete check in the ON clause) serves the pickup-window
-    # search/sort — same shared aliases as the admin wish list.
+    # Phase 1: filter query — same shared aliases as the admin wish list.
     query = (
         db.query(Wish)
         .outerjoin(Person, Wish.person_id == Person.id)
@@ -264,11 +233,8 @@ def list_wishes(
 
     total = query.count()
 
-    # An explicit ``sort`` naming a PURCHASER_WISH_SORT_FIELDS column keeps
-    # the single-column order (+ id tie-breaker); unknown or empty values
-    # fall back to the grouped default. NULLs sort last in both directions,
-    # uniformly for every sort field. The two-phase paging below restores
-    # the phase-1 order in Python, so no other changes are needed.
+    # A known sort column orders by it (+ id tie-breaker); unknown values fall
+    # back to the grouped default. NULLs sort last.
     field = sort[1:] if sort and sort.startswith("-") else sort
     if sort and field in PURCHASER_WISH_SORT_FIELDS:
         column = PURCHASER_WISH_SORT_FIELDS[field]
@@ -277,10 +243,8 @@ def list_wishes(
         order_by = wish_grouped_order(DIRECT_FAMILY)
     wish_ids = [w.id for w in query.order_by(*order_by).offset((page - 1) * page_size).limit(page_size).all()]
 
-    # Phase 2: re-query the page's wish IDs with joinedload to build items —
-    # a join and an eagerload on the same relationship don't mix, which is
-    # why the admin list uses this two-phase pattern. The re-query is
-    # join-free, so the grouped page order is restored in Python.
+    # Phase 2: re-query with joinedload to build items (a join and an
+    # eagerload on the same relationship don't mix); page order restored in Python.
     wishes = (
         db.query(Wish)
         .options(joinedload(Wish.person).joinedload(Person.family), joinedload(Wish.family))
@@ -293,10 +257,7 @@ def list_wishes(
     position = {wid: i for i, wid in enumerate(wish_ids)}
     wishes.sort(key=lambda w: position[w.id])
 
-    # Display IDs for the families on this page (unscoped flat format —
-    # same format the public wish-list page shows as its heading).
-    # The family rows come from the joinedload above (no N+1); computing
-    # positions issues a single ROW_NUMBER query for the page's referrers.
+    # Display IDs for the families on this page (unscoped flat format).
     page_families = list({_wish_family(w).id: _wish_family(w) for w in wishes if _wish_family(w)}.values())
     display_id_map = compute_display_ids(db, "family", page_families, scope=None)
 
@@ -363,21 +324,11 @@ def get_wish_cards(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_purchaser),
 ) -> list[WishCardFamily]:
-    """Return wish-card data for every active wish assigned to the current purchaser.
-
-    No pagination — the sheet is meant to be printed in one go (delivery
-    packing slips are the precedent). Wishes are grouped by owner family in
-    the list endpoint's grouped default order; each family block leads with
-    its family wish (when assigned), then people in id order with each
-    person's wishes in type display order.
-
-    ``wish_ids`` (comma-separated) restricts the sheet to the given wishes —
-    each must be active and assigned to the caller (404/403, mirroring
-    batch-mark-purchased); without it, every assigned wish appears.
-
-    No family PII — only display IDs, matching the other purchaser
-    responses; person given_name/role/age ride along for card rendering
-    (the card prints "Son Alice" / "Age 7").
+    """Wish-card data for every active wish assigned to the current purchaser —
+    no pagination (the sheet prints in one go), grouped by owner family in the
+    list endpoint's default order. ``wish_ids`` restricts to the given wishes
+    (each must be active and assigned). No family PII — only display IDs, with
+    person given_name/role/age for card rendering.
     """
     if wish_ids is not None:
         wishes = resolve_wish_card_wishes(db, wish_ids)
@@ -616,11 +567,9 @@ def batch_mark_received(
         if wish.assigned_to_id != current_user.id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Wish {wid} is not assigned to you")
 
-    # Resolve the sentinel here rather than with `or`: _CLEAR is a truthy
-    # bare object(), so `body.received_at or pacific_today()` would hand it
-    # straight to the column. apply_purchase_fields is deliberately not used
-    # — it overwrites purchased_where unconditionally, which would wipe the
-    # purchase location off every selected wish.
+    # Resolve the sentinel without `or` — _CLEAR is a truthy object().
+    # apply_purchase_fields is deliberately not used: it would wipe
+    # purchased_where off every selected wish.
     received_at = body.received_at
     if received_at is None:
         received_at = pacific_today()

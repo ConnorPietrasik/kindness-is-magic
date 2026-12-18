@@ -1,24 +1,4 @@
-/**
- * EmailImagesTab — the "Images" tab of the admin Emails page
- *
- * The picture library: the photos an admin has uploaded for use in the emails
- * they write (a dropoff location, a warehouse front, a parking lot). Composing
- * an email inserts one with "+ Insert image"; this tab is where the library
- * itself is managed — upload, rename, delete.
- *
- * A grid of cards rather than a Table: these rows are pictures, and a table
- * would say nothing a thumbnail doesn't (the Templates tab is the precedent
- * for a tab that previews things instead of listing rows). Each card is an
- * EmailImageCard, so the actions and their confirmation match the composer's
- * picture picker exactly.
- *
- * Uploading asks for the picture's name first (EmailImageNameDialog,
- * pre-filled from the filename) — the name is the email's alt text, so it's
- * chosen at the moment the picture is picked rather than as a rename the
- * admin has to remember afterward.
- *
- * Rendered by AdminEmails; the page owns the shell and the tabs.
- */
+/** EmailImagesTab — the "Images" tab of the admin Emails page */
 
 import { useRef, useState } from "react";
 import { useToast } from "../context/ToastContext";

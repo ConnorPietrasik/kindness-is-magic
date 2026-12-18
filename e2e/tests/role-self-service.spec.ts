@@ -1,11 +1,4 @@
-/**
- * Role Self-Service — family dashboard + people CRUD, referrer dashboard + people CRUD, display name, password change.
- *
- * Family/referrer CRUD tests use CSV-seeded accounts and their data.
- * Display name and password change tests each use an isolated referrer so parallel workers don't collide.
- *
- * Person records created by tests are cleaned up in afterAll.
- */
+/** Role Self-Service — family dashboard + people CRUD, referrer dashboard + people CRUD, display name, password change. */
 import { test, expect, request } from "@playwright/test";
 import {
   deletePersonViaApi,

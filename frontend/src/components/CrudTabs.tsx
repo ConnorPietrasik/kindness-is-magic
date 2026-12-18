@@ -1,9 +1,4 @@
-/**
- * CrudTabs — presentational Active / Deleted tablist for CRUD admin pages.
- *
- * Pure presentational component — no state, no pagination logic.
- * ARIA: role="tablist" container, role="tab" buttons, aria-selected.
- */
+/** CrudTabs — presentational Active / Deleted tablist for CRUD admin pages. */
 
 import type { CrudTabView } from "../hooks/useCrudTabs";
 

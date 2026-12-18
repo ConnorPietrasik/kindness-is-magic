@@ -1,10 +1,4 @@
-/**
- * Admin Wish Review Queue
- *
- * Lists families awaiting admin wish approval.
- * Admin can approve (make visible to donors) or reject (send back to referrer).
- * Queue logic/rendering is shared with the referrer page via `WishReviewQueue`.
- */
+/** Admin Wish Review Queue */
 
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { WishReviewQueue } from "../components/WishReviewQueue";

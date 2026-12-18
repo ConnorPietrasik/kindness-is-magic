@@ -1,17 +1,4 @@
-/**
- * Admin unsubscribe blocklist — an admin sees recipients who clicked an
- * unsubscribe link and re-subscribes them from the Emails page's
- * Unsubscribes tab.
- *
- * Self-contained: seeds the blocklist through the REAL public unsubscribe
- * path (a forged-but-validly-signed unsubscribe token POSTed to
- * /api/auth/unsubscribe/confirm — the same endpoint the footer link's
- * confirmation page calls) and removes the record via a best-effort API
- * re-subscribe in afterAll (the UI re-subscribe is the path under test).
- *
- * The seeded address is unique per run and belongs to no account — the
- * blocklist is keyed by address, not by user.
- */
+/** Admin unsubscribe blocklist — an admin sees recipients who clicked an unsubscribe link and re-subscribes them from the Emails page's Unsubscribes tab. */
 import { test, expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 import { loginViaApi, unsubscribeViaPublicApi } from "../helpers/api";

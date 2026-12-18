@@ -7,9 +7,7 @@ import { Pagination } from "./Pagination";
 // through the rendered page buttons. We also test the pure logic separately
 // by re-implementing the expected outputs.
 
-// ---------------------------------------------------------------------------
 // generatePageRange — pure logic (tested via rendered output)
-// ---------------------------------------------------------------------------
 
 /**
  * Expected page ranges for various page/totalPages combinations.
@@ -75,9 +73,7 @@ describe("Pagination — page range generation", () => {
   }
 });
 
-// ---------------------------------------------------------------------------
 // Pagination — navigation callbacks
-// ---------------------------------------------------------------------------
 
 describe("Pagination — navigation", () => {
   afterEach(() => cleanup());
@@ -128,9 +124,7 @@ describe("Pagination — navigation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Pagination — disabled states
-// ---------------------------------------------------------------------------
 
 describe("Pagination — disabled states", () => {
   afterEach(() => cleanup());
@@ -154,9 +148,7 @@ describe("Pagination — disabled states", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Pagination — item count display
-// ---------------------------------------------------------------------------
 
 describe("Pagination — item count", () => {
   afterEach(() => cleanup());
@@ -207,9 +199,7 @@ describe("Pagination — item count", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Pagination — page size selector
-// ---------------------------------------------------------------------------
 
 describe("Pagination — page size selector", () => {
   afterEach(() => cleanup());
@@ -267,9 +257,7 @@ describe("Pagination — page size selector", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Pagination — current page indicator
-// ---------------------------------------------------------------------------
 
 describe("Pagination — current page indicator", () => {
   afterEach(() => cleanup());

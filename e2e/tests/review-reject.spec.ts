@@ -1,22 +1,4 @@
-/**
- * Review Reject Loops — the reject/send-back half of the wish review
- * workflow (core-flow.spec.ts covers the happy path).
- *
- * One data chain (referrer → verified family → person) walks through every
- * lock state, so the tests run serially and hand state off in order:
- *
- *  1. Family requests review, cancels the request, re-requests
- *     (hands off: family is awaiting referrer review).
- *  2. Referrer rejects with a reason → family sees the reason, re-requests →
- *     referrer approves (hands off: family is awaiting admin review).
- *  3. Admin rejects with a reason → referrer sees the reason on the family
- *     detail page and re-submits → admin approves (hands off: fully
- *     approved).
- *  4. Family people page is read-only once fully approved.
- *  5. Referrer loses the family's edit/delete controls once fully approved.
- *
- * Setup is API-only; every assertion in the tests goes through the UI.
- */
+/** Review Reject Loops — the reject/send-back half of the wish review workflow (core-flow.spec.ts covers the happy path). */
 import { test, expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import {

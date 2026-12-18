@@ -13,9 +13,7 @@ from sqlalchemy.orm import Session
 
 from tests.conftest import login_as, make_family
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _tree_referrer_login(client: TestClient) -> dict:

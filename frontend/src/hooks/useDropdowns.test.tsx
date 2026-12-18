@@ -5,9 +5,7 @@ import type { Mock } from "vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useFamiliesDropdown, useReferrersDropdown, useUsersDropdown } from "./useDropdowns";
 
-// ---------------------------------------------------------------------------
 // Mock the API module and query keys
-// ---------------------------------------------------------------------------
 vi.mock("../lib/api", () => ({
   adminGetFamiliesDropdown: vi.fn(),
   adminGetReferrersDropdown: vi.fn(),
@@ -27,9 +25,7 @@ const mockReferrers = adminGetReferrersDropdown as Mock;
 const mockFamilies = adminGetFamiliesDropdown as Mock;
 const mockUsers = adminGetUsersDropdown as Mock;
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 // Each test gets a fresh QueryClient — no cross-test cache state to clear.
 function wrap() {
   const queryClient = new QueryClient({
@@ -38,9 +34,7 @@ function wrap() {
   return ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 describe("useReferrersDropdown", () => {
   beforeEach(() => {
     vi.clearAllMocks();

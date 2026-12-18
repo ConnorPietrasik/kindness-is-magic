@@ -1,10 +1,4 @@
-/**
- * Donor Self-Service — donor home (shared dashboard), claim a family, view claims,
- * view claim detail (read-only wish list), cancel claim.
- *
- * Creates an isolated donor user + family scenario so parallel workers
- * don't collide with each other or with CSV-seeded data.
- */
+/** Donor Self-Service — donor home (shared dashboard), claim a family, view claims, view claim detail (read-only wish list), cancel claim. */
 import { test, expect, request } from "@playwright/test";
 import {
   createDonorWithUser,

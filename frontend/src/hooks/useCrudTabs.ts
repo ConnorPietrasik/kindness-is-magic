@@ -1,9 +1,4 @@
-/**
- * useCrudTabs — shared Active / Deleted tab state for CRUD admin pages.
- *
- * Manages the view tab ("active" | "deleted") and optionally resets
- * pagination to page 1 when the tab switches.
- */
+/** useCrudTabs — shared Active / Deleted tab state for CRUD admin pages. */
 
 import { useEffect, useState } from "react";
 import { safeGetItem, safeSetItem } from "../lib/utils";

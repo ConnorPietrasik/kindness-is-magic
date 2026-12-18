@@ -3,19 +3,15 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 import { ROUTES } from "../lib/routes";
 
-// ---------------------------------------------------------------------------
 // Mock useAuth — control isLoading, user, and role booleans
-// ---------------------------------------------------------------------------
 vi.mock("../context/AuthContext", () => ({
   useAuth: vi.fn(),
 }));
 
 import { useAuth } from "../context/AuthContext";
 
-// ---------------------------------------------------------------------------
 // Mock Navigate — captures `to` prop without triggering real navigation
 // (real <Navigate> causes infinite re-render loops in jsdom)
-// ---------------------------------------------------------------------------
 const navigateCalls: string[] = [];
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -31,9 +27,7 @@ vi.mock("react-router-dom", async (importOriginal) => {
 
 import { ProtectedRoute } from "./ProtectedRoute";
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 describe("ProtectedRoute", () => {
   afterEach(() => {
     navigateCalls.length = 0;

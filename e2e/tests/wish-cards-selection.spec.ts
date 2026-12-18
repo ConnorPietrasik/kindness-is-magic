@@ -1,22 +1,4 @@
-/**
- * Wish-card selection print — print cards for particular wishes.
- *
- *  - Each list row's kebab menu has "Print wish card" → the sheet page with
- *    `?wish_ids=<id>` renders exactly that wish's card.
- *  - The checkbox selection + "Print wish cards (n)" toolbar button prints
- *    exactly the selected wishes (grouped by family, selected copy).
- *  - Purchaser: their assigned gifts (selection restricted to their wishes —
- *    a non-assigned wish ID in the URL shows the error state).
- *  - Admin: own "My Assigned Gifts" page, plus the general Manage Wishes
- *    page (any active wish — assigned or not — is printable).
- *
- * Self-contained: setup creates a referrer with two families (each with a
- * family wish + one child with practical/fun) plus two purchasers and an
- * admin (admin API). Assignments: practical wishes → purchaser, one fun
- * wish → second purchaser (the 403 case), family wish 1 → admin. Family
- * wish 2 and fun wish 2 stay unassigned (the no-assignment-filter case).
- * Everything is cleaned up in afterAll.
- */
+/** Wish-card selection print — print cards for particular wishes. */
 import { expect, test } from "@playwright/test";
 import { loginAs } from "../helpers/auth";
 import {

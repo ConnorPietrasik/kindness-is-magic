@@ -31,9 +31,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/people", tags=["people"])
 
 
-# ---------------------------------------------------------------------------
 # Shared Person endpoints (multi-role ownership)
-# ---------------------------------------------------------------------------
 
 
 @router.get("/{per_id}")

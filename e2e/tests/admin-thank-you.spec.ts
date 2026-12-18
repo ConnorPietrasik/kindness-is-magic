@@ -1,19 +1,4 @@
-/**
- * Admin — Thank-You Emails.
- *
- * The merged donor list (a fulfilled gift sponsor + a general donor whose
- * payment sits on the separate general-donation campaign, mirrored but
- * never reconciled), the personalized draft (composer pre-fill, send,
- * auto-thanked on success), and the manual mark/unmark-thanked round-trip
- * for out-of-band thanking.
- *
- * The general donor rides on the Zeffy mock's second campaign: its payment
- * is seeded there, then pulled into the local mirror with the Zeffy page's
- * "Sync with Zeffy" button (the mirror is append-only, so the sync is the
- * only in-test path in). Skips (with a reason) when the mock or its .env
- * wiring is missing — see e2e/AGENTS.md. Mock payments are tag-scoped: the
- * suite runs fully parallel against one shared mock.
- */
+/** Admin — Thank-You Emails. */
 import { test, expect, request as playwrightRequest, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import {
   createDonorWithUser,

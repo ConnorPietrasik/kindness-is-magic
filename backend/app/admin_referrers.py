@@ -107,9 +107,7 @@ def list_referrers(
         )
         family_count_map = {rid: count for rid, count in family_counts}
 
-    # Recipient prefill: batch-resolve referrer user emails unconditionally
-    # (not a display column — the client's columns param never requests it)
-    # and guarantee it in the output via always_include.
+    # Referrer user emails: an unconditional send-email prefill, not a display column.
     email_map: dict[int, str] = {}
     if referrers:
         ref_ids = {r.id for r in referrers}
@@ -328,9 +326,7 @@ def delete_referrer(
     return Response(status_code=204)
 
 
-# ---------------------------------------------------------------------------
 # Admin — Referrer Approval
-# ---------------------------------------------------------------------------
 
 
 @referrer_admin_router.post("/{ref_id}/approve", status_code=200)

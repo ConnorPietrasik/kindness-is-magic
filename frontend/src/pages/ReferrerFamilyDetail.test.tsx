@@ -12,9 +12,7 @@ import { headerUser } from "../test/fixtures";
 import type { FamilyDetail } from "../types";
 import ReferrerFamilyDetail from "./ReferrerFamilyDetail";
 
-// ---------------------------------------------------------------------------
 // Mocks
-// ---------------------------------------------------------------------------
 
 const mockFamily: FamilyDetail = {
   id: 1,
@@ -103,9 +101,7 @@ function renderPage(family: FamilyDetail) {
   return qc;
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 describe("ReferrerFamilyDetail — Internal Notes", () => {
   beforeEach(() => {

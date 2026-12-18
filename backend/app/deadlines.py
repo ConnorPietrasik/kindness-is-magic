@@ -1,17 +1,10 @@
 """Deadline enforcement — armed checks, batch actions, and the daily task.
 
-An enforced deadline takes effect at 01:00 Pacific (fixed UTC-8, no DST) on
-the day after its announced due date — an hour of deliberate slack past
-midnight for last-minute people. In code the cutoff is ``due_date + 1 day``
-at 09:00 UTC; a row is armed when ``utcnow() >= cutoff``.
-
-The batch actions are idempotent: a family leaves the match set once acted
-on, so no "already applied" bookkeeping is needed (and a second enforced
-row of the same type is a harmless no-op).
-
-Enforcement is a one-way ratchet — changing a date or mode after the action
-has run does not reverse escalated families; an admin reverses an individual
-family with the existing reset-wish-state endpoint.
+An enforced deadline takes effect at 01:00 Pacific (fixed UTC-8) the day
+after its announced due date; in code the cutoff is ``due_date + 1 day`` at
+09:00 UTC, and a row is armed when ``utcnow() >= cutoff``. Batch actions are
+idempotent. Enforcement is a one-way ratchet — reversing escalated families
+is a manual act (the reset-wish-state endpoint).
 """
 
 import asyncio
@@ -30,16 +23,11 @@ logger = logging.getLogger(__name__)
 # Cutoff hour in UTC: 01:00 at fixed UTC-8 == 09:00 UTC.
 ENFORCEMENT_UTC_HOUR = (DEADLINE_ENFORCEMENT_HOUR_PACIFIC - PACIFIC_UTC_OFFSET_HOURS) % 24
 
-# Message shown to claim-capable users (including admins) when an armed
-# gift_dropoff deadline blocks a new gift claim. The gate is a business rule
-# (gifts can't arrive in time), not a permission — so it blocks every
-# claim-capable role and cash claims are unaffected.
+# A business rule, not a permission: blocks every claim-capable role, admin
+# included; cash claims are unaffected.
 GIFT_CLAIM_BLOCKED_DETAIL = "The gift drop-off deadline has passed — new gift sponsorships are no longer accepted."
 
-# Message shown to claim-capable users (including admins) when a family is
-# locked cash-only by an admin (shopping has started). Same shape as the
-# deadline gate: a business rule blocking every claim-capable role — but for
-# one family, not the whole event — with cash claims unaffected.
+# Same shape as the deadline gate, scoped to one cash-locked family.
 CASH_ONLY_GIFT_BLOCKED_DETAIL = "This family is already being shopped for — only cash sponsorships are accepted."
 
 
@@ -68,24 +56,16 @@ def is_type_armed(db: Session, dl_type: DeadlineType, now: datetime | None = Non
     return any(now >= deadline_cutoff(due) for (due,) in due_dates)
 
 
-# ---------------------------------------------------------------------------
 # Batch actions (each idempotent — a family leaves the match set once acted on)
-# ---------------------------------------------------------------------------
 
 
 def auto_submit_families(db: Session) -> int:
-    """Auto-submit (``family_info`` enforced action).
+    """Auto-submit (``family_info`` enforced action): families at ``lock=family``
+    with no pending review request get ``requested_at = now``.
 
-    Families at ``lock=family`` with no pending review request get
-    ``requested_at = now`` (they enter the referrer queue).
-
-    Settled semantics — do not "improve" them:
-    * **Includes** families with an open rejection reason and **does not
-      clear** the reason: a forced escalation must not claim "fixed" the
-      way a voluntary request-review does. The reason rides along to the
-      queues so admins see what the referrer flagged.
-    * Never touches ``lock=referrer`` / ``lock=admin`` families or soft-
-      deleted families.
+    Settled semantics — do not "improve": includes families with an open
+    rejection reason and does **not** clear it (a forced escalation must not
+    claim "fixed"); never touches lock=referrer/admin or soft-deleted families.
     """
     now = datetime.now(timezone.utc)
     families = (
@@ -103,18 +83,12 @@ def auto_submit_families(db: Session) -> int:
 
 
 def auto_promote_families(db: Session) -> int:
-    """Auto-promote (``referrer_review`` enforced action).
+    """Auto-promote (``referrer_review`` enforced action): families at
+    ``lock=family`` with a pending review request get ``lock = referrer``.
 
-    Families at ``lock=family`` with a pending review request get
-    ``lock = referrer`` (they enter the admin queue).
-
-    Settled semantics — do not "improve" them:
-    * Does **not** clear the rejection reason and does **not** bump
-      ``requested_at`` — the admin queue keeps FIFO (longest-waiting first
-      on deadline day).
-    * Never touches ``lock=referrer`` / ``lock=admin`` families (admin-
-      rejected families remain in the referrer's hands) or soft-deleted
-      families.
+    Settled semantics — do not "improve": does not clear the rejection reason
+    and does not bump ``requested_at`` (the admin queue keeps FIFO); never
+    touches lock=referrer/admin or soft-deleted families.
     """
     families = (
         db.query(Family)
@@ -155,9 +129,7 @@ def run_deadline_checks(db: Session) -> dict[DeadlineType, int]:
     return applied
 
 
-# ---------------------------------------------------------------------------
 # Daily background task
-# ---------------------------------------------------------------------------
 
 
 def _seconds_until_next_run(now: datetime | None = None) -> float:

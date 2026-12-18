@@ -1,13 +1,4 @@
-/**
- * SentEmailsTab — the "Sent" tab of the admin Emails page
- *
- * Read-only paginated log of every email the app has sent (all kinds and
- * statuses). Filter by recipient search, kind, and status. No mutations —
- * a plain useQuery instead of useCrudManager.
- *
- * Rendered by AdminEmails (the page owns the shell, the tabs, and the
- * compose dialog); the table width is applied by the page, not here.
- */
+/** SentEmailsTab — the "Sent" tab of the admin Emails page */
 
 import { useQuery } from "@tanstack/react-query";
 import type React from "react";

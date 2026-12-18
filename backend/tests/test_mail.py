@@ -11,9 +11,7 @@ from sqlalchemy.orm import Session
 from app.auth import SECRET_KEY, ALGORITHM
 from app.models import EmailKind
 
-# ---------------------------------------------------------------------------
 # Mail module unit tests
-# ---------------------------------------------------------------------------
 
 
 class TestUnsubscribeUrl:
@@ -705,9 +703,7 @@ class TestEmailTemplates:
         assert "&lt;img src=x onerror=alert(1)" in html
 
 
-# ---------------------------------------------------------------------------
 # Unsubscribe endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestUnsubscribeEndpoint:

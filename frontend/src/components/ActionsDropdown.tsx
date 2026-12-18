@@ -30,20 +30,9 @@ const MENU_GAP = 4;
 const VIEWPORT_MARGIN = 8;
 
 /**
- * Kebab-menu dropdown for secondary row actions.
- *
- * Keeps the most common actions (Edit, Manage) as visible buttons and
- * tucks less-frequent actions (Delete, Unapprove, Restore) behind a
- * three-dot menu.
- *
- * The menu is portaled to `document.body` and fixed-positioned so it
- * escapes `overflow` clipping from table/scroll wrappers. It opens below
- * the trigger, but a `position: fixed` element can't be scrolled into
- * view, so when the viewport has no room below it (the page is already
- * at its max scroll and the trigger sits near the fold) the menu flips
- * above the trigger, or is clamped inside the viewport when neither side
- * fits. `ResizeObserver` + capture-phase `scroll` listeners keep it glued
- * to the trigger through scrolling.
+ * Kebab-menu dropdown for secondary row actions. Portaled to `document.body`
+ * and fixed-positioned (escapes table overflow clipping); flips above the
+ * trigger when there's no room below, clamped when neither side fits.
  */
 export function ActionsDropdown({ items, disabled: propDisabled, triggerTitle = "More actions", children }: ActionsDropdownProps) {
   const [open, setOpen] = useState(false);
@@ -56,13 +45,10 @@ export function ActionsDropdown({ items, disabled: propDisabled, triggerTitle = 
   const itemCount = visibleItems.length;
 
   /**
-   * Fixed viewport coordinates for the menu: below the trigger when there
-   * is room, flipped above it when there isn't, clamped into the viewport
-   * when neither side fits. The first pass runs before the menu mounts
-   * (no height to measure yet) and lands at the tentative below-the-trigger
-   * spot; the layout effect re-runs once the menu is mounted, measures its
-   * real height, and clamps — all before the browser paints, so the
-   * tentative position never flashes.
+   * Fixed viewport coordinates for the menu. Two passes: the first lands the
+   * tentative below-the-trigger spot before the menu mounts; the layout effect
+   * re-runs once mounted, measures the real height, and clamps — all before
+   * paint, so nothing flashes.
    */
   const computePosition = useCallback((): MenuPosition | null => {
     const node = containerRef.current;
@@ -137,13 +123,9 @@ export function ActionsDropdown({ items, disabled: propDisabled, triggerTitle = 
     };
   }, [open, computePosition]);
 
-  // Measure before the first paint once opened, so the menu never
-  // renders one frame at a stale position. Re-runs whenever `position`
-  // changes: the first run lands the tentative below-the-trigger spot and
-  // mounts the menu, the next run measures the mounted menu's height and
-  // clamps — React flushes layout-effect state updates synchronously,
-  // before the browser paints, and the comparison below halts the loop
-  // once the position settles.
+  // Re-runs on every `position` change so the second pass can measure the
+  // mounted menu and clamp before paint; the comparison halts the loop once
+  // the position settles.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `position` must be a dep — it's what re-runs this effect after the first pass mounts the menu, so the second pass can measure the menu's real height and clamp. It's also how scroll/resize repositions re-converge.
   useLayoutEffect(() => {
     if (!open) return;

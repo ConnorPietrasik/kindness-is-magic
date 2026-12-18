@@ -621,19 +621,10 @@ function AdminTiles() {
   const lastRects = useRef(new Map<string, { x: number; y: number; slot: number }>());
   const animations = useRef(new Map<string, Animation>());
 
-  // FLIP — slide tiles between layout positions, on every render.
-  //
-  // A tile animates only when its SLOT (index among the grid's children)
-  // changed: that is what a reorder is. Layout shifts that keep every tile
-  // in its slot (web-font swap, a banner appearing above the grid, window
-  // resize) snap silently — this is what stops tiles "flying in" from a
-  // stale baseline.
-  //
-  // The start point of each slide is the tile's VISUAL position before this
-  // render (previous layout + in-flight transform offset — see below), so a
-  // reorder landing mid-slide re-targets from where the tile visibly is:
-  // rapid reflows (live dragging, hammered arrow keys) re-target smoothly
-  // instead of restarting from a stale point and jittering.
+  // FLIP — slide tiles when a tile's SLOT (index among the grid's children)
+  // changed; layout shifts that don't reorder snap silently. Each slide starts
+  // from the tile's visual position (previous layout + in-flight offset), so
+  // rapid reflows re-target smoothly instead of jittering.
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
@@ -671,11 +662,6 @@ function AdminTiles() {
       }
     }
 
-    // "Last" — pure layout positions. `slot` is the tile's index among the
-    // grid's children: it changes exactly when the tile's ORDER changes,
-    // and stays put for layout shifts that don't reorder (web-font swap,
-    // banner appearing above the grid, window resize) — those must snap,
-    // not slide.
     const last = measure();
     lastRects.current = last;
 
@@ -699,11 +685,8 @@ function AdminTiles() {
       if (!target || !first || !prev) return;
       // Same slot, no in-flight slide (font/resize/banner shift): no slide.
       if (prev.slot === slot && !inFlight.has(key)) return;
-      // The tile's VISUAL position before this render: its previous layout
-      // plus the in-flight transform offset (zero when not animating). An
-      // in-flight animation's offset rides on the element, so a layout change
-      // moves the visual position with it — starting the new slide from this
-      // point is what makes rapid re-targets (live-drag reflows) jump-free.
+      // Visual position = previous layout + in-flight transform offset; starting
+      // the new slide here is what makes rapid re-targets jump-free.
       const dx = prev.x + (first.x - target.x) - target.x;
       const dy = prev.y + (first.y - target.y) - target.y;
       if (dx === 0 && dy === 0) return;
@@ -836,13 +819,9 @@ function AdminTiles() {
   }
 
   function handleDragEnd(e: DragEvent<HTMLAnchorElement>) {
-    // A successful `drop` already committed and cleared the state. Reaching
-    // here means the browser found no valid drop target — which happens even
-    // for a perfectly good release, because after the reflow the cursor
-    // usually rests over the moved drag tile and Chrome delivers no `drop`
-    // there. So: commit when the pointer ended inside the grid; revert only
-    // for an explicit Esc or a release outside it. The dragend event carries
-    // the true release position — correct even after a mid-drag auto-scroll.
+    // A missing `drop` at dragend is normal (the cursor usually rests over the
+    // moved tile) — commit when the pointer ended inside the grid; revert only
+    // for an explicit Esc or a release outside it.
     if (dragKey && !dragCancelled.current && pointInGrid({ x: e.clientX, y: e.clientY })) {
       commitDrag();
     }

@@ -1,11 +1,4 @@
-/**
- * Admin — Manage Families
- *
- * List, create, edit, delete families, and hand a selection of them to one
- * delivery person in a single request.
- * Uses useCrudManager for data fetching and mutations.
- * Separate "Deleted" tab calls the /deleted endpoint.
- */
+/** Admin — Manage Families */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import React, { useEffect, useMemo, useRef, useState } from "react";

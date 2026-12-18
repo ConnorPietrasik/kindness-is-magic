@@ -39,9 +39,7 @@ from app.user_validation import validate_user_role_consistency
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
 # Admin — CSV Import
-# ---------------------------------------------------------------------------
 
 csv_admin_router = APIRouter(
     prefix="/api/admin",
@@ -127,9 +125,7 @@ async def import_csv_data(
     return summary.to_dict()
 
 
-# ---------------------------------------------------------------------------
 # Admin — Users
-# ---------------------------------------------------------------------------
 
 user_admin_router = APIRouter(
     prefix="/api/admin/users",
@@ -449,9 +445,8 @@ def delete_user(
 ) -> Response:
     user = get_active_or_404(db, User, user_id, "User not found")
 
-    # Never allow the last active admin to be deleted (it would leave the app
-    # with no way to manage users, and the bootstrap seeder won't revive the
-    # soft-deleted ADMIN_EMAIL row).
+    # Never delete the last active admin — the bootstrap seeder won't revive a
+    # soft-deleted ADMIN_EMAIL row.
     if user.role == UserRole.admin and _active_admin_count(db) == 1:
         raise HTTPException(
             status_code=409,

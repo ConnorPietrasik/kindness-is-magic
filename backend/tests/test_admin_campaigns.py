@@ -69,9 +69,7 @@ def _recipients(db: Session, campaign_id: int) -> list[EmailCampaignRecipient]:
     )
 
 
-# ---------------------------------------------------------------------------
 # Auth
-# ---------------------------------------------------------------------------
 
 
 class TestCampaignAuth:
@@ -96,9 +94,7 @@ class TestCampaignAuth:
         assert test_client.delete(f"{BASE}/1").status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # Create
-# ---------------------------------------------------------------------------
 
 
 class TestCreateCampaign:
@@ -304,9 +300,7 @@ class TestCreateCampaign:
         assert resp.json()["status"] == "draft"
 
 
-# ---------------------------------------------------------------------------
 # Update (edit a not-yet-delivering campaign)
-# ---------------------------------------------------------------------------
 
 
 class TestUpdateCampaign:
@@ -501,9 +495,7 @@ class TestUpdateCampaign:
         assert test_client.patch(f"{BASE}/99999", json={"message": "Hi"}).status_code == 404
 
 
-# ---------------------------------------------------------------------------
 # Send (activate a draft)
-# ---------------------------------------------------------------------------
 
 
 class TestSendCampaign:
@@ -685,9 +677,7 @@ class TestSendCampaign:
         assert test_client.post(f"{BASE}/99999/send").status_code == 404
 
 
-# ---------------------------------------------------------------------------
 # Delete (drafts only)
-# ---------------------------------------------------------------------------
 
 
 class TestDeleteCampaign:
@@ -718,9 +708,7 @@ class TestDeleteCampaign:
         assert test_client.delete(f"{BASE}/99999").status_code == 404
 
 
-# ---------------------------------------------------------------------------
 # Preview
-# ---------------------------------------------------------------------------
 
 
 class TestPreviewCampaign:
@@ -773,9 +761,7 @@ class TestPreviewCampaign:
         assert test_client.post(BASE + "/preview", json={"extra_emails": ["a" * 109 + "@example.com"]}).status_code == 422
 
 
-# ---------------------------------------------------------------------------
 # List / detail
-# ---------------------------------------------------------------------------
 
 
 class TestListAndDetail:
@@ -868,9 +854,7 @@ class TestListAndDetail:
         assert test_client.get(f"{BASE}/99999").status_code == 404
 
 
-# ---------------------------------------------------------------------------
 # Cancel
-# ---------------------------------------------------------------------------
 
 
 class TestCancelCampaign:

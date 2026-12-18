@@ -8,9 +8,7 @@ from sqlalchemy.orm import Session
 
 from tests.conftest import login_as, make_family
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _admin_login(client: TestClient) -> dict:
@@ -25,9 +23,7 @@ def _family_login(client: TestClient) -> dict:
     return login_as(client, "family@test.com", "FamPass1234!")
 
 
-# ---------------------------------------------------------------------------
 # Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()

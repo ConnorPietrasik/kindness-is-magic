@@ -1,10 +1,4 @@
-/**
- * Referrer Family Invites
- *
- * Shows the referrer's family invite code with a "Send invite" button,
- * plus the verification queue below — families that self-registered via invite
- * and are awaiting the referrer's confirmation.
- */
+/** Referrer Family Invites */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

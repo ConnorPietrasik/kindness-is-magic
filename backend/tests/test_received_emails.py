@@ -46,9 +46,7 @@ def _msg(
     )
 
 
-# ---------------------------------------------------------------------------
 # parse_message
-# ---------------------------------------------------------------------------
 
 
 def test_parse_message_normal():
@@ -143,9 +141,7 @@ def test_parse_message_to_email_falls_back_to_org_address(monkeypatch):
     assert parsed.to_email == "org@example.com"
 
 
-# ---------------------------------------------------------------------------
 # ingest_parsed_emails (dedupe + persistence)
-# ---------------------------------------------------------------------------
 
 
 def test_ingest_stores_and_dedupes(db):
@@ -214,9 +210,7 @@ def test_ingest_reports_lowest_failed_uid(db, monkeypatch):
     assert [r.imap_uid for r in db.query(ReceivedEmail).all()] == [102]
 
 
-# ---------------------------------------------------------------------------
 # sync_received_emails (watermark + baseline)
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture

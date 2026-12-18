@@ -7,9 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../lib/routes";
 import type { User } from "../types";
 
-// ---------------------------------------------------------------------------
 // Mock the API layer *before* importing AuthContext
-// ---------------------------------------------------------------------------
 let mockFetchCurrentUser: Mock<() => Promise<User | null>>;
 let mockLoginRequest: Mock<(email: string, password: string) => Promise<AxiosResponse<{ user: User }>>>;
 let mockLogoutRequest: Mock<() => Promise<void>>;
@@ -32,9 +30,7 @@ mockLogoutRequest = api.logoutRequest as Mock<() => Promise<void>>;
 
 const AUTH_KEY = ["auth"] as const;
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 let queryClient: QueryClient;
 
 // Module-level because biome's noComponentHookFactories forbids defining
@@ -80,9 +76,7 @@ function makeUser({
   return { id, email, role, display_name: email.split("@")[0] ?? "test", referrer_id, family_id, created_at };
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 describe("AuthContext", () => {
   beforeEach(() => {
     vi.clearAllMocks();

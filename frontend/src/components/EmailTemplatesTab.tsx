@@ -1,26 +1,4 @@
-/**
- * EmailTemplatesTab — the "Templates" tab of the admin Emails page
- *
- * Every app email the server can send, rendered with example data: a searchable
- * list grouped by who receives it, each entry expanding to the finished email
- * document. Nothing here is sent — the registry is static on the backend
- * (``app/email_examples.py``) and arrives pre-rendered and pre-sorted.
- *
- * The previews are iframes rather than React nodes: the server's document
- * already carries the brand chrome, the table layouts, and the unsubscribe
- * footer exactly as a recipient sees them, and rebuilding 18 of them in
- * TSX would drift the moment a template changes. The iframe is sandboxed with
- * an empty allow-list — no scripts, no same-origin, no navigation — so the
- * HTML renders and nothing else happens. (EmailPreviewFrame is deliberately
- * not used here: it exists for the send paths, which store pre-chrome bodies
- * and let the UI add the chrome.)
- *
- * One entry can be deep-linked with ``?template=<key>`` — opened and scrolled
- * into view. The sent log's drill-in links here for the rows whose body isn't
- * stored, and the param doubles as a shareable pointer to a single email.
- *
- * Rendered by AdminEmails; the page owns the shell and the tabs.
- */
+/** EmailTemplatesTab — the "Templates" tab of the admin Emails page */
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";

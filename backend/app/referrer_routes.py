@@ -68,9 +68,7 @@ from app.schemas import (
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/referrer", tags=["referrer"])
 
-# ---------------------------------------------------------------------------
 # Referrer — Self
-# ---------------------------------------------------------------------------
 
 
 @router.get("/me")
@@ -107,9 +105,7 @@ def update_self(
     return ReferrerDetail(**build_referrer_detail(ref, db))
 
 
-# ---------------------------------------------------------------------------
 # Referrer — Families
-# ---------------------------------------------------------------------------
 
 
 @router.get("/families")
@@ -117,9 +113,8 @@ def list_families(
     user: User = Depends(require_referrer),
     db: Session = Depends(get_db),
 ) -> FamilyListResponse:
-    # A referrer without a referrer record owns no families. (Guard: with a
-    # NULL referrer_id, `Family.referrer_id == user.referrer_id` renders as
-    # `referrer_id IS NULL` and would match every unassigned family.)
+    # Guard: a NULL referrer_id renders as `IS NULL` and would match every
+    # unassigned family.
     if user.referrer_id is None:
         return FamilyListResponse(families=[])
 
@@ -231,9 +226,7 @@ def delete_family(
 ) -> Response:
     check_wish_edit_lock(owner.user, owner.family)
     fam = owner.family
-    # Soft-delete the family's people and all its wishes to avoid orphans,
-    # and disable the family's user account(s) so they can no longer log in
-    # (mirrors the referrer delete).
+    # Cascade soft-delete people and wishes; disable the family's user accounts.
     now = datetime.now(timezone.utc)
     soft_delete_family_cascade(db, fam_id, now)
     fam.deleted_at = now
@@ -242,9 +235,7 @@ def delete_family(
     return Response(status_code=204)
 
 
-# ---------------------------------------------------------------------------
 # Referrer — Pending Families (verification queue)
-# ---------------------------------------------------------------------------
 
 
 @router.get("/pending-families")
@@ -367,9 +358,7 @@ async def reject_family(
     return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, include_claim=False))
 
 
-# ---------------------------------------------------------------------------
 # Referrer — Wish Approval Review
-# ---------------------------------------------------------------------------
 
 
 @router.get("/review-queue")
@@ -530,9 +519,7 @@ async def _send_family_verified_email(
     )
 
 
-# ---------------------------------------------------------------------------
 # Referrer — People within a family
-# ---------------------------------------------------------------------------
 
 
 @router.get("/families/{fid}/people")
@@ -577,9 +564,7 @@ def create_family_person(
     return PersonDetail(**build_person_detail(per, db, include_tracking=False))
 
 
-# ---------------------------------------------------------------------------
 # Referrer — Send Family Invite Email
-# ---------------------------------------------------------------------------
 
 
 @router.post("/send-family-invite", response_model=SendFamilyInviteResponse)
@@ -613,9 +598,7 @@ async def send_family_invite(
     recipient = body.email.lower()
     now = datetime.now(timezone.utc)
 
-    # --- Global per-recipient dedup (7-day window) ---
-    # Only actually-sent family invites count (other email kinds, failed and
-    # admin-reset rows are ignored).
+    # Global per-recipient dedup: only actually-sent family invites count.
     seven_days_ago = now - timedelta(days=7)
     existing = (
         db.query(SentEmail)

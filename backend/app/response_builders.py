@@ -72,9 +72,7 @@ T = TypeVar("T", bound=DeclarativeBase)
 _WISH_CARD_TYPE_ORDER: dict[WishType, int] = {WishType.practical: 0, WishType.fun: 1, WishType.adult: 2}
 
 
-# ---------------------------------------------------------------------------
 # Batch family info helpers
-# ---------------------------------------------------------------------------
 
 
 def _batch_family_aggregates(db: Session, family_ids: list[int]) -> dict[int, tuple]:
@@ -202,9 +200,7 @@ def build_thank_you_donor(candidate: dict, thanks: DonorThank | None, thanked_by
     )
 
 
-# ---------------------------------------------------------------------------
 # Cash claim payment state (derived)
-# ---------------------------------------------------------------------------
 
 
 def claim_payment_expires_at(claim: FamilyClaim) -> datetime | None:
@@ -237,9 +233,7 @@ def claim_status_for(claim: FamilyClaim, now: datetime | None = None) -> str:
     return "active"
 
 
-# ---------------------------------------------------------------------------
 # Repository helpers
-# ---------------------------------------------------------------------------
 
 
 def get_or_404(db: Session, model: Type[T], id: int | None, detail: str = "Not found") -> T:
@@ -260,9 +254,7 @@ def get_active_or_404(db: Session, model: Type[T], id: int, detail: str = "Not f
     return obj
 
 
-# ---------------------------------------------------------------------------
 # Deadline builders
-# ---------------------------------------------------------------------------
 
 
 def build_deadline_item(deadline: Deadline) -> DeadlineItem:
@@ -280,9 +272,7 @@ def build_deadline_list(db: Session) -> DeadlineListResponse:
     return DeadlineListResponse(deadlines=[build_deadline_item(d) for d in rows])
 
 
-# ---------------------------------------------------------------------------
 # Email campaign builders (admin batch email)
-# ---------------------------------------------------------------------------
 
 
 def campaign_status_counts(db: Session, campaign_ids: list[int]) -> dict[int, dict[EmailCampaignRecipientStatus, int]]:
@@ -367,9 +357,7 @@ def build_campaign_recipient_item(
     )
 
 
-# ---------------------------------------------------------------------------
 # Email image library builders (admin picture library)
-# ---------------------------------------------------------------------------
 
 
 def build_email_image_item(image: EmailImage, *, created_by_name: str | None = None) -> EmailImageItem:
@@ -402,9 +390,7 @@ def build_email_image_list(db: Session) -> EmailImageListResponse:
     )
 
 
-# ---------------------------------------------------------------------------
 # Detail builders (computed fields)
-# ---------------------------------------------------------------------------
 
 
 def build_referrer_detail(
@@ -724,9 +710,7 @@ def attach_family_wish(db: Session, fam: Family, description: str) -> Wish:
     return wish
 
 
-# ---------------------------------------------------------------------------
 # Validation helpers
-# ---------------------------------------------------------------------------
 
 
 def check_family_person_cap(db: Session, family_id: int) -> None:
@@ -743,9 +727,7 @@ def check_family_person_cap(db: Session, family_id: int) -> None:
         )
 
 
-# ---------------------------------------------------------------------------
 # Person creation
-# ---------------------------------------------------------------------------
 
 
 def create_person_with_wishes(
@@ -787,12 +769,8 @@ def create_person_with_wishes(
     return per
 
 
-# Purchase- and print-tracking fields on a wish — who is shopping,
-# when/where it was bought, receipt status, org notes, and wish-card print
-# state. Admin-only on person responses: referrer and family views get
-# content-only wishes (donors get the content-only ``DonorWishSummary``
-# instead; the purchaser view and internal print sheets use other builders
-# and keep them).
+# Purchase- and print-tracking fields, admin-only on person responses
+# (referrer and family views get content-only wishes).
 WISH_TRACKING_FIELDS = ("assigned_to_id", "purchased_at", "purchased_where", "received_at", "purchaser_note", "printed_at")
 
 
@@ -867,33 +845,13 @@ def build_wish_list_item(
 ) -> dict:
     """Build a dict suitable for WishListSummary (flat admin list view).
 
-    *person* is ``None`` for family wishes, which resolve their family
-    directly from ``wish.family_id``; person-wishes resolve it through the
-    person. The owner family's fields (name, contact, phone, address,
-    verification status, bio, referrer notes, cash-only flag, wish
-    approval status) come from that family; the referrer's fields (name,
-    phone, pickup window) come from its referrer.
+    *person* is None for family wishes; owner-family and referrer fields resolve
+    from the owner family (the person's family, or the wish's own family).
 
-    Pass *display_id* as the pre-computed wish display id (the owner's flat
-    display id + type suffix); it stays None when the caller did not
-    compute it (the ``display_id`` column was not requested).
-
-    Pass *assigned_users* as a pre-loaded {user_id: User} map to avoid N+1
-    queries.  If omitted the caller is responsible for populating the
-    relationship via joinedload.
-
-    Pass *referrer_map* as a pre-loaded {referrer_id: Referrer} map covering
-    the page's owner families (soft-deleted referrers excluded, so they
-    display as None); omit or pass {} when the referrer columns are not
-    requested.
-
-    Pass *sponsored_claims* as a pre-loaded {owner_family_id: FamilyClaim}
-    map covering the page's owner families that have an active
-    (non-deleted) claim — the ``family_sponsored`` column reports that
-    claim (id + commitment type) for those families' wishes, and None
-    otherwise (including when the map was not loaded, i.e. the column was
-    not requested): the owner family id (the person's family, or the wish's
-    own family) is never missing on an active wish.
+    Pre-load to avoid N+1: ``display_id`` (owner's flat id + type suffix),
+    ``assigned_users`` ({user_id: User}), ``referrer_map``, and
+    ``sponsored_claims`` ({owner_family_id: FamilyClaim} — ``family_sponsored``
+    reports from the map when loaded, None otherwise).
     """
     assigned_to_name: str | None = None
     if wish.assigned_to_id is not None:
@@ -965,31 +923,15 @@ def build_family_detail(
     donor_map: dict[int, str] | None = None,
     family_wish: str | None = None,
 ) -> dict:
-    """Build a dict suitable for FamilyDetail, including person_count, display_id, and referrer_name.
+    """Build a dict suitable for FamilyDetail.
 
-    Pass ``person_count`` to skip the query when it is already known.
-    Pass ``display_id`` to skip the compute_display_ids query (for list views
-    that already batch-compute IDs).
-    Pass ``flat_display_id=True`` to compute the family's flat (admin)
-    display ID (``{referrer_id}-{position}``) instead of the default
-    referrer-scoped position (``{position}``).
-    Pass ``include_referrer_notes=True`` to include the referrer_notes field
-    (for referrer and admin views; omit for family self-service).
-    Pass ``include_contact_email=True`` to resolve the family contact
-    user's email (admin-only send-email prefill; only the admin detail
-    endpoint opts in). The ``contact_email`` key is always present in the
-    result — None when not resolved or when no linked user exists.
-    Pass ``include_delivery_method=True`` to populate the family's free-text
-    delivery method (admin views only). The key is always present; it is None
-    when the caller doesn't opt in, so referrer responses that share
-    FamilyDetail never carry the value.
-    Pass ``include_delivery=False`` to skip the delivery-user lookup
-    (for family self-service views that don't expose delivery info).
-    Pass ``include_claim=False`` to skip claim lookups.
-    Pass pre-loaded ``claim_map`` (family_id → FamilyClaim) and ``donor_map``
-    (user_id → display_name) to avoid per-family claim queries.
-    Pass ``family_wish`` to skip the wish-row lookup (for callers that
-    already have the description, e.g. right after attaching it).
+    Optional kwargs either skip lookups the caller already satisfied
+    (``person_count``, ``display_id``, ``claim_map`` / ``donor_map``,
+    ``family_wish``) or opt admin-only fields in (``include_referrer_notes``,
+    ``include_contact_email``, ``include_delivery_method``, ``flat_display_id``).
+    Opt-in keys are always present as None when not opted in, so referrer/family
+    responses sharing this schema never carry the values. ``include_delivery=False``
+    / ``include_claim=False`` skip those lookups for self-service views.
     """
     if family_wish is None:
         family_wish = (
@@ -1112,25 +1054,11 @@ def load_family_list_context(
 ) -> FamilyListContext:
     """Batch-load the lookup maps needed to build a family list page.
 
-    Only runs queries for the maps that ``cols`` indicates the client needs
-    (``cols=None`` loads all maps, for endpoints without a ``columns`` param).
-    ``person_count`` and ``family_wish`` are optional on FamilyDetail, so
-    skipping their lookups when not requested is safe.
-    ``scope`` restricts display-ID numbering to a single referrer
-    (``None`` = flat admin numbering).  ``include_claim`` loads claim and
-    donor names (admin views); ``show_status_labels`` gives pending/rejected
-    families ``"PENDING"``/``"REJECTED"`` display IDs.
-    ``include_contact_email`` loads the family contact user's email per
-    family (admin send-email prefill). Gated on the kwarg *alone*, not on
-    ``cols.needs(...)`` — the field is not a display column, so the client's
-    ``columns`` param never contains it and the lookup would be skipped
-    forever. Only the admin active list opts in; other callers (referrer
-    self-service, admin deleted list) must leave it off.
-
-    ``include_deleted_children`` makes the person_count and family_wish maps
-    include soft-deleted rows (the admin /deleted family list, whose cascade
-    delete soft-deletes the family's people and wish — otherwise every
-    deleted row would display 0 / no wish).
+    Only queries the maps ``cols`` says the client needs (``cols=None`` loads all).
+    ``include_contact_email`` is gated on the kwarg alone — it is not a display
+    column, so the client's ``columns`` param never contains it.
+    ``include_deleted_children`` extends the person_count / family_wish maps to
+    soft-deleted rows (admin /deleted family list).
     """
     if cols is None:
         cols = ColumnRequest.parse(None)
@@ -1328,29 +1256,16 @@ def build_user_detail(
     }
 
 
-# ---------------------------------------------------------------------------
 # Packing slips
-# ---------------------------------------------------------------------------
 
 
 def build_packing_slips(db: Session, families: list[Family]) -> list[PackingSlipItem]:
-    """Build packing-slip data for a batch of families.
+    """Build packing-slip data for a batch of families in one batched pass per
+    data type (no per-family queries).
 
-    One batched pass per data type — no per-family queries:
-
-    * Family display IDs use the unscoped flat format.
-    * Person display IDs are within-family positions; position maps are
-      scope-independent (ROW_NUMBER partitions by family), so a single pass
-      over the whole batch yields the same positions as a per-family call,
-      without a query round-trip per family.
-    * Family wishes come from the families' wish rows.
-
-    Slips come back in the grouped default order — owner referrer (families
-    with no referrer first), then family id — the same order the wish-card
-    sheet and the family/wish lists use, so a printed stack reads referrer by
-    referrer. The caller's order never reaches the sheet (the ``family_ids``
-    selection path is regrouped too), and families without active people get
-    an empty ``people`` list.
+    Slips come back in the grouped default order — owner referrer (unassigned
+    first), then family id — regardless of the caller's ``family_ids`` order.
+    Families without active people get an empty ``people`` list.
     """
     if not families:
         return []
@@ -1399,9 +1314,7 @@ def build_packing_slips(db: Session, families: list[Family]) -> list[PackingSlip
     return result
 
 
-# ---------------------------------------------------------------------------
 # Wish cards (purchaser + admin assigned-gift sheets)
-# ---------------------------------------------------------------------------
 
 
 def resolve_wish_card_wishes(db: Session, wish_ids: str) -> list[Wish]:
@@ -1441,19 +1354,11 @@ def resolve_wish_card_wishes(db: Session, wish_ids: str) -> list[Wish]:
 def build_wish_card_sheet(db: Session, wishes: list[Wish]) -> list[WishCardFamily]:
     """Build wish-card data from a batch of wishes assigned to one user.
 
-    Groups the wishes by their owner family, in the grouped default list
-    order (referrer-or-0, then family id); within a family:
-    the family wish first, then people in person-id order, each person's
-    wishes in type display order (practical, fun, adult) and id.
-
-    Display IDs use the unscoped flat format (what the public wish cards
-    print). Owner families or people outside the active enumeration
-    (soft-deleted, unverified) degrade to ``"0"`` — the wish itself still
-    appears, since it is active and assigned.
-
-    *wishes* must be eager-loaded with ``person`` (and the person's
-    ``family``) and ``family`` — the builder issues no per-wish lookups,
-    only the batched display-ID passes.
+    Groups by owner family in the grouped default list order; within a family:
+    family wish first, then people in id order, each person's wishes in type
+    display order. Owners outside the active enumeration degrade to ``"0"``.
+    *wishes* must be eager-loaded with ``person``/``family`` — no per-wish
+    lookups.
     """
     if not wishes:
         return []
@@ -1489,9 +1394,7 @@ def build_wish_card_sheet(db: Session, wishes: list[Wish]) -> list[WishCardFamil
     person_display_map = compute_display_ids(db, "person", page_persons, scope=None) if page_persons else {}
 
     def _card_wish(w: Wish, owner_display_id: str) -> WishCardWish:
-        # Wish-card wish (content + optional purchase-tracking fields) carrying
-        # its own display ID (owner's flat ID + type suffix, e.g. 3-2-1A /
-        # 3-2-F) — the card prints it.
+        # The card prints this display ID (owner's flat ID + type suffix).
         summary = WishCardWish.model_validate(w)
         summary.display_id = wish_display_id(owner_display_id, w.type)
         return summary
@@ -1524,9 +1427,7 @@ def build_wish_card_sheet(db: Session, wishes: list[Wish]) -> list[WishCardFamil
     return result
 
 
-# ---------------------------------------------------------------------------
 # Delivery slips
-# ---------------------------------------------------------------------------
 
 
 def build_delivery_slips(db: Session, families: list[Family]) -> list[DeliverySlipItem]:
@@ -1563,9 +1464,7 @@ def build_delivery_slips(db: Session, families: list[Family]) -> list[DeliverySl
     ]
 
 
-# ---------------------------------------------------------------------------
 # Partial update
-# ---------------------------------------------------------------------------
 
 
 def _resolve_sentinels(obj, update_data: dict) -> dict:

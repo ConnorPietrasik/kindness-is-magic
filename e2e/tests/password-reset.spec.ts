@@ -1,12 +1,4 @@
-/**
- * Password reset — forgot password flow and invalid token handling.
- *
- * Uses unauthenticated contexts (no storageState).
- *
- * Note: The full reset flow (extracting token from backend logs) is complex
- * in a Docker environment. This tests the UI states and the API endpoint
- * directly for the token flow.
- */
+/** Password reset — forgot password flow and invalid token handling. */
 import { test, expect } from "@playwright/test";
 
 test.describe("Password reset", () => {

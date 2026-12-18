@@ -1,33 +1,4 @@
-/**
- * Donor Cart — cash sponsorship checkout
- *
- * Merges the uncommitted (frontend-local) cart from CartContext with the
- * committed pending cash claims from `GET /api/donor/cart`:
- *
- * - Local items: display/claimed-state resolved per item via the public
- *   wish-list endpoint; a failed lookup or a non-null claim_status renders
- *   the row as unavailable (still removable).
- * - Committed items: claim id, family display info, line price, derived
- *   expiry (items whose `payment_expires_at` is already past render as
- *   expired — the hourly-sweep lag).
- *
- * "Pay with Zeffy" commits the local items (`POST /cart/checkout`), opens
- * the returned Zeffy URL in a new tab, and drops the committed families from
- * the local cart. A 409 (family claimed in the meantime) drops that family
- * from the local cart, matched by the raw id in the 409 detail.
- *
- * The how-to-pay instructions show in the cart phase (before checkout) and
- * the waiting state (the donor is paying in the other tab): Zeffy forms
- * can't pre-fill the amount, so the donor enters the exact total by hand
- * and sets the optional 11% "Help keep Zeffy free" tip to $0 ("Other"),
- * with a screenshot of how (`/zeffy-tip-zero.png`).
- *
- * Then the page switches to a waiting state that polls `GET /api/donor/cart`
- * (~15s — a cheap local read that catches webhook-applied payments without
- * touching the confirm rate limit) with a manual "I completed my payment"
- * button. The cart emptying while waiting (a payment just applied) shows the
- * success panel.
- */
+/** Donor Cart — cash sponsorship checkout */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";

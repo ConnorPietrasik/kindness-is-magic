@@ -1,22 +1,8 @@
 /**
- * AssignedGiftsView — shared "assigned gifts" wish list.
- *
- * Used by AdminAssignedGifts (scoped to the current admin via the admin
- * endpoint's `assigned_to_id` filter) and PurchaserAssignedGifts (scoped to
- * the current purchaser by the purchaser endpoint itself). Owns the list
- * query (via useCrudManager, update-only), checkbox selection, the
- * mark-purchased, mark-received and mark-printed mutations (single + batch,
- * mark-received batch-only) and dialogs, and the inline edit form for the
- * purchase-tracking fields (purchaser note, received at). The page supplies
- * the chrome (HeaderBar, <main> — including the useTableWidth width class,
- * which syncs with the view's ColumnToggle via window events), config (API
- * functions, query keys, heading/copy, the column resource key, the family
- * column), and the family cell renderer.
- *
- * Spreadsheet columns mirror the admin Manage Wishes pattern: per-column
- * filter inputs in the headers, click-to-sort (asc → desc → clear),
- * drag/arrow-key column rearranging with per-user persistence, and the
- * column-visibility menu in Table settings. Each page persists under its own resource key.
+ * AssignedGiftsView — shared "assigned gifts" wish list (admin + purchaser
+ * pages). Owns the list query, selection, mark-purchased/received/printed
+ * mutations, and the inline purchase-tracking edit form; the page supplies
+ * chrome, config, and the family cell renderer.
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -270,13 +256,8 @@ export interface AssignedGiftsViewProps<
 const DEFAULT_PAGE_SIZE = 50;
 
 /**
- * Per-column search for the assigned-gifts table, per instance: column key
- * → input kind. The two instances differ — the purchaser endpoint supports
- * only its non-PII fields, and family_cash_only / family_wish_approval_status
- * get no per-column search on either (parity with Manage Wishes, where those
- * are filter dropdowns). Keys absent from the map get no search input ("type"
- * is sortable only, the purchaser family column is presentational only);
- * "display_id" is neither searchable nor sortable. Text inputs filter via the
+ * Per-column search for the assigned-gifts table: column key → input kind.
+ * Keys absent from the map get no search input. Text inputs filter via the
  * list-param field of the same name; date columns send `<field>_from` /
  * `<field>_to`.
  */

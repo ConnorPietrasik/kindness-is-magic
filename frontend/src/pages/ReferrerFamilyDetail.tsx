@@ -1,17 +1,4 @@
-/**
- * Referrer Family Detail
- *
- * View/edit a specific family and manage its people.
- * Thin wrapper around HierarchicalManage.
- *
- * Wish approval features:
- * - Show current wish approval status (badge)
- * - "Submit for admin review" while entering wishes or awaiting the referrer
- * - "Re-submit for admin review" when the admin rejected (rejection reason set)
- * - Show rejection reason banner if present
- * - Drop family/people edit and create controls when fully approved (the API
- *   answers referrer mutations on locked families with 403)
- */
+/** Referrer Family Detail */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import React, { useState } from "react";

@@ -1,27 +1,7 @@
 /**
- * usePersistentState — generic localStorage-backed object state.
- *
- * Same conventions as useColumnVisibility / useDashboardTiles:
- *  - `kim:<namespace>:<resource>` keys
- *  - `safeGetItem` / `safeSetItem` — never throw (blocked storage, quota)
- *  - lazy init from storage, write-on-change effect
- *
- * The stored value is a JSON object. On read it is merged over `defaults`:
- * unknown keys are dropped, missing keys fall back to defaults, and any
- * failure (missing entry, malformed JSON, non-object) yields pure defaults.
- *
- * An optional `sanitize` narrows parsed values before the merge — pages use
- * it to clamp enum-like fields (sort values, dropdown filters) to allowed
- * values so a stale/invalid stored value can never reach the API.
- *
- * @example
- * ```ts
- * const DEFAULTS = { search: "", sort: null };
- * const [view, setView] = usePersistentState(listViewKey("adminFamilies", "filters"), DEFAULTS, (raw) => {
- *   const r = raw as Record<string, unknown>;
- *   return { search: typeof r.search === "string" ? r.search : undefined, sort: ... };
- * });
- * ```
+ * usePersistentState — generic localStorage-backed object state (`kim:` namespaced,
+ * failure-safe). Stored values merge over `defaults`; an optional `sanitize`
+ * callback narrows parsed values so a stale stored value can never reach the API.
  */
 
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";

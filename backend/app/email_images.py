@@ -1,25 +1,12 @@
 """Email images — the admin picture library, its public serving URL, and the
-message-marker contract that puts a picture inside a composed email.
+``{{image:<url_token>}}`` marker contract.
 
-An admin uploads a picture once (``POST /api/admin/email-images``) and it
-becomes a library row. A composed message — the freeform send, a reply to
-received email, or a campaign — then references it with a marker on its own
-line::
-
-    {{image:<url_token>}}
-
-The shared renderer (``mail.render_custom_message_html``) swaps a marker line
-for an ``<img>`` pointing at this module's public URL, so every send path gets
-images with no per-caller logic and the message stays plain text everywhere it
-is stored (see ``EmailImage`` in ``models.py`` for why the bytes live in
-Postgres, and why deleting a row takes its URL down with it).
-
-The serving endpoint is public and unauthenticated — a mail client fetching
-the picture has no session — which is why the URL carries the row's
-unguessable ``url_token`` rather than its integer id, and why nothing
-sensitive may ever ride on this route. A token that no longer names a row
-(the picture was deleted) serves a friendly placeholder instead of an error:
-the recipient sees "the elves hid the photo", not a broken-image icon.
+A composed message references library pictures with a marker line;
+``mail.render_custom_message_html`` swaps it for an ``<img>`` at the public
+URL, so messages stay plain text wherever they are stored. Serving is public
+and unauthenticated — the URL carries the row's unguessable ``url_token``
+(not the integer id) and nothing sensitive may ever ride on this route. A
+token that no longer names a row serves a friendly placeholder.
 """
 
 import base64
@@ -46,13 +33,10 @@ from app.schemas import EmailImageCreate, EmailImageItem, EmailImageListResponse
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
 # The marker contract (shared with mail.render_custom_message_html)
-# ---------------------------------------------------------------------------
 
-# A line that is exactly this renders as the named library image. The token
-# charset mirrors what url_token generates, so a stray brace or a typo'd token
-# in an admin's prose is never mistaken for a marker.
+# A line exactly this renders as the named library image; the token charset
+# mirrors url_token generation so prose is never mistaken for a marker.
 IMAGE_MARKER_RE = re.compile(r"^\{\{image:([A-Za-z0-9_-]{6,64})\}\}$")
 
 # Length of the generated url_token (secrets.token_urlsafe(16) → 22 chars).
@@ -117,17 +101,12 @@ def image_refs_for_message(db: Session, message: str) -> dict[str, ImageRef]:
 
 
 def assert_message_images_exist(db: Session, message: str, *, exempt_tokens: Iterable[str] = ()) -> dict[str, ImageRef]:
-    """422 when *message* references a token the library doesn't have, and
-    return the resolved refs so a caller can render without a second query.
+    """422 when *message* references tokens the library doesn't have; returns the
+    resolved refs so a caller renders without a second query.
 
-    Called at the write boundary — the freeform send, the reply, and campaign
-    create/update — so a typo'd or stale marker is rejected while the admin
-    can still fix it, instead of silently dropping a picture at send time.
-
-    ``exempt_tokens`` skips tokens the caller vouches for — a campaign edit
-    re-sends whatever the stored message already carried, so only newly
-    inserted markers are checked there. An exempt token that is gone simply
-    doesn't resolve, and the renderer drops it.
+    Called at the write boundary so a stale marker is rejected while the admin
+    can still fix it. ``exempt_tokens`` skips tokens the caller vouches for (a
+    campaign edit checks only newly inserted markers).
     """
     tokens = extract_image_tokens(message)
     refs = _refs_for_tokens(db, tokens)
@@ -141,13 +120,9 @@ def assert_message_images_exist(db: Session, message: str, *, exempt_tokens: Ite
     return refs
 
 
-# ---------------------------------------------------------------------------
 # Upload validation — sniff the bytes, never trust the client
-# ---------------------------------------------------------------------------
 
-# (magic prefix, content type). PNG/JPEG/GIF/WebP only: these are pictures
-# shown in an email, and a content type we can't confirm is a content type we
-# won't serve.
+# (magic prefix, content type) — unconfirmable content types are not served.
 _MAGIC_TYPES: tuple[tuple[bytes, str], ...] = (
     (b"\x89PNG\r\n\x1a\n", "image/png"),
     (b"\xff\xd8\xff", "image/jpeg"),
@@ -198,9 +173,7 @@ def decode_upload(data_base64: str) -> tuple[bytes, str]:
     return data, content_type
 
 
-# ---------------------------------------------------------------------------
 # Admin routes — the library
-# ---------------------------------------------------------------------------
 
 email_image_admin_router = APIRouter(
     prefix="/api/admin/email-images",
@@ -269,18 +242,11 @@ def delete_email_image(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ) -> Response:
-    """Delete a picture from the library.
+    """Hard-delete a picture: the row goes, its URL switches to the friendly
+    placeholder, and messages still carrying the marker render without it.
 
-    A hard delete: an admin who uploaded the wrong file — a family's house
-    number, a child's face — can take it down at the origin. The row's URL
-    stops serving the bytes and switches to the friendly placeholder (see
-    ``get_email_image``), and a message that still carries the marker renders
-    without the picture (the renderer drops a token that names nothing).
-
-    The honest caveat: this retracts the picture from every fetch that
-    happens *after* the delete — but a mail client (or its provider's image
-    proxy) that fetched the bytes earlier keeps its own copy, and no header
-    can take that back. Deleting is damage control, not amnesia.
+    Damage control, not amnesia — a mail client that fetched the bytes earlier
+    keeps its own copy; no header can take that back.
     """
     image = get_or_404(db, EmailImage, image_id, "Image not found")
     db.delete(image)
@@ -289,45 +255,24 @@ def delete_email_image(
     return Response(status_code=204)
 
 
-# ---------------------------------------------------------------------------
 # Public route — the bytes behind a marker
-# ---------------------------------------------------------------------------
 
 email_image_public_router = APIRouter(tags=["email-images"])
 
 
 @email_image_public_router.get("/api/email-images/{url_token}")
 def get_email_image(url_token: str, db: Session = Depends(get_db)) -> Response:
-    """Serve one library picture — no auth, by design.
+    """Serve one library picture — no auth, by design (mail clients' image proxies
+    have no session; the unguessable ``secrets``-generated token is the access
+    control).
 
-    A mail client (often Google's image proxy, not the recipient's browser)
-    fetches this when the email is opened, and it has no session. The
-    unguessable token is the access control: it is generated with
-    ``secrets`` and never rotates, so it cannot be enumerated or guessed, and
-    it reveals only the picture itself.
+    Live pictures: ``no-cache``, so a deletion takes effect on the next refetch.
+    Dead tokens: the placeholder with a 200 and a long immutable cache (tokens
+    never rotate, and a 200 renders the placeholder instead of a broken-image
+    icon). Neither reaches a proxy that already holds the bytes.
 
-    Two cache policies, because the two outcomes have opposite lifetimes:
-
-    *A live picture* is served ``Cache-Control: no-cache`` — every open
-    revalidates against the origin, so a picture deleted after the email went
-    out stops appearing as soon as a client refetches (Gmail's proxy honors
-    this). The cost is a Postgres read per open, which this app's traffic
-    makes cheap; the alternative (a year-long immutable cache) would pin
-    deleted pictures in proxy caches for a year.
-
-    *A dead token* serves the placeholder with a 200 and a long immutable
-    cache: a token is never reused (re-uploading creates a new one), so a
-    dead token's response can never change again — and a 200 rather than a
-    404 is what makes mail clients render the placeholder instead of giving
-    up and showing a broken-image icon.
-
-    Neither policy reaches a proxy that already holds the bytes — Apple
-    Mail's privacy protection, for one, fetches at delivery time, before
-    anyone reads. Deletion retracts from here on, not from the past.
-
-    No rate limiter, deliberately: the fetches come from mail providers'
-    image proxies — large shared pools of IPs that no per-client limit could
-    distinguish from abuse without blocking legitimate recipients.
+    No rate limiter: mail providers' shared IP pools can't be told from abuse
+    without blocking legitimate recipients.
     """
     image = db.query(EmailImage).filter(EmailImage.url_token == url_token).first()
     if image is None:

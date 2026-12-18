@@ -217,9 +217,7 @@ def logged_in_purchaser(test_client, purchaser_wish_tree):
     return test_client
 
 
-# ---------------------------------------------------------------------------
 # List endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserListWishes:
@@ -553,9 +551,7 @@ class TestPurchaserListWishes:
         assert [item["id"] for item in data["wishes"]] == expected
 
 
-# ---------------------------------------------------------------------------
 # Sorting tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserSort:
@@ -747,9 +743,7 @@ class TestPurchaserSort:
             assert [w["id"] for w in resp.json()["wishes"]] == default_ids
 
 
-# ---------------------------------------------------------------------------
 # Per-column text search tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserPerColumnSearch:
@@ -907,9 +901,7 @@ class TestPurchaserPerColumnSearch:
         assert resp.json()["total"] == 0
 
 
-# ---------------------------------------------------------------------------
 # Date-range search tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserDateRangeSearch:
@@ -1005,9 +997,7 @@ class TestPurchaserDateRangeSearch:
         assert resp.status_code == 422
 
 
-# ---------------------------------------------------------------------------
 # Get endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserGetWish:
@@ -1054,9 +1044,7 @@ class TestPurchaserGetWish:
         assert resp.status_code == 404
 
 
-# ---------------------------------------------------------------------------
 # Mark-purchased endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserMarkPurchased:
@@ -1177,9 +1165,7 @@ class TestPurchaserMarkPurchased:
         assert resp.json()["purchaser_note"] == "Existing note"
 
 
-# ---------------------------------------------------------------------------
 # Unmark-purchased endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserUnmarkPurchased:
@@ -1244,9 +1230,7 @@ class TestPurchaserUnmarkPurchased:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # Batch mark-purchased endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserBatchMarkPurchased:
@@ -1496,9 +1480,7 @@ class TestPurchaserBatchMarkPurchased:
         assert fresh.purchased_at is None
 
 
-# ---------------------------------------------------------------------------
 # Batch-mark-received endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserBatchMarkReceived:
@@ -1613,9 +1595,7 @@ class TestPurchaserBatchMarkReceived:
         assert fresh.received_at is None
 
 
-# ---------------------------------------------------------------------------
 # Mark-printed endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserMarkPrinted:
@@ -1783,9 +1763,7 @@ class TestPurchaserBatchPrintMark:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # Patch endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserUpdateWish:
@@ -1906,9 +1884,7 @@ class TestPurchaserUpdateWish:
         assert resp.status_code == 422
 
 
-# ---------------------------------------------------------------------------
 # Wish cards endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserWishCards:
@@ -2198,9 +2174,7 @@ class TestPurchaserWishCards:
         assert resp.json() == []
 
 
-# ---------------------------------------------------------------------------
 # Authorization tests
-# ---------------------------------------------------------------------------
 
 
 class TestPurchaserAuthorization:
@@ -2238,9 +2212,7 @@ class TestPurchaserAuthorization:
         assert test_client.get("/api/purchaser/wish-cards").status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # Admin mark_purchased skip-redundant-write test
-# ---------------------------------------------------------------------------
 
 
 class TestAdminMarkPurchasedSkipRedundantWrite:

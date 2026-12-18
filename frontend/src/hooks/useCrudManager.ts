@@ -1,15 +1,4 @@
-/**
- * useCrudManager — custom hook that encapsulates the repeated CRUD pattern
- * used across admin, referrer, and family management pages.
- *
- * Handles:
- *  - List query (fetch all items)
- *  - Optional detail query (fetch single item by id, for editing)
- *  - Create, update, delete mutations with automatic query invalidation
- *  - UI state: showForm, editingId, deleteConfirm
- *  - Fetch-failure feedback: toasts list/detail fetch errors so a failure
- *    never renders as a silent empty state or a vanished edit row
- */
+/** useCrudManager — custom hook that encapsulates the repeated CRUD pattern used across admin, referrer, and family management pages. */
 
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,9 +6,7 @@ import { useEffect, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { formatApiError } from "../lib/utils";
 
-// ---------------------------------------------------------------------------
 // Types
-// ---------------------------------------------------------------------------
 
 export interface CrudManagerOptions<ListResponse, Item, Payload = unknown, ListParams = Record<string, unknown>> {
   /** Query key for the list (e.g. `['adminReferrers']`) */
@@ -72,9 +59,7 @@ export interface CrudManagerReturn<ListResponse, Item, Payload = unknown> {
   cancelDelete: () => void;
 }
 
-// ---------------------------------------------------------------------------
 // Hook
-// ---------------------------------------------------------------------------
 
 export function useCrudManager<ListResponse, Item, Payload = unknown, ListParams = Record<string, unknown>>(
   options: CrudManagerOptions<ListResponse, Item, Payload, ListParams>

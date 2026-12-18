@@ -1,9 +1,4 @@
-/**
- * Public Families Browse Page
- *
- * Lists all fully-approved families as tappable cards for donors.
- * No authentication required — the public entry point is the brochure at /home.
- */
+/** Public Families Browse Page */
 
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";

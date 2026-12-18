@@ -1,21 +1,4 @@
-/**
- * EmailImagePicker — pick a library picture to insert into a composed message.
- *
- * A modal over whichever composer opened it (the compose drawer, the campaign
- * dialog, the reply dialog): the library's pictures with their names, a search
- * box for a long library, and an upload affordance so a picture can be added
- * without leaving the message being written. Choosing one hands the caller the
- * marker text to insert (`onInsert`); the caller owns the textarea and decides
- * where it lands (see `useMessageMarkerInsert`).
- *
- * Uploading and deleting happen here as well as on the Emails page's Images
- * tab, because the moment an admin thinks "I need a picture of the dropoff" is
- * mid-message. Both go through `useEmailImageLibrary` and render the same
- * EmailImageCard, so an upload is immediately insertable and a delete surfaces
- * as the message's own missing-image warning. Uploading asks for the picture's
- * name first (EmailImageNameDialog, pre-filled from the filename) — the name
- * is the email's alt text, chosen at the moment the picture is picked.
- */
+/** EmailImagePicker — pick a library picture to insert into a composed message. */
 
 import { useRef, useState } from "react";
 import { useToast } from "../context/ToastContext";

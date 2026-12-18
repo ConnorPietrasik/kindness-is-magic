@@ -1,23 +1,4 @@
-/**
- * SentEmailViewDialog — the sent-email history drill-in.
- *
- * Shows one log row as the recipient saw it: the saved subject, body, and
- * envelope inside the shared branded preview frame (same chrome as the
- * compose/campaign previews). The saved body is server-generated HTML —
- * every user-provided value escaped at render time — parsed back into blocks
- * and re-rendered as React nodes (the frontend never injects raw HTML), so a
- * picture the message referenced comes back as the picture, not as the marker
- * that produced it. Only custom messages save their body; the other kinds
- * point at the gallery templates they were built from instead (see
- * UnsavedBodyNote).
- *
- * Rendered by SentEmailsTab; the row's summary fields are already loaded
- * (the table), only the body/envelope detail is fetched on open. The fetches
- * live in the body component, mounted only while a row is open (the
- * ClaimModal pattern) — no placeholder query is needed for the closed state.
- * Escape goes through useDialogEscape's shared stack, so a dialog opened on
- * top of this one closes first.
- */
+/** SentEmailViewDialog — the sent-email history drill-in. */
 
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";

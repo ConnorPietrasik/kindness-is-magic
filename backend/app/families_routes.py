@@ -58,9 +58,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/families", tags=["families"])
 
 
-# ---------------------------------------------------------------------------
 # Public families list
-# ---------------------------------------------------------------------------
 
 
 @router.get("")
@@ -75,42 +73,19 @@ def list_public_families(
     access_token: str | None = Cookie(None, alias="access_token"),
     db: Session = Depends(get_db),
 ) -> PublicFamilyListResponse:
-    """List verified families for the public donor browse page.
+    """List verified families for the public donor browse page (no auth).
 
-    * No authentication required.
-    * Only returns families that are: verified, not soft-deleted, and
-      wish_lock_level == admin (fully reviewed). Sponsored families are
-      included — the list is tiered for every visitor: available families
-      open to gift sponsorship first, then available cash-only families,
-      then sponsored families (any non-deleted claim — exactly what the
-      claim endpoint's 409 blocks). The selected sort (family size, youngest age, or
-      oldest age) applies within a tier.
-    * The viewer's own sponsored families are excluded (authenticated
-      visitors only): they appear in the browse page's "Sponsored by me"
-      section (served by GET /api/donor/claims), and excluding them keeps
-      the list's total/pagination consistent with the cards the page
-      renders (no sparse pages from client-side dedupe).
-    * Items carry ``cash_only`` (drives the gift/cash indicator) and, on
-      sponsored items, ``claim_status`` ("active" / "fulfilled" —
-      "pending" is owner-only visibility and the viewer's own claims are
-      excluded from the list, so it never occurs here; same rule as the
-      public wish list).
-    * Supports pagination and filtering by person count / age range.
-    * ``fulfilled_count`` is the global count of families whose sponsorship
-      was completed (non-deleted fulfilled claim on a non-deleted family);
-      it is not affected by the list filters.
-    * ``in_scope_count`` is the total number of in-scope families, sponsored
-      or not — zero means nothing has been reviewed yet (the season hasn't
-      started), which the browse page must not read as "all sponsored".
-      ``available_count`` / ``open_gift_count`` are the same kind of global,
-      filter-independent counts over the in-scope families the list can
-      return, and drive the browse page's end-of-season banner. See the
-      comment where they are computed.
+    Returns verified, non-deleted, fully-reviewed (wish_lock_level == admin)
+    families in tiers: gift-eligible available first, then cash-only available,
+    then sponsored. An authenticated viewer's own sponsored families are
+    excluded (they render in "Sponsored by me"). Items carry ``cash_only`` and
+    ``claim_status``. Supports pagination and person-count / age-range filters,
+    plus global filter-independent counts (``fulfilled_count``, ``in_scope_count``,
+    ``available_count``, ``open_gift_count``) that drive the end-of-season
+    banner — see the comment where they are computed.
     """
-    # Extract current user id from the access token (no DB lookup) — scopes
-    # the owner-only "pending" claim status on the browse page. Accepted
-    # staleness: the identity comes from the JWT, not the DB; the public
-    # summary carries no PII (no contact name/address/phone).
+    # Viewer id from the access token (no DB lookup) — scopes the owner-only
+    # "pending" claim status on the browse page.
     current_user_id: int | None = None
     if access_token:
         try:
@@ -118,10 +93,7 @@ def list_public_families(
         except Exception:
             pass
 
-    # Scope every in-scope query shares: active, verified, admin-locked
-    # families. The page query below additionally applies the filters and the
-    # viewer's own-claim exclusion; ``available_count`` / ``open_gift_count``
-    # use it as-is so the banner counts can't drift from the list's tiering.
+    # Scope shared by every in-scope query: active, verified, admin-locked families.
     in_scope = (
         Family.deleted_at.is_(None),
         Family.verification_status == FamilyVerificationStatus.verified,
@@ -132,9 +104,8 @@ def list_public_families(
     # below sorts them to the end of the list instead of hiding them.
     query = db.query(Family).filter(*in_scope)
 
-    # Tier: 0 = available, open to gift sponsorship; 1 = available,
-    # cash-only; 2 = sponsored (any non-deleted claim — the reservation
-    # index predicate, so a family frees the moment its claim soft-deletes).
+    # Tier: 0 = available, gift-eligible; 1 = available, cash-only;
+    # 2 = sponsored (any active claim).
     claimed_family_ids = select(FamilyClaim.family_id).where(FamilyClaim.deleted_at.is_(None))
     tier = case(
         (Family.id.in_(claimed_family_ids), 2),
@@ -142,10 +113,8 @@ def list_public_families(
         else_=0,
     )
 
-    # Exclude the viewer's own sponsored families — the browse page shows
-    # them in the "Sponsored by me" section instead, and counting them
-    # here would describe cards the page doesn't render (sparse pages,
-    # misleading totals).
+    # Exclude the viewer's own sponsored families — the page shows them in the
+    # "Sponsored by me" section instead.
     if current_user_id is not None:
         own_claim_family_ids = select(FamilyClaim.family_id).where(
             FamilyClaim.donor_user_id == current_user_id,
@@ -201,10 +170,6 @@ def list_public_families(
     # Compute flat-format display IDs (unscoped)
     display_id_map = compute_display_ids(db, "family", families, scope=None)
 
-    # Claim status for the sponsored families on this page. "pending" is
-    # owner-only visibility (unpaid, unexpired cash) and the viewer's own
-    # claims are excluded from the list, so it cannot occur here; the
-    # guard stays as a safety net (same rule the public wish list applies).
     claims_by_family: dict[int, FamilyClaim] = {}
     if families:
         claims_by_family = {
@@ -239,10 +204,8 @@ def list_public_families(
 
     total_pages = math.ceil(total / page_size) if total else 0
 
-    # Global milestone count: families whose sponsorship is fulfilled. The
-    # family join excludes soft-deleted families (deletion doesn't cascade to
-    # claims). One non-deleted claim per family is enforced by the partial
-    # unique index, so counting claims == counting families.
+    # Global fulfilled-sponsorship count; one active claim per family means
+    # counting claims == counting families.
     fulfilled_count = (
         db.query(func.count(FamilyClaim.id))
         .join(Family, Family.id == FamilyClaim.family_id)
@@ -254,20 +217,11 @@ def list_public_families(
         .scalar()
     )
 
-    # End-of-season counts for the browse page's banner, read off the same
-    # tiering: "available" is tiers 0 + 1 (no live claim), "open_gift" is the
-    # tier 0 subset — the families not locked to cash sponsorships. Global and
-    # filter-independent, like ``fulfilled_count``, because they describe the
-    # season rather than the page on screen (a filtered view or a donor's own
-    # sponsored families leaving the list must not trip the banner):
-    #
-    #   in_scope_count  == 0                        → nothing reviewed yet;
-    #                                                 the season hasn't started
-    #   available_count == 0 (in_scope_count > 0)   → every family is sponsored
-    #   open_gift_count == 0 (available_count > 0)  → shopping has started for
-    #                                                 all of them; cash only
-    #
-    # One query, FILTER clauses per count, so the three can't disagree.
+    # End-of-season banner counts from the same tiering — global and
+    # filter-independent (they describe the season, not the page on screen).
+    # One query with FILTER clauses so the three can't disagree. in_scope_count
+    # 0 = nothing reviewed yet; available_count 0 = all sponsored;
+    # open_gift_count 0 = all cash-locked.
     in_scope_count, available_count, open_gift_count = (
         db.query(
             func.count(Family.id),
@@ -291,9 +245,7 @@ def list_public_families(
     )
 
 
-# ---------------------------------------------------------------------------
 # Wish list
-# ---------------------------------------------------------------------------
 
 
 @router.get("/{family_id}/wish-list")
@@ -360,9 +312,7 @@ def get_family_wish_list(
                 pass
         if current_user_id is not None and active_claim.donor_user_id == current_user_id:
             claimed_by_current_user = True
-        # "pending" is owner-only visibility: other viewers of an unpaid
-        # cash claim see "active" (their discovery path is the 409 at claim
-        # time), while the owner sees the payment-pending state.
+        # "pending" is owner-only visibility; other viewers see "active".
         if active_claim.fulfilled_at is not None:
             claim_status = "fulfilled"
         elif claimed_by_current_user and claim_status_for(active_claim) == "pending":
@@ -373,9 +323,6 @@ def get_family_wish_list(
     # Flat-format person display IDs for the public view (e.g. 3-2-1)
     person_display_ids = compute_display_ids(db, "person", people, scope=None)
 
-    # Family wish is a wish row — single lookup for this family (same
-    # partial-index-backed query as the claim detail), richer shape than the
-    # bare description string so the wish cards can show size/color.
     fam_wish = db.query(Wish).filter(Wish.family_id == fam.id, Wish.type == WishType.family, Wish.deleted_at.is_(None)).first()
 
     def _wish_summary(wish: Wish, owner_display_id: str) -> DonorWishSummary:
@@ -407,9 +354,7 @@ def get_family_wish_list(
     )
 
 
-# ---------------------------------------------------------------------------
 # Claim a family
-# ---------------------------------------------------------------------------
 
 
 @router.post("/{family_id}/claim", response_model=FamilyClaimSummary, status_code=status.HTTP_201_CREATED)
@@ -421,27 +366,16 @@ async def claim_family(
 ) -> FamilyClaimSummary:
     """Claim a family (gift promise or cash commitment).
 
-    * Requires authentication with a claim-capable role.
-    * Family must be fully reviewed (wish_lock_level == admin) — otherwise 403.
-    * Validates family is not already actively claimed.
-    * If commitment_type == "gifts", user must have fewer than ``GIFT_CLAIM_CAP`` active gift claims.
-    * Cash claims have no limit.
-    * For gift claims, a confirmation email is sent to the donor.
+    Requires a claim-capable role; the family must be fully reviewed and not
+    already actively claimed. Gift claims are capped at ``GIFT_CLAIM_CAP`` and
+    email the donor a confirmation; cash claims have no limit.
 
-    Cash is the **admin recovery path only** (e.g. a donor paid the
-    dedicated form directly with no cart: the admin cash-claims the intended
-    family, then matches the payment). Everyone else — donors, referrers,
-    purchasers — creates cash claims via the cart checkout; this endpoint
-    403s their cash requests. Recovery cash claims are created ``pending``
-    and email-silent (the donor already paid in that flow; the confirmation
-    at match is their email).
+    Cash is the **admin recovery path only** — everyone else creates cash claims
+    through the cart checkout, and this endpoint 403s their cash requests.
+    Recovery cash claims start pending and are email-silent.
     """
-    # 0. Cash door: only admins post cash claims — recording money-side
-    #    sponsorships is admin territory (an open cash POST would let anyone
-    #    mark a family "sponsored" while unpaid — the pending claim blocks
-    #    every other claim, and cash has no cap like gifts' GIFT_CLAIM_CAP).
-    #    Everyone else goes through the cart checkout, where the money is
-    #    verified by Zeffy before the claim counts.
+    # 0. Cash door: only admins post cash claims — everyone else goes through
+    #    the cart checkout, where Zeffy verifies the money first.
     if data.commitment_type == CommitmentType.cash and user.role != UserRole.admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -456,19 +390,13 @@ async def claim_family(
             detail="This family hasn't been fully approved yet.",
         )
 
-    # 1b. Gift drop-off deadline gate — request-time evaluation (no daily
-    #     task run in between): an armed gift_dropoff deadline blocks new
-    #     gift claims for every claim-capable role, admin included (a
-    #     business rule — gifts can't arrive in time). Cash claims are
-    #     unaffected.
+    # 1b. Gift drop-off deadline gate — blocks gift claims for every
+    #     claim-capable role, admin included. Cash claims are unaffected.
     if data.commitment_type == CommitmentType.gifts and is_type_armed(db, DeadlineType.gift_dropoff):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=GIFT_CLAIM_BLOCKED_DETAIL)
 
-    # 1c. Cash-only family gate — an admin locked this family to cash
-    #     sponsorships because shopping for it has started. Same shape as
-    #     the deadline gate (business rule, every claim-capable role), but
-    #     scoped to one family. Cash claims are unaffected. Runs after the
-    #     deadline gate, so when both apply the deadline message wins.
+    # 1c. Cash-only family gate; runs after the deadline gate so that message
+    #     wins when both apply.
     if data.commitment_type == CommitmentType.gifts and fam.cash_only:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=CASH_ONLY_GIFT_BLOCKED_DETAIL)
 
@@ -505,9 +433,8 @@ async def claim_family(
                 detail=f"Gift sponsorship limit of {GIFT_CLAIM_CAP} reached",
             )
 
-    # 4. Create the claim — cash enters the payment flow as pending (no
-    #    nudge email: the recovery flow's donor already paid; the
-    #    confirmation at match is their email). Gifts are always "paid".
+    # 4. Create the claim — cash starts pending (the recovery-flow donor
+    #    already paid); gifts are always "paid".
     claim = FamilyClaim(
         donor_user_id=user.id,
         family_id=family_id,
@@ -518,10 +445,8 @@ async def claim_family(
     try:
         db.commit()
     except IntegrityError as exc:
-        # Roll back first — the session is broken after a DBAPI error either
-        # way. A genuine race on the one-active-claim-per-family index is
-        # reported as the same 409 the check above would have; anything else
-        # re-raises into the 500 handler.
+        # A race on the one-active-claim-per-family index becomes the same 409
+        # the check above would have; anything else re-raises.
         db.rollback()
         if is_active_claim_race(exc):
             raise HTTPException(

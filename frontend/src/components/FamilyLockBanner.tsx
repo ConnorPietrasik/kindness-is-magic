@@ -1,14 +1,4 @@
-/**
- * FamilyLockBanner — shows the current wish approval state and actions for a family user.
- *
- * Renders different banners for each approval state:
- * - Entering wishes (request review)
- * - Entering wishes, rejected by referrer (show reason + re-request)
- * - Waiting on referrer review (cancel request)
- * - Waiting on admin, rejected by admin (show reason)
- * - Waiting on admin (locked)
- * - Fully approved (fully visible to donors)
- */
+/** FamilyLockBanner — shows the current wish approval state and actions for a family user. */
 
 import { useState } from "react";
 import type { WishApprovalStatus } from "../types";

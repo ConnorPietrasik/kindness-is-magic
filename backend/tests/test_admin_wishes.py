@@ -285,9 +285,7 @@ def logged_in_referrer(test_client, referrer_user):
     return test_client
 
 
-# ---------------------------------------------------------------------------
 # List endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestListWishes:
@@ -614,9 +612,7 @@ class TestListWishes:
         assert data["total_pages"] == 0
 
 
-# ---------------------------------------------------------------------------
 # New list fields: columns selection and owner-path resolution
-# ---------------------------------------------------------------------------
 
 
 class TestListWishesNewFields:
@@ -1033,9 +1029,7 @@ class TestOwnerResolution:
             assert resp.json()["total"] == 0
 
 
-# ---------------------------------------------------------------------------
 # Per-column search
-# ---------------------------------------------------------------------------
 
 
 class TestPerColumnSearch:
@@ -1142,9 +1136,7 @@ class TestPerColumnSearch:
         assert resp.json()["total"] == 1
 
 
-# ---------------------------------------------------------------------------
 # Date-range search
-# ---------------------------------------------------------------------------
 
 
 class TestDateRangeSearch:
@@ -1248,9 +1240,7 @@ class TestDateRangeSearch:
         assert resp.status_code == 422
 
 
-# ---------------------------------------------------------------------------
 # Global search across deep fields
-# ---------------------------------------------------------------------------
 
 
 class TestGlobalSearchDeepFields:
@@ -1281,9 +1271,7 @@ class TestGlobalSearchDeepFields:
         assert resp.json()["total"] == 2
 
 
-# ---------------------------------------------------------------------------
 # Sorting on the new sort fields
-# ---------------------------------------------------------------------------
 
 
 class TestWishSorting:
@@ -1452,9 +1440,7 @@ class TestWishSorting:
         assert [w["id"] for w in items] == [w2.id, w1.id]
 
 
-# ---------------------------------------------------------------------------
 # Default (grouped) order tests
-# ---------------------------------------------------------------------------
 
 
 def expected_sort_order(tree):
@@ -1579,9 +1565,7 @@ class TestDefaultOrder:
         assert fam_ids == [unassigned_tree["unassigned"].id, unassigned_tree["assigned"].id]
 
 
-# ---------------------------------------------------------------------------
 # Explicit display_id sort tests
-# ---------------------------------------------------------------------------
 
 
 class TestDisplayIdSort:
@@ -1689,9 +1673,7 @@ class TestDisplayIdSort:
         assert paged_ids == full_ids == expected_sort_order(sort_tree)
 
 
-# ---------------------------------------------------------------------------
 # Get endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestGetWish:
@@ -1746,9 +1728,7 @@ class TestGetWish:
         assert data["person_family_name"] is None
 
 
-# ---------------------------------------------------------------------------
 # Patch endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestPatchWish:
@@ -2120,9 +2100,7 @@ class TestPatchWish:
         assert resp.json()["purchaser_note"] is None
 
 
-# ---------------------------------------------------------------------------
 # Mark-purchased endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestMarkPurchased:
@@ -2332,9 +2310,7 @@ class TestMarkPurchased:
         assert data["received_at"] == existing.isoformat()
 
 
-# ---------------------------------------------------------------------------
 # Batch-assign endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestBatchAssign:
@@ -2461,9 +2437,7 @@ class TestBatchAssign:
             assert w.assigned_to_id is None
 
 
-# ---------------------------------------------------------------------------
 # Unmark-purchased endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestUnmarkPurchased:
@@ -2558,9 +2532,7 @@ class TestUnmarkPurchased:
         assert resp.status_code == 404
 
 
-# ---------------------------------------------------------------------------
 # Batch mark-purchased endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestBatchMarkPurchased:
@@ -2845,9 +2817,7 @@ class TestBatchMarkPurchased:
         assert fresh.purchased_at is None
 
 
-# ---------------------------------------------------------------------------
 # Batch-mark-received endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestBatchMarkReceived:
@@ -3028,9 +2998,7 @@ class TestBatchMarkReceived:
         assert fresh.received_at is None
 
 
-# ---------------------------------------------------------------------------
 # Mark-printed endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestMarkPrinted:
@@ -3132,9 +3100,7 @@ class TestMarkPrinted:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # Batch mark/unmark printed tests
-# ---------------------------------------------------------------------------
 
 
 class TestBatchPrintMark:
@@ -3288,9 +3254,7 @@ class TestBatchPrintMark:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # Wish cards endpoint tests
-# ---------------------------------------------------------------------------
 
 
 class TestAdminWishCards:
@@ -3504,9 +3468,7 @@ class TestAdminWishCards:
         assert test_client.get("/api/admin/wishes/wish-cards?wish_ids=%20%20").json() == []
 
 
-# ---------------------------------------------------------------------------
 # Authorization tests
-# ---------------------------------------------------------------------------
 
 
 class TestAuthorization:

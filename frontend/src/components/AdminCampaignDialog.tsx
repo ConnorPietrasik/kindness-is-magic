@@ -1,41 +1,9 @@
 /**
- * AdminCampaignDialog — modal for composing a new email campaign (batch
- * email) or editing one that has not started delivering (a draft, or a
- * pending campaign with nothing sent yet).
- *
- * The recipient selection is role checkboxes, state-group checkboxes
- * (state-aware audiences — families/referrers/sponsors matching a review
- * or sponsorship state), plus an optional free-text list of extra
- * addresses. A debounced preview shows the resolved blast size before the
- * admin commits; the preview is a bonus display — a failing preview never
- * blocks the buttons (the backend re-resolves and validates at
- * creation/activation).
- *
- * Delivery: the optional "Send at" picker sets the earliest send time —
- * empty means send as soon as possible. A campaign with a future send
- * time finalizes its recipients when it sends (a state group matches who
- * is in that state then) — whether created scheduled or activated from a
- * draft; without one, activation finalizes immediately. A draft never
- * sends on its own. A time in the past is due now and is stored as
- * send-as-possible (create: null; edit: the stored time is cleared).
- * Create mode offers Save as draft / Create campaign (relabeling to
- * Schedule campaign when a time is picked). Edit mode offers Save changes
- * plus, for a draft, Save & send now (or Save & schedule): the patch is
- * persisted first, then the draft is activated. An already-activated
- * campaign only offers Save changes — sending is not a save action (the
- * detail's "Send now" clears the stored time instead; clearing it in the
- * picker and saving has the same effect).
- *
- * The form borrows the generic compose drawer's presentation: a live
- * preview in the branded email frame (same rendering rule as the server),
- * the same subject/message caps (the backend enforces identical
- * limits on both send paths), and its heading/field styling — picture
- * markers included, so a campaign can carry a photo of the dropoff location
- * just as a one-off email can. The
- * recipient model (roles, state groups, manual addresses), the
- * draft/schedule/activate lifecycle, and the resolved-count preview are
- * campaign-specific, so this stays its own modal rather than a mode of
- * AdminEmailComposer.
+ * AdminCampaignDialog — modal for composing an email campaign or editing one
+ * that has not started delivering. Recipient selection (roles + state groups
+ * + manual addresses) with a debounced resolved-count preview; the optional
+ * "Send at" picker sets the earliest send time (a future time finalizes its
+ * recipients when it sends). A draft never sends on its own.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

@@ -1,10 +1,4 @@
-/**
- * Shared parts for the admin email previews.
- *
- * Used by the AdminEmailComposer, AdminCampaignDialog, the reply dialog, the
- * sent-email history view, and InviteEmailPreview so none can drift from the
- * server's rendering.
- */
+/** Shared parts for the admin email previews. */
 
 /**
  * COUPLING: mirrors CUSTOM_EMAIL_DEFAULT_SUBJECT in backend/app/mail.py —
@@ -30,9 +24,7 @@ export function splitMessageParagraphs(message: string): string[][] {
     .map((p) => p.split("\n"));
 }
 
-// ---------------------------------------------------------------------------
 // Image markers (mirrors backend/app/email_images.py)
-// ---------------------------------------------------------------------------
 
 /** Path the library pictures are served from — also the tail of an email's img src. */
 export const EMAIL_IMAGE_PATH = "/api/email-images/";

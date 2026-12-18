@@ -1,27 +1,12 @@
-"""Admin routes for email campaigns (batch email).
+"""Admin routes for email campaigns (batch email), all require_admin.
 
-All endpoints are guarded with ``require_admin``.
-
-Campaigns are mutable only while nothing has settled — a draft (or a
-pending campaign with no sent/failed recipients) can be edited, and a
-draft can be sent (its recipients resolve at activation), rescheduled, or
-deleted. Once delivery has started the only post-creation mutation is
-cancel; an activated campaign is an immutable audit record (it is never
-deleted). Drafts never send on their own — activation is a human action.
-
-The recipient set is a snapshot taken when the campaign starts (see
-``email_campaigns.create_campaign`` / ``activate_campaign``): an
-unscheduled campaign at creation or draft activation, and a campaign with
-a future ``scheduled_for`` at send time — created or activated with one,
-the worker resolves it when it becomes due. Delivery is paced by the
-background worker (one recipient per cycle — see
-``email_campaigns.campaign_worker_loop``), so creating a campaign returns
-immediately with the full progress shape (an unresolved scheduled
-campaign reports 0 recipients until then).
-
-Deliberate deviations from the admin list-endpoint convention: the campaign
-list has no pagination/``columns`` (a handful-of-rows table, like
-deadlines) — the *recipient* list inside the detail is the paginated one.
+Campaigns are mutable only while nothing has settled (draft, or pending with
+no sent/failed recipients); once delivery has started the only post-creation
+mutation is cancel — an activated campaign is an immutable audit record. The
+recipient set is a snapshot taken when the campaign starts (a future-scheduled
+campaign resolves at send time). Delivery is paced by the background worker.
+The campaign list has no pagination/``columns``; the *recipient* list in the
+detail is the paginated one.
 """
 
 import logging
@@ -146,21 +131,13 @@ def create_email_campaign(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
-    """Create an email campaign: queue it, or save it as a draft.
+    """Create an email campaign: queue it for delivery, or save it as a draft.
 
-    Activated (``save_as_draft`` false): queue delivery in the background
-    worker (one recipient per paced cycle). Send ASAP: the recipient
-    snapshot is frozen at creation. A future ``scheduled_for`` delays both
-    the first send and the snapshot — the worker resolves the selection at
-    send time. Draft (``save_as_draft`` true): store the selection without
-    resolving — it sends nothing until a human sends it
-    (``POST /{id}/send``). The 5/minute guard swallows accidental
-    double-submits — each create becomes many real emails.
-
-    A message may carry picture markers (``{{image:<token>}}``); they must
-    name a library picture, checked here so a stale marker is the admin's to
-    fix now rather than a picture missing from every email later. Activating
-    a draft needs no re-check: the message was validated when it was written.
+    An activated campaign freezes its recipient snapshot at creation (a future
+    ``scheduled_for`` defers both the first send and the snapshot — the worker
+    resolves at send time); a draft sends nothing until a human sends it. The
+    5/minute guard swallows double-submits. Picture markers in the message must
+    name a library picture — checked here so a stale marker is fixed now.
     """
     scheduled_for = _validate_scheduled_for(body.scheduled_for)
     assert_message_images_exist(db, body.message)
@@ -298,9 +275,8 @@ def update_email_campaign(
     if campaign.status not in (EmailCampaignStatus.draft, EmailCampaignStatus.pending) or campaign.sent_count or campaign.failed_count:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Campaign is already delivering — it can no longer be edited")
 
-    # A message edit checks only the markers it newly introduces: one the
-    # campaign already carried must not block an unrelated edit, even when its
-    # picture has since been deleted. Omitting ``message`` checks nothing.
+    # A message edit checks only newly introduced markers (exempting tokens the
+    # campaign already carried).
     if body.message is not None:
         assert_message_images_exist(db, body.message, exempt_tokens=extract_image_tokens(campaign.message))
 

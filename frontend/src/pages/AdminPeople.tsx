@@ -1,10 +1,4 @@
-/**
- * Admin — Manage People
- *
- * List, create, edit, delete people.
- * Uses useCrudManager for data fetching and mutations.
- * Separate "Deleted" tab calls the /deleted endpoint.
- */
+/** Admin — Manage People */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import React, { Fragment, useEffect, useMemo, useState } from "react";

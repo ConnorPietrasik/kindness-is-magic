@@ -142,9 +142,7 @@ def list_families(
 
     # Conditional lookups — skip queries for columns the client doesn't need
     cols = ColumnRequest.parse(columns)
-    # include_contact_email is unconditional (not a display column — the
-    # client's columns param never requests it) and guaranteed in the output
-    # via always_include, so send-email prefill works regardless of selection.
+    # Contact email is an unconditional send-email prefill, not a display column.
     ctx = load_family_list_context(
         db, families, cols, scope=referrer_id, include_claim=True, show_status_labels=True, include_contact_email=True
     )
@@ -343,10 +341,8 @@ def batch_assign_delivery(
     return {"assigned_count": len(family_ids)}
 
 
-# ---------------------------------------------------------------------------
 # Packing slips and delivery slips (must be defined BEFORE /{fam_id} to
 # avoid path collision)
-# ---------------------------------------------------------------------------
 
 
 def resolve_slip_families_by_ids(db: Session, family_ids: str) -> list[Family]:
@@ -568,8 +564,7 @@ def delete_family(
     _admin: User = Depends(require_admin),
 ) -> Response:
     fam = get_active_or_404(db, Family, fam_id, "Family not found")
-    # Soft-delete the family's people and all its wishes to avoid orphans,
-    # and disable the family's user account(s) so they can no longer log in
+    # Cascade soft-delete people and wishes; disable the family's user accounts
     # (mirrors the referrer delete).
     now = datetime.now(timezone.utc)
     soft_delete_family_cascade(db, fam_id, now)
@@ -579,9 +574,7 @@ def delete_family(
     return Response(status_code=204)
 
 
-# ---------------------------------------------------------------------------
 # Admin — Wish Approval Review
-# ---------------------------------------------------------------------------
 
 
 @family_admin_router.post("/{fam_id}/approve-wishes")

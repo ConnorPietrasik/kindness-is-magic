@@ -1,23 +1,4 @@
-/**
- * Admin Deadlines — settings-page CRUD for event deadline rows.
- *
- * Driven entirely through the UI: create from the "Add deadline" form →
- * inline row edit (mode + due date) → delete. The delete test doubles as
- * cleanup, so a fully passing run leaves no trace; afterAll retries the UI
- * delete as a safety net for partial failure (describe.serial skips the
- * remaining tests after a failure, which would otherwise strand the row).
- *
- * Only the `display` mode is exercised. `enforced` rows change live app
- * behaviour (claim gates, auto-promotion once armed) and would race other
- * tests' data, so they stay out of e2e — backend tests cover them, and
- * deadlines-banner.spec.ts gives the same reasoning for the banner
- * (display-channel) coverage.
- *
- * Contexts pin locale/timezone to UTC so the Scheduled / Past due status
- * badges are deterministic against the due dates computed here. The label
- * carries a random suffix so re-runs without a DB wipe don't collide with
- * stale rows from prior runs.
- */
+/** Admin Deadlines — settings-page CRUD for event deadline rows. */
 import { test, expect, type Page } from "@playwright/test";
 
 const SUFFIX = Math.random().toString(36).slice(2, 8);

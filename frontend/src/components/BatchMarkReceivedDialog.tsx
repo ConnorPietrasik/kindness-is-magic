@@ -14,20 +14,10 @@ interface BatchMarkReceivedDialogProps {
 }
 
 /**
- * Dialog for batch-marking selected wishes as received — the gifts have
- * arrived, and the bulk bar's Mark received button collects them in one go.
- *
- * Nothing else is touched — the purchase date and location survive, since a
- * gift can arrive without a recorded purchase.
- *
- * Clear empties the picker, which flips the dialog into its inverse: an empty
- * picker submits "" — the backend's sentinel for clearing the date — so the
- * title and submit button read Unmark, submitting confirms first (the same
- * gate every other destructive un-mark uses), and the batch loses its
- * received dates.
- * The picker opens pre-filled with today and a date input has no dependable
- * clear affordance of its own, so clearing earns its own button and the hint
- * under the title spells out the flip before anyone reaches for it.
+ * Dialog for batch-marking selected wishes as received (purchase fields
+ * survive — a gift can arrive without a recorded purchase). Clearing the
+ * picker flips the dialog to Unmark: "" is the backend's clear sentinel, so
+ * an un-mark submit confirms first.
  */
 export function BatchMarkReceivedDialog({ open, wishIds, onSubmit, onCancel, loading }: BatchMarkReceivedDialogProps) {
   const [receivedAt, setReceivedAt] = useState(nowDate);

@@ -1,7 +1,4 @@
-/**
- * Default form shapes — empty / initial state objects for every entity
- * type. Centralised so pages don't drift apart.
- */
+/** Default form shapes — empty / initial state objects for every entity type. Centralised so pages don't drift apart. */
 
 /** Empty create-mode shape for the person form. `family_id` is deliberately absent:
  *  PersonForm models "no family chosen" as `""` in its own state, and a second `0`

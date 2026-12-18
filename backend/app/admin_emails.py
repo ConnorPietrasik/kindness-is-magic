@@ -170,13 +170,8 @@ async def send_custom_email(
     return AdminSendEmailResult(**result)
 
 
-# ---------------------------------------------------------------------------
-# Received-email inbox
-#
-# Registered before the /{email_id} sent-log route at the bottom of this
-# module — that route's int param would swallow the static /received
-# segment (the same ordering trap /unsubscribes and /sender avoid).
-# ---------------------------------------------------------------------------
+# Received-email inbox — registered before the /{email_id} route whose int
+# param would swallow the static /received segment.
 
 
 @email_admin_router.get("/received", response_model_exclude_unset=True)
@@ -209,11 +204,8 @@ def list_received_emails(
 
     items = [ReceivedEmailSummary.model_validate(e) for e in emails]
 
-    # read_at / replied_at drive the row's chips and actions, and from_name
-    # is the display half of the From cell (no column toggle controls it) —
-    # always_include guarantees them regardless of the column selection (a
-    # missing read_at would read as "unread" client-side and break the
-    # Unseen UI; a missing from_name would silently blank every sender name).
+    # read_at / replied_at / from_name drive chips, actions, and the From cell
+    # — always_include regardless of the column selection.
     return column_filtered_page(
         items,
         columns,
@@ -313,12 +305,8 @@ async def reply_to_received_email(
     """
     email = get_or_404(db, ReceivedEmail, email_id, "Received email not found")
 
-    # The SentEmail log caps the recipient at 120 chars and the subject at
-    # 200. An admin-typed subject is schema-capped, but the generated
-    # "Re: <subject>" is built from a subject of up to 998 chars and the
-    # mirrored sender address of up to 320 — and a log-insert failure *after*
-    # a successful SMTP send would misreport the reply and let a retry send
-    # it twice, so both are guarded up front.
+    # Guard up front: a log-insert failure *after* a successful SMTP send
+    # would misreport the reply and let a retry send it twice.
     if len(email.from_email) > _SENT_RECIPIENT_MAX:
         raise HTTPException(
             status_code=400,
@@ -337,9 +325,8 @@ async def reply_to_received_email(
     image_refs = assert_message_images_exist(db, body.message)
     html_body = render_custom_message_html(body.message, image_refs)
 
-    # Threading headers only for a well-formed Message-ID — ingestion falls
-    # back to a "uid-N" placeholder for messages without one, which is not
-    # a valid header value.
+    # Threading headers only for a well-formed Message-ID — ingestion's
+    # "uid-N" fallback is not a valid header value.
     headers = None
     if email.message_id.startswith("<") and email.message_id.endswith(">"):
         headers = {"In-Reply-To": email.message_id, "References": email.message_id}
@@ -355,9 +342,6 @@ async def reply_to_received_email(
         exempt_unsubscribe=True,
         include_unsubscribe_link=False,
     )
-    # Consume and drop the mail layer's internal sent_email_id before the
-    # response is built — AdminSendEmailResult doesn't model it, and the
-    # link above is the only consumer.
     sent_email_id = result.pop("sent_email_id", None)
     if result["sent"]:
         email.replied_at = datetime.now(timezone.utc)
@@ -366,9 +350,7 @@ async def reply_to_received_email(
     return AdminSendEmailResult(**result)
 
 
-# ---------------------------------------------------------------------------
 # Unsubscribe blocklist
-# ---------------------------------------------------------------------------
 
 
 @email_admin_router.get("/unsubscribes", response_model_exclude_unset=True)
@@ -426,14 +408,8 @@ def resubscribe(
     db.commit()
 
 
-# ---------------------------------------------------------------------------
-# Sender identity + single-row detail
-#
-# Both routes are static/parameter paths that must stay registered AFTER
-# the /unsubscribes routes above — a {email_id} int param registered first
-# would swallow them (the same ordering trap /preview avoids in
-# admin_campaigns).
-# ---------------------------------------------------------------------------
+# Sender identity + single-row detail — registered after /unsubscribes so the
+# {email_id} int param can't swallow these paths.
 
 
 @email_admin_router.get("/sender")

@@ -1,14 +1,4 @@
-/**
- * Admin — Event Deadlines
- *
- * Settings page: admins create, edit, and delete deadline rows. Rows are
- * inline-edited settings rows with no detail view — the settings-row pattern
- * is simpler than the dialog-based CRUD manager, so this is plain React
- * Query + mutations rather than useCrudManager.
- *
- * Every mutation invalidates both the admin list (`adminDeadlines`) and the
- * global public query (`deadlines`) so display banners update everywhere.
- */
+/** Admin — Event Deadlines */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";

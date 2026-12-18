@@ -1,15 +1,4 @@
-/**
- * EmailImageCard — one library picture with its Rename and Delete actions.
- *
- * Shared by the Emails page's Images tab and the composer's picture picker,
- * because both manage the same rows and the confirmation copy in particular
- * must not drift between the two places an admin can delete a picture.
- *
- * Deleting is a hard delete: the row goes and its URL stops serving the
- * bytes (it switches to a friendly placeholder a recipient sees instead), so
- * a message still carrying the marker no longer shows the picture. The
- * confirmation says so rather than promising the picture survives.
- */
+/** EmailImageCard — one library picture with its Rename and Delete actions. */
 
 import { useState } from "react";
 import type { EmailImageLibrary } from "../hooks/useEmailImageLibrary";

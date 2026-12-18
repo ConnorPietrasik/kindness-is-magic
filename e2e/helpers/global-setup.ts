@@ -1,13 +1,4 @@
-/**
- * Global setup — runs once before all tests.
- *
- * 1. Poll the backend until it is healthy.
- * 2. Seed the database via the CSV import API (auth accounts only).
- * 3. Generate storageState files for admin, referrer, family, purchaser, delivery roles.
- *
- * These auth accounts are never deleted by tests (login tests need them).
- * All other data (families, people, wishes) is created per-scenario.
- */
+/** Global setup — runs once before all tests. */
 import type { FullConfig } from "@playwright/test";
 import { chromium, request } from "@playwright/test";
 import { seedDatabaseViaApi } from "./api";

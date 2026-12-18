@@ -1,25 +1,4 @@
-/**
- * EmailCampaignsTab — the "Campaigns" tab of the admin Emails page
- *
- * List of every campaign (drafts, scheduled, delivering, terminal) with
- * live delivery progress (the list refetches on an interval while any
- * campaign is still delivering or waiting for its send time), a "New email
- * campaign" dialog, and a per-campaign detail view with the paginated
- * recipient audit + cancel. Drafts can be edited, sent, or deleted from
- * the detail; a scheduled campaign can be sent now (the stored time is
- * cleared).
- *
- * Delivery is paced by the background worker (one recipient per cycle), so
- * a freshly created campaign ticks forward over time — hence the periodic
- * refetch while work remains.
- *
- * Rendered by AdminEmails (the page owns the shell, the tabs, and the
- * per-tab table width); the list's columns are registry-driven (toggle +
- * drag-reorder via the Table settings menu, like the other admin tables).
- * The detail view is an in-tab sub-view (not a separate route), and it
- * renders the stored message the way it went out — a picture marker shows as
- * the picture.
- */
+/** EmailCampaignsTab — the "Campaigns" tab of the admin Emails page */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type React from "react";

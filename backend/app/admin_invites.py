@@ -227,22 +227,12 @@ async def remind_invite(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ) -> ReferrerInviteRemindResponse:
-    """Remind a pending email-locked invitee: re-arm a lapsed code, then re-send the invite email.
+    """Remind a pending email-locked invitee: re-arm a lapsed code, then re-send
+    the invite email (400 unless the token is unredeemed with a ``locked_email``).
 
-    Only meaningful for an unredeemed token with a ``locked_email`` — that
-    address is the recipient, and the code + Get Started link are the point
-    (400 otherwise). A lapsed or revoked invite is re-armed to the full
-    window first (the same rule as extend) so the link the reminder carries
-    is live; a still-valid invite keeps its existing expiry. The re-arm
-    commits before the send — a registration that follows the email must
-    see the new expiry, not the lapsed one.
-
-    The send goes through the shared ``send_email`` path (unsubscribe gate,
-    sent-email log, kind ``referrer_invite_reminder``) and never raises:
-    a blocked send returns 200 with ``email_error`` (the re-arm still
-    applied), mirroring the create flow's soft-failure convention. The
-    5/minute guard is for accidental double-clicks — each call is a real
-    email.
+    A lapsed or revoked invite is re-armed to the full window first (the re-arm
+    commits before the send). The send never raises: a blocked send returns 200
+    with ``email_error`` — the create flow's soft-failure convention.
     """
     invite = get_or_404(db, ReferrerInviteToken, invite_id, "Invite not found")
 

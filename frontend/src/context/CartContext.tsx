@@ -1,15 +1,4 @@
-/**
- * CartContext — the donor's uncommitted (frontend-local) sponsorship cart.
- *
- * Items are `{family_id, includes_groceries}` pairs persisted to localStorage
- * **keyed by the donor's user id** (accounts on a shared device don't bleed).
- * While an item merely sits here the family is *not* reserved — the backend
- * creates the pending cash claim at checkout, which is the commit point.
- *
- * This is deliberately not React Query: the uncommitted cart is user draft
- * data (persisted locally), not server state. The committed half of the cart
- * (pending cash claims) comes from `GET /api/donor/cart` via React Query.
- */
+/** CartContext — the donor's uncommitted (frontend-local) sponsorship cart. */
 
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { safeGetItem, safeSetItem } from "../lib/utils";

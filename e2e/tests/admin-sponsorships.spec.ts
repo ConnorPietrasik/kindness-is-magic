@@ -1,33 +1,4 @@
-/**
- * Admin — Sponsorships — cancelled sponsorships are invisible to every
- * other surface; the admin Sponsorships page is where operators find and
- * restore them. Six paths, all UI-driven:
- *
- *  1. Admin cancels an unpaid cash claim from the claim detail → it appears
- *     under the Cancelled filter on the Sponsorships page → restore brings
- *     it back.
- *  2. A donor cancels a gift claim → it appears with the donor's email and a
- *     disabled restore (gifts are not restorable).
- *  3. A paid cash claim: the cancel action is not offered at all.
- *  4. A sponsorship whose family was deleted: the claim stays readable and
- *     the non-enumerable family shows as #<pk>.
- *  5. A donor's gift claim: the admin fulfills it straight from the list —
- *     the row closes out in place instead of needing the claim page.
- *  6. The admin's OWN gift claim: its page carries the admin action too —
- *     ownership doesn't hide Mark fulfilled.
- *
- * Paths 1–2, 5 and 6 create isolated family scenarios (6's "donor" is the
- * admin itself) so parallel workers don't collide with each other or with
- * CSV-seeded data. Paths 3–4
- * share a PERSISTENT fixture (a paid cash claim under the admin account): paid
- * sponsorships cannot be cancelled, so the fixture is created once and
- * reused on every run (found by family-name search) instead of leaking one
- * orphan claim row per run.
- *
- * The two trailing tests cover the list's own view state — the status
- * filter's lifecycle buckets and the Status column's sort — reading the states
- * the six paths above leave behind rather than seeding anything of their own.
- */
+/** Admin Sponsorships — the audit view for cancellations (invisible to every other surface) + restore. */
 import { test, expect, request as playwrightRequest } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import {
@@ -112,26 +83,11 @@ async function seedFamily(api: Parameters<typeof createIsolatedFamilyScenario>[0
 }
 
 /**
- * Persistent fixture: a PAID cash claim, created once and reused on every
- * run.
- *
- * Paid sponsorships cannot be cancelled, so a per-run paid claim would
- * outlive its cleanup (afterAll can only delete the family around it) and
- * leak one orphan row on the Sponsorships page per run. Instead the fixture
- * uses fixed identifiers: the claim's donor is the admin account (only
- * admins can create cash claims directly), and it is found on later runs by
- * the family-name search. Its family — owned by a persistent fixed-named
- * referrer — is hidden from the public browse while claimed, and
- * once the deleted-family test (the last one) deletes it and orphans the
- * claim, the claim is still found — so steady state is one
- * claim + one donor + one (deleted) family, forever, instead of one more
- * per run.
- *
- * Crash recovery: an unpaid fixture claim (crashed before mark-paid, or
- * swept by the expiry loop) is repaired in place (restore + mark-paid);
- * a half-built fixture family/referrer is reused when fully approved, and
- * rebuilt (best-effort) otherwise; a fixture family soft-deleted by an
- * earlier run's deleted-family test is restored in place.
+ * Persistent fixture: a PAID cash claim with fixed identifiers, created once
+ * and reused on every run — paid sponsorships can't be cancelled, so a
+ * per-run claim would leak an orphan row each run. Also repairs crashed or
+ * swept fixtures in place (unpaid claim → restore + mark-paid; half-built
+ * family/referrer → reuse or rebuild; soft-deleted fixture family → restore).
  */
 async function ensurePaidFixture(api: Parameters<typeof createIsolatedFamilyScenario>[0]): Promise<{ claimId: number; familyId: number }> {
   // 1. Existing fixture claim (found by the fixture family's name)
@@ -224,16 +180,10 @@ test.describe.serial("Admin — Sponsorships", () => {
   test.beforeAll(async ({ request: req }) => {
     const api = await loginViaApi(req);
 
-    // Hygiene: restore any stale admin-owned, unpaid, soft-deleted cash claims
-    // left by an earlier crashed run (they would collide with test 2's
-    // "row disappears" assertion). Our own seeds happen below.
-    // Claims whose family was also deleted are skipped: restore 404s on them
-    // (a family deleted out from under a cancelled claim is not sponsorable
-    // again), so they linger in the Cancelled filter as audit rows; test 2
-    // narrows by family name for exactly this reason.
-    // Cash only: the restore endpoint 400s gifts ("Only cash sponsorships can
-    // be restored"), and the admin-owned cancelled gift claims this spec's
-    // own cleanup leaves behind would each log a spurious failure otherwise.
+    // Hygiene: restore stale admin-owned, unpaid, soft-deleted CASH claims left
+    // by a crashed run (they would collide with test 2's assertion). Claims
+    // whose family was also deleted are skipped (restore 404s) — test 2
+    // narrows by family name for that reason.
     const stale = await api.get("/api/admin/claims", { params: { status: "cancelled", page_size: 200 } });
     if (stale.ok()) {
       for (const item of (

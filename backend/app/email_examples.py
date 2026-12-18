@@ -1,17 +1,9 @@
-"""Rendered examples of every app email template.
+"""Rendered examples of every app email template (the admin Templates gallery;
+``generate_email_examples.py`` writes the same registry to files).
 
-Two consumers read this one registry:
-
-* ``GET /api/admin/emails/templates`` — the admin **Templates** tab, which
-  renders each example so staff can see what an email looks like without
-  triggering a send.
-* ``generate_email_examples.py`` — the CLI that writes the same HTML to a
-  folder of files for offline browsing.
-
-Everything here is example data: invented names, codes, and links, rendered
-through the real ``build_*`` functions in ``mail.py`` and wrapped with the real
-``_wrap_email``, so a preview is byte-for-byte what a recipient would get.
-Nothing in this module sends, stores, or reads anything.
+Rendered through the real ``build_*`` functions in ``mail.py``, so a preview
+is byte-for-byte what a recipient gets. Nothing here sends, stores, or reads
+anything — all example data.
 """
 
 import enum
@@ -57,12 +49,8 @@ class TemplateAudience(str, enum.Enum):
     staff = "staff"
 
 
-# Group order follows the order the program runs: referrers bring families,
-# families get sponsored, anyone with an account can reset a password, and
-# staff get the tripwires. ``EMAIL_TEMPLATES`` is sorted by this rank at import
-# (stable, so declaration order sets the sequence inside a group) — the gallery
-# renders groups in first-appearance order, so this tuple is the single source
-# of truth for both the API payload and the tab.
+# Gallery group order (also the API payload order): EMAIL_TEMPLATES is sorted
+# by this rank at import, stable within a group.
 _AUDIENCE_ORDER: tuple[TemplateAudience, ...] = (
     TemplateAudience.referrer,
     TemplateAudience.family,
@@ -113,9 +101,7 @@ _LARGE_ORDER_IDS = [f"{ref}-{n}" for ref in ("3", "4", "5") for n in range(1, 6)
 
 
 _EXAMPLES: list[TemplateExample] = [
-    # ------------------------------------------------------------------
     # Referrers
-    # ------------------------------------------------------------------
     TemplateExample(
         key="referrer-invite",
         label="Referrer invite",
@@ -209,9 +195,7 @@ _EXAMPLES: list[TemplateExample] = [
         notes="Goes to the referrer, not the family — it asks them to confirm the referral.",
         body=build_family_pending_email(family_name="The Rodriguez Family", referrer_name="Sarah Johnson"),
     ),
-    # ------------------------------------------------------------------
     # Families
-    # ------------------------------------------------------------------
     TemplateExample(
         key="family-invite",
         label="Family invite",
@@ -239,9 +223,7 @@ _EXAMPLES: list[TemplateExample] = [
         subject="Your family was not confirmed — Kindness Is Magic",
         body=build_family_rejected_email(family_name="The Rodriguez Family", referrer_name="Sarah Johnson"),
     ),
-    # ------------------------------------------------------------------
     # Donors / sponsors
-    # ------------------------------------------------------------------
     TemplateExample(
         key="claim-confirmation",
         label="Sponsorship confirmation",
@@ -322,9 +304,7 @@ _EXAMPLES: list[TemplateExample] = [
         subject="Your sponsorship payment window has closed",
         body=build_payment_expired_email(donor_name="Alex Thompson", lines=_PAYMENT_LINES),
     ),
-    # ------------------------------------------------------------------
     # Anyone with an account
-    # ------------------------------------------------------------------
     TemplateExample(
         key="password-reset",
         label="Password reset",
@@ -335,9 +315,7 @@ _EXAMPLES: list[TemplateExample] = [
         include_unsubscribe_link=False,  # transactional — no preference to change
         body=build_password_reset_email(reset_link=f"{APP_BASE_URL}/reset-password?token=eyJhbGciOiJIUzI1NiJ9.example"),
     ),
-    # ------------------------------------------------------------------
     # Staff
-    # ------------------------------------------------------------------
     TemplateExample(
         key="sponsorship-email-failure",
         label="Sponsorship confirmation email failed",
@@ -421,9 +399,6 @@ def _keys_by_kind() -> dict[EmailKind, list[str]]:
     return grouped
 
 
-# What a logged send maps to in the gallery — the sent-email log's drill-in
-# links there instead of showing an empty body (only custom messages keep one).
-# A kind can carry several templates (an invite with a personal message, the
-# locked re-send), so a row points at the set, not a single entry; freeform
-# text (``custom_message``, ``campaign``) has no entry here at all.
+# Sent-email-log drill-in targets: kind → its gallery template keys. Freeform
+# kinds (custom_message, campaign) have no entry.
 TEMPLATE_KEYS_BY_KIND: dict[EmailKind, list[str]] = _keys_by_kind()

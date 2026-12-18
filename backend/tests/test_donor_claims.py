@@ -11,9 +11,7 @@ from app.config import CASH_CLAIM_AMOUNT_USD, CASH_CLAIM_GROCERIES_AMOUNT_USD
 from app.search_sort import pacific_today
 from tests.conftest import login_as, make_family
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 ADMIN_EMAIL = "admin@test.com"
 ADMIN_PASSWORD = "AdminPass123!"

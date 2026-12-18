@@ -1,15 +1,4 @@
-/**
- * Admin — Sponsorships
- *
- * Every sponsorship (claim) — active, fulfilled and cancelled. The only admin
- * surface that lists sponsorships as entities: the donor list is per-donor,
- * family pages show a claim badge, and the Zeffy page only sees unpaid claims.
- * Cancelled sponsorships (donor/admin cancels, lapsed payment windows) are
- * invisible everywhere else — GET-by-id 404s them — so this page is also
- * the audit view for cancellations after money was taken and the lookup
- * for the restore endpoint. It is also the bulk-fulfillment view: closing out
- * the season's sponsorships row by row without opening each one.
- */
+/** Admin — Sponsorships */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type React from "react";

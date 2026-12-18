@@ -1,13 +1,5 @@
-/**
- * Radio — the app's radio control, CSS-drawn for the same reason as Checkbox:
- * native radios are OS-themed bitmaps whose edges snap between full and shaved
- * device pixels at fractional display scaling. See Checkbox.tsx.
- *
- * Nest it in a `<label>` (or pass `aria-label`) for the accessible name; the
- * real input stays focusable and is the element the label targets. Give every
- * radio in a group the same `name` — grouping is the browser's job, and this
- * component only draws the control.
- */
+/** Radio — the app's radio control, CSS-drawn like Checkbox so the checked dot
+ * picks up brand colors the native control can't. */
 import type { InputHTMLAttributes } from "react";
 
 type RadioProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className">;

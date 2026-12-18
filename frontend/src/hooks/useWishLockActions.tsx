@@ -1,25 +1,4 @@
-/**
- * useWishLockActions — shared mutations for family wish-lock transitions.
- *
- * Both admin family pages (flat list + referrer-scoped) offer the same two
- * row actions, so the mutations, their confirmation dialogs, and their
- * invalidation sets live here:
- *
- *  - "Unapprove" (adminResetWishState) — sends the family's wishes back to
- *    family-editable state, clearing any referrer/admin lock.
- *  - "Fully approve" (adminApproveWishes) — skips referrer review and makes
- *    the family visible to donors immediately.
- *
- * List pages render `confirmDialogs` (once) so both gated actions get the
- * same two-step confirmation from the row menus; entry points that don't
- * render it (e.g. the family & people page) confirm with their own dialog.
- *
- * Both mutations invalidate the family lists, the wish review queue, packing
- * slips, the wishes list, and the wish-card sheets (approval changes which
- * families are in the active display-ID enumeration). Pass
- * `extraInvalidationKeys` for scoped lists that also need refreshing (e.g.
- * a referrer's family list).
- */
+/** useWishLockActions — shared mutations for family wish-lock transitions. */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

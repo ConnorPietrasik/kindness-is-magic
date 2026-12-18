@@ -1,9 +1,4 @@
-/**
- * Admin — CSV Import
- *
- * Upload a CSV file to bulk-import referrers, families, people, and users.
- * Shows a sample template and a drag-and-drop / file picker area.
- */
+/** Admin — CSV Import */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

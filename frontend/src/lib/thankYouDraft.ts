@@ -1,15 +1,4 @@
-/**
- * buildThankYouDraft — a personalized thank-you email draft for one donor
- * row on the thank-you list.
- *
- * The result lands pre-filled in the AdminEmailComposer (recipient,
- * subject, body); the admin reviews and edits before sending, so the
- * template stays deliberately plain. The claim side confirms the
- * sponsorship is fulfilled; the general side carries the donation total.
- * The family is referenced without its name (PII: family names stay out
- * of donor emails, as in the claim confirmation's "Family {display_id}").
- * With no name to greet, the draft falls back to a neutral "Hi there".
- */
+/** buildThankYouDraft — a personalized thank-you email draft for one donor row on the thank-you list. */
 
 import type { ThankYouDonor } from "../types";
 import { formatUsd } from "./utils";

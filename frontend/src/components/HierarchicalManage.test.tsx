@@ -6,9 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastContainer } from "../context/ToastContext";
 import { HierarchicalManage, type HierarchicalManageChildCallbacks, type HierarchicalManageRenderContext } from "./HierarchicalManage";
 
-// ---------------------------------------------------------------------------
 // Test data types
-// ---------------------------------------------------------------------------
 
 interface TestParent {
   id: number;
@@ -30,9 +28,7 @@ interface TestListResponse {
   total_pages: number;
 }
 
-// ---------------------------------------------------------------------------
 // Mock form component
-// ---------------------------------------------------------------------------
 
 interface MockFormProps {
   title: string;
@@ -63,9 +59,7 @@ function MockForm({ title, onSubmit, onCancel, loading }: MockFormProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 let queryClient: QueryClient;
 
@@ -172,9 +166,7 @@ function baseProps(fns: ReturnType<typeof makeApiFns>) {
   } as const;
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 describe("HierarchicalManage", () => {
   afterEach(() => {

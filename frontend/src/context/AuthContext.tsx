@@ -1,14 +1,4 @@
-/**
- * AuthContext — global auth state backed by React Query.
- *
- * Provides:
- *  - user: null | { id, email, role, referrer_id, family_id }
- *  - isLoading: boolean (true while checking session on mount)
- *  - isAdmin, isReferrer, isFamily: boolean (derived from user?.role)
- *  - login(email, password)
- *  - logout()
- *  - checkAuth() — re-fetch /api/auth/me
- */
+/** AuthContext — global auth state backed by React Query. */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";

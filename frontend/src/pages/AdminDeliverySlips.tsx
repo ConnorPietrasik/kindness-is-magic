@@ -1,20 +1,4 @@
-/**
- * Admin — Delivery Slips
- *
- * Print-optimized delivery slips (display ID, where to drive, family name,
- * contact, phone, delivery method) for verified families.
- *
- * URL-driven: optional `family_ids` (row-action filter, takes precedence)
- * plus a scope bar — everyone | assigned (to anyone) | assigned (to a
- * specific person) | unassigned. "Specific person" writes `delivery_user_id`
- * on top of `scope=assigned`; before a person is picked it shows a prompt
- * without fetching. Choosing a different scope clears `delivery_user_id`;
- * changing scope while `family_ids` is present clears `family_ids` and
- * applies the new scope.
- *
- * Rendering (cards, empty/error states, print styles) is shared with the
- * delivery page via `DeliverySlipsView`.
- */
+/** Admin — Delivery Slips */
 
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";

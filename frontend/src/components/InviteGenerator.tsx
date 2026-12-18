@@ -1,10 +1,4 @@
-/**
- * InviteGenerator — inline form for creating new referrer invite codes.
- *
- * Self-contained: reads the inviter name from auth, toasts its own results,
- * and invalidates the admin invites query cache on success. The live email
- * preview (InviteEmailPreview) is part of this flow and lives with it.
- */
+/** InviteGenerator — inline form for creating new referrer invite codes. */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";

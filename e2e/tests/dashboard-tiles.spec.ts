@@ -41,23 +41,10 @@ test.describe("Admin dashboard tiles", () => {
 });
 
 /**
- * Tile order tests. The gear Reset normalizes BOTH visibility and order
- * (the storageState file may carry a customized layout), so each test
- * starts from the known default grid.
- *
- * The grid reflows live while dragging (the tile being dragged moves to its
- * would-be slot and the others slide out of the way; the Vitest component
- * tests cover that preview deterministically). Drags here are driven with
- * explicit stepped mouse moves, and the tests assert the OUTCOME of the
- * release: headless Chromium delivers native drag events non-deterministically
- * (incrementally, or in a burst at gesture end), so mid-drag rendering
- * can't be asserted — but every delivery mode converges on the same
- * committed order.
- *
- * The tests assert specific positions in the default visible tile order
- * (the grid is reset to it first via the gear); the full order lives in
- * the frontend tile registry. CSV Import and Sponsorships are hidden by
- * default.
+ * Tile order tests. Each test resets the grid via the gear (the storageState
+ * file may carry a customized layout) and asserts the OUTCOME of stepped
+ * drags — headless Chromium delivers native drag events non-deterministically,
+ * so mid-drag rendering can't be asserted (the Vitest tests cover the preview).
  */
 test.describe("Admin dashboard tile order", () => {
   const tileGrid = (page: Page) => page.locator("div.grid").first().locator("a");

@@ -153,9 +153,7 @@ def _nudge_send_failed(db: Session, donor_email: str, window_anchor: datetime) -
     return EmailStatus.failed in statuses and EmailStatus.sent not in statuses
 
 
-# ---------------------------------------------------------------------------
 # GET /api/donor/me
-# ---------------------------------------------------------------------------
 
 
 @router.get("/me", response_model=UserResponse)
@@ -164,9 +162,7 @@ def donor_me(user: User = Depends(require_claim_capable)):
     return user
 
 
-# ---------------------------------------------------------------------------
 # Donor cart (cash sponsorship checkout)
-# ---------------------------------------------------------------------------
 
 
 @router.get("/cart", response_model=CartResponse)
@@ -232,9 +228,7 @@ def toggle_cart_groceries(
     db.commit()
     db.refresh(claim)
 
-    # The family may be soft-deleted (deleted out from under the claim) —
-    # tolerated here for the same reason as GET claim detail: the toggle is
-    # already applied, and the claim record stays readable with family.deleted set.
+    # Soft-deleted family tolerated: the toggle is already applied (see GET claim detail).
     fam = get_or_404(db, Family, claim.family_id, "Family not found")
     return CartItem(
         claim_id=claim.id,
@@ -266,10 +260,8 @@ async def cart_checkout(
     """
     data = data or CartCheckoutRequest()
 
-    # 1. 503 gate — before any validation (a typo'd campaign ID or an
-    #    unconfigured backend fails loudly on the donor's first checkout;
-    #    nothing is created. One-time campaign validation, cached on
-    #    success, failures never cached)
+    # 1. 503 gate before any validation, so a misconfigured backend fails
+    #    loudly on the first checkout without creating anything.
     if not ZEFFY_FORM_URL:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Zeffy checkout is not configured — please contact the organization."
@@ -337,10 +329,8 @@ async def cart_checkout(
         try:
             db.commit()
         except IntegrityError as exc:
-            # Roll back first — the session is broken after a DBAPI error
-            # either way. A genuine race on the one-active-claim-per-family
-            # index gets the 409 naming the family that was taken; anything
-            # else re-raises into the 500 handler.
+            # Race on the one-active-claim-per-family index gets a 409;
+            # anything else re-raises into the 500 handler.
             db.rollback()
             if not is_active_claim_race(exc):
                 raise
@@ -365,26 +355,17 @@ async def cart_checkout(
         for claim in new_claims:
             db.refresh(claim)
 
-    # 5. Whole pending cart (existing + newly committed) — the server
-    #    recompute is the source of truth for the required payment amount.
-    #    Zeffy forms can't pre-fill it via URL, so the donor enters the
-    #    total by hand (the cart page and the nudge email carry the
-    #    instructions); the URL only pre-fills the donor's email.
+    # 5. Whole pending cart — the server recompute is the source of truth for
+    #    the required payment amount (Zeffy forms can't pre-fill it).
     all_pending = pending_cash_claims_for(db, user.id)
     total_usd = claims_total_usd(all_pending)
     zeffy_url = f"{ZEFFY_FORM_URL}?{urlencode({'email': user.email})}"
 
     logger.info("User %s checked out cart (new claims: %s, total: $%s)", user.id, [c.id for c in new_claims], total_usd)
 
-    # 5b. Large-order notice — best-effort (an SMTP failure never fails the
-    #     checkout): the donor's pending cash cart exceeding
-    #     LARGE_CASH_CLAIM_NOTIFY_THRESHOLD families alerts the org. Cash
-    #     claims are intentionally uncapped — this is the tripwire to catch
-    #     an unusually large cart quickly (or to thank a generous donor).
-    #     Keyed to the whole cart (not just this checkout's new claims) so
-    #     drip-filling in small batches is caught too; at most once per
-    #     payment window (same anchor as the nudge), so topping up a cart
-    #     that already alerted doesn't re-alert.
+    # 5b. Large-order notice — best-effort tripwire on the whole pending cart
+    #     (drip-filling caught too), at most once per payment window. An SMTP
+    #     failure never fails the checkout.
     anchor = cart_window_anchor(all_pending)
     if (
         anchor is not None
@@ -423,13 +404,9 @@ async def cart_confirm(
     """
     claims = pending_cash_claims_for(db, user.id)
     if not claims:
-        # No pending cart — nothing to reconcile. Usually the payment already
-        # landed (webhook, rival apply, admin match) and paid the donor's
-        # claims — report "paid" (claims paid within one payment window +
-        # sweep-lag margin) instead of "pending", which would send the donor
-        # polling. A swept expired cart leaves no paid rows, so "pending"
-        # stands there; an OLD paid claim from a previous sponsorship is
-        # excluded by the freshness bound.
+        # No pending cart — the payment usually already landed elsewhere and
+        # paid the claims; report "paid" instead of sending the donor polling.
+        # The freshness bound excludes old claims from previous sponsorships.
         fresh_since = datetime.now(timezone.utc) - timedelta(hours=CASH_CLAIM_PAYMENT_HOURS + 1)
         paid = (
             db.query(FamilyClaim)
@@ -488,11 +465,8 @@ async def cart_confirm(
         # first) — the claims may or may not be paid now; report from the DB.
         claims = pending_cash_claims_for(db, user.id)
         if not claims:
-            # No pending claims left: the rival apply paid this donor's cart —
-            # report "paid" with the claims now storing the payment id (a
-            # "pending" response would send the donor polling). Filtered to
-            # this donor: the stored id could in principle sit on another
-            # donor's claims, which are not this user's to report.
+            # Rival apply paid this donor's cart; report "paid" (filtered to
+            # this donor — the payment id could sit on another donor's claims).
             paid = (
                 db.query(FamilyClaim)
                 .filter(
@@ -525,9 +499,7 @@ async def cart_confirm(
     return CartConfirmResponse(status="pending")
 
 
-# ---------------------------------------------------------------------------
 # GET /api/donor/claims
-# ---------------------------------------------------------------------------
 
 
 @router.get("/claims")
@@ -566,9 +538,7 @@ def list_claims(
     ]
 
 
-# ---------------------------------------------------------------------------
 # GET /api/admin/claims (admin only)
-# ---------------------------------------------------------------------------
 
 
 @claims_admin_router.get("", response_model=AdminClaimListResponse, response_model_exclude_unset=True)
@@ -584,22 +554,14 @@ def list_admin_claims(
 ) -> dict:
     """List sponsorships (claims) for admins, newest first.
 
-    ``status`` narrows to one lifecycle state — ``active`` (committed and not
-    yet done, an unpaid cash sponsorship included), ``fulfilled`` (the gifts or
-    the money have arrived), or ``cancelled`` (soft-deleted: donor/admin cancels
-    and lapsed payment windows); omitted means all. The three are mutually
-    exclusive and follow the Status column's precedence, so a sponsorship
-    fulfilled and then cancelled is only a ``cancelled`` row. Note ``active`` no
-    longer means "not soft-deleted" — fulfilled rows are their own state.
+    ``status`` narrows to ``active`` / ``fulfilled`` / ``cancelled`` (mutually
+    exclusive, following the Status column's precedence — a sponsorship fulfilled
+    then cancelled is only a ``cancelled`` row); ``search`` matches donor name or
+    email or family name; ``sort`` orders by any ``CLAIM_SORT_FIELDS`` field.
 
-    ``search`` matches the donor's name or email, or the family
-    name. ``sort`` orders by any field in ``CLAIM_SORT_FIELDS`` (``-`` prefix for
-    descending); the default is newest first.
-
-    Cancelled sponsorships are invisible to every other surface — GET-by-id
-    404s them, and the donor list, family pages and Zeffy reconciliation
-    filter them out — so this list is also the audit view for cancellations
-    after money was taken and the lookup for the restore endpoint.
+    Cancelled sponsorships are invisible to every other surface, so this list is
+    also the audit view for cancellations after money was taken — and the lookup
+    for the restore endpoint.
     """
     query = db.query(FamilyClaim).join(User, User.id == FamilyClaim.donor_user_id).join(Family, Family.id == FamilyClaim.family_id)
     if status is not None:
@@ -646,9 +608,7 @@ def list_admin_claims(
     )
 
 
-# ---------------------------------------------------------------------------
 # GET /api/admin/claims/sponsors (admin only)
-# ---------------------------------------------------------------------------
 
 
 @claims_admin_router.get("/sponsors", response_model=AdminClaimSponsorListResponse)
@@ -681,9 +641,7 @@ def list_claim_sponsors(
     return {"sponsors": sponsors}
 
 
-# ---------------------------------------------------------------------------
 # GET /api/donor/claims/{claim_id}
-# ---------------------------------------------------------------------------
 
 
 @router.get("/claims/{claim_id}")
@@ -749,9 +707,7 @@ def get_claim(
     )
 
 
-# ---------------------------------------------------------------------------
 # PATCH /api/donor/claims/{claim_id}
-# ---------------------------------------------------------------------------
 
 
 @router.patch("/claims/{claim_id}")
@@ -763,29 +719,16 @@ async def update_claim(
 ) -> FamilyClaimSummary:
     """Update notes; switch commitment_type while unpaid. Owner or admin only.
 
-    * ``notes`` editing stays unrestricted as today.
-    * The commitment type can only change while the claim is **unpaid**
-      (``paid_at`` null) and active (unfulfilled) — otherwise 400. Side
-      effects (email, ``created_at`` restart) fire **only on an actual type
-      change** — re-sending the same type is a plain no-op:
+    The commitment type can only change while the claim is **unpaid** and
+    active; side effects fire **only on an actual type change**:
 
-      * **gifts→cash** — the claim enters the payment flow (``pending``,
-        a fresh ``CASH_CLAIM_PAYMENT_HOURS`` window via ``created_at = now``). The "please pay"
-        nudge goes to the claim's donor for their whole pending cart —
-        the total the cart page shows and the Zeffy webhook's exact-match
-        rule uses (a one-claim email would quote a total the webhook could
-        never match). One nudge per payment window is intended: when one
-        already went out this window (e.g. at the original checkout) the
-        toggle sends none, so the donor's latest nudge may still quote
-        the pre-toggle total — the cart page carries the live one. A
-        nudge that does go out doubles as the window's nudge and
-        suppresses a duplicate at checkout.
-      * **cash→gifts** — only possible while pending: the claim is released
-        (``paid``; the donor never got a gift confirmation, so one goes out
-        now) and must pass the standard new-gift-claim checks (a conversion
-        is a new gift claim) — the armed ``gift_dropoff`` deadline gate,
-        the cash-only family gate, and the gift cap, each with the same
-        400 as the claim endpoint.
+    * **gifts→cash** — the claim enters the payment flow (pending, fresh
+      ``CASH_CLAIM_PAYMENT_HOURS`` window via ``created_at = now``) and a "please
+      pay" nudge goes out for the donor's whole pending cart (the total the
+      webhook's exact-match rule uses). One nudge per payment window is intended.
+    * **cash→gifts** — only while pending: the claim is released (``paid``, and
+      the donor's gift confirmation goes out now) and must pass the standard
+      new-gift-claim checks (deadline gate, cash-only family gate, gift cap).
     """
     claim = get_claim_or_403(db, claim_id, user)
 
@@ -828,10 +771,8 @@ async def update_claim(
         fam = get_active_or_404(db, Family, claim.family_id, "Family not found")
         if is_type_armed(db, DeadlineType.gift_dropoff):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=GIFT_CLAIM_BLOCKED_DETAIL)
-        # Cash-only family gate — a conversion is a new gift claim, and an
-        # admin-locked (shopping-started) family no longer accepts them.
-        # Runs after the deadline gate, so when both apply the deadline
-        # message wins (same order as the claim endpoint).
+        # Cash-only family gate; runs after the deadline gate so that message
+        # wins when both apply (same order as the claim endpoint).
         if fam.cash_only:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=CASH_ONLY_GIFT_BLOCKED_DETAIL)
         current_gift_count = (
@@ -865,16 +806,12 @@ async def update_claim(
         db.commit()
         db.refresh(claim)
 
-    # The family may be soft-deleted (deleted out from under the claim) —
-    # tolerated here for the same reason as GET claim detail: the update is
-    # already committed, and the claim record stays readable with family.deleted set.
+    # Soft-deleted family tolerated (see GET claim detail).
     fam = get_or_404(db, Family, claim.family_id, "Family not found")
     return build_claim_summary(claim, build_family_info(fam, db), email_error=email_error)
 
 
-# ---------------------------------------------------------------------------
 # DELETE /api/donor/claims/{claim_id}
-# ---------------------------------------------------------------------------
 
 
 @router.delete("/claims/{claim_id}", status_code=204)
@@ -907,28 +844,16 @@ async def cancel_claim(
     await send_claim_cancellation_notice(db, claim, user)
 
 
-# ---------------------------------------------------------------------------
 # POST /api/donor/claims/{claim_id}/fulfill (admin only)
-# ---------------------------------------------------------------------------
 
 
 def _receive_gift_wishes(db: Session, family_id: int) -> list[int]:
-    """Stamp ``received_at`` (today, Pacific) on a family's un-received wishes.
+    """Stamp ``received_at`` (today, Pacific) on a family's un-received wishes —
+    a fulfilled gift sponsorship means the gifts arrived.
 
-    A fulfilled gift sponsorship means the family's gifts arrived, so its
-    wishes are received — closing them out saves an admin from marking each
-    one by hand at the end of the season. Returns the IDs of the stamped
-    wishes (empty list when there was nothing to stamp).
-
-    Only wishes with no ``received_at`` yet are touched: a date a purchaser
-    or admin already recorded is their record, not this shortcut's to
-    overwrite. Nothing but ``received_at`` changes (``purchased_at``
-    included — a gift can arrive without a recorded purchase), matching the
-    batch mark-received endpoints. Active wishes only: a person's or family
-    wish is cascade-soft-deleted with the family / person it belongs to, so
-    ``deleted_at IS NULL`` is the whole liveness check.
-
-    Does **not** commit — the caller owns the transaction.
+    Only wishes with no ``received_at`` yet are touched (recorded dates are
+    someone else's record) and nothing but ``received_at`` changes. Returns the
+    stamped wish IDs. Does **not** commit.
     """
     family_person_ids = db.query(Person.id).filter(Person.family_id == family_id, Person.deleted_at.is_(None)).scalar_subquery()
     conditions = (
@@ -985,9 +910,7 @@ def fulfill_claim(
     return build_claim_summary(claim, build_family_info(fam, db))
 
 
-# ---------------------------------------------------------------------------
 # Admin: manual payment recording (offline cash/cheque, staff-recorded)
-# ---------------------------------------------------------------------------
 
 
 @router.post("/claims/{claim_id}/mark-paid")
@@ -997,20 +920,13 @@ async def mark_claim_paid(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ) -> FamilyClaimSummary:
-    """Admin: manually record payment for an unpaid cash claim.
+    """Admin: manually record payment for an unpaid cash claim (offline
+    cash/cheque, staff-recorded sponsorships).
 
-    For offline cash/cheque, staff-recorded sponsorships, anything auto-match
-    couldn't handle. Sets ``paid`` + ``paid_at`` (plus an optional
-    ``zeffy_payment_id`` when the offline payment does have a Zeffy record to
-    link). 400 if the claim is already paid (double-click guard — and no
-    re-email), and 400 for non-cash claims. Sends the payment-confirmed
-    email when enabled (``SEND_PAYMENT_CONFIRMED_EMAIL``, off by default),
-    keeping the 1 payment ↔ 1 confirmation story for the offline path.
-
-    A family soft-deleted out from under the claim does NOT block this
-    (unlike restore): the money was taken, and the shared apply path never
-    gates on family liveness — the response's family info just flags
-    ``deleted``.
+    Sets ``paid`` + ``paid_at`` (plus an optional ``zeffy_payment_id``); 400 if
+    already paid or non-cash. Sends the payment-confirmed email when enabled.
+    A soft-deleted family does not block this — the money was taken; the
+    response's family info just flags ``deleted``.
     """
     claim = get_active_or_404(db, FamilyClaim, claim_id, "Claim not found")
     if claim.commitment_type != CommitmentType.cash:
@@ -1029,9 +945,7 @@ async def mark_claim_paid(
 
     await send_payment_confirmation_email(db, [claim])
 
-    # The family may be soft-deleted (deleted out from under the claim) —
-    # tolerated here for the same reason as in GET claim detail: the claim
-    # record stays complete and readable for audit, with family.deleted set.
+    # Soft-deleted family tolerated (see GET claim detail).
     fam = get_or_404(db, Family, claim.family_id, "Family not found")
     return build_claim_summary(claim, build_family_info(fam, db))
 
@@ -1060,9 +974,7 @@ def restore_claim(
     if claim.paid_at is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Paid sponsorships cannot be restored")
 
-    # Family liveness checked before the revive commit — a family deleted
-    # out from under the cancelled claim is not sponsorable again, so the
-    # restore is refused and the claim stays cancelled (no half-revive).
+    # Liveness checked before the revive commit — no half-revive of a deleted family.
     fam = get_active_or_404(db, Family, claim.family_id, "Family not found")
 
     taken = db.query(FamilyClaim.id).filter(FamilyClaim.family_id == claim.family_id, FamilyClaim.deleted_at.is_(None)).first()

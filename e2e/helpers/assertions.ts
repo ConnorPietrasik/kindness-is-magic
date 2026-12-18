@@ -62,22 +62,11 @@ async function waitPageRendered(page: Page, beforeStart: number | null): Promise
 }
 
 /**
- * Turn a paginated list's pages (table rows, grid cards, …) until the given
- * item locator matches, or we run out of pages. Returns the Locator if an
- * item is found, or null after exhausting all pages. The item locator must
- * be scoped to the current page (e.g. a `filter({ hasText })` on the row or
- * card element).
- *
- * The list must start on page 1 and paginate with a "Next page" button.
- *
- * Two hazards on the shared e2e stack, both handled here:
- *  - every list refetch renders a FULL-PAGE spinner (rows + pagination
- *    unmounted until the data lands), so the pagination is only read after
- *    the list container is visible — an absent "Next page" button during a
- *    spinner is NOT the end of the list;
- *  - renders can be delayed under parallel load, so after each turn the
- *    walk waits for the new page to actually render (offset moved) before
- *    judging it.
+ * Turn a paginated list's pages until the given item locator matches (or all
+ * pages are exhausted); returns the Locator or null. The locator must be
+ * scoped to the current page. Handles the shared stack's full-page spinners
+ * (pagination is only read after the list is visible) and delayed renders
+ * (each page turn waits for the offset to move before judging).
  */
 export async function findInPaginated(
   page: Page,

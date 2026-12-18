@@ -1,12 +1,4 @@
-/**
- * WishReviewQueue — shared wish review/approval queue.
- *
- * Used by both AdminWishReview (approve → visible to donors; reject → sent
- * back to referrer) and ReferrerReviewQueue (approve → submitted to admin;
- * reject → sent back to family). Owns the queue query, the approve/reject
- * mutations, and the reject-reason modal; the page supplies config (API
- * functions, invalidation keys, heading/copy, row options).
- */
+/** WishReviewQueue — shared wish review/approval queue. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";

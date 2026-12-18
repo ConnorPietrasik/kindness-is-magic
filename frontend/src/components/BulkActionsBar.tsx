@@ -1,7 +1,4 @@
-/**
- * BulkActionsBar — the strip above a list page's table for its bulk buttons.
- * Buttons stay rendered (disabled) at 0 selected so the strip doesn't jump.
- */
+/** BulkActionsBar — the strip above a list page's table for its bulk buttons. */
 
 import type { ReactNode } from "react";
 import { Button } from "./Button";

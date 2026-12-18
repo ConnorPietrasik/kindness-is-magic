@@ -1,11 +1,4 @@
-/**
- * Financials — static public page.
- *
- * Because our annual gross receipts are under $50,000, we are not required to file the IRS
- * Form 990 information return. Instead we publish a plain annual income statement: the 2025
- * figures are shown inline below, and the statement itself is served as a static asset from
- * the public/ directory.
- */
+/** Financials — static public page. */
 
 import { StaticPage } from "../components/StaticPage";
 import { CONTACT_EMAIL } from "../lib/links";

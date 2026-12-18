@@ -37,23 +37,12 @@ def _app_worker_count() -> int:
 
 
 def _detect_pool_settings(url: str) -> tuple[int, int]:
-    """Pick (pool_size, max_overflow) for this machine.
-
-    The warm pool is 2 connections per CPU core (floor of 5 — Pi-friendly),
-    with burst headroom (max_overflow) equal to the pool size, clamped to a
-    per-process budget of (max_connections - 1) // APP_WORKERS: one
-    connection kept free for out-of-band access (psql, migrations, ...), and
-    the rest divided equally across all worker processes so the whole box
-    never wants more connections than Postgres can hand out. max_connections
-    is queried live from the server.
-
-    APP_WORKERS is the worker count of the process group sharing this
-    database — set by the image (prod runs 2 workers and passes the same
-    value to uvicorn), defaulting to 1 for dev and anything run directly.
-    A bad value fails at startup (see _app_worker_count) rather than
-    silently mis-sizing the pool.
-
-    Override either value with the DB_POOL_SIZE / DB_MAX_OVERFLOW env vars.
+    """Pick (pool_size, max_overflow) for this machine: a warm pool of 2
+    connections per CPU core (floor 5), burst headroom equal to the pool, clamped
+    to ``(max_connections - 1) // APP_WORKERS`` so the box never wants more
+    connections than Postgres can hand out (max_connections queried live;
+    APP_WORKERS is the worker count sharing the database). Override with the
+    DB_POOL_SIZE / DB_MAX_OVERFLOW env vars.
     """
     workers = _app_worker_count()
 

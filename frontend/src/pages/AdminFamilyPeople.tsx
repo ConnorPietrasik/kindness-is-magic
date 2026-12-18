@@ -1,9 +1,4 @@
-/**
- * Admin — Family Detail + People Management
- *
- * View/edit a specific family and manage its people.
- * Thin wrapper around HierarchicalManage.
- */
+/** Admin — Family Detail + People Management */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { Fragment, useMemo, useState } from "react";
@@ -130,19 +125,10 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
   // covers the family contact and, when the family has one, its referrer)
   const [sendEmailOpen, setSendEmailOpen] = useState(false);
 
-  // The composer's context block: the family's wishes, so the admin can read
-  // them without hunting for them behind the drawer. Fetched only while the
-  // composer is open; people CRUD invalidations hit the root key, so it stays
-  // fresh while the drawer is open.
-  //
-  // Note: this shares the table's cache entry. With no pagination on this
-  // page and the sort toggle off (the default), the table's list query also
-  // uses the bare peopleKey, so the last-rendered observer's queryFn owns the
-  // shared entry (a page_size: 100 fetch vs. the endpoint's default-50).
-  // Harmless while families stay well under 50 people — both fetches return
-  // the same rows. If this page ever gains pagination (the table's key would
-  // then append its page params) or large families become realistic, give
-  // this query its own key segment (e.g. [...peopleKey, "emailContext"]).
+  // The composer's context block: the family's wishes, fetched only while the
+  // composer is open. Shares the table's cache entry — harmless while families
+  // stay under the endpoint's default page size; if this page ever gains
+  // pagination, give this query its own key segment.
   const { data: peopleForContext } = useQuery({
     queryKey: peopleKey,
     queryFn: () => adminListFamilyPeople(famIdNum, { page: 1, page_size: 100 }),
@@ -608,13 +594,9 @@ function PeopleTable({
           <TableHead>
             {displayColumns.map((key) =>
               key === "wishes" ? (
-                // The two wish headers share one unit so they always move
-                // together (adult rows span both with one colSpan=2 cell).
-                // Only the pair's right edge ("Fun Wish") carries the resize
-                // handle: the pair has one stored width, so a handle at the
-                // midpoint would drag at half the cursor speed, and a
-                // per-side handle isn't representable — the right-edge handle
-                // tracks 1:1 and resizes the whole pair.
+                // The two wish headers share one unit/width; only the pair's
+                // right edge carries the resize handle (tracks 1:1, resizes
+                // the whole pair).
                 <React.Fragment key={key}>
                   <DraggableTh unit={["wishes"]} onReorder={onReorder} onMoveBy={onMoveBy}>
                     Practical Wish

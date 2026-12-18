@@ -1,19 +1,4 @@
-/**
- * Wish list guide (/wish-list-guide) — public flows plus the family entry points.
- *
- * Creates no data, so there is no afterAll cleanup:
- *  - A guest can load /wish-list-guide directly and sees the four sections
- *    in entry order: the family wish, member eligibility and the
- *    individual-wish price limit, the tips, and the example lists (family
- *    wish, fun, practical).
- *  - A guest sees the guide link under the Family Wish field on /register-family.
- *  - The footer link from /home reaches the guide. The footer-link assertion
- *    lives here (not in home.spec.ts's LEGAL_PAGES pin) so it stays in one place.
- *  - A logged-in family (existing family.json storageState) sees the dashboard
- *    link; on the people page the tips panel is open by default in a fresh
- *    context, and after closing it, navigating away and back keeps it closed
- *    (same browser context, so the localStorage flag carries over).
- */
+/** Wish list guide (/wish-list-guide) — public flows plus the family entry points. */
 import { test, expect } from "@playwright/test";
 
 /** A digest line that is only rendered while the tips panel is expanded. */

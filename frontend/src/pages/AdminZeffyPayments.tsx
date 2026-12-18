@@ -1,17 +1,4 @@
-/**
- * Admin — Zeffy Payments (unmatched-payment reconciliation)
- *
- * Lists the dedicated campaign's mirrored payments (the local table — the
- * webhook, the hourly sync, and "Sync with Zeffy" keep it fresh). Unmatched
- * payments are shown by default (the admin banner's population) with a
- * "Show matched" toggle; "Match manually" opens a modal fed by the pending
- * cash claims grouped by donor (per-donor checkboxes + expected amount) and
- * marks the chosen claims paid. "Unmatch" (matched rows, behind a confirm
- * dialog) is the correction path: it reverts the payment's claims to
- * pending with a fresh payment window so the payment can be re-matched to
- * the right claims. "Seen" is the admin's "no action needed" acknowledgment
- * for payments that can't be matched (suppresses the dashboard banner).
- */
+/** Admin — Zeffy Payments (unmatched-payment reconciliation) */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type React from "react";

@@ -1,10 +1,4 @@
-/**
- * Pure helpers for deadline display (banner deadline selection).
- *
- * The banner deadline (per type) is the nearest dated row: earliest future
- * date if any exists, else the most recent past one (renders as "deadline
- * was …"), else none. Undated rows are inert.
- */
+/** Pure helpers for deadline display (banner deadline selection). */
 
 import type { Deadline, DeadlineType } from "../types";
 

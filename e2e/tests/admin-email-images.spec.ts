@@ -1,17 +1,4 @@
-/**
- * Admin email images — the picture library and the markers that put a picture
- * inside an email an admin writes.
- *
- * Covers the whole loop the feature exists for: upload a photo of somewhere
- * (here, a dropoff location), drop it into a composed email, and see it in
- * the sent-email log; then the same for a campaign.
- *
- * Self-contained: the pictures and the campaign are created through the API in
- * setup (or through the UI, where uploading *is* the thing under test) and
- * cleaned up in afterAll — only what this spec created. Deleting a picture is
- * a hard delete, so cleanup leaves the library's list clean; the emails this
- * spec sent keep their stored body and simply render without the picture.
- */
+/** Admin email images — the picture library and the markers that put a picture inside an email an admin writes. */
 import { test, expect } from "@playwright/test";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { getBaseUrl } from "../helpers/env";

@@ -1,13 +1,4 @@
-/**
- * Admin cash-only family lock ("already shopping").
- *
- * Admin locks a fully-approved family to cash sponsorships via the edit form;
- * the public wish-list page shows an "(already shopping)" marker, and a
- * donor's claim modal offers cash only (no gifts option).
- *
- * Self-contained: all data is API-created with unique suffixes and cleaned up
- * in afterAll (only records this spec created — never CSV-seeded rows).
- */
+/** Admin cash-only family lock ("already shopping"). */
 import { test, expect } from "@playwright/test";
 import {
   createReferrerWithUserAndCredentials,

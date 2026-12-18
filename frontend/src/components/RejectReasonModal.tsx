@@ -1,8 +1,4 @@
-/**
- * RejectReasonModal — modal asking the user to provide a rejection reason.
- *
- * Shared between referrer and admin review queue pages.
- */
+/** RejectReasonModal — modal asking the user to provide a rejection reason. */
 
 import { useEffect, useState } from "react";
 import { Button } from "./Button";

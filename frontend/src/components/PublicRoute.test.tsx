@@ -2,27 +2,21 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 
-// ---------------------------------------------------------------------------
 // Mock useAuth — control isLoading and user
-// ---------------------------------------------------------------------------
 vi.mock("../context/AuthContext", () => ({
   useAuth: vi.fn(),
 }));
 
 import { useAuth } from "../context/AuthContext";
 
-// ---------------------------------------------------------------------------
 // Mock AlreadyLoggedIn — verify it renders without triggering navigation
-// ---------------------------------------------------------------------------
 vi.mock("../pages/AlreadyLoggedIn", () => ({
   default: () => <div data-testid="already-logged-in">Already Logged In</div>,
 }));
 
 import { PublicRoute } from "./PublicRoute";
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 describe("PublicRoute", () => {
   afterEach(() => {

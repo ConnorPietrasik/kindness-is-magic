@@ -1,40 +1,9 @@
 /**
- * usePagination — reusable hook for managing page / page-size state.
- *
- * Manages `page` and `pageSize` as local state and exposes:
- *  - `params` — the query params object to pass to API calls
- *  - navigation controls (goToPage, goToNext, etc.)
- *  - `pageSizeOptions` for the UI selector
- *
- * The hook does NOT depend on API data. Pages derive `total` / `totalPages`
- * from the list response and pass them into the `<Pagination>` component.
- *
- * Persisted views should also call `usePageClamp` (below) so a stale saved
- * page can't point past the last page once the list reports its total.
- *
- * The two halves are not equal citizens of a saved view: `page` belongs to it
- * (clearing a filter widens the result set, so the page goes back to the
- * default), while `pageSize` is a display preference that outlives the view —
- * the same standing as column visibility, column order and table width, each
- * of which has its own reset control. `resetPage()` is that "Clear filters"
- * reset: page only.
- *
- * @example
- * ```tsx
- * const pagination = usePagination();
- * const { listData } = useCrudManager({
- *   listFn: adminListReferrers,
- *   listParams: pagination.params,
- * });
- * <Pagination
- *   page={pagination.page}
- *   totalPages={listData ? Math.ceil(listData.total / pagination.pageSize) : 0}
- *   total={listData?.total ?? 0}
- *   pageSize={pagination.pageSize}
- *   onPageChange={pagination.goToPage}
- *   onPageSizeChange={pagination.setPageSize}
- * />
- * ```
+ * usePagination — page / page-size state for list pages: `params` to pass to
+ * API calls, navigation controls, and `pageSizeOptions`. Does not depend on
+ * API data; pages pass `total` to <Pagination>. Persisted views should also
+ * call `usePageClamp`; `resetPage()` is the "Clear filters" reset (page only
+ * — pageSize outlives the view).
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -42,9 +11,7 @@ import { safeGetItem, safeSetItem } from "../lib/utils";
 import type { PaginationParams } from "../types";
 import { listViewKey } from "./usePersistentState";
 
-// ---------------------------------------------------------------------------
 // Constants
-// ---------------------------------------------------------------------------
 
 /**
  * The page-size tiers offered by every "Per page" selector that doesn't
@@ -58,9 +25,7 @@ import { listViewKey } from "./usePersistentState";
  */
 export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200, 500, 1000];
 
-// ---------------------------------------------------------------------------
 // Types
-// ---------------------------------------------------------------------------
 
 export type { PaginationParams };
 
@@ -99,9 +64,7 @@ export interface UsePaginationOptions {
   storageKey?: string;
 }
 
-// ---------------------------------------------------------------------------
 // Storage (opt-in via `storageKey`)
-// ---------------------------------------------------------------------------
 
 function readStoredPagination(key: string): { page?: unknown; pageSize?: unknown } {
   const raw = safeGetItem(key);
@@ -125,9 +88,7 @@ function validStoredPageSize(value: unknown, fallback: number, options: number[]
   return typeof value === "number" && Number.isInteger(value) && options.includes(value) ? value : fallback;
 }
 
-// ---------------------------------------------------------------------------
 // Hook
-// ---------------------------------------------------------------------------
 
 export function usePagination(options: UsePaginationOptions = {}): {
   page: number;
@@ -194,9 +155,7 @@ export function usePagination(options: UsePaginationOptions = {}): {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Page clamping for persisted views
-// ---------------------------------------------------------------------------
 
 /**
  * usePageClamp — pull a persisted page back inside the data's range.
@@ -220,9 +179,7 @@ export function usePageClamp(totalPages: number, page: number, goToPage: (page: 
   }, [totalPages, page, goToPage]);
 }
 
-// ---------------------------------------------------------------------------
 // Derived info helper (not a hook — pure computation)
-// ---------------------------------------------------------------------------
 
 /**
  * Compute derived pagination info from a list response and current page size.

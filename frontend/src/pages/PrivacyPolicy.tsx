@@ -1,12 +1,4 @@
-/**
- * Privacy Policy — static public page.
- *
- * Adapted from a generic California charity privacy policy (modeled on a
- * published 501(c)(3) policy for a volunteer-run CA nonprofit that, like
- * ours, processes all online donations through Zeffy) and tailored to this
- * project's actual data flows: user accounts, family program data, public
- * wish lists, transactional emails, and first-party session cookies only.
- */
+/** Privacy Policy — static public page. */
 
 import { StaticPage } from "../components/StaticPage";
 import { CONTACT_EMAIL, ZEFFY_PRIVACY_URL } from "../lib/links";

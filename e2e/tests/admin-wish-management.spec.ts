@@ -1,15 +1,4 @@
-/**
- * Admin Wish Management — view wishes, filter, search, edit, mark/unmark
- * purchased, batch assign.
- *
- * Read-only tests (list, filter, search) use CSV-seeded wishes.
- * Mutation tests use an isolated family so parallel workers don't step on each other's wishes.
- * Spreadsheet-view tests (per-column search, date ranges, header sort) use a
- * third isolated family whose purchase date is set via the API.
- *
- * Family scoping goes through the Family column's search input (family names
- * carry the unique run suffix); there is no family dropdown on this page.
- */
+/** Admin Wish Management — view wishes, filter, search, edit, mark/unmark purchased, batch assign. */
 import { test, expect } from "@playwright/test";
 import { cellUnder, formatDay } from "../helpers/assertions";
 import {

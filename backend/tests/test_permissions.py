@@ -32,9 +32,7 @@ def _make_user(db: Session, email: str, password: str, role, **kwargs):
     return user
 
 
-# ---------------------------------------------------------------------------
 # Family-specific admin access (test_auth.py only checks referrer)
-# ---------------------------------------------------------------------------
 
 
 class TestRequireAdmin:
@@ -47,10 +45,8 @@ class TestRequireAdmin:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # Tampered JWTs (test_auth_utils.py tests expired tokens,
 # test_auth.py tests valid-token flows)
-# ---------------------------------------------------------------------------
 
 
 class TestTamperedToken:
@@ -60,9 +56,7 @@ class TestTamperedToken:
         assert resp.status_code == 401
 
 
-# ---------------------------------------------------------------------------
 # Inactive user with valid token
-# ---------------------------------------------------------------------------
 
 
 class TestInactiveUserAuth:
@@ -89,9 +83,7 @@ class TestInactiveUserAuth:
         assert resp.status_code == 401
 
 
-# ---------------------------------------------------------------------------
 # require_family_owner — NULL-ownership regression (F1)
-# ---------------------------------------------------------------------------
 
 
 class TestReferrerFamilyOwnership:
@@ -222,9 +214,7 @@ class TestReferrerFamilyOwnership:
         assert families == [], f"{path} leaked unassigned families: {families}"
 
 
-# ---------------------------------------------------------------------------
 # require_family_owner / require_person_owner — non-numeric path ids (F2)
-# ---------------------------------------------------------------------------
 
 
 class TestNonNumericPathId:

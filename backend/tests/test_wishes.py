@@ -15,9 +15,7 @@ from app.schemas import (
     validate_wishes_for_age,
 )
 
-# ---------------------------------------------------------------------------
 # WishCreate schema tests
-# ---------------------------------------------------------------------------
 
 
 class TestWishCreate:
@@ -76,9 +74,7 @@ class TestWishCreate:
         assert wish.color == "Blue"
 
 
-# ---------------------------------------------------------------------------
 # WishUpdate schema tests
-# ---------------------------------------------------------------------------
 
 
 class TestWishUpdate:
@@ -140,9 +136,7 @@ class TestWishUpdate:
         assert WishUpdate(size=None).size is None
 
 
-# ---------------------------------------------------------------------------
 # AdminWishUpdate schema tests
-# ---------------------------------------------------------------------------
 
 
 class TestAdminWishUpdate:
@@ -241,9 +235,7 @@ class TestAdminWishUpdate:
         assert AdminWishUpdate(assigned_to_id=None).assigned_to_id is None
 
 
-# ---------------------------------------------------------------------------
 # Age validation tests
-# ---------------------------------------------------------------------------
 
 
 class TestValidateWishesForAge:
@@ -312,9 +304,7 @@ class TestValidateWishesForAge:
             validate_wishes_for_age(wishes, 10)
 
 
-# ---------------------------------------------------------------------------
 # PersonCreate schema integration tests
-# ---------------------------------------------------------------------------
 
 
 class TestPersonCreateWishes:
@@ -375,9 +365,7 @@ class TestPersonCreateWishes:
             )
 
 
-# ---------------------------------------------------------------------------
 # PersonCreateInFamily schema tests
-# ---------------------------------------------------------------------------
 
 
 class TestPersonCreateInFamilyWishes:
@@ -411,9 +399,7 @@ class TestPersonCreateInFamilyWishes:
             )
 
 
-# ---------------------------------------------------------------------------
 # PersonUpdate schema tests
-# ---------------------------------------------------------------------------
 
 
 class TestPersonUpdateWishes:

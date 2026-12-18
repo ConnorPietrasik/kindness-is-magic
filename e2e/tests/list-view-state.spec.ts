@@ -1,33 +1,4 @@
-/**
- * Persisted list view state e2e coverage.
- *
- * List pages save their view (page/page size, tab, sort, filters, search) to
- * localStorage so the view survives navigating away and back by any path.
- * These specs verify the core guarantees:
- *
- * - Admin /admin/families: search + sort + page number + page size survive
- *   (a) the header back button from a family's people page, (b) leaving via
- *   the dashboard and returning, and (c) a reload; "Clear filters" then
- *   restores the default filters/sort/page while leaving the page size
- *   (a display preference, like the table settings) where it was. A persisted
- *   page past the last page (the list shrank since it was saved) clamps back
- *   to the last page instead of rendering an empty list.
- * - Donor /donor/claims: the status filter survives a round trip to a
- *   sponsorship detail via the header back link.
- *
- * Data:
- * - Admin test: no data is created — the seeded families provide rows, and
- *   the assertions are on the filter/sort controls (which render regardless
- *   of whether a filter leaves rows). Sort/page size are set before the
- *   back-button round trip because neither empties the list; the search text
- *   (a unique, no-match string) is set afterwards so it can be asserted on
- *   its own round trip. The storageState context may carry a saved view, so
- *   the test normalizes it via "Clear filters" first (same pattern as
- *   column-order.spec.ts's Table settings reset).
- * - Donor test: isolated family scenario (same pattern as
- *   column-order.spec.ts), sponsored through the UI so the claim list has a
- *   row; cleaned up in afterAll.
- */
+/** Persisted list view state e2e coverage. */
 import { expect, test } from "@playwright/test";
 import {
   approveWishChain,

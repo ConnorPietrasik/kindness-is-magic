@@ -1,11 +1,4 @@
-/**
- * Invite and self-registration flow.
- *
- * This file needs two contexts: admin (to generate invite) + guest (to register).
- * Tests run as per-test (no shared context) because they need fresh unauthenticated state.
- *
- * Uses a random suffix on emails so re-runs without DB wipe don't collide.
- */
+/** Invite and self-registration flow. */
 import { test, expect } from "@playwright/test";
 import {
   deleteUserViaApi,
@@ -184,17 +177,9 @@ test.describe("Invite and self-registration", () => {
   });
 
   /**
-   * Re-arm an expired invite code's expiry, through the Invite Codes page.
-   *
-   * Revoked on the way in, because nothing in the stack ages a token within a
-   * test run: revocation stores the same state as natural expiry (expires_at
-   * collapsed to now), so revoke → extend is the observable stand-in for
-   * expired → re-armed. It also puts the expiry days apart in both directions,
-   * so the displayed change is never hidden by the Expires column's
-   * minute-granularity formatting — no real-time wait needed.
-   *
-   * The code stays unredeemed, so there is nothing to clean up (invite codes
-   * have no delete endpoint and lapse on their own).
+   * Re-arm an expired invite code's expiry. Revoked on the way in — nothing
+   * ages a token within a test run, and revocation stores the same state as
+   * natural expiry, so revoke → extend stands in for expired → re-armed.
    */
   test("admin revokes an invite code, then extends it back to life", async ({ browser }) => {
     const adminContext = await browser.newContext({
@@ -280,16 +265,8 @@ test.describe("Invite and self-registration", () => {
     await adminContext.close();
   });
 
-  /**
-   * Remind a pending email-locked invite, through the Invite Codes page.
-   *
-   * Revoked on the way in (the same trick as the extend test: revocation
-   * stores the same state as natural expiry, so revoke → remind exercises
-   * the re-arm path, and the expiry moves past the column's
-   * minute-granularity formatting in both directions). The code stays
-   * unredeemed, so there is nothing to clean up; the SentEmail rows are
-   * permanent log records.
-   */
+  /** Remind a lapsed locked invite (revoked on the way in — same trick as the
+   * extend test). The SentEmail rows are permanent log records. */
   test("admin sends a reminder for a lapsed locked invite; it re-arms and lands in the email log", async ({ browser }) => {
     const adminContext = await browser.newContext({
       storageState: "storage/admin.json",
@@ -373,20 +350,10 @@ test.describe("Invite and self-registration", () => {
 });
 
 /**
- * Referrer family invites + sent email log.
- *
- * Uses the CSV-seeded referrer (Sarah Chen, limit 10) end-to-end. The seeded
- * referrer's lifetime invite cap accumulates across runs without a DB wipe, so
- * beforeAll resets it via API (setup only). The admin's UI reset is exercised
- * in the second test and verified through its visible effects (cap cleared,
- * rows kept and marked "reset") rather than the API directly.
- *
- * describe.serial: the two tests share module state (invitee emails, referrer
- * ID) and depend on each other's log rows.
- *
- * Cleanup: nothing to delete. The only records created are SentEmail log rows,
- * which are intentionally permanent (reset, never deleted). Sarah Chen is
- * CSV-seeded and must not be mutated (golden rule).
+ * Referrer family invites + sent email log, on the CSV-seeded referrer
+ * (lifetime invite cap reset via API in beforeAll — setup only). Nothing to
+ * clean up: only permanent SentEmail log rows are created; the seeded
+ * referrer is never mutated (golden rule).
  */
 test.describe.serial("Referrer family invites + sent email log", () => {
   const inviteeEmail = `e2e-invitee-${SUFFIX}@example.com`;

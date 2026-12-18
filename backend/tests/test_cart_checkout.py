@@ -54,9 +54,7 @@ def _zeffy_env(monkeypatch: pytest.MonkeyPatch):
     zeffy.clear_campaign_cache()
 
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _create_donor(client: TestClient, email: str = DONOR_EMAIL, password: str = DONOR_PASSWORD) -> None:
@@ -208,9 +206,7 @@ def _completed_body(payment: dict, event_type: str = "payment.completed") -> byt
     return json.dumps({"type": event_type, "data": payment}).encode()
 
 
-# ---------------------------------------------------------------------------
 # GET /api/donor/cart
-# ---------------------------------------------------------------------------
 
 
 class TestGetCart:
@@ -349,9 +345,7 @@ class TestGetCart:
         assert body["email_error"] is None
 
 
-# ---------------------------------------------------------------------------
 # PATCH /api/donor/cart/items/{claim_id}
-# ---------------------------------------------------------------------------
 
 
 class TestToggleGroceries:
@@ -446,9 +440,7 @@ class TestToggleGroceries:
         assert claim.includes_groceries is True
 
 
-# ---------------------------------------------------------------------------
 # POST /api/donor/cart/checkout
-# ---------------------------------------------------------------------------
 
 
 class TestCheckout:
@@ -999,9 +991,7 @@ class TestCheckout:
         assert cart["email_error"] is not None
 
 
-# ---------------------------------------------------------------------------
 # POST /api/donor/cart/confirm
-# ---------------------------------------------------------------------------
 
 
 class TestConfirm:
@@ -1210,9 +1200,7 @@ class TestConfirm:
         assert "try again in a moment" in second.json()["detail"]
 
 
-# ---------------------------------------------------------------------------
 # POST /api/zeffy/webhook
-# ---------------------------------------------------------------------------
 
 
 class TestWebhook:

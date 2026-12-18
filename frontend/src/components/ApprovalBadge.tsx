@@ -1,8 +1,4 @@
-/**
- * ApprovalBadge — colored badge for referrer approval status and family verification status.
- *
- * Shared between admin referrer/invite views (approval) and admin family views (verification).
- */
+/** ApprovalBadge — colored badge for referrer approval status and family verification status. */
 
 import type { FamilyVerificationStatus, ReferrerApprovalStatus } from "../types";
 

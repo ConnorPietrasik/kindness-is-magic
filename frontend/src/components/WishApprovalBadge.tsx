@@ -1,8 +1,4 @@
-/**
- * WishApprovalBadge — colored badge showing the family's wish approval status.
- *
- * Shared across admin, referrer, and family views.
- */
+/** WishApprovalBadge — colored badge showing the family's wish approval status. */
 
 import type { WishApprovalStatus } from "../types";
 

@@ -51,9 +51,7 @@ people_admin_router = APIRouter(
 )
 
 
-# ---------------------------------------------------------------------------
 # Person — List / Get / Create / Update / Delete / Restore
-# ---------------------------------------------------------------------------
 
 
 @people_admin_router.get("", response_model_exclude_unset=True)
@@ -79,9 +77,8 @@ def list_people(
     matching the referrer/family's own view. In the flat view, the format
     is {referrer_id_or_0}-{family_position}-{person_position}.
     """
-    # Optional wish join — only when wish-related search is active. The join
-    # intentionally does not filter Wish.deleted_at (established behavior —
-    # see apply_person_list_filters).
+    # Optional wish join for wish-related search; intentionally does not filter
+    # Wish.deleted_at (see apply_person_list_filters).
     needs_wish_search = search is not None or search_wish is not None
     query = (
         db.query(Person).join(Family).outerjoin(Wish, Wish.person_id == Person.id) if needs_wish_search else db.query(Person).join(Family)
@@ -94,9 +91,7 @@ def list_people(
     if family_id is not None:
         query = query.filter(Person.family_id == family_id)
 
-    # Multi-field search: each active filter is ANDed together.
-    # `search` uses OR across all fields (including wish.description via join).
-    # Targeted params search single fields.
+    # Multi-field search: active filters ANDed; `search` ORs across fields.
     query = apply_person_list_filters(
         query,
         search=search,
@@ -108,10 +103,8 @@ def list_people(
         max_age=max_age,
     )
 
-    # Deduplicate when wish join is active (a person with multiple wishes would
-    # otherwise appear multiple times in the result set). Plain DISTINCT is
-    # safe: the join only duplicates identical person rows. (DISTINCT ON
-    # person.id would reject any sort whose leading ORDER BY isn't person.id.)
+    # Plain DISTINCT dedupes the wish join; the join only duplicates identical
+    # person rows.
     if needs_wish_search:
         query = query.distinct()
 
@@ -159,10 +152,8 @@ def list_deleted_people(
     live list, deleted people are shown regardless of their family's state
     (a family cascade delete removes the family and its people together).
     """
-    # Optional wish join — only when wish-related search is active. The join
-    # must not filter Wish.deleted_at: a person's cascade delete soft-deletes
-    # its wishes, and the deleted view must stay searchable by that (now
-    # soft-deleted) wish text.
+    # No Wish.deleted_at filter here: the deleted view must stay searchable by
+    # the cascade-soft-deleted wish text.
     needs_wish_search = search is not None or search_wish is not None
     query = db.query(Person).outerjoin(Wish, Wish.person_id == Person.id) if needs_wish_search else db.query(Person)
     query = query.filter(Person.deleted_at.isnot(None))
@@ -293,9 +284,7 @@ def delete_person(
     return Response(status_code=204)
 
 
-# ---------------------------------------------------------------------------
 # Wish CRUD (scoped to a person)
-# ---------------------------------------------------------------------------
 
 
 @people_admin_router.get("/{per_id}/wishes")

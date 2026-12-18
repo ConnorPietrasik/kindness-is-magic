@@ -7,9 +7,7 @@ from sqlalchemy.orm import Session
 
 from tests.conftest import login_as
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _admin_login(client: TestClient) -> dict:
@@ -63,9 +61,7 @@ def _register_referrer(client: TestClient, code: str, email: str, name: str = "I
     )
 
 
-# ---------------------------------------------------------------------------
 # TestSelfRegApprovalStatus
-# ---------------------------------------------------------------------------
 
 
 class TestSelfRegApprovalStatus:
@@ -153,9 +149,7 @@ class TestSelfRegApprovalStatus:
         assert token.created_by_admin_id == admin_user.id
 
 
-# ---------------------------------------------------------------------------
 # TestRejectedReferrerAuth
-# ---------------------------------------------------------------------------
 
 
 class TestRejectedReferrerAuth:
@@ -293,9 +287,7 @@ class TestRejectedReferrerAuth:
         assert resp.status_code == 200
 
 
-# ---------------------------------------------------------------------------
 # TestSendFamilyInviteApprovalGate
-# ---------------------------------------------------------------------------
 
 
 class TestSendFamilyInviteApprovalGate:
@@ -369,9 +361,7 @@ class TestSendFamilyInviteApprovalGate:
         assert resp.status_code == 200
 
 
-# ---------------------------------------------------------------------------
 # TestAdminApproveReject
-# ---------------------------------------------------------------------------
 
 
 class TestAdminApproveReject:
@@ -495,9 +485,7 @@ class TestAdminApproveReject:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # TestAdminResetSentEmails
-# ---------------------------------------------------------------------------
 
 
 class TestAdminResetSentEmails:
@@ -700,9 +688,7 @@ class TestAdminResetSentEmails:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # TestAdminInviteCRUD
-# ---------------------------------------------------------------------------
 
 
 class TestAdminInviteCRUD:
@@ -1124,9 +1110,7 @@ class TestAdminInviteCRUD:
         assert resp.json()["detail"] == "This invite has already been used and can't be revoked"
 
 
-# ---------------------------------------------------------------------------
 # TestAdminInviteRemind
-# ---------------------------------------------------------------------------
 
 
 class TestAdminInviteRemind:

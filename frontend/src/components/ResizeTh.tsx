@@ -1,16 +1,4 @@
-/**
- * ResizeTh — a fixed table header cell with a drag-to-resize splitter, for
- * columns outside the reorderable column registry (e.g. the Actions column).
- * Styled like Table's `Th`; its right edge is a splitter: drag to resize,
- * double-click to reset, or Alt+Left/Right with the header focused.
- *
- * The drag state and splitter markup are shared with DraggableTh through
- * `useResizeDrag` and `ResizeHandle`, so both header kinds behave identically.
- * This module is also where the reorder gesture's shared vocabulary lives
- * (`COLUMN_REORDER_MIME`, `DROP_INDICATORS`, `DRAG_END_EVENT`,
- * `useTrailingDrop`) — DraggableTh and Table's `Th` import from here, so the
- * dependency only runs one way.
- */
+/** ResizeTh — a fixed table header cell with a drag-to-resize splitter, for columns outside the reorderable column registry (e.g. */
 
 import {
   type ComponentProps,
@@ -49,15 +37,9 @@ export const DROP_INDICATORS = {
 export const DRAG_END_EVENT = "kim:column-drag-end";
 
 /**
- * Drop-target behaviour for a header cell that is not itself a registry column
- * — a fixed trailing column (Actions, or the wish table's Note) that has no key
- * of its own to reorder against. A column-reorder drag landing here means "put
- * it last": without this the header is a dead zone, the indicator vanishes as
- * the drag crosses onto it, and the drop silently does nothing.
- *
- * Spread `thProps` onto the cell and read `dropActive` for the indicator. With
- * no `onDropToEnd` the props come back empty and the cell behaves exactly as
- * before.
+ * Drop-target behaviour for a fixed trailing column (no registry key of its
+ * own): a reorder drag landing here means "put it last", so the cell isn't a
+ * dead zone. Spread `thProps` onto the cell and read `dropActive`.
  */
 export function useTrailingDrop(onDropToEnd?: (dragged: string[]) => void) {
   const [dropActive, setDropActive] = useState(false);
@@ -132,15 +114,9 @@ let liveGesture: { end: () => void; pointerId: number } | null = null;
 
 /** Pointer-drag resize state, shared by every resizable header cell.
  *
- * The gesture lives in a ref and its moves are handled by window-level
- * listeners rather than by handlers on the splitter itself, for two reasons:
- * the move path must not depend on a React re-render having committed (the
- * `resizing` state is purely cosmetic), and it must keep seeing pointer moves
- * even when pointer capture is unavailable or lost — a fast mouse jump can
- * land past the 12px-wide splitter, which would otherwise never receive the
- * move at all. Because the listeners outlive any single render, the callbacks
- * they invoke are read through `latest` — pinning the pointerdown render's
- * closures would clobber width changes that land mid-drag. */
+ * Moves are handled by window-level listeners (not on the splitter itself) so
+ * the gesture survives pointer-capture loss and a fast jump past the splitter;
+ * callbacks are read through `latest` because the listeners outlive any render. */
 export function useResizeDrag({ resizeKey, resizeWidth, onResize, onResizeCommit }: ResizeDragOptions) {
   const [resizing, setResizing] = useState(false);
   const drag = useRef<{ pointerId: number; startX: number; width: number } | null>(null);

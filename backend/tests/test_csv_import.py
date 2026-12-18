@@ -18,9 +18,7 @@ from app.models import (
 )
 from tests.conftest import login_as
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _admin_login(client: TestClient) -> dict:
@@ -35,9 +33,7 @@ def _post_csv(client: TestClient, csv_text: str):
     )
 
 
-# ---------------------------------------------------------------------------
 # CSV content fixtures
-# ---------------------------------------------------------------------------
 
 CSV_MINIMAL = """# referrers
 name,family_limit,phone_number

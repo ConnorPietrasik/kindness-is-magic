@@ -1,12 +1,4 @@
-/**
- * Admin — My Assigned Gifts
- *
- * Paginated list of wishes assigned to the current admin (mirrors the
- * purchaser view). Table, filters, dialogs, and the inline edit form live
- * in `AssignedGiftsView`; this page scopes the list to the admin via the
- * admin endpoint's `assigned_to_id` filter and renders the family cell as
- * a link to the admin family people page.
- */
+/** Admin — My Assigned Gifts */
 
 import { Link, useNavigate } from "react-router-dom";
 import {

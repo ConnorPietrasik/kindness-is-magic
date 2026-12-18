@@ -8,9 +8,7 @@ from fastapi.testclient import TestClient
 from app.models import Person, PersonRole, Wish, WishType
 from tests.conftest import make_family
 
-# ---------------------------------------------------------------------------
 # 200 — valid family, correct fields returned
-# ---------------------------------------------------------------------------
 
 
 def test_wish_list_returns_200_with_valid_family(db, test_client: TestClient, family_with_people):
@@ -155,9 +153,7 @@ def test_wish_list_people_ordered_by_id(db, test_client: TestClient, family_reco
     assert [p["given_name"] for p in data["people"]] == ["Zebra", "Alice"]
 
 
-# ---------------------------------------------------------------------------
 # 404 — non-existent family
-# ---------------------------------------------------------------------------
 
 
 def test_wish_list_returns_404_for_nonexistent_family(test_client: TestClient):
@@ -166,9 +162,7 @@ def test_wish_list_returns_404_for_nonexistent_family(test_client: TestClient):
     assert resp.status_code == 404
 
 
-# ---------------------------------------------------------------------------
 # 403 — family not fully approved yet
-# ---------------------------------------------------------------------------
 
 
 def test_wish_list_returns_403_for_non_admin_locked_family(test_client: TestClient, family_record):
@@ -178,9 +172,7 @@ def test_wish_list_returns_403_for_non_admin_locked_family(test_client: TestClie
     assert "fully approved" in resp.json()["detail"]
 
 
-# ---------------------------------------------------------------------------
 # 404 — soft-deleted family
-# ---------------------------------------------------------------------------
 
 
 def test_wish_list_returns_404_for_soft_deleted_family(test_client: TestClient, family_record):
@@ -195,9 +187,7 @@ def test_wish_list_returns_404_for_soft_deleted_family(test_client: TestClient, 
     assert resp.status_code == 404
 
 
-# ---------------------------------------------------------------------------
 # People — soft-deleted persons excluded
-# ---------------------------------------------------------------------------
 
 
 def test_wish_list_excludes_soft_deleted_people(db, test_client: TestClient, family_record):
@@ -238,9 +228,7 @@ def test_wish_list_excludes_soft_deleted_people(db, test_client: TestClient, fam
     assert data["people"][0]["given_name"] == "Active"
 
 
-# ---------------------------------------------------------------------------
 # Edge case — empty people list
-# ---------------------------------------------------------------------------
 
 
 def test_wish_list_empty_people_list(db, test_client: TestClient, family_record):
@@ -274,9 +262,7 @@ def _make_person(db, family_id, given_name, age):
     return p
 
 
-# ---------------------------------------------------------------------------
 # 200 — unauthenticated access
-# ---------------------------------------------------------------------------
 
 
 def test_list_families_no_auth_required(db, test_client: TestClient, family_record):
@@ -293,9 +279,7 @@ def test_list_families_no_auth_required(db, test_client: TestClient, family_reco
     assert "total_pages" in data
 
 
-# ---------------------------------------------------------------------------
 # Filters out non-eligible families
-# ---------------------------------------------------------------------------
 
 
 def test_list_families_excludes_soft_deleted(db, test_client: TestClient, family_record):
@@ -356,9 +340,7 @@ def test_list_families_includes_eligible(db, test_client: TestClient, family_rec
     assert data["families"][0]["id"] == family_record.id
 
 
-# ---------------------------------------------------------------------------
 # Pagination
-# ---------------------------------------------------------------------------
 
 
 def test_list_families_pagination(db, test_client: TestClient, referrer_with_families):
@@ -411,9 +393,7 @@ def test_list_families_pagination(db, test_client: TestClient, referrer_with_fam
     assert resp.status_code == 422
 
 
-# ---------------------------------------------------------------------------
 # Person count filter
-# ---------------------------------------------------------------------------
 
 
 def test_list_families_filter_min_person_count(db, test_client: TestClient, family_record):
@@ -527,9 +507,7 @@ def test_list_families_filter_person_count_range(db, test_client: TestClient, fa
     assert data["families"][0]["id"] == fam2.id
 
 
-# ---------------------------------------------------------------------------
 # Age range filter
-# ---------------------------------------------------------------------------
 
 
 def test_list_families_filter_min_age(db, test_client: TestClient, family_record):
@@ -590,9 +568,7 @@ def test_list_families_filter_max_age(db, test_client: TestClient, family_record
     assert data["families"][0]["id"] == family_record.id
 
 
-# ---------------------------------------------------------------------------
 # Sorting
-# ---------------------------------------------------------------------------
 
 
 def test_list_families_sort_person_count(db, test_client: TestClient, family_record):
@@ -702,9 +678,7 @@ def test_list_families_sort_max_age(db, test_client: TestClient, family_record):
     assert data["families"][0]["id"] == fam2.id
 
 
-# ---------------------------------------------------------------------------
 # Display ID — flat format
-# ---------------------------------------------------------------------------
 
 
 def test_list_families_display_id_flat_format(db, test_client: TestClient, family_record):
@@ -723,9 +697,7 @@ def test_list_families_display_id_flat_format(db, test_client: TestClient, famil
     assert parts[1] == "1"  # first position
 
 
-# ---------------------------------------------------------------------------
 # No PII leaked
-# ---------------------------------------------------------------------------
 
 
 def test_list_families_no_pii_leaked(db, test_client: TestClient, family_record):
@@ -755,9 +727,7 @@ def test_list_families_no_pii_leaked(db, test_client: TestClient, family_record)
     assert "family_wish" not in family
 
 
-# ---------------------------------------------------------------------------
 # Edge case — empty result set
-# ---------------------------------------------------------------------------
 
 
 def test_list_families_empty_result(db, test_client: TestClient):
@@ -772,9 +742,7 @@ def test_list_families_empty_result(db, test_client: TestClient):
     assert data["total_pages"] == 0
 
 
-# ---------------------------------------------------------------------------
 # Person count / age for families with no people
-# ---------------------------------------------------------------------------
 
 
 def test_list_families_family_with_no_people(db, test_client: TestClient, family_record):
@@ -790,9 +758,7 @@ def test_list_families_family_with_no_people(db, test_client: TestClient, family
     assert data["families"][0]["max_age"] is None
 
 
-# ---------------------------------------------------------------------------
 # Claimed visibility (sponsored families are always listed, sorted last)
-# ---------------------------------------------------------------------------
 
 
 def _make_donor_user(db, email: str, password: str = "DonorPass1234!") -> int:

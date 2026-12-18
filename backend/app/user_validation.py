@@ -8,9 +8,7 @@ import re
 
 from app.models import UserRole
 
-# ---------------------------------------------------------------------------
 # Plain-text sanitization
-# ---------------------------------------------------------------------------
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 
@@ -27,9 +25,7 @@ def sanitize_plain_text(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip()
 
 
-# ---------------------------------------------------------------------------
 # Phone number
-# ---------------------------------------------------------------------------
 
 
 def validate_phone_number(value: str) -> str:
@@ -44,15 +40,11 @@ def validate_phone_number(value: str) -> str:
     return value
 
 
-# ---------------------------------------------------------------------------
 # Email
-# ---------------------------------------------------------------------------
 
 _EMAIL_RE = re.compile(r"^[\w.+-]+@[\w-]+\.[\w.-]+$")
 
-# Must match the String(120) email column widths in models.py — every
-# table that stores an email uses this width, so any change here must be
-# mirrored there.
+# Must match the String(120) email column widths in models.py.
 MAX_EMAIL_LENGTH = 120
 
 
@@ -70,9 +62,7 @@ def validate_email(email: str) -> str:
     return normalized
 
 
-# ---------------------------------------------------------------------------
 # Role-consistency checks
-# ---------------------------------------------------------------------------
 
 
 def validate_user_role_consistency(

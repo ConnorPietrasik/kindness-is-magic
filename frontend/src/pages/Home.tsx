@@ -1,10 +1,4 @@
-/**
- * Home — public brochure/landing page at /home.
- *
- * A single-scroll brochure: hero, how it works, founder, mission, closing CTA.
- * Truly public (no auth wrapper) — renders for guests and signed-in users
- * alike. Copy is polished from the founder-provided org info.
- */
+/** Home — public brochure/landing page at /home. */
 
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";

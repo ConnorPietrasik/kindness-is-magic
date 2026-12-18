@@ -7,9 +7,7 @@ import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
 import { useWishLockActions } from "./useWishLockActions";
 
-// ---------------------------------------------------------------------------
 // Mock the API module
-// ---------------------------------------------------------------------------
 vi.mock("../lib/api", () => ({
   adminResetWishState: vi.fn(),
   adminApproveWishes: vi.fn(),
@@ -20,9 +18,7 @@ const mockApproveWishes = api.adminApproveWishes as Mock;
 
 const makeFamily = (id: number): Record<string, unknown> => ({ id, deleted_at: null });
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 let queryClient: QueryClient;
 
 function wrap() {
@@ -45,9 +41,7 @@ async function seedFreshQuery(key: readonly string[], label: string) {
   await queryClient.prefetchQuery({ queryKey: key, queryFn: async () => ({ label }), staleTime: Infinity });
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 describe("useWishLockActions", () => {
   beforeEach(() => {
     vi.clearAllMocks();

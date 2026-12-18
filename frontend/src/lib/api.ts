@@ -1,12 +1,4 @@
-/**
- * Axios instance configured for cookie-based auth.
- *
- * - `withCredentials: true` sends HttpOnly cookies with every request.
- * - On 401, attempts a silent refresh via POST /api/auth/refresh.
- * - If refresh succeeds, all pending 401 requests are retried.
- * - If refresh fails, the interceptor rejects — the caller (AuthContext)
- *   sets user=null and React Router navigates to /login (no hard redirect).
- */
+/** Axios instance for cookie-based auth; 401s get a silent refresh + retry. */
 
 import type { AxiosError, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import axios from "axios";
@@ -131,9 +123,7 @@ const api: AxiosInstance = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
-// ---------------------------------------------------------------------------
 // Typed request helpers — auto-extract `res.data`
-// ---------------------------------------------------------------------------
 
 function apiGet<T>(url: string, params?: unknown): Promise<T> {
   if (params) return api.get<T>(url, { params }).then((res) => res.data);
@@ -157,9 +147,7 @@ function apiDelete<T = void>(url: string): Promise<T> {
   return api.delete<T>(url).then((res) => res.data);
 }
 
-// ---------------------------------------------------------------------------
 // Token-refresh coordination (avoids thundering herd)
-// ---------------------------------------------------------------------------
 let refreshPromise: Promise<{ user: User }> | null = null;
 
 async function refreshToken(): Promise<{ user: User }> {
@@ -180,23 +168,14 @@ interface ExtendedRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
 }
 
-// ---------------------------------------------------------------------------
 // Response interceptor — retry on 401 after token refresh
-// ---------------------------------------------------------------------------
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const originalRequest = error.config as ExtendedRequestConfig | undefined;
 
-    // Only attempt refresh on 401, skip the refresh endpoint, the auth check,
-    // and login. /api/auth/me is excluded here (not in fetchCurrentUser)
-    // because a refresh failure on it would dispatch onFailedRefresh,
-    // redirecting anonymous visitors on public pages to /login. fetchCurrentUser
-    // handles its own refresh-and-retry and reports "logged out" (null) instead.
-    // A 401 from /api/auth/login means bad credentials, not an expired session —
-    // attempting a refresh would waste a rate-limited round trip and, on refresh
-    // failure, dispatch onFailedRefresh (a spurious "session ended" on the
-    // login screen).
+    // /me is excluded because fetchCurrentUser handles its own refresh; a 401
+    // from /login means bad credentials, not an expired session.
     if (
       error.response?.status === 401 &&
       originalRequest &&
@@ -209,10 +188,8 @@ api.interceptors.response.use(
 
       try {
         await refreshToken();
-        // Refresh succeeded — retry the original request
         return api(originalRequest);
       } catch {
-        // Refresh failed — clear auth state and notify listeners
         setAuthQueryData(null);
         window.dispatchEvent(FAILED_REFRESH_EVENT);
         return Promise.reject(error);
@@ -223,17 +200,10 @@ api.interceptors.response.use(
   }
 );
 
-// ---------------------------------------------------------------------------
 // Auth helpers
-// ---------------------------------------------------------------------------
 
-/**
- * Set the auth query data. Called by the 401 interceptor when refresh fails
- * so AuthContext can clear its cached user and navigate to /login.
- *
- * AuthProvider registers the actual implementation via a ref. Until then,
- * this is a no-op (page load before AuthProvider mounts is unlikely in SPA).
- */
+/** Set the cached auth user data; called by the 401 interceptor when refresh fails.
+ * AuthProvider registers the actual implementation via a ref. */
 let _setAuthQueryData: ((data: null) => void) | null = null;
 export function setAuthQueryData(data: null): void {
   _setAuthQueryData?.(data);
@@ -242,10 +212,7 @@ export function _registerSetAuthQueryData(fn: (data: null) => void): void {
   _setAuthQueryData = fn;
 }
 
-/**
- * Dispatched when the refresh-token flow fails (both access + refresh expired).
- * AuthContext listens for this to clear user and navigate to /login.
- */
+/** Dispatched when the refresh flow fails; AuthContext clears user and navigates to /login. */
 const FAILED_REFRESH_EVENT = new CustomEvent("onFailedRefresh");
 
 export function fetchCurrentUser(): Promise<User | null> {
@@ -254,10 +221,8 @@ export function fetchCurrentUser(): Promise<User | null> {
     .then((res) => res.data as User)
     .catch((err) => {
       if (err?.response?.status !== 401) throw err;
-      // A 401 here only means the access token is expired/invalid — a valid
-      // refresh token may still exist. The response interceptor skips /me, so
-      // attempt the silent refresh (deduped with in-flight refreshes) and
-      // retry once. If the refresh also fails, the session is truly over.
+      // The access token may be expired while the refresh token is still valid —
+      // retry once via the silent refresh; if that fails, the session is over.
       return refreshToken()
         .then(() => api.get("/api/auth/me").then((res) => res.data as User))
         .catch(() => null);
@@ -290,9 +255,7 @@ export function updateMyProfile(displayName: string): Promise<User> {
   return apiPatch("/api/auth/me", { display_name: displayName });
 }
 
-// ---------------------------------------------------------------------------
 // Auth — Referrer Invite
-// ---------------------------------------------------------------------------
 
 /** Admin creates an invite token for a referrer to self-register. */
 export function createReferrerInvite(data: ReferrerInviteCreatePayload): Promise<ReferrerInviteResponse> {
@@ -309,9 +272,7 @@ export function registerFamilyViaInvite(data: FamilySelfRegisterPayload): Promis
   return apiPost("/api/auth/register-family", data);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Referrers
-// ---------------------------------------------------------------------------
 export function adminListReferrers(params?: AdminReferrersListParams): Promise<ReferrerListResponse> {
   const p = params ? { ...params, columns: params.columns?.join(",") } : undefined;
   return apiGet("/api/admin/referrers", p);
@@ -361,9 +322,7 @@ export function adminGetReferrersDropdown(): Promise<ReferrerDropdownItem[]> {
   return apiGet("/api/admin/referrers/dropdown");
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Families
-// ---------------------------------------------------------------------------
 export function adminListFamilies(params?: AdminFamiliesListParams): Promise<FamilyListResponse> {
   const p = params ? { ...params, columns: params.columns?.join(",") } : undefined;
   return apiGet("/api/admin/families", p);
@@ -415,9 +374,7 @@ export function adminGetFamiliesDropdown(): Promise<FamilyDropdownItem[]> {
   return apiGet("/api/admin/families/dropdown");
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Wish Review Queue
-// ---------------------------------------------------------------------------
 export function listAdminReviewQueue(): Promise<FamilyReviewQueueItem[]> {
   return apiGet("/api/admin/families/review-queue");
 }
@@ -462,9 +419,7 @@ export function adminGetDeliverySlips(params?: AdminDeliverySlipsParams): Promis
   return apiGet("/api/admin/families/delivery-slips", Object.keys(q).length > 0 ? q : undefined);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — People
-// ---------------------------------------------------------------------------
 export function adminListPeople(params?: AdminPeopleListParams): Promise<PersonListResponse> {
   const p = params ? { ...params, columns: params.columns?.join(",") } : undefined;
   return apiGet("/api/admin/people", p);
@@ -506,9 +461,7 @@ export function adminListDeletedPeople(params?: AdminPeopleListParams & { family
   return apiGet("/api/admin/people/deleted", p);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Invite Tokens
-// ---------------------------------------------------------------------------
 
 export function adminListInvites(params?: InviteListParams): Promise<InviteListResponse> {
   const p = params ? { ...params, columns: params.columns?.join(",") } : undefined;
@@ -542,9 +495,7 @@ export function adminRemindInvite(id: number): Promise<ReferrerInviteRemindRespo
   return apiPost(`/api/admin/invites/${id}/remind`);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Sent Email Log
-// ---------------------------------------------------------------------------
 
 export function adminListSentEmails(params?: AdminEmailsListParams): Promise<EmailListResponse> {
   const p = params ? { ...params, columns: params.columns?.join(",") } : undefined;
@@ -581,9 +532,7 @@ export function adminGetSentEmail(id: number): Promise<SentEmailDetail> {
   return apiGet(`/api/admin/emails/${id}`);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Received Email Inbox
-// ---------------------------------------------------------------------------
 
 /** List the received-email inbox (mirrored from the org mailbox). */
 export function adminListReceivedEmails(params?: AdminReceivedEmailsListParams): Promise<ReceivedEmailListResponse> {
@@ -637,9 +586,7 @@ export function adminResubscribeEmail(email: string): Promise<void> {
   return apiPost("/api/admin/emails/unsubscribes/resubscribe", { email });
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Email Campaigns (batch email)
-// ---------------------------------------------------------------------------
 
 /**
  * List all email campaigns (newest first) with live progress counts.
@@ -707,9 +654,7 @@ export function adminCancelEmailCampaign(id: number): Promise<EmailCampaignSumma
   return apiPost(`/api/admin/email-campaigns/${id}/cancel`);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Email Images (the picture library)
-// ---------------------------------------------------------------------------
 
 /**
  * The picture library, newest first.
@@ -749,9 +694,7 @@ export function adminDeleteEmailImage(id: number): Promise<void> {
   return apiDelete(`/api/admin/email-images/${id}`);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — CSV Import
-// ---------------------------------------------------------------------------
 export function adminGetCsvSample(): Promise<{ csv_template: string }> {
   return apiGet("/api/admin/csv-sample");
 }
@@ -764,9 +707,7 @@ export function adminImportCsv(fileOrText: File | string): Promise<unknown> {
     .then((res) => res.data);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Users
-// ---------------------------------------------------------------------------
 export function adminListUsers(params?: AdminUsersListParams): Promise<UserListResponse> {
   const p = params ? { ...params, columns: params.columns?.join(",") } : undefined;
   return apiGet("/api/admin/users", p);
@@ -807,9 +748,7 @@ export function adminGetUsersDropdown(roles?: string): Promise<UserDropdownItem[
   return roles ? apiGet("/api/admin/users/dropdown", { roles }) : apiGet("/api/admin/users/dropdown");
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Wishes
-// ---------------------------------------------------------------------------
 export function adminListWishes(params?: AdminWishesListParams): Promise<WishListResponse> {
   const p = params ? { ...params, columns: params.columns?.join(",") } : undefined;
   return apiGet("/api/admin/wishes", p);
@@ -875,9 +814,7 @@ export function adminGetWishCards(wishIds?: number[]): Promise<WishCardFamily[]>
   return apiGet("/api/admin/wishes/wish-cards", params);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Deadlines
-// ---------------------------------------------------------------------------
 
 /** Admin: list all deadline rows (no pagination — a handful-of-rows settings list). */
 export function adminListDeadlines(): Promise<DeadlineListResponse> {
@@ -899,9 +836,7 @@ export function adminDeleteDeadline(id: number): Promise<void> {
   return apiDelete(`/api/admin/deadlines/${id}`);
 }
 
-// ---------------------------------------------------------------------------
 // Referrer — Self
-// ---------------------------------------------------------------------------
 export function getReferrerMe(): Promise<ReferrerDetail> {
   return apiGet("/api/referrer/me");
 }
@@ -910,9 +845,7 @@ export function patchReferrerMe(data: ReferrerPayload): Promise<ReferrerDetail> 
   return apiPatch("/api/referrer/me", data);
 }
 
-// ---------------------------------------------------------------------------
 // Referrer — Families
-// ---------------------------------------------------------------------------
 export function listReferrerFamilies(): Promise<FamilyListResponse> {
   return apiGet("/api/referrer/families");
 }
@@ -933,9 +866,7 @@ export function deleteReferrerFamily(id: number): Promise<void> {
   return apiDelete(`/api/referrer/families/${id}`);
 }
 
-// ---------------------------------------------------------------------------
 // Referrer — People within a family
-// ---------------------------------------------------------------------------
 export function listReferrerFamilyPeople(fid: number): Promise<PersonListResponse> {
   return apiGet(`/api/referrer/families/${fid}/people`);
 }
@@ -944,9 +875,7 @@ export function createReferrerFamilyPerson(fid: number, data: PersonPayload): Pr
   return apiPost(`/api/referrer/families/${fid}/people`, normalizePayload(data));
 }
 
-// ---------------------------------------------------------------------------
 // Referrer — Pending Families (verification queue)
-// ---------------------------------------------------------------------------
 export function listPendingFamilies(): Promise<PendingFamilySummary[]> {
   return apiGet("/api/referrer/pending-families");
 }
@@ -969,9 +898,7 @@ export function listReferrerInviteEmails(): Promise<ReferrerInviteEmailItem[]> {
   return apiGet("/api/referrer/invite-emails");
 }
 
-// ---------------------------------------------------------------------------
 // Referrer — Wish Review Queue
-// ---------------------------------------------------------------------------
 export function listReferrerReviewQueue(): Promise<FamilyReviewQueueItem[]> {
   return apiGet("/api/referrer/review-queue");
 }
@@ -984,9 +911,7 @@ export function referrerRejectWishes(id: number, reason: string): Promise<Family
   return apiPost(`/api/referrer/families/${id}/reject-wishes`, { reason });
 }
 
-// ---------------------------------------------------------------------------
 // Public — Families (donor browse)
-// ---------------------------------------------------------------------------
 
 export interface PublicFamiliesListParams {
   page?: number;
@@ -1003,9 +928,7 @@ export function listPublicFamilies(params?: PublicFamiliesListParams): Promise<P
   return apiGet("/api/families", params);
 }
 
-// ---------------------------------------------------------------------------
 // Public — Family Wish List
-// ---------------------------------------------------------------------------
 
 /** Public: fetch the wish list for a family by ID (no auth required). */
 export function getFamilyWishList(familyId: number): Promise<FamilyWishListResponse> {
@@ -1017,27 +940,21 @@ export function claimFamily(familyId: number, commitmentType: CommitmentType): P
   return apiPost(`/api/families/${familyId}/claim`, { commitment_type: commitmentType });
 }
 
-// ---------------------------------------------------------------------------
 // Public — Deadlines
-// ---------------------------------------------------------------------------
 
 /** Public: list all deadline rows (no auth required — feeds the display banners for every role). */
 export function listDeadlines(): Promise<DeadlineListResponse> {
   return apiGet("/api/deadlines");
 }
 
-// ---------------------------------------------------------------------------
 // Donor — Self-Registration
-// ---------------------------------------------------------------------------
 
 /** Public: open donor self-registration (auto-logs in). */
 export function registerDonor(data: DonorSelfRegisterPayload): Promise<DonorSelfRegisterResponse> {
   return apiPost("/api/auth/register-donor", data);
 }
 
-// ---------------------------------------------------------------------------
 // Donor — Profile
-// ---------------------------------------------------------------------------
 
 export interface DonorClaimsListParams {
   fulfilled?: boolean;
@@ -1048,9 +965,7 @@ export function donorGetMe(): Promise<User> {
   return apiGet("/api/donor/me");
 }
 
-// ---------------------------------------------------------------------------
 // Donor — Claims
-// ---------------------------------------------------------------------------
 
 /** List current user's claims. */
 export function donorListClaims(params?: DonorClaimsListParams): Promise<FamilyClaimSummary[]> {
@@ -1080,9 +995,7 @@ export function donorFulfillClaim(claimId: number): Promise<FamilyClaimSummary> 
   return apiPost(`/api/donor/claims/${claimId}/fulfill`);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Sponsorships (claims: active + cancelled)
-// ---------------------------------------------------------------------------
 
 /** Admin: list sponsorships — active and cancelled (soft-deleted). */
 export function adminListClaims(params?: AdminClaimsListParams): Promise<AdminClaimsResponse> {
@@ -1100,9 +1013,7 @@ export function adminRestoreClaim(claimId: number): Promise<FamilyClaimSummary> 
   return apiPost(`/api/donor/claims/${claimId}/restore`);
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Thank-you emails (fulfilled sponsors + general-donation donors)
-// ---------------------------------------------------------------------------
 
 /** The donors owed a thank-you: fulfilled sponsors + general-donation buyers, merged per email. */
 export function adminListThankYouDonors(params?: AdminThankYouDonorsListParams): Promise<ThankYouDonorsResponse> {
@@ -1120,9 +1031,7 @@ export function adminUnmarkDonorThanked(email: string): Promise<ThankYouThankedR
   return apiPost("/api/admin/thank-you/unthanked", { email });
 }
 
-// ---------------------------------------------------------------------------
 // Donor — Cart (cash sponsorship checkout)
-// ---------------------------------------------------------------------------
 
 /** Get the donor's committed (in-progress) pending cash claims — the server half of the cart page. */
 export function donorGetCart(): Promise<DonorCart> {
@@ -1144,9 +1053,7 @@ export function donorCartConfirm(): Promise<CartConfirmResult> {
   return apiPost("/api/donor/cart/confirm");
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Zeffy Payments (unmatched-payment reconciliation)
-// ---------------------------------------------------------------------------
 
 /** The local mirror of the campaign's payments (standard pagination). Unmatched-only by default — the "Show matched" toggle flips ``show_matched``. */
 export function adminListZeffyPayments(params?: AdminZeffyPaymentsParams): Promise<ZeffyPaymentsResponse> {
@@ -1189,9 +1096,7 @@ export function adminUnmatchZeffyPayment(paymentId: string): Promise<ZeffyUnmatc
   return apiPost(`/api/admin/zeffy/payments/${paymentId}/unmatch`);
 }
 
-// ---------------------------------------------------------------------------
 // Family — Self
-// ---------------------------------------------------------------------------
 export function getFamilyMe(): Promise<FamilySelfServiceDetail> {
   return apiGet("/api/family/me");
 }
@@ -1200,9 +1105,7 @@ export function patchFamilyMe(data: FamilySelfPayload): Promise<FamilySelfServic
   return apiPatch("/api/family/me", data);
 }
 
-// ---------------------------------------------------------------------------
 // Family — People
-// ---------------------------------------------------------------------------
 export function listFamilyPeople(): Promise<PersonListResponse> {
   return apiGet("/api/family/people");
 }
@@ -1211,9 +1114,7 @@ export function createFamilyPerson(data: PersonPayload): Promise<PersonDetail> {
   return apiPost("/api/family/people", normalizePayload(data));
 }
 
-// ---------------------------------------------------------------------------
 // Family — Wish Review Request / Cancel
-// ---------------------------------------------------------------------------
 export function requestFamilyReview(): Promise<FamilySelfServiceDetail> {
   return apiPost("/api/family/me/request-review");
 }
@@ -1222,9 +1123,7 @@ export function cancelFamilyReview(): Promise<FamilySelfServiceDetail> {
   return apiPost("/api/family/me/cancel-review");
 }
 
-// ---------------------------------------------------------------------------
 // Shared — Individual person (multi-role ownership)
-// ---------------------------------------------------------------------------
 export function getPerson(id: number): Promise<PersonDetail> {
   return apiGet(`/api/people/${id}`);
 }
@@ -1237,9 +1136,7 @@ export function deletePerson(id: number): Promise<void> {
   return apiDelete(`/api/people/${id}`);
 }
 
-// ---------------------------------------------------------------------------
 // Purchaser — Assigned Wishes
-// ---------------------------------------------------------------------------
 
 export interface PurchaserWishesListParams extends PaginationParams {
   purchased?: string;
@@ -1340,9 +1237,7 @@ export function purchaserGetWishCards(wishIds?: number[]): Promise<WishCardFamil
   return apiGet("/api/purchaser/wish-cards", params);
 }
 
-// ---------------------------------------------------------------------------
 // Delivery — Assigned Families
-// ---------------------------------------------------------------------------
 
 /** List families assigned to the current delivery person. */
 export function deliveryListFamilies(): Promise<DeliveryFamilySummary[]> {

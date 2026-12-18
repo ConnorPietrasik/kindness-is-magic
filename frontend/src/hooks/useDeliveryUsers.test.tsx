@@ -5,9 +5,7 @@ import type { Mock } from "vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDeliveryUsers } from "./useDeliveryUsers";
 
-// ---------------------------------------------------------------------------
 // Mock the API module
-// ---------------------------------------------------------------------------
 vi.mock("../lib/api", () => ({
   adminGetFamiliesDropdown: vi.fn(),
   adminGetReferrersDropdown: vi.fn(),
@@ -23,9 +21,7 @@ import { adminGetUsersDropdown } from "../lib/api";
 
 const mockAdminGetUsersDropdown = adminGetUsersDropdown as Mock;
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 // Each test gets a fresh QueryClient — no cross-test cache state to clear.
 function wrap() {
   const queryClient = new QueryClient({
@@ -34,9 +30,7 @@ function wrap() {
   return ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 describe("useDeliveryUsers", () => {
   beforeEach(() => {
     vi.clearAllMocks();

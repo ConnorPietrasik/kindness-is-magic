@@ -17,9 +17,7 @@ from app.models import (
 from tests.conftest import make_family
 from app.auth import get_password_hash
 
-# ---------------------------------------------------------------------------
 # Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -180,18 +178,14 @@ def family_for_another_referrer(db, another_referrer):
     return f
 
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _login(client, email, password):
     return client.post("/api/auth/login", json={"email": email, "password": password})
 
 
-# ---------------------------------------------------------------------------
 # 1. Family request/cancel review
-# ---------------------------------------------------------------------------
 
 
 class TestFamilyRequestCancelReview:
@@ -241,9 +235,7 @@ class TestFamilyRequestCancelReview:
         assert resp.json()["wish_rejection_reason"] is None
 
 
-# ---------------------------------------------------------------------------
 # 2. Lock enforcement on family edits
-# ---------------------------------------------------------------------------
 
 
 class TestFamilyLockEnforcement:
@@ -297,9 +289,7 @@ class TestFamilyLockEnforcement:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # 3. Referrer approve/reject
-# ---------------------------------------------------------------------------
 
 
 class TestReferrerApproveReject:
@@ -366,9 +356,7 @@ class TestReferrerApproveReject:
         assert "Contact an admin" in resp.json()["detail"]
 
 
-# ---------------------------------------------------------------------------
 # 4. Admin approve/reject
-# ---------------------------------------------------------------------------
 
 
 class TestAdminApproveReject:
@@ -470,13 +458,9 @@ class TestAdminApproveReject:
         assert resp.status_code == 400
 
 
-# ---------------------------------------------------------------------------
 # 5. Referrer approve without prior family request (covered above)
-# ---------------------------------------------------------------------------
 
-# ---------------------------------------------------------------------------
 # 6. Referrer re-submit after admin rejection
-# ---------------------------------------------------------------------------
 
 
 class TestReferrerResubmitAfterAdminRejection:
@@ -494,9 +478,7 @@ class TestReferrerResubmitAfterAdminRejection:
         assert data["wish_rejection_reason"] is None
 
 
-# ---------------------------------------------------------------------------
 # 7. Lock enforcement on referrer edits
-# ---------------------------------------------------------------------------
 
 
 class TestReferrerLockEnforcement:
@@ -545,9 +527,7 @@ class TestReferrerLockEnforcement:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # 8. Lock enforcement on admin edits (no backend restriction)
-# ---------------------------------------------------------------------------
 
 
 class TestAdminLockEnforcement:
@@ -560,9 +540,7 @@ class TestAdminLockEnforcement:
             assert resp.status_code == 200, f"Admin should be able to edit at lock_level={lock_level}"
 
 
-# ---------------------------------------------------------------------------
 # 9. Review queue endpoints
-# ---------------------------------------------------------------------------
 
 
 class TestReviewQueues:
@@ -631,9 +609,7 @@ class TestReviewQueues:
         assert data[0]["referrer_name"] == "Test Referrer"
 
 
-# ---------------------------------------------------------------------------
 # 10. Public wish list filtering
-# ---------------------------------------------------------------------------
 
 
 class TestPublicWishListFiltering:

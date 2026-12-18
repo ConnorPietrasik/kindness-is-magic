@@ -22,21 +22,11 @@ interface BatchMarkPurchasedDialogProps {
 }
 
 /**
- * Dialog for batch-marking selected wishes as purchased (e.g. things bought
- * at the same place).
- *
- * Field semantics (backend contract):
- * - purchased_at: defaults to today; empty input submits
- *   "", which clears the value (omitted/null means "today")
- * - purchased_where: empty input submits null, which clears the value
- * - received_at: "" is the backend sentinel for clearing (marking purchased
- *   resets the received date — use BatchMarkReceivedDialog to stamp one)
- * purchaser_note is not touched — notes are per-item (use the row's Edit form).
- *
- * That last one is the trap: the picker opens empty, so clearing is the
- * default path rather than something the user asked for. The submit
- * therefore confirms first when the batch has received dates to lose — the
- * same gate BatchMarkReceivedDialog puts in front of an explicit un-mark.
+ * Dialog for batch-marking selected wishes as purchased. Field semantics:
+ * empty input submits the backend's clear sentinel ("" / null); marking
+ * purchased resets received dates — so when the batch has received dates to
+ * lose, the submit confirms first (the picker opening empty makes clearing
+ * the default path, not an explicit request).
  */
 export function BatchMarkPurchasedDialog({ open, wishIds, receivedDateCount, onSubmit, onCancel, loading }: BatchMarkPurchasedDialogProps) {
   const [purchasedAt, setPurchasedAt] = useState("");

@@ -24,19 +24,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.database import Base
 
-
-# ---------------------------------------------------------------------------
-# Auth models
-# ---------------------------------------------------------------------------
-
-# Width of User.display_name. Derived names (email local-part) and longer
-# source fields (e.g. the 60-char Referrer.name) are clamped to this in the
-# User.display_name validator so inserts never exceed the column.
+# Clamped to this width by the User.display_name validator.
 DISPLAY_NAME_MAX_LENGTH = 40
 
-# Column-width limits for the free-text fields the CSV import validates.
-# The JSON API mirrors these as pydantic max_length; csv_import row-errors
-# values that would overflow the column instead of failing the whole import.
+# Column widths validated by csv_import; the JSON API mirrors them as pydantic max_length.
 PHONE_NUMBER_MAX_LENGTH = 20
 REFERRER_NAME_MAX_LENGTH = 60
 FAMILY_NAME_MAX_LENGTH = 40
@@ -60,10 +51,7 @@ class UserRole(str, enum.Enum):
 
 
 def default_display_name_from_email(email: str | None) -> str:
-    """Derive a default display name from the email local-part.
-
-    Capitalizes the first character, e.g. ``sarah.chen@example.com`` → ``"Sarah.chen"``.
-    """
+    """Derive a default display name from the email local-part (e.g. ``"Sarah.chen"``)."""
     local = email.split("@")[0] if email else ""
     return local[:1].upper() + local[1:]
 
@@ -71,9 +59,7 @@ def default_display_name_from_email(email: str | None) -> str:
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
-        # Explicitly name the FK to family so SQLAlchemy can resolve the
-        # circular dependency (users.family_id → family.id ↔ family.delivery_user_id → users.id)
-        # during DROP ALL at test teardown.
+        # Named FK so DROP ALL in tests can resolve the users<->family cycle.
         ForeignKeyConstraint(
             ["family_id"],
             ["family.id"],
@@ -87,7 +73,6 @@ class User(Base):
 
     @validates("email")
     def _normalize_email(self, _key: str, value: str) -> str:
-        """Always store email in lowercase for consistent lookups."""
         return value.strip().lower()
 
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -97,14 +82,7 @@ class User(Base):
 
     @validates("display_name")
     def _default_display_name(self, _key: str, value: str | None) -> str:
-        """Ensure display_name always has a value and fits the column.
-
-        If not provided or empty, defaults to the email local-part with the
-        first letter capitalized (e.g. ``sarah.chen@example.com`` → ``"Sarah.chen"``).
-        Longer values are clamped to ``DISPLAY_NAME_MAX_LENGTH`` — e.g. a
-        60-char referrer name or a name derived from a long email local-part —
-        so no insert path can exceed the column width.
-        """
+        """Default to the email local-part; clamp to the column width."""
         if not value:
             value = default_display_name_from_email(self.email)
         return value[:DISPLAY_NAME_MAX_LENGTH]
@@ -113,17 +91,12 @@ class User(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    # Relationships to existing domain models
     referrer_obj: Mapped["Referrer | None"] = relationship("Referrer", foreign_keys=[referrer_id], backref="users")
     family_obj: Mapped["Family | None"] = relationship("Family", foreign_keys=[family_id], backref="users")
 
 
 class ReferrerInviteToken(Base):
-    """One-time invite codes that admins generate for referrer self-registration.
-
-    When ``locked_email`` is set the code can only be redeemed by that exact
-    email address, enabling pre-filled / locked invite flows.
-    """
+    """One-time invite codes for referrer self-registration; locked_email restricts redemption to one address."""
 
     __tablename__ = "referrer_invite_tokens"
 
@@ -137,19 +110,14 @@ class ReferrerInviteToken(Base):
     redeemed_by_referrer_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("referrer.id"), nullable=True)
     created_by_admin_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
 
-    # Relationships
     created_by_admin: Mapped["User"] = relationship("User", foreign_keys=[created_by_admin_id])
 
 
 class PasswordResetToken(Base):
-    """One-time tokens for password-reset flow."""
+    """One-time tokens for the password-reset flow."""
 
     __tablename__ = "password_reset_tokens"
-    __table_args__ = (
-        # Invalidation queries filter on user_id (the leading column);
-        # used_at is still read by the one-shot lookup and legacy consumed rows.
-        Index("ix_password_reset_tokens_user_id_used_at", "user_id", "used_at"),
-    )
+    __table_args__ = (Index("ix_password_reset_tokens_user_id_used_at", "user_id", "used_at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
@@ -172,9 +140,7 @@ class ReferrerApprovalStatus(str, enum.Enum):
 class Referrer(Base):
     __tablename__ = "referrer"
     __table_args__ = (
-        # Explicitly name the FK back to users so SQLAlchemy can resolve the
-        # circular dependency (users.referrer_id → referrer.id ↔ referrer.approved_by_admin_id → users.id)
-        # during DROP ALL at test teardown.
+        # Named FK so DROP ALL in tests can resolve the users<->referrer cycle.
         ForeignKeyConstraint(
             ["approved_by_admin_id"],
             ["users.id"],
@@ -187,8 +153,7 @@ class Referrer(Base):
     name: Mapped[str] = mapped_column(String(REFERRER_NAME_MAX_LENGTH), nullable=False)
     family_limit: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     phone_number: Mapped[str] = mapped_column(String(PHONE_NUMBER_MAX_LENGTH), nullable=False)
-    # When this referrer's referred families' gifts should be picked up — the
-    # referrer handles pickup and the last leg for all of their families.
+    # When the referrer picks up their referred families' gifts.
     pickup_window: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     family_invite_code: Mapped[str] = mapped_column(String(10), nullable=False, unique=True, index=True)
     approval_status: Mapped[ReferrerApprovalStatus] = mapped_column(
@@ -206,11 +171,7 @@ class Referrer(Base):
 
 
 class FamilyVerificationStatus(str, enum.Enum):
-    """Verification state for families that self-register via invite.
-
-    The referrer confirms that a referred family is one they intended to
-    refer (families sometimes share invite codes).
-    """
+    """Verification state for families self-registering via invite (referrer confirms intent)."""
 
     pending = "pending"
     verified = "verified"
@@ -218,11 +179,11 @@ class FamilyVerificationStatus(str, enum.Enum):
 
 
 class WishLockLevel(str, enum.Enum):
-    """Three-tier wish approval lock.
+    """Three-tier wish edit lock.
 
-    * ``family`` — family can edit freely; referrer/admin can also edit.
-    * ``referrer`` — family is locked out; referrer and admin can edit.
-    * ``admin`` — only admin can edit (family and referrer locked out).
+    * ``family`` — family can edit; referrer/admin also can.
+    * ``referrer`` — family locked out.
+    * ``admin`` — only admin can edit.
     """
 
     family = "family"
@@ -231,14 +192,12 @@ class WishLockLevel(str, enum.Enum):
 
 
 class WishApprovalStatus(str, enum.Enum):
-    """Derived wish approval workflow state (sent by the API in place of the raw lock level).
+    """Derived wish approval state, sent by the API in place of the raw lock level.
 
-    * ``entering_wishes`` — family is still adding people/wishes (or revising
-      after a referrer rejection); no review request pending.
+    * ``entering_wishes`` — family still adding/revising; no review pending.
     * ``waiting_referrer`` — family requested review; referrer hasn't acted.
-    * ``waiting_admin`` — referrer approved; admin hasn't (or admin rejected
-      and the referrer hasn't re-submitted).
-    * ``fully_approved`` — admin approved; wishes visible to donors.
+    * ``waiting_admin`` — referrer approved; awaiting admin.
+    * ``fully_approved`` — admin approved; visible to donors.
     """
 
     entering_wishes = "entering_wishes"
@@ -247,10 +206,7 @@ class WishApprovalStatus(str, enum.Enum):
     fully_approved = "fully_approved"
 
 
-# Column width of Family.delivery_method — the free-text handoff note. Not
-# CSV-imported, so it lives here rather than in the import-validated block
-# above (same shape as EMAIL_IMAGE_LABEL_MAX_LENGTH); the JSON API mirrors it
-# as a pydantic max_length and the frontend caps its input to match
+# Mirrored as a pydantic max_length; the frontend caps input to match
 # (DELIVERY_METHOD_MAX_LENGTH in src/lib/constants.ts).
 DELIVERY_METHOD_MAX_LENGTH = 60
 
@@ -258,12 +214,8 @@ DELIVERY_METHOD_MAX_LENGTH = 60
 class Family(Base):
     __tablename__ = "family"
     __table_args__ = (
-        # Queries always filter (referrer_id, deleted_at) together —
-        # e.g. referrer list_families, family_limit check, build_referrer_detail.
         Index("ix_family_referrer_id_deleted_at", "referrer_id", "deleted_at"),
-        # Explicitly name the FK back to users so SQLAlchemy can resolve the
-        # circular dependency (users.family_id → family.id ↔ family.delivery_user_id → users.id)
-        # during DROP ALL at test teardown.
+        # Named FK so DROP ALL in tests can resolve the users<->family cycle.
         ForeignKeyConstraint(
             ["delivery_user_id"],
             ["users.id"],
@@ -290,20 +242,12 @@ class Family(Base):
         nullable=False,
     )
 
-    # Cash-only lock (admin-set): shopping for this family has started, so new
-    # gift claims are blocked while cash sponsorships stay open. Donors see an
-    # "(already shopping)" marker. Admin-write only (AdminFamilyUpdate).
+    # Admin-set: shopping has started; blocks new gift claims, cash stays open.
     cash_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
-    # How this family's gifts reach them — free text, so admins can record
-    # anything ("Pick-up" and "Delivery" are the common values the UI
-    # suggests, never an enforced vocabulary). NULL means not set: whitespace-
-    # only input is stored as NULL on both the create and the clear paths.
-    # Admin-write (FamilyCreate / AdminFamilyUpdate); read by admins and
-    # delivery people only — never emitted to referrer, family, or donor views.
+    # Free-text handoff note; admin/delivery-visible only. NULL = unset.
     delivery_method: Mapped[str | None] = mapped_column(String(DELIVERY_METHOD_MAX_LENGTH), nullable=True, default=None)
 
-    # Wish approval workflow fields
     wish_lock_level: Mapped[WishLockLevel] = mapped_column(
         SAEnum(WishLockLevel, name="wish_lock_level", create_constraint=True),
         server_default="family",
@@ -312,7 +256,7 @@ class Family(Base):
     wish_review_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     wish_rejection_reason: Mapped[str | None] = mapped_column(String(400), nullable=True, default=None)
 
-    # Internal notes visible only to referrers and admins
+    # Visible to referrers and admins only.
     referrer_notes: Mapped[str | None] = mapped_column(String(1000), nullable=True, default=None)
 
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
@@ -320,7 +264,6 @@ class Family(Base):
 
     @property
     def wish_approval_status(self) -> WishApprovalStatus:
-        """Derived approval workflow position (see :class:`WishApprovalStatus`)."""
         if self.wish_lock_level == WishLockLevel.admin:
             return WishApprovalStatus.fully_approved
         if self.wish_lock_level == WishLockLevel.referrer:
@@ -333,7 +276,6 @@ class Family(Base):
     persons: Mapped[list["Person"]] = relationship("Person", back_populates="family", cascade="all, delete-orphan")
     family_wishes: Mapped[list["Wish"]] = relationship("Wish", back_populates="family", cascade="all, delete-orphan")
 
-    # Delivery assignment — many families can share one delivery person
     delivery_user_id: Mapped[int | None] = mapped_column(
         Integer,
         nullable=True,
@@ -342,12 +284,7 @@ class Family(Base):
 
 
 class PersonRole(str, enum.Enum):
-    """A person's family role, chosen by whoever enters the person.
-
-    Stored lowercase (like the other role/status enums); the UI capitalizes
-    for display. Member names and values match, so SQLAlchemy's default
-    name-based enum labels are identical to the stored values.
-    """
+    """A person's family role, chosen by whoever enters the person."""
 
     son = "son"
     daughter = "daughter"
@@ -368,11 +305,7 @@ class PersonRole(str, enum.Enum):
 
 class Person(Base):
     __tablename__ = "person"
-    __table_args__ = (
-        # Queries always filter (family_id, deleted_at) together —
-        # e.g. build_family_detail, list_family_people, list_people.
-        Index("ix_person_family_id_deleted_at", "family_id", "deleted_at"),
-    )
+    __table_args__ = (Index("ix_person_family_id_deleted_at", "family_id", "deleted_at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     family_id: Mapped[int] = mapped_column(Integer, ForeignKey("family.id"), nullable=False)
@@ -388,19 +321,14 @@ class Person(Base):
 
     @validates("given_name")
     def _capitalize_name_fields(self, key: str, value: str | None) -> str | None:
-        """Always store given_name with the first letter capitalized."""
         if value:
             return value[:1].upper() + value[1:]
         return value
 
 
 class WishType(str, enum.Enum):
-    """Wish type determined by person age, plus the family-level wish.
-
-    Adults (18+) get one ``adult`` wish.
-    Children (under 18) get one ``practical`` and one ``fun`` wish.
-    Every family has one ``family`` wish, bound to the family (no person).
-    """
+    """One ``adult`` wish for adults 18+; one ``practical`` + one ``fun`` for
+    children; one ``family`` wish bound to the family rather than a person."""
 
     adult = "adult"
     practical = "practical"
@@ -411,9 +339,7 @@ class WishType(str, enum.Enum):
 class Wish(Base):
     __tablename__ = "wish"
     __table_args__ = (
-        # Partial unique index: only one active wish per (person_id, type).
-        # Soft-deleted wishes (deleted_at IS NOT NULL) are excluded so new
-        # wishes can reuse the same (person_id, type) combination.
+        # One active wish per (person_id, type); soft-deleted rows excluded.
         Index(
             "uq_wish_person_type_active",
             "person_id",
@@ -421,7 +347,6 @@ class Wish(Base):
             unique=True,
             postgresql_where=text("deleted_at IS NULL"),
         ),
-        # Partial unique index: at most one active family wish per family.
         Index(
             "uq_wish_family_type_active",
             "family_id",
@@ -431,7 +356,6 @@ class Wish(Base):
         ),
         Index("ix_wish_person_id_deleted_at", "person_id", "deleted_at"),
         Index("ix_wish_family_id_deleted_at", "family_id", "deleted_at"),
-        # A wish belongs to exactly one owner: a person or a family.
         CheckConstraint("((person_id IS NOT NULL) <> (family_id IS NOT NULL))", name="ck_wish_exactly_one_owner"),
     )
 
@@ -443,13 +367,12 @@ class Wish(Base):
     size: Mapped[str | None] = mapped_column(String(WISH_SIZE_MAX_LENGTH), nullable=True)
     color: Mapped[str | None] = mapped_column(String(WISH_COLOR_MAX_LENGTH), nullable=True)
     assigned_to_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
-    # Pure dates (no time-of-day) — Pacific calendar days per config.py.
+    # Pure dates — Pacific days per config.py.
     purchased_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     purchased_where: Mapped[str | None] = mapped_column(String(200), nullable=True)
     received_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     purchaser_note: Mapped[str | None] = mapped_column(String(400), nullable=True)
-    # When the wish card was last marked printed (explicit action — the sheet
-    # pages and list pages never stamp it on read).
+    # Stamped only by the explicit print action, never on read.
     printed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -460,15 +383,11 @@ class Wish(Base):
 
 
 class RefreshToken(Base):
-    """Server-side refresh token tracking for security.
+    """Server-side refresh token tracking.
 
-    Each issued refresh token is recorded here.  On rotation (the /refresh
-    endpoint) the old row is stamped with ``rotated_at`` instead of deleted,
-    so a concurrent client that still holds the pre-rotation token (the
-    browser cookie jar is shared across tabs) is tolerated for a short grace
-    window after rotation.  Rows outside the window (or past their expiry)
-    are garbage-collected on the next refresh.  Logout and password-change
-    hard-delete rows, ending the session for good.
+    Rotation stamps ``rotated_at`` instead of deleting, so a concurrent tab
+    holding the pre-rotation token is tolerated for a grace window; logout
+    and password-change hard-delete rows.
     """
 
     __tablename__ = "refresh_tokens"
@@ -492,8 +411,7 @@ class EmailKind(str, enum.Enum):
 
     family_invite = "family_invite"
     referrer_invite = "referrer_invite"
-    # Re-send of an email-locked referrer invite that hasn't been redeemed
-    # yet (the "send reminder" action — see admin_invites.remind_invite).
+    # Re-send of an unredeemed email-locked referrer invite.
     referrer_invite_reminder = "referrer_invite_reminder"
     password_reset = "password_reset"
     family_pending = "family_pending"
@@ -503,36 +421,19 @@ class EmailKind(str, enum.Enum):
     referrer_rejected = "referrer_rejected"
     claim_confirmation = "claim_confirmation"
     admin_failure_notice = "admin_failure_notice"
-    # Cash sponsorship payment flow (Zeffy): "please pay" nudge at checkout /
-    # gifts→cash toggle, confirmation when a payment is applied, and the
-    # expiry notice when an unpaid claim is swept.
+    # Cash sponsorship payment flow (Zeffy).
     payment_request = "payment_request"
     payment_confirmed = "payment_confirmed"
     payment_expired = "payment_expired"
-    # Staff notice: a donor's pending cash cart exceeded
-    # LARGE_CASH_CLAIM_NOTIFY_THRESHOLD families at checkout (cash is
-    # intentionally uncapped — this is the large-cart tripwire, see
-    # donor_routes checkout).
+    # Staff notices: large cart tripwire; sponsorship cancellation.
     large_cash_claim_notice = "large_cash_claim_notice"
-    # Staff notice: a donor (or another claim-capable actor) cancelled a
-    # sponsorship, freeing the family for someone else to sponsor. An admin
-    # cancelling their own work sends nothing — see mail.py.
     claim_cancellation_notice = "claim_cancellation_notice"
-    # Freeform email an admin hand-wrote and sent to any recipient.
     custom_message = "custom_message"
-    # Admin email campaign: one slow-drip batch send to selected roles /
-    # manual addresses (see EmailCampaign).
     campaign = "campaign"
 
 
 class EmailStatus(str, enum.Enum):
-    """Outcome of an email send attempt.
-
-    * ``sent`` — the SMTP send succeeded.
-    * ``failed`` — the send was blocked or errored (``failure_reason`` set).
-    * ``reset`` — an admin cleared the record via reset-sent-emails so the
-      send no longer counts toward rate limits.
-    """
+    """``sent`` / ``failed`` (failure_reason set) / ``reset`` (admin cleared the record)."""
 
     sent = "sent"
     failed = "failed"
@@ -540,20 +441,11 @@ class EmailStatus(str, enum.Enum):
 
 
 class SentEmail(Base):
-    """Log of every email send attempt made by the application.
+    """Log of every email send attempt.
 
-    ``user_id`` is the *actor* whose action triggered the send (e.g. a
-    referrer sending a family invite, an admin approving a referrer) —
-    NULL for unauthenticated requests (e.g. password reset).
-
-    ``subject`` / ``body_html`` / ``cc_emails`` / ``bcc_emails`` record the
-    sent email itself (body as passed to ``send_email`` — pre brand-chrome,
-    envelope as requested, normalized) so the admin history view can show
-    what went out. Only ``custom_message`` rows carry these — the other
-    kinds hold fixed template bodies and would just waste space — and all
-    four are NULL on rows logged before recording began.
-
-    Referrer invite rate limits only count rows with
+    ``user_id`` is the *actor* (NULL when unauthenticated). ``subject`` /
+    ``body_html`` / ``cc_emails`` / ``bcc_emails`` are recorded only for
+    ``custom_message`` rows. The referrer invite rate limit counts rows with
     ``kind == family_invite AND status == 'sent'``.
     """
 
@@ -570,21 +462,13 @@ class SentEmail(Base):
     kind: Mapped[EmailKind] = mapped_column(SAEnum(EmailKind, name="email_kind", create_constraint=True), nullable=False)
     status: Mapped[EmailStatus] = mapped_column(SAEnum(EmailStatus, name="email_status", create_constraint=True), nullable=False)
     failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    # The sent subject (admin history view; only custom-message rows carry
-    # one — NULL elsewhere, incl. pre-recording rows).
     subject: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    # The rendered body as passed to send_email (pre brand-chrome — the
-    # admin history view renders it inside the shared preview frame). Deferred:
-    # only the drill-in reads it.
     body_html: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     # Whether the unsubscribe footer was included on the actual send (the
-    # footer-less kinds — replies, notifications — omit it). The history
-    # preview mirrors what went out, so it needs this even for kinds whose
-    # body isn't stored.
+    # history preview mirrors it even for kinds whose body isn't stored).
     include_unsubscribe_link: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
-    # The requested CC / BCC envelope, normalized (strip + lower, deduped)
-    # — stored even on blocked attempts so the log shows what was addressed;
-    # NULL when nothing was requested.
+    # Requested envelope, stored even on blocked attempts so the log shows
+    # what was addressed.
     cc_emails: Mapped[list | None] = mapped_column(JSON, nullable=True)
     bcc_emails: Mapped[list | None] = mapped_column(JSON, nullable=True)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -597,12 +481,9 @@ class SentEmail(Base):
 class EmailInboxState(Base):
     """Single-row high-water mark for the received-email poller.
 
-    ``last_uid`` is the highest IMAP UID already processed — including UIDs
-    that were fetched but deliberately not stored (own-address senders, auto
-    replies), so those are never re-fetched. The row is created on the
-    poller's first run; a missing row means "baseline" — the poller records
-    the mailbox's current state and stores nothing, so mail that predates
-    the feature is never imported.
+    ``last_uid`` covers every UID processed, including deliberately-skipped
+    ones. A missing row means "baseline": record the mailbox's current state
+    and store nothing, so pre-feature mail is never imported.
     """
 
     __tablename__ = "email_inbox_state"
@@ -613,19 +494,12 @@ class EmailInboxState(Base):
 
 
 class ReceivedEmail(Base):
-    """Emails received at the org address, mirrored from the mailbox over IMAP.
+    """Emails received at the org address, mirrored over IMAP (append-only;
+    the mailbox itself is never modified).
 
-    Append-only mirror written by the ingestion poller (``received_emails``):
-    rows are never soft-deleted, and the mailbox itself is never modified
-    (messages are fetched without touching their flags). ``message_id`` is
-    the dedupe key — one row per Message-ID (a UID-derived fallback for the
-    rare message without one). ``read_at`` is the admin's read
-    acknowledgment (unread = NULL); ``replied_at``/``replied_sent_email_id``
-    link the reply through its ``SentEmail`` log row.
-
-    Column widths are deliberately generous and every stored value is
-    clamped at ingestion: senders control these headers and an over-long
-    value must never break the poll batch.
+    ``message_id`` dedupes. Stored values are clamped at ingestion —
+    senders control these headers and an over-long value must never break
+    the poll batch.
     """
 
     __tablename__ = "received_emails"
@@ -635,23 +509,19 @@ class ReceivedEmail(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    # IMAP UID in the org mailbox (never reused by the server; not unique
-    # across mailboxes, hence the separate message_id dedupe key).
+    # IMAP UID in the org mailbox.
     imap_uid: Mapped[int] = mapped_column(BigInteger, nullable=False)
     message_id: Mapped[str] = mapped_column(String(998), nullable=False)
     from_email: Mapped[str] = mapped_column(String(320), nullable=False)
     from_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     to_email: Mapped[str] = mapped_column(String(120), nullable=False)
     subject: Mapped[str | None] = mapped_column(String(998), nullable=True)
-    # Best plain-text part, as decoded by the ingestion poller; inbound HTML
-    # parts are dropped there (untrusted markup, no sanitizer in the stack).
-    # Deferred: only the drill-in reads it.
+    # Best plain-text part; inbound HTML is dropped (no sanitizer in the stack).
     text_body: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    # Admin read acknowledgment; NULL means unread (banner shows the count).
+    # NULL = unread (the banner counts unread rows).
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
-    # The reply's SentEmail row (kind ``custom``) — NULL until replied.
     replied_sent_email_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("sent_emails.id", ondelete="SET NULL"), nullable=True, default=None
     )
@@ -671,80 +541,48 @@ class EmailPreference(Base):
     unsubscribed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-# ---------------------------------------------------------------------------
 # Email images (the admin picture library)
-# ---------------------------------------------------------------------------
 
-# Column width of EmailImage.label — the admin-facing name, which doubles as
-# the <img> alt text a message marker renders (see email_images.IMAGE_MARKER_RE).
+# Doubles as the <img> alt text rendered from message markers.
 EMAIL_IMAGE_LABEL_MAX_LENGTH = 120
 
 
 class EmailImage(Base):
-    """A picture an admin uploaded for use in emails they compose.
+    """A picture an admin uploaded for use in composed emails.
 
-    The library a composed message draws from: a message carries a marker
-    naming one of these (``{{image:<url_token>}}`` — see
-    ``email_images``), and the shared renderer swaps it for an ``<img>``
-    pointing at the public serving URL. Bytes live in Postgres rather than on
-    a volume so backups and multi-worker deploys cover them unchanged.
-
-    ``url_token`` — not ``id`` — is what the public URL carries: the serving
-    endpoint is unauthenticated and a library picture can show a family's
-    home, so sequential ids would be enumerable.
-
-    ``data`` is deferred (only the serving endpoint reads it) and its content
-    type comes from the *sniffed* bytes, never the client's declaration.
-
-    Deleting a picture is a hard delete: the row goes, its URL stops serving
-    the bytes (it switches to a friendly "picture unavailable" placeholder),
-    and a message still carrying the marker renders without the picture.
-    Copies a mail client already cached cannot be retracted — see
-    ``email_images.get_email_image`` for the cache policies and the caveat.
+    Messages carry ``{{image:<url_token>}}`` markers that the renderer swaps
+    for an ``<img>`` at the public URL. ``url_token`` (not the sequential
+    id) is public and unguessable — the serving endpoint is unauthenticated
+    and pictures can show a family's home. Delete is a hard delete: the URL
+    switches to a friendly placeholder.
     """
 
     __tablename__ = "email_images"
     __table_args__ = (Index("uq_email_images_url_token", "url_token", unique=True),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    # Unguessable public key (see the docstring) — the only part of the URL.
     url_token: Mapped[str] = mapped_column(String(32), nullable=False)
-    # Admin-facing name; also the alt text the marker renders.
     label: Mapped[str] = mapped_column(String(EMAIL_IMAGE_LABEL_MAX_LENGTH), nullable=False)
-    # Sniffed from the bytes at upload (see email_images.sniff_content_type).
+    # Sniffed from the bytes at upload, never taken from the client.
     content_type: Mapped[str] = mapped_column(String(50), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
-    # The admin who uploaded it. SET NULL like SentEmail.user_id.
     created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
-# ---------------------------------------------------------------------------
 # Email campaigns (admin batch email)
-# ---------------------------------------------------------------------------
 
 
 class RecipientSegment(str, enum.Enum):
-    """State-aware recipient audiences a campaign can target.
+    """State-aware recipient audiences, resolved at send time.
 
-    Like ``UserRole`` and ``DeadlineType``, the set is defined in code —
-    admins select from it, they don't create it. Each segment is a (state
-    predicate, user mapping) resolved at send time (see
-    ``email_campaigns.SEGMENT_RESOLVERS``):
-
-    * ``families_not_submitted_for_review`` — families still at the family
-      lock with no review request pending (a referrer rejection sends the
-      family back there; an admin rejection keeps it at the referrer lock
-      until the referrer re-submits). Recipients: the families' user
-      accounts.
+    * ``families_not_submitted_for_review`` — the user accounts of families
+      still at the family lock.
     * ``referrers_families_not_submitted`` — referrers with at least one
-      family still at the family lock (not yet approved into review),
-      whether or not the family has requested it. Recipients: the
-      referrers' user accounts.
-    * ``donors_unfulfilled_gift_claims`` — accounts with an active gift
-      claim not yet fulfilled (claims can be made by any claim-capable
-      role, not only ``donor``). Recipients: the claim donor accounts.
+      family at the family lock.
+    * ``donors_unfulfilled_gift_claims`` — donors with an active, unfulfilled
+      gift claim.
     """
 
     families_not_submitted_for_review = "families_not_submitted_for_review"
@@ -753,22 +591,14 @@ class RecipientSegment(str, enum.Enum):
 
 
 class EmailCampaignStatus(str, enum.Enum):
-    """Lifecycle of an admin email campaign.
+    """Campaign lifecycle.
 
-    * ``draft`` — saved, not yet active. Carries the raw selection
-      (``roles`` + ``segments`` + ``extra_emails``) and no recipient rows;
-      activation flips it to ``pending`` (resolving the recipients then,
-      or at send time for a future ``scheduled_for``).
-    * ``pending`` — activated, not yet picked up by the delivery worker
-      (or picked up but not yet due — see ``scheduled_for``). A campaign
-      with a future ``scheduled_for`` starts here unresolved (no recipient
-      rows): the worker resolves its selection at send time, completing it
-      with zero sent if nothing matches then, or canceling it if the set
-      exceeds the cap.
-    * ``sending`` — the worker has started delivering recipients.
-    * ``completed`` — every recipient row is processed (sent or failed).
-    * ``canceled`` — an admin canceled it; its pending recipients were
-      flipped to ``canceled``.
+    * ``draft`` — raw selection only, no recipient rows.
+    * ``pending`` — activated (or scheduled); not yet being delivered. A
+      future-scheduled campaign resolves its recipients at send time.
+    * ``sending`` — the worker is delivering.
+    * ``completed`` — every recipient row processed.
+    * ``canceled`` — canceled by an admin.
     """
 
     draft = "draft"
@@ -779,9 +609,7 @@ class EmailCampaignStatus(str, enum.Enum):
 
 
 class EmailCampaignRecipientSource(str, enum.Enum):
-    """How a recipient got onto a campaign: resolved from a selected role,
-    resolved from a selected state segment, or typed in by the admin by
-    hand."""
+    """Resolved from a selected role or state segment, or typed in by hand."""
 
     role = "role"
     segment = "segment"
@@ -789,14 +617,7 @@ class EmailCampaignRecipientSource(str, enum.Enum):
 
 
 class EmailCampaignRecipientStatus(str, enum.Enum):
-    """Outcome of one recipient in a campaign.
-
-    * ``pending`` — not yet attempted.
-    * ``sent`` — the SMTP send succeeded.
-    * ``failed`` — blocked or errored (``failure_reason`` mirrors the
-      ``send_email`` reason string, e.g. ``unsubscribed`` / ``smtp_error``).
-    * ``canceled`` — the campaign was canceled before this row was reached.
-    """
+    """Outcome of one recipient: pending / sent / failed / canceled."""
 
     pending = "pending"
     sent = "sent"
@@ -805,72 +626,42 @@ class EmailCampaignRecipientStatus(str, enum.Enum):
 
 
 class EmailCampaign(Base):
-    """An admin's batch email: one subject + plain-text message, delivered
-    slowly over time to a snapshot of recipients (see
-    ``EmailCampaignRecipient``).
+    """An admin's batch email, delivered slowly to a snapshot of recipients.
 
-    A ``draft`` campaign carries the *raw* selection (``roles`` +
-    ``segments`` + ``extra_emails``) with no recipient rows; activation
-    (send/schedule) resolves the recipients and freezes the snapshot — so a
-    draft sent later emails the users existing *then*, not at draft time.
-    A campaign with a future ``scheduled_for`` (created or activated with
-    one) carries the raw selection and stays unresolved (no rows) until
-    the worker reaches its time: the snapshot freezes at send time, so a
-    state segment matches who is in that state *then*. Once resolved the
-    recipient set is frozen (soft-deleted users excluded), and the delivery
-    worker never re-queries roles or segments.
-
-    ``scheduled_for`` (NULL = send ASAP) is the earliest send time: the
-    worker only picks a campaign up once it is due. No ``deleted_at`` — an
-    activated campaign is an immutable audit record; the only post-activation
-    mutations are edit-while-nothing-settled and cancel. A draft (nothing
-    ever sent) is hard-deletable, as it holds no audit record.
+    Drafts carry the raw selection (``roles`` + ``segments`` +
+    ``extra_emails``); activation resolves and freezes the recipient
+    snapshot, so a draft sent later emails the users existing *then* (a
+    future-scheduled campaign resolves at send time). No ``deleted_at`` —
+    an activated campaign is an immutable audit record; only drafts are
+    hard-deletable.
     """
 
     __tablename__ = "email_campaigns"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    # The acting admin. SET NULL like SentEmail.user_id: the campaign row
-    # survives even if the admin account is ever hard-deleted.
     created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     subject: Mapped[str] = mapped_column(String(200), nullable=False)
-    # Plain text only — rendered to escaped HTML at send time by the shared
-    # renderer (see mail.render_custom_message_html).
+    # Plain text; rendered to escaped HTML at send time.
     message: Mapped[str] = mapped_column(String(5000), nullable=False)
     status: Mapped[EmailCampaignStatus] = mapped_column(
         SAEnum(EmailCampaignStatus, name="email_campaign_status", create_constraint=True),
         server_default="pending",
         nullable=False,
     )
-    # The selected roles — for audit display on activated campaigns (the
-    # recipient rows are the truth of who was (and was not) emailed) and as
-    # the role half of the raw selection on drafts (activation re-resolves
-    # it).
+    # The raw selection (audit display on activated campaigns; re-resolved
+    # at activation). The recipient rows are the truth of who was emailed.
     roles: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    # The selected state segments (``RecipientSegment`` values) — the
-    # segment half of the raw selection, same audit/draft semantics as
-    # ``roles``.
     segments: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    # The manual (typed-in) addresses of the selection — the address half
-    # of the raw selection on drafts, retained after activation for audit
-    # and edit prefill (the recipient rows are the truth of who was
-    # emailed).
     extra_emails: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    # Earliest send time (UTC). NULL = send as soon as the worker can reach
-    # the campaign. The delivery worker skips campaigns whose time has not
-    # come; a past time is simply due now.
+    # Earliest send time (UTC); NULL = as soon as the worker can reach it.
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
-    # Progress counters, maintained transactionally with the recipient rows by
-    # the delivery worker and the cancel path. 0 for drafts (no rows).
-    # pending/canceled are derived (total - sent - failed - <other>) by the
-    # response builders.
+    # Maintained transactionally with the recipient rows; 0 for drafts.
     total_recipients: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     sent_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     failed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
 
-    # Relationships
     creator: Mapped["User | None"] = relationship("User", foreign_keys=[created_by])
     recipients: Mapped[list["EmailCampaignRecipient"]] = relationship(
         "EmailCampaignRecipient", back_populates="campaign", cascade="all, delete-orphan"
@@ -878,14 +669,8 @@ class EmailCampaign(Base):
 
 
 class EmailCampaignRecipient(Base):
-    """One resolved recipient of a campaign (snapshot row, not a live user).
-
-    ``user_id`` is set whenever the address belongs to an account —
-    including a manual entry that happens to match one (the explicit entry
-    wins ``source = manual``; the account id is kept so the recipient row
-    can show the account name). It is NULL only for manual addresses no
-    account belongs to.
-    """
+    """One resolved recipient snapshot (not a live user). ``user_id`` is NULL
+    only for manual addresses no account belongs to."""
 
     __tablename__ = "email_campaign_recipients"
     __table_args__ = (
@@ -913,20 +698,14 @@ class EmailCampaignRecipient(Base):
     def _normalize_email(self, _key: str, value: str) -> str:
         return value.strip().lower()
 
-    # Relationships
     campaign: Mapped["EmailCampaign"] = relationship("EmailCampaign", back_populates="recipients")
 
 
-# ---------------------------------------------------------------------------
 # Event deadlines
-# ---------------------------------------------------------------------------
 
 
 class DeadlineType(str, enum.Enum):
-    """Kind of event deadline (stored lowercase, like the other enums).
-
-    The set of types is defined in code; admins create rows, not types.
-    """
+    """Kind of event deadline."""
 
     family_info = "family_info"
     referrer_review = "referrer_review"
@@ -934,30 +713,17 @@ class DeadlineType(str, enum.Enum):
 
 
 class DeadlineMode(str, enum.Enum):
-    """What a dated deadline row does.
-
-    * ``display`` — banner on that date (visual channel).
-    * ``enforced`` — banner, plus the type's enforced action once the
-      cutoff (01:00 Pacific the day after the due date) has passed.
-
-    Reminder emails are not a deadline mode — schedule an email campaign
-    for those (it targets roles and state segments and sends at an exact
-    time).
-    """
+    """``display`` = banner only; ``enforced`` = banner plus the type's
+    enforced action past the cutoff (01:00 Pacific the day after the due
+    date). Reminder emails are campaigns, not deadline modes."""
 
     display = "display"
     enforced = "enforced"
 
 
 class Deadline(Base):
-    """Admin-configured event deadline.
-
-    Multiple rows per type are allowed (e.g. a display heads-up a week
-    before the enforced one). An undated row is inert everywhere. No
-    ``deleted_at`` — deletion is a hard delete: a deadline is a trivially
-    re-creatable config row that nothing references, so the soft-delete
-    convention (domain entities) doesn't apply.
-    """
+    """Admin-configured deadline; multiple rows per type allowed. Hard-deleted
+    — a trivial config row that nothing references."""
 
     __tablename__ = "deadlines"
 
@@ -976,9 +742,7 @@ class Deadline(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-# ---------------------------------------------------------------------------
 # Donor claims
-# ---------------------------------------------------------------------------
 
 
 class CommitmentType(str, enum.Enum):
@@ -989,35 +753,25 @@ class CommitmentType(str, enum.Enum):
 
 
 class ClaimPaymentStatus(str, enum.Enum):
-    """Payment state of a cash claim (gift claims carry no payment step).
-
-    * ``pending`` — cash claim awaiting its payment (Zeffy auto-match, manual
-      confirm, webhook, or offline admin record). Expires at
-      ``created_at + CASH_CLAIM_PAYMENT_HOURS`` (derived, not stored).
-    * ``paid`` — payment received; also the state of every gift claim.
-    """
+    """Cash claims start ``pending`` and flip to ``paid`` when the payment is
+    applied; gift claims are always ``paid``."""
 
     pending = "pending"
     paid = "paid"
 
 
 class FamilyClaim(Base):
-    """A donor's claim on a family (gift promise or cash commitment).
-
-    Any claim-capable role (admin, referrer, purchaser, donor) can create
-    and manage claims.  Only admins can mark a claim as fulfilled.
-    """
+    """A donor's claim on a family (gift promise or cash commitment). Only
+    admins can mark a claim fulfilled."""
 
     __tablename__ = "family_claims"
     __table_args__ = (
-        # One non-deleted claim per family at a time.
         Index(
             "uq_family_claims_family_active",
             "family_id",
             unique=True,
             postgresql_where=text("deleted_at IS NULL"),
         ),
-        # Index for the gift-cap query (count active non-deleted gift claims per donor).
         Index("ix_family_claims_donor_deleted", "donor_user_id", "deleted_at"),
     )
 
@@ -1028,51 +782,34 @@ class FamilyClaim(Base):
         SAEnum(CommitmentType, name="commitment_type", create_constraint=True),
         nullable=False,
     )
-    # Payment state — cash claims start ``pending`` at checkout and flip to
-    # ``paid`` when the payment is applied; gift claims are always ``paid``
-    # (existing rows migrate to ``paid`` via the server default).
     payment_status: Mapped[ClaimPaymentStatus] = mapped_column(
         SAEnum(ClaimPaymentStatus, name="claim_payment_status", create_constraint=True),
         server_default="paid",
         nullable=False,
     )
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
-    # Zeffy payment covering this claim — indexed but NOT unique: one payment
-    # covers every claim in the cart at once.
+    # Indexed but NOT unique: one Zeffy payment covers every claim in the cart.
     zeffy_payment_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
-    # Groceries add-on on top of the flat cash amount (price: the
-    # env-overridable CASH_CLAIM_GROCERIES_AMOUNT_USD in config). Donor-toggled
-    # in the cart (local items) and via the cart item toggle (committed items).
+    # Groceries add-on on top of the flat cash amount.
     includes_groceries: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), nullable=False)
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     fulfilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    # Relationships
     donor_user: Mapped["User"] = relationship("User")
     family: Mapped["Family"] = relationship("Family")
 
 
 class DonorThank(Base):
-    """The "thanked" state of the admin thank-you-emails section.
-
-    One row per donor email (stored lowercase), covering both candidate
-    kinds: sponsors with fulfilled claims and general-donation buyers. The
-    row's existence *is* the thanked state — set when a thank-you email
-    goes out, or by the admin's manual mark (out-of-band thanking).
-
-    Unmarking is a hard delete — a small status table like
-    ``EmailPreference`` (nothing references it, no audit history needed),
-    so the domain soft-delete convention doesn't apply.
-    """
+    """Row existence marks a donor as thanked (set when a thank-you email goes
+    out, or by the admin's manual mark). Hard-deleted status table — nothing
+    references it, no audit history needed."""
 
     __tablename__ = "donor_thanks"
 
     email: Mapped[str] = mapped_column(String(120), primary_key=True)
     thanked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
-    # The acting admin. SET NULL like SentEmail.user_id: the row survives
-    # even if the admin account is ever hard-deleted.
     thanked_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -1080,50 +817,32 @@ class DonorThank(Base):
 
     @validates("email")
     def _normalize_email(self, _key: str, value: str) -> str:
-        """Always store the donor email in lowercase for consistent lookups."""
         return value.strip().lower()
 
 
-# ---------------------------------------------------------------------------
-# Zeffy payment mirror (admin unmatched-payments banner + local reconciliation)
-# ---------------------------------------------------------------------------
+# Zeffy payment mirror (admin banner + local reconciliation)
 
 
 class ZeffyPaymentRecord(Base):
-    """Local mirror of a Zeffy payment observed on the org's mirrored
-    campaigns: the dedicated sponsorship campaign, plus the separate
-    general-donation campaign when ``ZEFFY_GENERAL_CAMPAIGN_ID`` is set.
+    """Local mirror of Zeffy payments, one row per payment id (never deleted).
 
-    One row per Zeffy payment id, upserted by every path that fetches a
-    payment (webhook, hourly sync walk, admin "sync now", shared apply
-    path). Snapshot fields carry display data. **Match state is not stored
-    here** — a payment is matched when a live (non-deleted) claim stores
-    its ``payment_id`` on ``FamilyClaim.zeffy_payment_id`` — so match and
-    unmatch via the existing endpoints keep the banner and the local list
-    in sync for free. Only dedicated-campaign payments can ever be matched
-    (manual match and the apply paths reject the others); general-donation
-    campaign rows feed the admin thank-you list and stay out of the
-    reconciliation page and banner.
-
-    ``seen_at``/``seen_by`` are the admin's explicit "no action needed"
-    acknowledgment; the banner shows payments with no live match and no
-    ``seen_at``. The apply path clears them on match, so a later unmatch
-    re-surfaces the payment. Rows are never deleted (mirror history).
+    Match state is *not* stored here — a payment is matched when a live
+    claim stores it on ``FamilyClaim.zeffy_payment_id``. Only
+    dedicated-campaign payments can be matched; general-campaign rows feed
+    the admin thank-you list. ``seen_at``/``seen_by`` are the admin's
+    "no action needed" acknowledgment (banner suppression); the apply path
+    clears them on match, so a later unmatch re-surfaces the payment.
     """
 
     __tablename__ = "zeffy_payments"
     __table_args__ = (
-        # One mirror row per Zeffy payment id. The name matches the
-        # migration's index exactly, so create_all-built schemas (tests)
-        # report the same constraint_name as migrated ones — the mirror
-        # race detector matches on it.
+        # Name matches the migration exactly; the mirror race detector matches on it.
         Index("uq_zeffy_payments_payment_id", "payment_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    # Zeffy payment id (UUID string) — unique: one mirror row per payment.
     payment_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    # When Zeffy recorded the payment (its ``created`` unix timestamp).
+    # When Zeffy recorded the payment, not local ingest time.
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
@@ -1131,14 +850,9 @@ class ZeffyPaymentRecord(Base):
     buyer_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     campaign_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     receipt_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    # Succeeded on ingest; the match endpoint and the sync walk's newest
-    # known row refresh these (e.g. a refund), so the page shows a fresh
-    # state.
+    # Refreshed on the sync walk (e.g. a refund), so the page shows fresh state.
     status: Mapped[str] = mapped_column(String(20), nullable=False)
-    # Zeffy's refund_status enum: "none" | "partial" | "full" (stored
-    # verbatim; "full" is the fully-refunded state).
+    # Zeffy enum: "none" | "partial" | "full", stored verbatim.
     refund_status: Mapped[str] = mapped_column(String(20), nullable=False, default="none")
-    # Admin "seen" acknowledgment (banner suppression), set/cleared by the
-    # seen endpoints; cleared again by the apply path on match.
     seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     seen_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, default=None)

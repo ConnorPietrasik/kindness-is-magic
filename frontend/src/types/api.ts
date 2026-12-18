@@ -16,9 +16,7 @@ import type {
   WishListSummary,
 } from "./domain";
 
-// ---------------------------------------------------------------------------
 // Pagination
-// ---------------------------------------------------------------------------
 
 /** Query params sent to paginated list endpoints. */
 export interface PaginationParams {
@@ -179,11 +177,8 @@ export interface AdminThankYouDonorsListParams extends AdminListParams {
   thanked?: boolean;
 }
 
-// ---------------------------------------------------------------------------
 // Paginated list responses
-// ---------------------------------------------------------------------------
 
-/** Mirrors ReferrerListResponse. */
 export interface ReferrerListResponse {
   referrers: ReferrerDetail[];
   total: number;
@@ -192,7 +187,6 @@ export interface ReferrerListResponse {
   total_pages: number;
 }
 
-/** Mirrors FamilyListResponse. */
 export interface FamilyListResponse {
   families: FamilyDetail[];
   total: number;
@@ -201,7 +195,6 @@ export interface FamilyListResponse {
   total_pages: number;
 }
 
-/** Mirrors PersonListResponse. */
 export interface PersonListResponse {
   people: PersonDetail[];
   total: number;
@@ -210,7 +203,6 @@ export interface PersonListResponse {
   total_pages: number;
 }
 
-/** Mirrors UserListResponse. */
 export interface UserListResponse {
   users: UserDetail[];
   total: number;
@@ -219,7 +211,6 @@ export interface UserListResponse {
   total_pages: number;
 }
 
-/** Mirrors InviteListResponse. */
 export interface InviteListResponse {
   invites: ReferrerInviteSummary[];
   total: number;
@@ -228,7 +219,6 @@ export interface InviteListResponse {
   total_pages: number;
 }
 
-/** Mirrors WishListResponse — paginated admin wish list. */
 export interface WishListResponse {
   wishes: WishListSummary[];
   total: number;
@@ -242,7 +232,6 @@ export interface DeadlineListResponse {
   deadlines: Deadline[];
 }
 
-/** Mirrors EmailListResponse — paginated admin sent-email log. */
 export interface EmailListResponse {
   emails: SentEmailSummary[];
   total: number;
@@ -281,9 +270,7 @@ export interface PurchaserWishListResponse {
   total_pages: number;
 }
 
-// ---------------------------------------------------------------------------
 // Dropdown items — minimal payloads for select/option lists
-// ---------------------------------------------------------------------------
 
 /** Minimal user entry for dropdown selects. */
 export interface UserDropdownItem {

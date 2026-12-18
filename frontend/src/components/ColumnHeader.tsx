@@ -1,21 +1,4 @@
-/**
- * ColumnHeader — sortable table column header with an optional per-column search input.
- *
- * The label button requests a sort on click (the parent owns the
- * asc → desc → clear cycle and renders state via *sortField*); the arrow
- * next to the label is always visible — a light-grey double arrow when
- * idle, a dark single arrow for the active direction — so sortability is
- * clear before the first click. Pass `sortable: false` for a column with no
- * sort behavior (e.g. it carries a per-column filter instead): the label
- * renders as plain text, with no arrow — and the sort props (*sortField*,
- * *onSort*) aren't required at all. The search input renders per
- * *searchKind* — "text" sends its value as one list param named *field*,
- * "date" sends `<field>_from` / `<field>_to` day params.
- * Date boxes are icon-only while empty (the "date-empty" class hides the
- * mm/dd/yyyy placeholder text — see index.css) and expand when a day is
- * picked. Columns without a *searchKind* (e.g. sort-only or presentational)
- * get no input.
- */
+/** ColumnHeader — sortable table column header with an optional per-column search input. */
 
 interface ColumnHeaderBaseProps {
   label: string;

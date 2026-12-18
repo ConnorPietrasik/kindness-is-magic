@@ -1,16 +1,4 @@
-/**
- * ReceivedEmailsTab — the "Received" tab of the admin Emails page
- *
- * The admin inbox: emails sent to the org address, mirrored from the
- * mailbox by the backend's ingestion poller. Filter by sender/subject
- * search and read state; opening a row marks it read and opens the view
- * dialog (which offers reply + an unread toggle). Read-state mutations
- * invalidate the list, the opened email's detail, and the dashboard
- * banner's summary.
- *
- * Rendered by AdminEmails (the page owns the shell, the tabs, and the
- * compose dialog); the table width is applied by the page, not here.
- */
+/** ReceivedEmailsTab — the "Received" tab of the admin Emails page */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type React from "react";

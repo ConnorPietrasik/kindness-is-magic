@@ -1,10 +1,4 @@
-/**
- * InternalNotesSection — collapsible internal notes editor.
- *
- * Used by both referrer and admin family detail pages. The caller
- * provides the save callback so each context can wire its own API
- * function and query invalidation.
- */
+/** InternalNotesSection — collapsible internal notes editor. */
 
 import { useState } from "react";
 import { Button } from "./Button";

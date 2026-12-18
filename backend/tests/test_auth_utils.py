@@ -22,9 +22,7 @@ from app.auth import (
     verify_password,
 )
 
-# ---------------------------------------------------------------------------
 # Password hashing
-# ---------------------------------------------------------------------------
 
 
 class TestPasswordHashing:
@@ -88,9 +86,7 @@ class TestPasswordHashing:
         assert DUMMY_PASSWORD_HASH.startswith("$2b$12$")
 
 
-# ---------------------------------------------------------------------------
 # Access token
-# ---------------------------------------------------------------------------
 
 
 class TestAccessToken:
@@ -130,9 +126,7 @@ class TestAccessToken:
             decode_access_token(bad_token)
 
 
-# ---------------------------------------------------------------------------
 # Refresh token
-# ---------------------------------------------------------------------------
 
 
 class TestRefreshToken:
@@ -168,9 +162,7 @@ class TestRefreshToken:
         assert exc_info.value.status_code == 401
 
 
-# ---------------------------------------------------------------------------
 # Cookie helpers
-# ---------------------------------------------------------------------------
 
 
 class TestCookieHelpers:
@@ -191,9 +183,7 @@ class TestCookieHelpers:
         assert "set-cookie" in headers
 
 
-# ---------------------------------------------------------------------------
 # Production secret validation (startup fail-closed guard)
-# ---------------------------------------------------------------------------
 
 
 class TestValidateProductionSecrets:

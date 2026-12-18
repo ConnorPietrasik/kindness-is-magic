@@ -119,10 +119,8 @@ def list_wishes(
     family_wish_approval_status: WishApprovalStatus | None = Query(None),
     columns: str | None = Query(None),
     sort: str | None = Query(None),
-    # Per-column text search: one optional param per text-searchable field
-    # (named after the item field) — substring ILIKE for free text, whole
-    # (case-insensitive) value for closed vocabularies (role/age/status) —
-    # ANDed together.
+    # Per-column text search, ANDed: substring ILIKE for free text, whole
+    # value for closed vocabularies.
     description: str | None = Query(None),
     size: str | None = Query(None),
     color: str | None = Query(None),
@@ -142,10 +140,8 @@ def list_wishes(
     assigned_to_name: str | None = Query(None),
     purchased_where: str | None = Query(None),
     purchaser_note: str | None = Query(None),
-    # Per-column date ranges: purchased_at / received_at are pure dates
-    # (inclusive calendar-day comparison); the datetime columns use
-    # inclusive Pacific-day boundaries (fixed UTC-8; see _pacific_day_start
-    # in search_sort).
+    # Per-column date ranges; datetime columns use Pacific-day boundaries
+    # (see _pacific_day_start in search_sort).
     purchased_at_from: date | None = Query(None),
     purchased_at_to: date | None = Query(None),
     received_at_from: date | None = Query(None),
@@ -161,34 +157,17 @@ def list_wishes(
 ) -> WishListResponse:
     """List active wishes with person/family context and purchase tracking.
 
-    Person wishes resolve their family through the person; family wishes
-    (``person_id`` null) are bound to the family directly, so both sources
-    are outer-joined and handled by the filters and search below. The
-    owner family's referrer and the assigned user are outer-joined the same
-    way (soft-deleted rows join as NULL, so search/sort cannot match them).
+    Search: the global ``search`` box (OR across text fields), per-field text
+    params (substring for free text, whole value for closed vocabularies), and
+    ``_from``/``_to`` inclusive day params per date field — all ANDed together.
 
-    Besides the global ``search`` box (OR across every text-searchable
-    field), each text-searchable field has its own optional param (named
-    after the item field; substring for free text, whole case-insensitive
-    value for the closed-vocabulary role/age/status fields) and each of the
-    five date fields has ``<field>_from`` / ``<field>_to`` inclusive day
-    params; all of them AND with the other filters.
-
-    Default order groups each family's wishes together — owner family's
-    referrer (unassigned families first), owner family, person — with the
-    family wish first in each family block, then wish type in display order
-    (practical, fun, adult) and wish id. An explicit ``sort`` naming a
-    ``WISH_SORT_FIELDS`` column (``-`` prefix for descending) orders by that
-    single column instead, with NULLs last in both directions. The special
-    value ``display_id`` orders by the display-ID hierarchy (see
-    ``wish_display_order``): the same grouping, but wishes whose owner isn't
-    enumerated (owner display id ``"0"``) sort last in both directions.
-    Unknown or empty values fall back to the grouped default.
+    Default order groups each family's wishes (family wish first, then type
+    display order). An explicit ``sort`` orders by a single ``WISH_SORT_FIELDS``
+    column (NULLs last); ``display_id`` orders by the display-ID hierarchy.
+    Unknown values fall back to the grouped default.
     """
-    # Base query: outer-join Wish → Person → Family (person's family), the
-    # wish's direct family, the owner family's referrer, and the assigned
-    # user — all used by the filters, search, and sort below. The
-    # referrer/user joins carry their soft-delete check in the ON clause.
+    # Base query outer-joins everything the filters, search, and sort need;
+    # the referrer/user joins carry their soft-delete check in the ON clause.
     query = (
         db.query(Wish)
         .outerjoin(Person, Wish.person_id == Person.id)
@@ -287,12 +266,8 @@ def list_wishes(
     # person's family or the wish's direct family), like family_id.
     if family_cash_only is not None:
         query = query.filter(or_(Family.cash_only == family_cash_only, DIRECT_FAMILY.cash_only == family_cash_only))
-    # Sponsored = the owner family holds an active (non-deleted) claim; the
-    # filter is opt-in (omitted = all), so the page decides the default.
-    # ``family_sponsored_by`` / ``family_sponsorship_type`` narrow which
-    # claim counts (donor and/or commitment type) and imply sponsored, so
-    # combining them with an explicit ``family_sponsored`` is contradictory
-    # (``false`` could never match, ``true`` is redundant) — reject it.
+    # family_sponsored_by / family_sponsorship_type imply sponsored; combining
+    # them with an explicit family_sponsored is contradictory — reject it.
     if family_sponsored is not None and (family_sponsored_by is not None or family_sponsorship_type is not None):
         raise HTTPException(
             status_code=422,
@@ -314,12 +289,9 @@ def list_wishes(
 
     total = query.count()
 
-    # An explicit ``sort`` naming a WISH_SORT_FIELDS column keeps the
-    # single-column order (+ id tie-breaker); unknown or empty values fall
-    # back to the grouped default. NULLs sort last in both directions,
-    # uniformly for every sort field. ``display_id`` is the special
-    # multi-key display-ID hierarchy order (un-enumerated owners last in
-    # both directions).
+    # A known sort column orders by it (+ id tie-breaker); unknown values fall
+    # back to the grouped default. NULLs sort last. ``display_id`` is the
+    # multi-key hierarchy order.
     field = sort[1:] if sort and sort.startswith("-") else sort
     if field == "display_id":
         order_by = wish_display_order(DIRECT_FAMILY, descending=bool(sort and sort.startswith("-")))
@@ -330,10 +302,8 @@ def list_wishes(
         order_by = wish_grouped_order(DIRECT_FAMILY)
     wishes = query.order_by(*order_by).offset((page - 1) * page_size).limit(page_size).all()
 
-    # Build list items — need person/family context and assigned-to names.
-    # Re-query with joinedload to avoid N+1. The re-query is join-free, so
-    # the grouped default cannot be expressed in it — order by id there and
-    # restore the phase-1 page order in Python.
+    # Re-query with joinedload to avoid N+1; the grouped default can't be
+    # expressed there, so order by id and restore page order in Python.
     cols = ColumnRequest.parse(columns)
     wish_ids = [w.id for w in wishes]
     if wish_ids:
@@ -369,10 +339,8 @@ def list_wishes(
                 referrer_map = {
                     r.id: r for r in db.query(Referrer).filter(Referrer.id.in_(owner_referrer_ids), Referrer.deleted_at.is_(None)).all()
                 }
-        # Batch-collect the page's active claims (conditional): owner family
-        # ids holding an active (non-deleted) claim, mapped to the claim.
-        # None when the column wasn't requested — the builder reports the
-        # column as None (stripped from the response before it ships).
+        # Batch-collect the page's active claims; None when the column wasn't
+        # requested.
         sponsored_claims: dict[int, FamilyClaim] | None = None
         if cols.needs("family_sponsored"):
             sponsored_claims = {}
@@ -390,10 +358,7 @@ def list_wishes(
         referrer_map = {}
         sponsored_claims = None
 
-    # Batch-compute wish display ids (owner's flat display id + type suffix)
-    # from the joinedload query's objects — the ones items are built from.
-    # Family-wish rows (person_id null) come from the family map, not the
-    # person map.
+    # Batch-compute wish display ids from the joinedload query's objects.
     wish_display_map: dict[int, str] = {}
     if cols.needs("display_id"):
         page_persons = [w.person for w in wishes_with_context if w.person is not None]
@@ -424,9 +389,8 @@ def list_wishes(
     logger.info("Admin listed wishes (page=%d, total=%d)", page, total)
 
     return column_filtered_page(
-        # assigned_to_id is always-include: the admin UI's overwrite-assignment
-        # confirm gates count assignees from list rows, and a column-filtered-out
-        # row would silently skip the gate. The display name stays conditional.
+        # assigned_to_id is always-include: the overwrite-assignment confirm
+        # counts assignees from list rows.
         items,
         columns,
         model=WishListSummary,
@@ -465,10 +429,8 @@ def batch_assign(
         if wish_map[wid].deleted_at is not None:
             raise HTTPException(status_code=400, detail=f"Wish {wid} is deleted")
 
-    # All valid — perform the assignment. Capture the previous assignee
-    # per wish: the per-wish from→to lines below (after the commit; no-op
-    # re-assignments skipped) are what let you reconstruct a wish's
-    # assignment history from the logs.
+    # Capture the previous assignee so the per-wish from→to audit lines below
+    # reconstruct assignment history from the logs.
     previous_assignee = {wid: wish_map[wid].assigned_to_id for wid in wish_ids}
     count = 0
     for wid in wish_ids:
@@ -529,9 +491,8 @@ def batch_mark_purchased(
         if wish_map[wid].deleted_at is not None:
             raise HTTPException(status_code=400, detail=f"Wish {wid} is deleted")
 
-    # All valid — mark each wish. Assignment is deliberately untouched: an
-    # admin marking a purchaser's gift bought is recording the purchase,
-    # not taking the wish back.
+    # Mark each wish; assignment is deliberately untouched — this records the
+    # purchase, not a wish takeover.
     purchased_at = body.purchased_at or pacific_today()
     for wid in wish_ids:
         wish = wish_map[wid]
@@ -585,11 +546,9 @@ def batch_mark_received(
         if wish_map[wid].deleted_at is not None:
             raise HTTPException(status_code=400, detail=f"Wish {wid} is deleted")
 
-    # Resolve the sentinel here rather than with `or`: _CLEAR is a truthy
-    # bare object(), so `body.received_at or pacific_today()` would hand it
-    # straight to the column. apply_purchase_fields is deliberately not used
-    # — it overwrites purchased_where unconditionally, which would wipe the
-    # purchase location off every selected wish.
+    # Resolve the sentinel without `or` — _CLEAR is a truthy object().
+    # apply_purchase_fields is deliberately not used: it would wipe
+    # purchased_where off every selected wish.
     received_at = body.received_at
     if received_at is None:
         received_at = pacific_today()
@@ -686,19 +645,11 @@ def get_wish_cards(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ) -> list[WishCardFamily]:
-    """Return wish-card data for every active wish assigned to the current admin.
-
-    The admin's own print sheet ("My Assigned Gifts"), mirroring the
-    purchaser's ``/api/purchaser/wish-cards``: no pagination — the sheet is
-    meant to be printed in one go — family blocks in the grouped default
-    list order, each leading with its family wish (when assigned), then
-    people in id order with each person's wishes in type display order.
+    """Wish-card data for every active wish assigned to the current admin — the
+    admin's "My Assigned Gifts" print sheet, mirroring the purchaser's endpoint.
 
     ``wish_ids`` (comma-separated) instead targets the given wishes with no
-    assignment filter (the Manage Wishes selection print — mirroring the
-    packing slips' ``family_ids``).
-
-    No family PII — the card prints display IDs only.
+    assignment filter (the Manage Wishes selection print).
     """
     if wish_ids is not None:
         wishes = resolve_wish_card_wishes(db, wish_ids)
@@ -754,9 +705,7 @@ def update_wish(
     if body.assigned_to_id is not None and body.assigned_to_id is not _CLEAR:
         _validate_assign_target(db, body.assigned_to_id)
 
-    # Capture the pre-update state so the edit (including any assignment
-    # change) is auditable: which fields actually changed, and the
-    # from→to transition of the assignee.
+    # Capture the pre-update state for the audit log.
     sent_fields = sorted(body.model_fields_set)
     previous_assignee = wish.assigned_to_id
     old_values = {field: getattr(wish, field) for field in sent_fields}
@@ -768,9 +717,7 @@ def update_wish(
     changed_fields = [field for field in sent_fields if getattr(wish, field) != old_values[field]]
 
     if "assigned_to_id" in body.model_fields_set and body.assigned_to_id is not None and previous_assignee != wish.assigned_to_id:
-        # Explicit null is a no-op (partial-update convention), and a no-op
-        # send (the current value, or clearing an already-empty field)
-        # changes nothing — only real from→to transitions get an audit line.
+        # Only real from→to transitions get an audit line.
         logger.info(
             "Wish assignment changed",
             extra={

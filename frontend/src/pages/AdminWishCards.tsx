@@ -1,19 +1,4 @@
-/**
- * Admin — Blank Wish Cards
- *
- * Printable sheet of blank wish cards: the same card layout as the
- * data-driven cards on /families/:id/wish-cards, but with field labels
- * (wish ID, name, age, wish type, wish, size, color) — no ruled lines —
- * so an admin can handwrite the details and attach a card to each gift.
- * The "Include purchase info" option appends purchased-where + purchaser-note
- * labels for handwriting (the data-driven sheets show the same lines, each
- * pre-filled where the wish already has it).
- *
- * Fully static — the page is behind the admin-only route but makes no API
- * calls; the card counts and the print-layout choice are local UI state.
- * The blank card chrome re-implements the filled card layout page-locally
- * (the grid and print styles come from the shared `WishCardSheet`).
- */
+/** Admin — Blank Wish Cards */
 
 import { useState } from "react";
 import { Button } from "../components/Button";

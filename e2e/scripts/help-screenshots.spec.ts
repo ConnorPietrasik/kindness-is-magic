@@ -1,79 +1,4 @@
-/**
- * Help page screenshots — capture script (NOT part of the normal e2e suite).
- *
- * Run from e2e/ with the dev stack up (standard .env values; the Zeffy mock
- * must be wired for the donor cart capture):
- *   npx playwright test --config=playwright.screenshots.config.ts
- *
- * To re-capture just the screens you touched (so git only shows those files
- * instead of the full set), pass CAPTURE with comma-separated slugs:
- *   CAPTURE="admin-zeffy-payments" npx playwright test --config=playwright.screenshots.config.ts
- * Setup and cleanup still run in full (filtered captures need the scenario
- * data); only the listed files are overwritten.
- *
- * Captures every screen the per-role help guides reference into
- * frontend/src/assets/help/ (committed; the Vite import hashes them), plus
- * the README's public-wish-list.png (the README's dashboard shot reuses
- * admin-dashboard.png as-is). All at the standard 1440x1000 frame, so the
- * two README shots render at identical sizes in its table. Re-runs
- * overwrite the same files, so the script is idempotent.
- *
- * Data: the demo-CSV seed (via the standard globalSetup) provides the rich
- * families/people/wishes; this script adds a little scenario state so the
- * otherwise-empty pages look real:
- *   - a queue family (family-lock, review requested, then referrer-approved)
- *     for the referrer wish-review + admin wish-approval pages
- *   - a pending-verification family (invite registration) for the referrer's
- *     "Families to Verify" section
- *   - three referrer invite codes for the admin invite-codes page: one
- *     email-locked and redeemed (via self-registration), one email-locked,
- *     one unlocked
- *   - purchaser + delivery + admin assignments (wishes / families)
- *   - two display-mode deadlines for the admin deadlines page
- *   - a donor gift claim + a donor pending cash claim (cart)
- *   - one unmatched payment in the Zeffy mock for the admin Zeffy-payments
- *     page (on the dedicated campaign) — the capture clicks "Sync with
- *     Zeffy" to pull it into the local mirror (the mirror is append-only,
- *     and the hourly sync has been collecting other runs' mock payments, so
- *     the table is filtered to this run's row, like the sponsorships shot)
- *   - one payment on the mock's separate general-donation campaign for the
- *     admin thank-you page's general-donor row (pulled in by the same sync;
- *     it never appears on the Zeffy-payments page)
- *   - the seeded donor's gift claim is fulfilled for the admin thank-you
- *     page (its fulfilled-sponsor row; fulfillment is email-silent, so the
- *     email-log shot stays clean), and the thank-you capture marks the
- *     general-donor-campaign buyer thanked through the page's own button so
- *     the shot shows both thanked states (unmarked again in afterAll)
- *   - one demo email campaign (partially delivered, then canceled) for the
- *     admin email-campaigns page
- *   - two demo library pictures (deleted again in afterAll) for the admin
- *     email-images page
- * Everything the script creates is cleaned up in afterAll (the golden rule)
- * — except the demo campaign: it is activated, and an activated campaign is
- * an immutable audit record (only drafts are deletable), so it is left
- * canceled and the capture filters to this run's row.
- * Two seeded rows are touched reversibly: the seeded purchaser/delivery/admin
- * assignments are reset to unassigned before the script's own assignments go
- * in (restoring "no assignment" afterwards), and the referrer review queue is
- * left exactly as found (the queue family is deleted, its wish state reset
- * first). Run with the normal suite idle so concurrent tests don't pollute
- * shared lists (e.g. the admin sponsorships page; the Zeffy mirror collects
- * whatever the mock holds when its capture syncs).
- *
- * Clean captures: run on a freshly-wiped stack (`./run-compose.sh clear`, then
- * your normal `up`) — the email log and sponsorships lists accumulate
- * dev/e2e history, and the pages' "Showing X of N" footers still count it.
- * The scenario accounts use fixed emails, so a re-run without a wipe fails
- * loudly (409) rather than silently duplicating: wipe and re-run.
- *
- * Determinism: fresh browser contexts (no localStorage, so default tiles and
- * column order), fixed 1440x1000 viewport, locale en-US,
- * timezone
- * America/Los_Angeles, deadline banners hidden before every capture. A
- * preflight guarantees every character the UI renders has a glyph (Linux
- * auto-installs Noto Color Emoji + Noto Sans Symbols 2 user-locally if not —
- * the emoji icons and the copy-sign render as tofu boxes without them).
- */
+/** Help page screenshots — capture script (NOT part of the normal e2e suite). */
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -752,15 +677,10 @@ test.describe.serial("help page screenshots", () => {
 /* ---------------------------------------------------------------------- */
 
 /**
- * Preflight: ensure the capture browser can render every non-Latin character
- * the app's UI uses. macOS and Windows ship emoji and symbol fonts; a bare
- * Linux container often has neither, and the app's emoji icons and the
- * copy-sign (U+1F5D0 — a text symbol, NOT an emoji: no emoji font covers it)
- * would render as tofu boxes in the captures. On Linux, install the missing
- * Noto fonts user-locally — no root, no system mutation beyond the user font
- * dir. Idempotent: a no-op when fontconfig already resolves every required
- * character to some installed font. Fails loudly with the manual one-liner
- * if the auto-install download fails.
+ * Preflight: on Linux, user-locally install any Noto fonts the capture
+ * browser needs (emoji icons, the U+1F5D0 copy-sign) so captures don't show
+ * tofu boxes. Idempotent; fails loudly with the manual one-liner on download
+ * failure.
  */
 function ensureFontCoverage(): void {
   if (process.platform !== "linux") return;

@@ -32,9 +32,7 @@ NOW = datetime.now(timezone.utc)
 BEFORE = THANK_YOU_DONATION_CUTOFF - timedelta(days=1)
 
 
-# ---------------------------------------------------------------------------
 # Seed helpers
-# ---------------------------------------------------------------------------
 
 
 def _donor(db: Session, email: str, display_name: str | None = None, *, deleted: bool = False) -> User:
@@ -122,9 +120,7 @@ def _login_admin(test_client: TestClient) -> None:
     login_as(test_client, "admin@test.com", "AdminPass123!")
 
 
-# ---------------------------------------------------------------------------
 # List — auth
-# ---------------------------------------------------------------------------
 
 
 class TestListAuth:
@@ -139,9 +135,7 @@ class TestListAuth:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # List — candidate derivation
-# ---------------------------------------------------------------------------
 
 
 class TestListCandidates:
@@ -359,9 +353,7 @@ class TestListCandidates:
         assert item["latest_fulfilled_at"] is not None
 
 
-# ---------------------------------------------------------------------------
 # Donation cutoff — only donations on/after THANK_YOU_DONATION_CUTOFF count
-# ---------------------------------------------------------------------------
 
 
 class TestDonationCutoff:
@@ -426,9 +418,7 @@ class TestDonationCutoff:
         assert resp.status_code == 404
 
 
-# ---------------------------------------------------------------------------
 # List — filters, search, sort, columns
-# ---------------------------------------------------------------------------
 
 
 class TestListFiltering:
@@ -564,9 +554,7 @@ class TestListFiltering:
         assert [d["email"] for d in page1["donors"]] != [d["email"] for d in page2["donors"]]
 
 
-# ---------------------------------------------------------------------------
 # Mark / unmark thanked
-# ---------------------------------------------------------------------------
 
 
 class TestMarkThanked:

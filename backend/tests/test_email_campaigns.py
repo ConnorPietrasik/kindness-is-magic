@@ -107,9 +107,7 @@ def _campaign_sent_rows(db: Session) -> list[SentEmail]:
     return db.query(SentEmail).filter(SentEmail.kind == EmailKind.campaign).all()
 
 
-# ---------------------------------------------------------------------------
 # Recipient resolution
-# ---------------------------------------------------------------------------
 
 
 class TestResolveCampaignRecipients:
@@ -162,9 +160,7 @@ class TestResolveCampaignRecipients:
         assert [r["email"] for r in resolved] == ["z-donor@example.com", "a-donor@example.com", "manual@example.com"]
 
 
-# ---------------------------------------------------------------------------
 # State-segment resolution
-# ---------------------------------------------------------------------------
 
 
 class TestResolveSegments:
@@ -382,9 +378,7 @@ class TestResolveSegments:
         assert resolved[1]["source"] == EmailCampaignRecipientSource.role
 
 
-# ---------------------------------------------------------------------------
 # Campaign creation
-# ---------------------------------------------------------------------------
 
 
 class TestCreateCampaign:
@@ -532,9 +526,7 @@ class TestCreateCampaign:
         assert _recipients(db, campaign.id) == []
 
 
-# ---------------------------------------------------------------------------
 # Delivery step (one recipient per call)
-# ---------------------------------------------------------------------------
 
 
 class TestProcessNextCampaignEmail:
@@ -1082,9 +1074,7 @@ class TestProcessNextCampaignEmail:
         assert _recipients(db, first.id)[0].status == EmailCampaignRecipientStatus.pending
 
 
-# ---------------------------------------------------------------------------
 # Drafts: create / activate / update
-# ---------------------------------------------------------------------------
 
 
 class TestCreateDraft:

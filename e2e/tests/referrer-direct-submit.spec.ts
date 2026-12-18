@@ -1,19 +1,4 @@
-/**
- * Referrer Direct Submit — a referrer can lock a family and submit it for
- * admin review without the family ever requesting review.
- *
- * Setup (API): an isolated referrer + family + person. No family user is
- * created, so the family structurally cannot have requested review.
- *
- * Flow (UI):
- *  1. Referrer opens My Families — the row offers "Submit" directly
- *  2. Confirm dialog warns that only an admin can unlock
- *  3. Confirm — the row moves to referrer lock (no submit button left)
- *  4. Family appears in the ADMIN wish review queue; admin approves
- *  5. Guest views the public wish list
- *
- * Uses unique names per run so re-runs without a DB wipe don't collide.
- */
+/** Referrer Direct Submit — a referrer can lock a family and submit it for admin review without the family ever requesting review. */
 import { test, expect, request } from "@playwright/test";
 import { loginAs, loginAsAdmin } from "../helpers/auth";
 import { getBaseUrl } from "../helpers/env";

@@ -1,23 +1,4 @@
-/**
- * Blank Wish Cards — admin print page.
- *
- *  - The admin dashboard's "Blank Wish Cards" tile links to the page.
- *  - Defaults render 4 cards (3 person + 1 family); person cards carry the
- *    field labels (Name/Age/Wish type/Wish/Size/Color) + the printed "#"
- *    ID line (no ruled lines); the family card shows the "Family Wish"
- *    heading and no Name/Age labels.
- *  - The count inputs re-render the card set.
- *  - The include-purchase-info option appends purchased-where +
- *    purchaser-note handwriting labels to every card (off by default).
- *  - Print media mirrors the public wish-cards sheet: 2-column grid,
- *    unsplit cards, hidden screen chrome, @page margin 0 — and the
- *    print-layout options keep the same unsplit/margin guarantees: compact
- *    (3×3, 9 per page) and dense (3×4, 12 per page, tighter 0.1in print
- *    margins — 12 cards fill exactly one US Letter page).
- *
- * Self-contained: the page is static (no API, no data), so this spec uses
- * only the admin storageState — no setup or teardown.
- */
+/** Blank Wish Cards — admin print page. */
 import { test, expect } from "@playwright/test";
 import { countPdfPages } from "../helpers/assertions";
 

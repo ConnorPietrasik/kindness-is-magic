@@ -1,20 +1,4 @@
-/**
- * Admin Assigned Gifts — dashboard tile, admin-scoped wish list, mark
- * purchased (single + batch), batch mark received, spreadsheet columns
- * (per-column filters, date range, header sort, drag-reorder with persistence).
- *
- * beforeAll creates an isolated family scenario with three persons' wishes
- * and assigns them all to the seeded admin user (via API). The single-mark
- * test uses the practical wish; the batch test uses the fun wish + the
- * second person's wish, so the two never touch the same row. The
- * received-date confirm-gate test runs after the batch test and re-buys that
- * same fun wish (keeping the batch day, so the date-range test's window is
- * unaffected). A third "dated" person's practical wish is marked purchased via
- * the API at a fixed explicit day — the date-range filter's known day,
- * independent of the mark tests' picker values. The UI is the path under test:
- * dashboard tile → scoped list → mark purchased (with a custom purchase
- * date) → purchased filter.
- */
+/** Admin Assigned Gifts — dashboard tile, admin-scoped wish list, mark purchased (single + batch). */
 import { test, expect } from "@playwright/test";
 import {
   batchAssignWishesViaApi,

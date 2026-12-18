@@ -1,18 +1,4 @@
-/**
- * Table settings popover geometry on phone-width viewports.
- *
- * The panel is a fixed 15rem popover right-anchored to its trigger. Leftward
- * overflow is unreachable in LTR — it isn't scrollable, it's simply gone — so a
- * trigger sitting near the left edge of the viewport pushes the panel's column
- * checkboxes off screen. On a 320px phone the toolbar's control cluster wraps,
- * and unless the wrapped lines stay flush right the trigger lands mid-screen
- * and the panel hangs off the left edge.
- *
- * These specs assert the invariant rather than the mechanism: the panel must be
- * fully inside the viewport horizontally.
- *
- * Data: none created — the panel and the toolbar render regardless of rows.
- */
+/** Table settings popover geometry on phone-width viewports. */
 import { expect, test } from "@playwright/test";
 
 const STORAGE_ADMIN = "storage/admin.json";

@@ -7,9 +7,7 @@ from sqlalchemy.orm import Session
 
 from tests.conftest import login_as
 
-# ---------------------------------------------------------------------------
 # TestInviteReferrerCreate — POST /api/auth/invite-referrer
-# ---------------------------------------------------------------------------
 
 
 class TestInviteReferrerCreate:
@@ -363,9 +361,7 @@ class TestInviteReferrerCreate:
         assert captured_from_name["value"] == "Admin"
 
 
-# ---------------------------------------------------------------------------
 # TestReferrerSelfRegister — POST /api/auth/register-referrer
-# ---------------------------------------------------------------------------
 
 
 class TestReferrerSelfRegister:
@@ -687,9 +683,7 @@ class TestReferrerSelfRegister:
         assert body["user"]["email"] == "anyone@example.com"
 
 
-# ---------------------------------------------------------------------------
 # TestInviteRedemptionAtomicity
-# ---------------------------------------------------------------------------
 
 
 class TestInviteRedemptionAtomicity:
@@ -760,9 +754,7 @@ class TestInviteRedemptionAtomicity:
         return resp.json()["code"]
 
 
-# ---------------------------------------------------------------------------
 # TestFamilySelfRegister — POST /api/auth/register-family
-# ---------------------------------------------------------------------------
 
 
 class TestFamilySelfRegister:

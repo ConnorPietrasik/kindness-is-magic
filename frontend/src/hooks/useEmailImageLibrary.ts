@@ -1,16 +1,4 @@
-/**
- * useEmailImageLibrary — the admin picture library, shared by everything that
- * reads or changes it.
- *
- * One React Query entry (`adminEmailImages`) backs the Emails page's Images
- * tab, the picker every composer opens, and the previews that label a picture
- * by its library name — so an upload made from mid-compose is immediately
- * insertable, and a delete shows up everywhere at once.
- *
- * The mutations live here rather than in each component so the toast wording,
- * the invalidation, and the error handling can't drift between the two places
- * an admin can upload from.
- */
+/** useEmailImageLibrary — the admin picture library, shared by everything that reads or changes it. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";

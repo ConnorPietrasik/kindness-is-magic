@@ -1,13 +1,4 @@
-/**
- * Admin — Assigned Wish Cards
- *
- * Printable wish-card sheet covering every active wish assigned to the
- * calling admin ("My Assigned Gifts"): the shared WishCardsPage scoped to
- * the admin's own assignments. A `?wish_ids=` param restricts the sheet to
- * the selected wishes (single/batch print from the assigned-gifts list).
- * No family PII on the cards — display IDs only, so each card still matches
- * a gift to its family and person.
- */
+/** Admin — Assigned Wish Cards */
 
 import { WishCardsPage } from "../components/WishCardsPage";
 import { adminBatchMarkPrinted, adminBatchUnmarkPrinted, adminGetWishCards } from "../lib/api";

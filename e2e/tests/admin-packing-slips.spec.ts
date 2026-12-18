@@ -1,17 +1,4 @@
-/**
- * Admin Packing Slips — /admin/packing-slips, the checklist volunteers use
- * to verify a family's gifts before a driver picks the bag up.
- *
- *  - The family-row "View packing slip" action opens the page filtered to
- *    that one family (family_ids param).
- *  - The unfiltered page lists all fully-approved families; slips show
- *    display IDs and wishes, never family PII.
- *  - Filtering to a family that isn't verified yet shows the empty state.
- *
- * Setup (API): one isolated scenario fully approved via the approval chain,
- * plus one pending-verification family (invite self-registration) for the
- * empty-state test. Teardown deletes only this spec's records.
- */
+/** Admin Packing Slips — /admin/packing-slips, the checklist volunteers use to verify a family's gifts before a driver picks the bag up. */
 import { test, expect } from "@playwright/test";
 import {
   createIsolatedFamilyScenario,

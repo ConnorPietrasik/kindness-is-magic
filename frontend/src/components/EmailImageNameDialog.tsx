@@ -1,17 +1,4 @@
-/**
- * EmailImageNameDialog — the picture-name prompt.
- *
- * One dialog, two moments an admin names a picture: uploading one (the
- * Images tab and the composer's picture picker both ask before the upload
- * goes through) and relabeling one already in the library (a card's Rename).
- * Sharing it keeps the field, its helper text, and the Escape handling from
- * drifting between the three places.
- *
- * The name is more than a label: it becomes the picture's alt text in an
- * email, so a recipient whose client blocks remote images still reads what
- * the picture showed — which is why asking at upload time is the point,
- * rather than a rename the admin has to remember afterward.
- */
+/** EmailImageNameDialog — the picture-name prompt. */
 
 import { useDialogEscape } from "../hooks/useDialogEscape";
 import { EMAIL_IMAGE_LABEL_MAX_LENGTH } from "../lib/emailPreview";

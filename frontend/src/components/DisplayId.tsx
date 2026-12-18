@@ -1,22 +1,4 @@
-/**
- * DisplayId — renders a hierarchical display_id with clickable parts.
- *
- * Family format:  `{referrer_id}-{family_seq}`   (e.g. "2-1")
- * Person format:  `{referrer_id}-{family_seq}-{person_seq}` (e.g. "2-1-1")
- * Wish format:    owner display_id + wish-type suffix — person wishes get a
- *                 bare letter ("2-1-1A"), family wishes get "-F" ("2-1-F").
- *                 The referrer/family parts link as above; the suffix stays
- *                 plain text.
- *
- * The referrer part links to the referrer's families page.
- * The family part links to the family's people page.
- *
- * Special / scoped values are rendered as plain text: PENDING, REJECTED,
- * DELETED, single-segment IDs (scoped positions, "0A"/"1A" wish IDs), and
- * two-segment wish IDs of non-enumerable or scoped owners ("0-F", "1-F") —
- * a real family ID's second segment is always a numeric position, never a
- * wish-type marker.
- */
+/** DisplayId — renders a hierarchical display_id with clickable parts. */
 
 import { Link } from "react-router-dom";
 import { route } from "../lib/routes";

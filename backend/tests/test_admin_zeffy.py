@@ -203,9 +203,7 @@ def _seed_mirror(db: Session, raw: dict, **overrides) -> ZeffyPaymentRecord:
     return record
 
 
-# ---------------------------------------------------------------------------
 # GET /api/admin/zeffy/payments — the local mirror, unmatched-first
-# ---------------------------------------------------------------------------
 
 
 class TestPaymentsList:
@@ -316,9 +314,7 @@ class TestPaymentsList:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # POST /api/admin/zeffy/sync — pull the campaign into the local mirror
-# ---------------------------------------------------------------------------
 
 
 class TestSync:
@@ -540,9 +536,7 @@ class TestSync:
         assert resp.status_code == 500
 
 
-# ---------------------------------------------------------------------------
 # GET /api/admin/zeffy/unmatched-summary — the dashboard banner
-# ---------------------------------------------------------------------------
 
 
 class TestUnmatchedSummary:
@@ -590,10 +584,8 @@ class TestUnmatchedSummary:
         assert resp.json() == {"count": 0, "oldest_created_at": None}
 
 
-# ---------------------------------------------------------------------------
 # General-donation campaign (ZEFFY_GENERAL_CAMPAIGN_ID): mirrored, but kept
 # out of the reconciliation page + banner, never matched
-# ---------------------------------------------------------------------------
 
 
 class TestGeneralCampaignScoping:
@@ -703,9 +695,7 @@ class TestGeneralCampaignScoping:
         assert db.query(ZeffyPaymentRecord).filter(ZeffyPaymentRecord.payment_id == "pay-gen-match").first() is None
 
 
-# ---------------------------------------------------------------------------
 # POST/DELETE /api/admin/zeffy/payments/{id}/seen — the banner acknowledgment
-# ---------------------------------------------------------------------------
 
 
 class TestSeen:
@@ -745,9 +735,7 @@ class TestSeen:
         assert test_client.delete("/api/admin/zeffy/payments/nope/seen").status_code == 404
 
 
-# ---------------------------------------------------------------------------
 # GET /api/admin/zeffy/pending-claims — grouping
-# ---------------------------------------------------------------------------
 
 
 class TestPendingClaims:
@@ -811,9 +799,7 @@ class TestPendingClaims:
         assert resp.status_code == 403
 
 
-# ---------------------------------------------------------------------------
 # POST /api/admin/zeffy/payments/{id}/match
-# ---------------------------------------------------------------------------
 
 
 class TestMatch:
@@ -1028,9 +1014,7 @@ class TestMatch:
         assert resp.status_code == 503
 
 
-# ---------------------------------------------------------------------------
 # POST /api/admin/zeffy/payments/{id}/unmatch
-# ---------------------------------------------------------------------------
 
 
 class TestUnmatch:

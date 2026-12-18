@@ -1,25 +1,4 @@
-/**
- * Home brochure (/home) — public flows only.
- *
- * Creates no data, so there is no afterAll cleanup:
- *  - Unauthenticated "/" lands on the brochure at /home.
- *  - "Choose a family to sponsor" reaches the public browse page.
- *  - The header title on /families links back to /home; on /home it scrolls
- *    to the top instead.
- *  - The header section nav anchors to the brochure sections; the nav is
- *    hidden below the sm breakpoint. The hero's donate CTA points at the
- *    exact external donate URL (asserted by attribute — never clicked out).
- *  - Footer legal links reach their pages; Donate and social links point at
- *    the exact external URLs (asserted by attribute — never clicked out).
- *  - An authenticated visitor still sees the brochure (no redirect away); the
- *    header title links to their role home (no separate Dashboard link).
- *  - Signed-in app pages carry the site footer, whose Home link returns to
- *    the brochure (the only in-app path back to the public site).
- *
- * The wish-list header is deliberately not covered here (it would require
- * seeding an approved family): it is the same HeaderBar already covered by
- * the vitest gate and by /families above.
- */
+/** Home brochure (/home) — public flows only. */
 import { test, expect } from "@playwright/test";
 import { loginAsAdmin } from "../helpers/auth";
 

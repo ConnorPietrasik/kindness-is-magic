@@ -1,41 +1,4 @@
-/**
- * Admin — Manage Wishes
- *
- * Flat paginated list of all wishes with filters, inline edit, mark-purchased
- * dialog (with confirmation-gated unmark), and batch-assign with checkbox
- * selection. Any action that would overwrite or clear an existing assignee —
- * batch assign, unassign, or an edit-form assignee change — is gated behind a
- * ConfirmDialog so the admin knows the gift is already assigned. Marking a
- * wish purchased is not one of them: it records the purchase and leaves the
- * assignee alone.
- *
- * Wishes of sponsored families (an active sponsorship/claim on the family)
- * are hidden by default; the "Sponsorship" dropdown (persisted with the view)
- * switches between unsponsored, sponsored by anyone, a single sponsor, or
- * sponsored and unsponsored together, and a "Sponsorship type" dropdown narrows
- * to gift or cash claims (a commitment type always means sponsored families).
- * The Sponsored column links each sponsorship (gift 🎁 / cash 💰).
- *
- * A missing wish is usually the hidden sponsorship, so the page header offers a
- * "Show all wishes" button: every filter back to its default with Sponsorship
- * opened up to sponsored and unsponsored together.
- *
- * In the default grouped sort, each family block begins with its family
- * wish — that row gets a dark top border so family starts read at a glance.
- * An explicit column sort removes the grouping (and the separators) — except
- * the ID column's display-ID hierarchy sort (the backend's special
- * ``sort=display_id`` order), which keeps the grouped layout with
- * non-enumerated owners last; ascending keeps the separators (family wish
- * still leads each block), descending does not (the family wish trails its
- * block there, so the leading-row cue would be wrong).
- *
- * Wishes are created/deleted via person CRUD — this page only handles list,
- * detail, update, mark/unmark-purchased, mark/unmark-printed, batch-assign,
- * batch mark-received, and batch unmark-printed. Print marks are set per-row
- * (kebab menu) or on the wish-card sheets. Marking received is bulk-only and
- * touches the received date alone — a gift can arrive without a recorded
- * purchase.
- */
+/** Admin — Manage Wishes */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { Fragment, useCallback, useEffect, useMemo, useState } from "react";
@@ -299,12 +262,9 @@ export default function AdminWishes() {
   const [unmarkId, setUnmarkId] = useState<number | null>(null);
   const [batchAssignOpen, setBatchAssignOpen] = useState(false);
   const [batchMarkReceivedOpen, setBatchMarkReceivedOpen] = useState(false);
-  // Confirm gates for overwriting an existing assignment — set when
-  // batch-assign / unassign / an edit-form assignee change would replace or
-  // clear someone's assignee; the mutation only fires after the admin
-  // confirms. Each gate snapshots what the dialog needs (assignee name,
-  // overwrite count) at open time, so a list refetch can't change the wording
-  // under the admin mid-confirm.
+  // Confirm gates for overwriting an existing assignment. Each gate snapshots
+  // what the dialog needs at open time, so a list refetch can't change the
+  // wording mid-confirm.
   const [pendingAssign, setPendingAssign] = useState<{ payload: WishBatchAssign; overwriteCount: number } | null>(null);
   const [pendingUnassign, setPendingUnassign] = useState<{ wishId: number; assigneeName: string | null } | null>(null);
   const [pendingEditAssign, setPendingEditAssign] = useState<{ payload: Partial<AdminWishUpdate>; assigneeName: string | null } | null>(
@@ -335,13 +295,9 @@ export default function AdminWishes() {
     return options;
   }, [sponsorsQuery.data, sponsorsQuery.isError, view.sponsoredBy]);
 
-  // A saved "Sponsorship" donor id can point at a donor that's since lost
-  // every claim — drop it once the sponsor list loads, so the select can't
-  // sit blank with an invisible active filter. A failed sponsors fetch is NOT
-  // evidence the sponsor is gone — keep the value. The tokens ("none" /
-  // "sponsored" / "any") are not donor ids — never drop them. Falling back to
-  // "none" also clears the sponsorship type: unsponsored families can't have a
-  // gift/cash claim.
+  // Drop a saved "Sponsorship" donor id once the sponsor list loads if it no
+  // longer has claims (a failed fetch is NOT evidence — keep the value; never
+  // drop the token values). Falling back to "none" also clears the type.
   useEffect(() => {
     if (sponsorsQuery.isLoading || sponsorsQuery.isError) return;
     const sponsorIds = new Set((sponsorsQuery.data?.sponsors ?? []).map((s) => String(s.user_id)));
@@ -479,14 +435,9 @@ export default function AdminWishes() {
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       printed: view.printed !== "all" ? view.printed : undefined,
       family_cash_only: view.cashOnly === "true" ? true : view.cashOnly === "false" ? false : undefined,
-      // Sponsored families' wishes are hidden by default. The dropdown picks
-      // the filter: "none" → unsponsored only, "sponsored" → any active claim,
-      // "any" → no sponsorship filter (both), a donor id → that donor's claims.
-      // "sponsored" carries the flag only when no type is set — with a type the
-      // two would say the same thing and the backend rejects the combination.
-      // The type applies to sponsored selections only: the UI never lets one be
-      // set alongside "none" (the select is disabled and switching to "none"
-      // clears it), so the rejected family_sponsored=false + type pair can't go out.
+      // "sponsored" carries the flag only when no type is set — the backend
+      // rejects the flag+type combination, and the UI never lets a type be set
+      // alongside "none".
       family_sponsored: unsponsoredOnly ? false : view.sponsoredBy === "sponsored" && !type ? true : undefined,
       family_sponsored_by: isDonorIdValue(view.sponsoredBy) ? Number(view.sponsoredBy) : undefined,
       family_sponsorship_type: unsponsoredOnly ? undefined : type,
@@ -532,11 +483,8 @@ export default function AdminWishes() {
   // Users for assigned-to / batch-assign — admins + purchasers
   const { users, usersLoading, usersError } = useUsersDropdown("admin,purchaser");
 
-  // A saved assigned-to filter can point at a user that's since been
-  // soft-deleted — drop it once the dropdown loads, so the select can't sit
-  // blank with an invisible active filter. A failed dropdown fetch is NOT
-  // evidence the user is gone — keep the value. The 0 sentinel (Unassigned)
-  // is not a user id — never drop it.
+  // Drop a saved assigned-to id once the dropdown loads if the user is gone
+  // (a failed fetch is NOT evidence — keep the value; never drop the 0 sentinel).
   useEffect(() => {
     if (usersLoading || usersError) return;
     setView((prev) =>
@@ -655,11 +603,8 @@ export default function AdminWishes() {
       payload.assigned_to_id = 0;
     }
     const typed = payload as Partial<AdminWishUpdate>;
-    // Assignee change on a wish someone currently holds (re-assign or clear)
-    // — confirm before overwriting. The gate reads the wish detail (never the
-    // column-filtered list row) and snapshots the assignee name only when the
-    // list row still agrees with it — a stale or hidden-column row falls back
-    // to generic wording in the dialog.
+    // Confirm before overwriting a held assignee; the gate reads the wish
+    // detail, never the column-filtered list row.
     if ("assigned_to_id" in payload && detail.assigned_to_id != null && typed.assigned_to_id !== detail.assigned_to_id) {
       setPendingEditAssign({ payload: typed, assigneeName: assigneeNameFor(editingId, detail.assigned_to_id) });
       return;
@@ -1050,11 +995,9 @@ export default function AdminWishes() {
                     received_at: <Td className="text-xs text-gray-500">{w.received_at ? formatDay(w.received_at) : "—"}</Td>,
                     purchaser_note: <Td className="text-xs">{w.purchaser_note || "—"}</Td>,
                   };
-                  // The grouped default sort and the ascending display-ID
-                  // hierarchy sort both place each family wish first in its
-                  // family block — mark those rows with a dark top border as
-                  // the family separator. The descending display-ID sort
-                  // trails the family wish in its block, so no separator.
+                  // Grouped and ascending display-ID layouts put the family
+                  // wish first in its block — a dark top border marks the
+                  // separator (the descending sort trails it, so no separator).
                   const groupedLayout = view.sortField === "" || view.sortField === "display_id";
                   const isFamilyStart = groupedLayout && w.type === "family";
                   const rowClasses = [

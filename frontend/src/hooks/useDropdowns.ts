@@ -1,17 +1,4 @@
-/**
- * Dropdown lookup hooks — minimal id/label lists for `<select>` fields and
- * id → label maps for table display.
- *
- * React Query caches each list, so concurrent usages share a single request.
- * Each hook returns the item array (empty while loading), an id → label map,
- * and a loading flag.
- *
- * @example
- * ```tsx
- * const { families, familyMap, familiesLoading } = useFamiliesDropdown();
- * <FamilyForm familyMap={familyMap} familyOptionsLoading={familiesLoading} />
- * ```
- */
+/** Dropdown lookup hooks — minimal id/label lists for `<select>` fields and id → label maps for table display. */
 
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";

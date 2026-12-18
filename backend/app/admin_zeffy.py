@@ -1,29 +1,15 @@
-"""Admin routes for Zeffy payment reconciliation (unmatched-payments page).
+"""Admin routes for Zeffy payment reconciliation (unmatched-payments page),
+all require_admin.
 
-All endpoints are guarded with ``require_admin``.
+Lists the dedicated campaign's mirror rows (unmatched-only by default,
+``show_matched`` includes the rest); general-donation-campaign rows never
+appear here — they surface on the thank-you page. Endpoints: the payment
+list, pending unpaid claims (match modal), manual ``POST /sync``, the
+unmatched summary (dashboard banner), seen/unseen acknowledgment, and
+match/unmatch (shared apply path → confirmation emails; unmatch reverts
+claims to pending with a fresh payment window).
 
-* ``GET /payments`` — the dedicated campaign's rows of the local mirror
-  table (refreshed by the webhook, the hourly sync, and ``POST /sync``),
-  enriched with local match state; unmatched-only by default (the admin
-  banner's population), ``show_matched`` includes the rest; standard page
-  envelope, ``columns`` supported. Rows from the separate general-donation
-  campaign are never shown here (the thank-you page is where they
-  surface). Local read — works unconfigured.
-* ``GET /pending-claims`` — local read only (works unconfigured): every
-  active unpaid cash claim grouped by donor; feeds the match modal.
-* ``POST /sync`` — pull the campaign's succeeded payments into the mirror
-  now (the hourly background loop does the same in the background).
-* ``GET /unmatched-summary`` — count + oldest of the dedicated campaign's
-  payments waiting for action; feeds the admin dashboard banner.
-* ``POST /payments/{id}/seen`` / ``DELETE /payments/{id}/seen`` — the
-  admin's "no action needed" acknowledgment (suppresses the banner).
-* ``POST /payments/{id}/match`` — manual match: mark the chosen unpaid cash
-  claims paid with the payment (shared apply path → confirmation emails).
-* ``POST /payments/{id}/unmatch`` — correction: clear the payment id +
-  paid state, revert the claims to pending with a fresh payment window.
-
-The payment id in the path is a Zeffy UUID string, not our DB int — route
-typing differs from the sibling admin modules on purpose.
+The path payment id is a Zeffy UUID string, not our DB int.
 """
 
 import asyncio
@@ -195,11 +181,8 @@ def list_zeffy_payments(
 
     items = [build_zeffy_payment_item(r, claims_by_payment.get(r.payment_id, [])) for r in records]
 
-    # claim_ids / seen_at / refund_status are selectable columns, but they
-    # drive the row's chips and actions — always_include guarantees them in
-    # the output regardless of the user's column selection (a missing
-    # seen_at or refund_status reads as "fresh, non-refunded" client-side
-    # and breaks the Seen/Refunded UI).
+    # claim_ids / seen_at / refund_status drive chips and actions —
+    # always_include regardless of the column selection.
     return column_filtered_page(
         items,
         columns,
@@ -289,11 +272,8 @@ def sync_payments(
     try:
         new_count, updated_count = sync_zeffy_payments(db)
     except IntegrityError as exc:
-        # Roll back first — the session is broken after a DBAPI error either
-        # way. A unique violation on the mirror's payment_id index is a lost
-        # first-insert race (the webhook or a sibling sync committed the same
-        # payment first) — the row is already mirrored and the next sync
-        # converges. Anything else re-raises into the 500 handler.
+        # A unique violation on payment_id is a lost first-insert race — the
+        # next sync converges; anything else re-raises.
         db.rollback()
         if not _is_mirror_payment_race(exc):
             raise
@@ -369,17 +349,12 @@ async def match_payment(
 ) -> AdminZeffyMatchResponse:
     """Manual match: mark the chosen unpaid cash claims paid with the payment.
 
-    The payment is fetched fresh from the read API and checked first —
-    exists, succeeded, on the dedicated campaign: the only campaign a
-    sponsorship payment can come from (the mirror also holds general-
-    donation-campaign rows, but those are never matched to claims). Its
-    mirror row is then refreshed + committed *before* the remaining
-    business checks — a rejected match still leaves the page with the fresh
-    state (e.g. a refund that landed after the webhook). Not-yet-matched and
-    active-claim checks are local. A partial match (a $600 payment covering
-    one $500 claim) is allowed. The shared apply path does the single commit
-    + per-donor confirmation email covering exactly the matched claims (a
-    re-match after unmatch re-emails).
+    The payment is fetched fresh from the read API and checked first (exists,
+    succeeded, dedicated campaign); its mirror row is refreshed and committed
+    before the local checks, so a rejected match still leaves the page with
+    fresh state (e.g. a refund). Partial matches are allowed. The shared apply
+    path commits and sends per-donor confirmations covering exactly the matched
+    claims.
     """
     if not data.claim_ids:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Select at least one sponsorship")

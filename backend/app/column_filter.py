@@ -51,26 +51,12 @@ def apply_column_filter(
     model: type | None = None,
     always_include: set[str] | None = None,
 ) -> list[dict]:
-    """Filter model instances (or dicts) to only include requested columns.
+    """Filter model instances (or dicts) to only the requested columns.
 
-    When *columns* is None, return full model_dump for each item (or the dicts
-    as-is).
-    When *columns* is provided, serialize with model_dump(include=...) using
-    the comma-separated field names. *always_include* fields are forced into
-    the selection (e.g. "id" for mutations, "wishes" for people).
-
-    Required fields from the Pydantic model are always included regardless of
-    the column filter, so the partial dicts remain valid against the response
-    schema.
-
-    When *model* is given, the required-field merge and whitelist check run
-    against that class regardless of page contents, so an invalid column name
-    is rejected even when the page is empty. When *model* is omitted, the
-    class is inferred from the first item (validation is skipped for empty
-    pages and dict items).
-
-    Raises 422 if any requested column name is not a valid field on the
-    response model (whitelist enforcement).
+    *columns* None → full model_dump. Otherwise model_dump(include=...) with
+    *always_include* fields forced in, and Pydantic-required fields always
+    included so partial dicts stay valid against the response schema. Raises 422
+    on a column name that isn't a field of the response model (whitelist).
     """
     if columns is None:
         if items and isinstance(items[0], dict):

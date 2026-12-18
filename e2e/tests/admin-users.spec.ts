@@ -1,8 +1,4 @@
-/**
- * Admin user management — error display on validation failure.
- *
- * Self-contained: creates its own user via API, verifies duplicate email error, then cleans up.
- */
+/** Admin user management — error display on validation failure. */
 import { test, expect } from "@playwright/test";
 import { loginViaApi } from "../helpers/api";
 

@@ -1,10 +1,4 @@
-/**
- * Family Wish List — Public Page
- *
- * Displays a family's wish list (family info + per-person wishes).
- * No authentication required. Accessible from admin and referrer views.
- * Shows claim UI for authenticated claim-capable users.
- */
+/** Family Wish List — Public Page */
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";

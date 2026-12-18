@@ -33,9 +33,7 @@ from app.models import (
 )
 
 
-# ---------------------------------------------------------------------------
 # Sorting helper
-# ---------------------------------------------------------------------------
 
 
 def build_sort_clause(
@@ -43,20 +41,9 @@ def build_sort_clause(
     field_map: dict[str, ColumnElement],
     default_clause: ColumnElement,
 ) -> ColumnElement:
-    """Parse a ``sort`` query param into a SQLAlchemy order-by clause.
-
-    The param format is ``field`` (ascending) or ``-field`` (descending).
-    The *field_map* dict maps allowed field names to SQLAlchemy column
-    expressions.  If the param is missing, empty, or references an
-    unknown field, *default_clause* is returned unchanged.
-
-    Example::
-
-        clause = build_sort_clause(
-            sort="-created_at",
-            field_map={"name": Referrer.name, "created_at": Referrer.created_at},
-            default_clause=Referrer.id.asc(),
-        )
+    """Parse a ``sort`` query param (``field`` or ``-field``) into a SQLAlchemy
+    order-by clause via *field_map*; missing, empty, or unknown values return
+    *default_clause* unchanged.
     """
     if not sort_param:
         return default_clause
@@ -120,36 +107,22 @@ def wish_grouped_order(direct_family: AliasedClass) -> list[ColumnElement]:
 def wish_display_order(direct_family: AliasedClass, *, descending: bool = False) -> list[ColumnElement]:
     """Explicit display-ID sort order for wish list endpoints.
 
-    Orders rows by the wish's ``display_id`` hierarchy (see
-    ``display_ids.compute_display_ids``): the positions behind display IDs
-    are ROW_NUMBERs over active entities in DB-id order, so ordering by the
-    raw id keys reproduces the display-ID sequence:
-
-    * Rows whose owner is not enumerated — its owner display id would be
-      ``"0"`` (owner family unverified/rejected/soft-deleted, or person
-      missing/soft-deleted) — sort **last in both directions**.
-    * Enumerated rows: owner referrer (unassigned first, ``coalesce`` 0),
-      owner family, person — matching ``(ref, family position, person
-      position)``.
-    * Within one owner: family wish first, then type in display order
-      (practical, fun, adult) — the grouped default's block layout.
-
-    *descending* reverses the hierarchy keys and the block layout; the
-    un-enumerated-last rule and the ``Wish.id`` tie-breaker apply in both
-    directions.
+    Orders by the display-ID hierarchy keys (owner referrer with unassigned
+    first, owner family, person — ROW_NUMBERs in DB-id order). Rows whose owner
+    is not enumerated (display id would be ``"0"``) sort last in both
+    directions; within one owner the family wish comes first, then type display
+    order. *descending* reverses the keys; the ``Wish.id`` tie-breaker applies
+    both directions.
 
     Callers must outer-join Person, the person's Family, and *direct_family*
-    (an ``aliased(Family)`` on ``Wish.family_id``) — the same joins as
-    :func:`wish_grouped_order`. Note the Family joins carry no soft-delete
-    check, so the enumeration flags above test ``deleted_at`` explicitly.
+    (the same joins as :func:`wish_grouped_order`; no soft-delete checks in the
+    Family joins, so enumeration tests ``deleted_at`` explicitly).
     """
 
     def col(c: ColumnElement) -> ColumnElement:
         return c.desc() if descending else c.asc()
 
-    # Enumeration mirrors compute_display_ids: a family is enumerated when
-    # it exists, is active, and is verified; a person wish is enumerated
-    # when its person exists and is active and its family is enumerated.
+    # Enumeration mirrors compute_display_ids (exists + active + verified).
     person_family_enumerated = and_(
         Family.id.isnot(None),
         Family.deleted_at.is_(None),
@@ -176,9 +149,7 @@ def wish_display_order(direct_family: AliasedClass, *, descending: bool = False)
     ]
 
 
-# ---------------------------------------------------------------------------
 # Search-pattern helper
-# ---------------------------------------------------------------------------
 
 
 def escape_like(value: str) -> str:
@@ -194,10 +165,8 @@ def escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-# The org's day is a Pacific calendar day at *fixed* UTC-8 (no DST — the
-# PACIFIC_UTC_OFFSET_HOURS convention in config.py, shared with the deadline
-# cutoffs). List views render timestamps in the viewer's local zone, so
-# date-range filters bucket by this same day to match the rows shown.
+# Fixed UTC-8 Pacific day (config.py convention); date-range filters bucket by
+# it so they match the rows shown.
 PACIFIC_DAY_TZ = timezone(timedelta(hours=PACIFIC_UTC_OFFSET_HOURS))
 
 
@@ -212,13 +181,9 @@ def pacific_today() -> date:
     return datetime.now(PACIFIC_DAY_TZ).date()
 
 
-# ---------------------------------------------------------------------------
 # Sort-field registries (module-level so they aren't rebuilt per request)
-# ---------------------------------------------------------------------------
 
-# Shared joins for the admin wish list query and its sort/search
-# expressions (see admin_wishes.list_wishes): the wish's own family (family
-# wishes), the owner family's referrer, and the assigned user.
+# Shared joins for the admin wish list query and its sort/search expressions.
 DIRECT_FAMILY = aliased(Family)
 WISH_REFERRER = aliased(Referrer)
 ASSIGNED_USER = aliased(User)
@@ -288,9 +253,7 @@ FAMILY_MAX_AGE = (
     select(func.max(Person.age)).where(Person.family_id == Family.id, Person.deleted_at.is_(None)).correlate(Family).scalar_subquery()
 )
 
-# The family wish is now a Wish row (type=family, family_id set, no person).
-# At most one active family wish exists per family (partial unique index), so
-# this scalar subquery is unambiguous.
+# Family wish (type=family); at most one active per family (partial unique index).
 FAMILY_WISH = (
     select(Wish.description)
     .where(Wish.family_id == Family.id, Wish.type == WishType.family, Wish.deleted_at.is_(None))
@@ -298,18 +261,12 @@ FAMILY_WISH = (
     .scalar_subquery()
 )
 
-# /deleted-list variants of the two active-only aggregates above: a family's
-# cascade delete soft-deletes its people and family wish, so the active-only
-# expressions read 0 / NULL for every deleted family. These ignore
-# deleted_at so the deleted view can still search, filter, and sort on the
-# family's former wish and roster (the display-side counterparts are the
-# include_deleted_children lookups in response_builders.py).
+# /deleted-list variants that ignore deleted_at, so the deleted view can still
+# search, filter, and sort on the family's former wish and roster.
 FAMILY_PERSON_COUNT_INCL_DELETED = select(func.count(Person.id)).where(Person.family_id == Family.id).correlate(Family).scalar_subquery()
 
-# At most one family wish row exists per family in any state (active or
-# soft-deleted) — attach_family_wish updates the active row in place and
-# hard-deletes a soft-deleted remnant before creating a new one — so this
-# scalar subquery is unambiguous.
+# At most one family wish row per family in any state (attach_family_wish
+# maintains that invariant).
 FAMILY_WISH_INCL_DELETED = (
     select(Wish.description).where(Wish.family_id == Family.id, Wish.type == WishType.family).correlate(Family).scalar_subquery()
 )
@@ -349,10 +306,8 @@ def owner_family_sponsored(*, donor_user_id: int | None = None, commitment_type:
     )
 
 
-# ---------------------------------------------------------------------------
 # List filter helpers (shared by the live and /deleted admin list endpoints
 # so the two cannot drift apart)
-# ---------------------------------------------------------------------------
 
 
 def apply_family_list_filters(
@@ -371,19 +326,10 @@ def apply_family_list_filters(
     wish_expr: ColumnElement = FAMILY_WISH,
     person_count_expr: ColumnElement = FAMILY_PERSON_COUNT,
 ) -> Query:
-    """Apply the admin family list's search/status/count/cash-only filters to *query*.
-
-    Each provided filter is ANDed together; ``search`` ORs across family
-    name, contact, phone, the family wish, and the family's people (given
-    name and note as substrings, role as a whole value — same closed-
-    vocabulary rule as ``WISH_SEARCH_EXACT_FIELDS``, so "so" doesn't match
-    "son"); targeted params search single fields.
-
-    *wish_expr* and *person_count_expr* default to the active-only
-    expressions (live list). The /deleted list passes the INCL_DELETED
-    variants, because a family's cascade delete soft-deletes its wish and
-    people. The people-search term itself always matches active roster rows
-    only — a deleted family's cascade-soft-deleted people never match.
+    """Apply the admin family list's search/status/count/cash-only filters to
+    *query* (provided filters ANDed; ``search`` ORs across name, contact, phone,
+    wish, and people). *wish_expr* / *person_count_expr* default to the
+    active-only expressions; the /deleted list passes the INCL_DELETED variants.
     """
     if search is not None:
         pattern = f"%{escape_like(search)}%"
@@ -437,19 +383,10 @@ def apply_person_list_filters(
     min_age: int | None,
     max_age: int | None,
 ) -> Query:
-    """Apply the admin people list's search/age filters to *query*.
-
-    Each provided filter is ANDed together; ``search`` ORs across given
-    name, role, note, and wish descriptions — role matches as a whole
-    (case-insensitive) value, never a substring (closed vocabulary, same
-    rule as ``WISH_SEARCH_EXACT_FIELDS``; *search_role* likewise). The
-    caller outer-joins Wish when *search* or *search_wish* is set (and
-    deduplicates with ``distinct()`` in that case, since the join
-    duplicates person rows).
-
-    The join must not filter on ``Wish.deleted_at``: the /deleted list
-    relies on it matching cascade-soft-deleted wishes, and the live list has
-    always matched individually deleted wishes too.
+    """Apply the admin people list's search/age filters to *query* (role matches
+    as a whole value, never a substring). The caller outer-joins Wish when
+    search/wish-search is set and dedupes with ``distinct()``; the join must not
+    filter ``Wish.deleted_at`` (the /deleted list relies on it).
     """
     if search is not None:
         pattern = f"%{escape_like(search)}%"
@@ -496,25 +433,17 @@ FAMILY_SORT_FIELDS: dict[str, ColumnElement] = {
     "person_count": FAMILY_PERSON_COUNT,
 }
 
-# /deleted list variant: person_count reads the full roster, because the
-# cascade delete soft-deletes the family's people (FAMILY_PERSON_COUNT would
-# be 0 for every deleted family). Everything else sorts on family columns
-# the cascade doesn't touch.
+# /deleted variant: person_count reads the full roster (the cascade delete
+# soft-deletes the family's people).
 FAMILY_SORT_FIELDS_DELETED: dict[str, ColumnElement] = {
     **FAMILY_SORT_FIELDS,
     "person_count": FAMILY_PERSON_COUNT_INCL_DELETED,
 }
 
-# ---------------------------------------------------------------------------
 # Claim lifecycle (admin sponsorships)
-# ---------------------------------------------------------------------------
 
-# The sponsorship lifecycle, in ascending sort order. ``fulfilled_at`` is the
-# only boundary between active and fulfilled — an unpaid cash sponsorship is
-# active (committed and in motion, just not paid for yet); the payment window is
-# a refinement the admin list renders inside its Status cell, not a lifecycle
-# state of its own. ``deleted_at`` outranks both, so a sponsorship fulfilled and
-# then cancelled reads as cancelled.
+# Sponsorship lifecycle sort ranks: fulfilled_at is the only active/fulfilled
+# boundary (an unpaid cash sponsorship is still active); deleted_at outranks both.
 CLAIM_LIFECYCLE_ACTIVE = 0
 CLAIM_LIFECYCLE_FULFILLED = 1
 CLAIM_LIFECYCLE_CANCELLED = 2
@@ -612,9 +541,7 @@ WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "family_bio": _owner_family_column("bio"),
     "family_referrer_notes": _owner_family_column("referrer_notes"),
     "family_cash_only": _owner_family_column("cash_only"),
-    # Case rank: sponsored last in ascending order (matches the boolean's
-    # natural False < True direction; the coalesce is never NULL on active
-    # wishes).
+    # Sponsored sorts last ascending (matches the boolean's False < True).
     "family_sponsored": case((owner_family_sponsored(), 1), else_=0),
     "family_wish_approval_status": _owner_approval_status_rank(),
     "referrer_name": WISH_REFERRER.name,
@@ -623,12 +550,9 @@ WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "assigned_to_name": ASSIGNED_USER.display_name,
 }
 
-# Sort fields the purchaser wish list accepts — the columns the purchaser UI
-# can sort: no family-PII fields (family name/contact/phone/address,
-# referrer identity and notes) and no assigned-to (always self).
-# The owner-family fields reuse the admin wish list's coalesce expressions,
-# so the purchaser query must join the shared Family/DIRECT_FAMILY/WISH_REFERRER
-# aliases like the admin list does.
+# Purchaser-sortable fields — no family-PII fields, no assigned-to (always self).
+# Owner-family fields reuse the admin list's coalesce expressions, so the
+# purchaser query joins the same aliases.
 PURCHASER_WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "type": Wish.type,
     "description": Wish.description,
@@ -650,10 +574,7 @@ PURCHASER_WISH_SORT_FIELDS: dict[str, ColumnElement] = {
     "created_at": Wish.created_at,
 }
 
-# Owner-family columns exposed as wish list fields: item field name →
-# Family column attribute. Both family paths are covered by the coalesce in
-# _owner_family_column(); the global-search OR expands them to separate
-# terms instead (wish_global_search_terms).
+# Owner-family wish list fields: item field name → Family column attribute.
 WISH_FAMILY_SEARCH_ATTRS: dict[str, str] = {
     "family_name": "family_name",
     "family_contact_name": "contact_name",
@@ -682,16 +603,12 @@ WISH_SEARCH_FIELDS: dict[str, ColumnElement] = {
     "assigned_to_name": ASSIGNED_USER.display_name,
 }
 
-# Per-column search fields matched as whole (case-insensitive) values
-# instead of substrings: closed vocabularies where substring matching is
-# surprising ("1" would match ages 10 and 12, "so" would match "son").
+# Closed-vocabulary fields matched as whole values — substring matching would
+# surprise ("1" would match ages 10 and 12).
 WISH_SEARCH_EXACT_FIELDS: frozenset[str] = frozenset({"person_role", "person_age", "family_verification_status"})
 
 
-# Per-column date-range search: item field name → column expression. The
-# datetime columns' day boundaries follow the Pacific-day convention
-# (_pacific_day_start); the pure-date columns (purchased_at, received_at)
-# compare by calendar day directly.
+# Per-column date-range search: item field name → column expression.
 WISH_DATE_RANGE_FIELDS: dict[str, ColumnElement] = {
     "purchased_at": Wish.purchased_at,
     "received_at": Wish.received_at,

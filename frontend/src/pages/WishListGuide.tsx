@@ -1,14 +1,4 @@
-/**
- * Wish List Guide — static public page.
- *
- * The standalone guide that family invite emails link to (and that the
- * registration, dashboard, and people pages point at). It follows the order
- * families fill things in — the $100 family wish (fulfilled if funds are
- * available) first, then the per-member wishes with the $50 limit — carries
- * the founder's Operation Nice List tips, and publishes the full family-wish,
- * fun, and practical example lists (deduped: the three movie-ticket lines
- * are one entry; the portable charger genuinely appears in both lists).
- */
+/** Wish List Guide — static public page. */
 
 import { StaticPage } from "../components/StaticPage";
 

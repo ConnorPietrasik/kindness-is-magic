@@ -1,18 +1,4 @@
-/**
- * Sponsored visibility — sponsored families and their status.
- *
- *  - /families lists every fully-approved family for every visitor, tiered:
- *    available gift-eligible first, cash-only next, sponsored families last
- *    (marked with a green "(Sponsored)" indicator; a legend above the grid
- *    explains the markers). The donor's OWN sponsored family moves to the
- *    "Sponsored by me" section above the grid (deduped out of the grid).
- *  - The public wish list tells EVERY visitor the sponsorship status
- *    (no "Sponsor this family" CTA) so nobody is surprised by the 409.
- *  - The claiming donor sees their own status + claim-detail link on the wish list.
- *
- * Setup: referrer → fully-approved family A → donor claims A (gifts) via API.
- * All data is API-created and cleaned up in afterAll.
- */
+/** Sponsored visibility — sponsored families and their status. */
 import { test, expect } from "@playwright/test";
 import { request as playwrightRequest } from "@playwright/test";
 import {

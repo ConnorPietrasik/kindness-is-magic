@@ -1,17 +1,4 @@
-/**
- * ColumnToggle — the "Table settings" list-view control opening a popover with
- * column checkboxes, table width mode, and column-width reset.
- *
- * Uses the useColumnVisibility hook internally so the caller only needs to
- * pass the resource key (e.g. "adminFamilies"). Changes are staged locally
- * and applied via the "Apply" button so the table refetches only once.
- * Columns, order, table width and column widths are separate persisted
- * preferences; the popover's Reset restores all of them.
- *
- * The popover is right-anchored to its trigger (`right-0`), which only stays
- * on screen because the toolbar keeps that trigger flush right even when the
- * control cluster wraps — see the note in TableToolbar.
- */
+/** ColumnToggle — the "Table settings" list-view control opening a popover with column checkboxes, table width mode, and column-width reset. */
 
 import { useEffect, useRef, useState } from "react";
 import { useColumnOrder } from "../hooks/useColumnOrder";

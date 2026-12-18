@@ -1,29 +1,4 @@
-/**
- * Purchaser Wish Cards — printable sheet of every wish assigned to a purchaser.
- *
- *  - Both entry points open the page: the dashboard "Wish Cards" tile and the
- *    "Print all assigned" button on the Assigned Gifts page.
- *  - The sheet holds one card per assigned wish, grouped by family in the
- *    assigned-gifts list order — family-wish card first in each block, then
- *    people in id order with practical → fun → adult order — the same cards
- *    as the public sheet.
- *  - Cards are keyed by display IDs (no family PII); person cards carry role
- *    name + age + wish type (adult cards show no type label).
- *  - Print guarantees match the public sheet: 2×2 US Letter grid, unsplit
- *    cards, hidden chrome, @page margin 0 — and the print-layout options
- *    keep the same unsplit/margin guarantees: compact (3×3, 9 per page)
- *    and dense (3×4, 12 per page, tighter 0.1in print margins).
- *  - The include-purchase-info option adds a purchased-where + purchaser-note
- *    line to every card (off by default) — pre-filled where set, bare
- *    otherwise for handwriting while shopping.
- *
- * Self-contained: setup creates a referrer with two families (first: child
- * + adult, second: a single child) plus two fresh purchaser users (admin
- * API), assigns every wish of both families to the first purchaser, and
- * cleans everything up in afterAll. A second scenario repeats the setup
- * with 12 all-worst-case wishes to pin the per-page card counts under
- * maximum card content.
- */
+/** Purchaser Wish Cards — printable sheet of every wish assigned to a purchaser. */
 import { expect, test } from "@playwright/test";
 import { loginAs } from "../helpers/auth";
 import { cellUnder, countPdfPages, giftHeaders, resetColumnsViaTableSettings, triggerAfterPrintPopup } from "../helpers/assertions";

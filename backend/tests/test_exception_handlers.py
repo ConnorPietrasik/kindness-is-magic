@@ -14,9 +14,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import login_as
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _admin_login(client: TestClient) -> dict:
@@ -299,9 +297,7 @@ class TestRateLimitExceptionHandler:
         assert records[0].detail
 
 
-# ---------------------------------------------------------------------------
 # Helpers for running async handlers in sync tests
-# ---------------------------------------------------------------------------
 
 
 def _run_async(coro):

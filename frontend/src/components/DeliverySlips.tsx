@@ -1,22 +1,4 @@
-/**
- * DeliverySlipsView — shared print-optimized delivery slip rendering.
- *
- * Used by both AdminDeliverySlips (all verified families, optional
- * family_ids filter + scope) and DeliverySlips (families assigned to the
- * delivery person). Unlike packing slips, delivery slips deliberately
- * carry family PII — the driver needs it to identify the household and
- * call if lost. Renders the error/empty states, the slip cards, and the
- * print styles (portrait, B&W, hide chrome, keep each slip unsplit).
- *
- * Slips flow in a 1–3 column grid. A transient hidden probe measures the
- * widest card (longest line, unwrapped) and `chooseSlipColumns` picks the
- * most columns that fit the printable page width, so long content gets
- * fewer, wider columns instead of wrapping or colliding.
- *
- * Slips arrive grouped by referrer (families with no referrer first), then
- * family id — the endpoint owns that order, so a selection printed from the
- * families list is regrouped too.
- */
+/** DeliverySlipsView — shared print-optimized delivery slip rendering. */
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { chooseSlipColumns, formatApiError } from "../lib/utils";

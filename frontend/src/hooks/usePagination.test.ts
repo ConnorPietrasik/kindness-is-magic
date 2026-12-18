@@ -3,9 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPaginationInfo, usePageClamp, usePagination } from "./usePagination";
 import { listViewKey } from "./usePersistentState";
 
-// ---------------------------------------------------------------------------
 // Tests — usePagination
-// ---------------------------------------------------------------------------
 
 describe("usePagination", () => {
   /* ── Initial state ──────────────────────────────────────── */
@@ -280,9 +278,7 @@ describe("usePagination", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Tests — usePageClamp
-// ---------------------------------------------------------------------------
 
 describe("usePageClamp", () => {
   it("clamps a stale page to the last valid page", () => {
@@ -327,9 +323,7 @@ describe("usePageClamp", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Tests — getPaginationInfo (pure function)
-// ---------------------------------------------------------------------------
 
 describe("getPaginationInfo", () => {
   it("computes totalPages correctly", () => {

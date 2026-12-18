@@ -1,21 +1,4 @@
-/**
- * Admin Assigned Wish Cards — the admin's own printable sheet (their "My
- * Assigned Gifts"), the same cards as the purchaser's sheet.
- *
- *  - Both entry points open the page: the dashboard "My Wish Cards" tile and
- *    the "Print all assigned" button on the My Assigned Gifts page.
- *  - The sheet holds one card per assigned wish, grouped by family —
- *    family-wish card first in each block, then people — the same cards as
- *    the purchaser's sheet.
- *  - "Hide wish details" prints the cards' identifying header only (ID, name,
- *    role, age) with no wish type word, no wish text and no size/color, for the
- *    final print that tags a wrapped gift without giving the wish away.
- *
- * Self-contained: setup creates a referrer with one family (family wish +
- * child with practical + fun) plus two fresh admin users (admin API),
- * assigns every wish of the family to the first admin, and cleans
- * everything up in afterAll. The seeded admin is never touched.
- */
+/** Admin Assigned Wish Cards — the admin's own printable sheet (their "My Assigned Gifts"), the same cards as the purchaser's sheet. */
 import { expect, test } from "@playwright/test";
 import { loginAs } from "../helpers/auth";
 import { cellUnder, giftHeaders, resetColumnsViaTableSettings, triggerAfterPrintPopup } from "../helpers/assertions";

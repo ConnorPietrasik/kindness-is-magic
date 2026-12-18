@@ -1,27 +1,4 @@
-/**
- * Column drag-to-reorder e2e coverage for the admin list/detail tables and
- * the donor claim tables.
- *
- * Verifies the full user loop: drag a header onto another column, confirm the
- * visible order changes, confirm it survives a reload (localStorage), and
- * confirm "Reset order" (via the Table settings reset) restores the registry
- * default. The referrer-families and family-people tables keep their own
- * per-page order, separate from the main list pages' (an admin may use the
- * two tables for different purposes); those tests confirm the independence in
- * both directions, plus persistence and reset on the scoped table.
- *
- * Every admin test first restores default column preferences via the Table
- * settings reset (see resetColumnsViaTableSettings) so its default-header
- * assertions hold no matter what localStorage the storageState file carries.
- *
- * Data:
- * - Admin families / emails tests: no family data needed — the header row
- *   renders regardless of rows. The emails test creates a referrer + user and
- *   approves it (approval sends a logged email) so the table has a row.
- * - Referrer-families / family-people / donor tests: isolated family
- *   scenarios (same pattern as donor-self-service.spec.ts), cleaned up in
- *   afterAll.
- */
+/** Column drag-to-reorder e2e coverage for the admin list/detail tables and the donor claim tables. */
 import { expect, test } from "@playwright/test";
 import { resetColumnsViaTableSettings } from "../helpers/assertions";
 import {

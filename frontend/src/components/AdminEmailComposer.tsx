@@ -1,39 +1,8 @@
 /**
  * AdminEmailComposer — right-docked, non-modal drawer for sending a freeform
- * ("custom") email to any recipient, with a live preview in the branded email
- * style.
- *
- * The drawer is intentionally non-modal on desktop: no backdrop, and the page
- * behind stays visible and interactive, so the admin can compose next to the
- * reference material (e.g. the family's wishes). The left edge is drag-to-
- * resize (double-click resets, arrow keys when focused); the chosen width is
- * remembered, and once the panel is at least TWO_COLUMN_MIN_WIDTH the form and
- * preview sit side by side — below that they stack. Dragging the edge past the
- * minimum (beyond a small grace, with a "Release to park" hint) — or the
- * header's park button — collapses the panel into a slim rail; pulling the
- * edge back, double-clicking, or an arrow key restores the previous width.
- * The form's state is kept while parked, so a draft is never lost. Below the
- * `lg` breakpoint the drawer is a full-width sheet with a light tap-to-close
- * backdrop.
- *
- * When the entry point passes `recipientOptions` (the people it knows about,
- * e.g. the family contact and the referrer), the recipient is a select over
- * them plus an "Other…" option that reveals a free-text field — the common
- * case is a click, not a typed email, which guards against typos to known
- * people. Entry points without options (e.g. the Emails page's "+ Compose")
- * get the plain editable field: anyone, anywhere. Entry points that draft
- * a personalized message (e.g. the thank-you page) pass
- * `prefilledSubject` / `prefilledMessage`, which land in the form on open
- * (the admin still edits before sending); `onSent` fires with the
- * recipient address after a successful send only, so the entry point can
- * react (e.g. mark the donor thanked). An optional Cc / Bcc section adds
- * envelope addresses — the server's unsubscribe gate covers To + Cc + Bcc,
- * and a blocked send's toast names the matching address(es). Sends via
- * POST /api/admin/emails/send, which reuses the shared send path:
- * the unsubscribe gate applies, and one SentEmail row (kind
- * custom_message) is recorded per attempt — including the subject, body,
- * and envelope — so the sent-email log is invalidated on every completed
- * attempt.
+ * email with a live preview. Drag-resizable edge with a parked-rail state
+ * (form state survives parking); two-column side-by-side above
+ * TWO_COLUMN_MIN_WIDTH, full-width sheet below `lg`.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

@@ -1,12 +1,4 @@
-/**
- * Admin custom emails — an admin sends a freeform ("custom") email from a
- * family's detail page and verifies the attempt in the sent-email log.
- *
- * Self-contained: creates its own referrer, family, and family contact user
- * via API in setup (the contact user supplies the "Send email" recipient
- * prefill) and deletes all of them in afterAll. The SentEmail log row is a
- * natural by-product of the flow and stays (the log is append-only).
- */
+/** Admin custom emails — an admin sends a freeform ("custom") email from a family's detail page and verifies the attempt in the sent-email log. */
 import { test, expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import {

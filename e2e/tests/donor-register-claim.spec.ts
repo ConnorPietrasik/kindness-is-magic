@@ -1,20 +1,4 @@
-/**
- * Guest claim from the public wish list → direct claim.
- *
- * Covers the "remember which family a guest clicked for signup" flow in
- * both claim-dialog entry paths: the family ID is stored client-side when
- * the guest clicks a dialog button and consumed on successful auth.
- *
- * 1. Existing donor: "Claim this family" → "Sign in" → login form → lands
- *    back on that family's wish list with the claim modal open.
- * 2. Guest: "Claim this family" → "Register" → donor self-registration →
- *    lands back with the claim modal open. Completing the claim takes them
- *    to the claim detail page.
- *
- * describe.serial: both tests share module state and the same isolated
- * family. The sign-in test runs first and cancels its modal, leaving the
- * family unclaimed for the registration test.
- */
+/** Guest claim from the public wish list → direct claim. */
 import { test, expect, request } from "@playwright/test";
 import {
   approveWishChain,

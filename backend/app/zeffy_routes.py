@@ -36,28 +36,18 @@ async def zeffy_webhook(
 ):
     """Zeffy payment webhook.
 
-    Verifies the signature on the **raw** body (HMAC-SHA256 of ``{t}.
-    {rawBody}`` under the ``whsec_`` secret, constant-time compare, 5-minute
-    replay window). 2xx acks every processed delivery — Zeffy retries
-    non-2xx up to 5 times, and a duplicate delivery is handled by the apply
-    path's idempotency (already-applied payment → no-op, no re-email).
+    Verifies the signature on the **raw** body (HMAC-SHA256 of ``{t}.{rawBody}``
+    under the ``whsec_`` secret, constant-time compare, 5-minute replay window).
+    2xx acks every processed delivery; duplicates are handled by the apply
+    path's idempotency.
 
-    Every verified payment on the dedicated campaign is mirrored to the
-    local ``zeffy_payments`` table *before* the business checks (committed
-    here, so the "ignored" returns below persist the row): the payments
-    that fail those checks are exactly what the admin unmatched-payments
-    banner is for. A payment on the separate general-donation campaign
-    (``ZEFFY_GENERAL_CAMPAIGN_ID``, when configured) is mirrored the same
-    way and then acked without any business checks — a general donation is
-    never a cart payment; it feeds the admin thank-you list, not the
-    reconciliation banner.
-
-    Business-level ignores (other event type, other campaign/status, unknown
-    donor, empty cart, non-exact amount) log + 200: the donor-initiated
-    payment flow and the admin unmatched list are the backstops.
-
-    503 when the webhook secret is unset; 400 on signature failure (a 500
-    would have Zeffy retrying a broken signature forever).
+    Every verified payment on a mirrored campaign is committed to
+    ``zeffy_payments`` *before* the business checks — the payments that fail
+    them are exactly what the admin unmatched-payments banner is for.
+    General-campaign payments are mirrored, then acked without business checks
+    (they feed the thank-you list). Business-level ignores log + 200; 503 when
+    the webhook secret is unset; 400 on signature failure (a 500 would have
+    Zeffy retrying forever).
     """
     if not zeffy.ZEFFY_WEBHOOK_SECRET:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Zeffy webhook is not configured")

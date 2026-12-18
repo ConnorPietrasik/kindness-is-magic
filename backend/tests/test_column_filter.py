@@ -17,9 +17,7 @@ def _admin_login(client: TestClient) -> dict:
     return login_as(client, "admin@test.com", "AdminPass123!")
 
 
-# ---------------------------------------------------------------------------
 # Unit tests — ColumnRequest
-# ---------------------------------------------------------------------------
 
 
 class TestColumnRequest:
@@ -61,9 +59,7 @@ class TestColumnRequest:
         assert req.needs("bio", "address") is False
 
 
-# ---------------------------------------------------------------------------
 # Unit tests — escape_like
-# ---------------------------------------------------------------------------
 
 
 class TestEscapeLike:
@@ -88,9 +84,7 @@ class TestEscapeLike:
         assert escape_like("backpack") == "backpack"
 
 
-# ---------------------------------------------------------------------------
 # Unit tests — apply_column_filter
-# ---------------------------------------------------------------------------
 
 
 class TestApplyColumnFilter:
@@ -184,9 +178,7 @@ class TestApplyColumnFilter:
         assert result == [{"id": 1, "name": "A"}]
 
 
-# ---------------------------------------------------------------------------
 # Integration tests — admin endpoints with ?columns=...
-# ---------------------------------------------------------------------------
 
 
 class TestAdminFamiliesColumns:

@@ -1,29 +1,4 @@
-/**
- * Deadlines — deadline banners: referrer_review on the referrer pages,
- * gift_dropoff on the public families page.
- *
- * Each test creates its own deadline row due TODAY via the admin API and
- * hard-deletes only its own record afterwards.
- *
- * The banner shows the *nearest future* dated row per type — a row due today
-* beats every later-dated row, so it wins even when the stack carries other
- * rows of the same type from manual testing (which we must not delete). The
- * tests therefore assert the rendered due date (deterministic with a
- * pinned locale/timezone), not the row's label.
- *
- * The banner is the *display* channel only. Enforcement (the gift-claim
- * gate, batch escalation) is covered by backend tests — an enforced row
- * here would race other tests' claims and queues, so it stays out of e2e.
- *
- * Rows are global config, not per-test data: while a test's row is live
- * (until afterAll) it is visible to every role — anonymous included — on
- * every page that renders that type's banner (referrer_review: the referrer
- * pages; gift_dropoff: /families, the wish list, the claim modal, donor
- * claims). Keep rows display-only and suffixed, and keep other specs'
- * assertions on those pages scoped (no whole-page text). A new row added
- * here must use a distinct type or a strictly later due date — two rows of
- * one type due today tie in the nearest-future selection.
- */
+/** Deadlines — deadline banners: referrer_review on the referrer pages, gift_dropoff on the public families page. */
 import { expect, test, request } from "@playwright/test";
 import { getBaseUrl } from "../helpers/env";
 import { createDeadlineViaApi, deleteDeadlineViaApi, loginViaApi } from "../helpers/api";

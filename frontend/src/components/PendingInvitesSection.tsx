@@ -1,16 +1,4 @@
-/**
- * PendingInvitesSection — collapsible list of unredeemed referrer invite codes.
- *
- * Shows which codes we are still "waiting on" (including lapsed ones, flagged
- * as expired so an admin knows to re-arm them from the Invite Codes page).
- * Read-only — extension, revocation and full management live on the Invite
- * Codes page.
- *
- * Collapsed by default; follows the InternalNotesSection collapse pattern
- * (button header, rotating chevron, local expanded state). A fetch failure
- * is flagged in the header ("Failed to load") so it's visible while collapsed,
- * with the detail repeated in the expanded body.
- */
+/** PendingInvitesSection — collapsible list of unredeemed referrer invite codes. */
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";

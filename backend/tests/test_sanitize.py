@@ -24,9 +24,7 @@ from app.schemas import (
 from app.models import PersonRole, UserRole, WishType
 from app.user_validation import sanitize_plain_text
 
-# ---------------------------------------------------------------------------
 # Unit tests for sanitize_plain_text
-# ---------------------------------------------------------------------------
 
 
 class TestSanitizePlainText:
@@ -71,9 +69,7 @@ class TestSanitizePlainText:
             sanitize_plain_text('<iframe src="evil.com"></iframe>')
 
 
-# ---------------------------------------------------------------------------
 # Integration tests — Pydantic schema validators reject HTML
-# ---------------------------------------------------------------------------
 
 HTML_PAYLOAD = '<script>alert("xss")</script>'
 
@@ -245,9 +241,7 @@ class TestPersonSchemasRejectHtml:
             )
 
 
-# ---------------------------------------------------------------------------
 # Positive tests — valid plain text passes through cleanly
-# ---------------------------------------------------------------------------
 
 
 class TestValidInputPasses:
@@ -337,9 +331,7 @@ class TestAdminUserSchemasRejectHtml:
         assert u.display_name is None
 
 
-# ---------------------------------------------------------------------------
 # Phone number validation — minimum 10 digits
-# ---------------------------------------------------------------------------
 
 
 class TestPhoneNumberValidation:

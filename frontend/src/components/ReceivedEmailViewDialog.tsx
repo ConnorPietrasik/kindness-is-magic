@@ -1,17 +1,4 @@
-/**
- * ReceivedEmailViewDialog — the received-email inbox drill-in.
- *
- * Shows one mirrored email: sender, subject, date, and the plain-text body.
- * Offers a reply action (opens the reply dialog stacked on top) and an unread
- * toggle mirroring the Zeffy Seen/Unseen pattern.
- *
- * The read/unread state lives on the detail fetch (the list row may be
- * stale — opening an unread row from the list fires the mark-read
- * mutation, whose invalidation refreshes this query). The fetches live in
- * the body component, mounted only while a row is open (the ClaimModal
- * pattern). Escape goes through useDialogEscape's shared stack, so the
- * reply dialog opened on top of this one closes first.
- */
+/** ReceivedEmailViewDialog — the received-email inbox drill-in. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";

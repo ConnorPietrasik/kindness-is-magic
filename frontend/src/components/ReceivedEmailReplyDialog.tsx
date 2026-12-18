@@ -1,22 +1,4 @@
-/**
- * ReceivedEmailReplyDialog — reply to one received email.
- *
- * A small modal stacked on the inbox view dialog: subject (prefilled with
- * what the server will send — "Re: <original>", or "Re: (no subject)" when
- * the original arrived without a Subject, capped to the 200-char schema
- * limit), a plain-text message, and a live preview of the branded
- * send — the same plain-text-to-escaped-HTML convention every admin send
- * follows (the preview shares the server's rendering rule, picture markers
- * included, and the configured From line; the unsubscribe footer is omitted
- * because replies go to external senders with include_unsubscribe_link=False).
- * The recipient is fixed to the original sender (the server replies to the mirrored address
- * and threads via In-Reply-To/References); there is no cc/bcc — a reply is a
- * reply.
- *
- * On success the composer closes (the view dialog stays open, refreshed:
- * list, detail, banner, and sent-log queries all invalidate, so the "Replied"
- * state shows immediately).
- */
+/** ReceivedEmailReplyDialog — reply to one received email. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useState } from "react";

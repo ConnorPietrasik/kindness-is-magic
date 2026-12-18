@@ -20,19 +20,13 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-# ---------------------------------------------------------------------------
 # Ensure the app package is importable from the test directory
-# ---------------------------------------------------------------------------
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-# ---------------------------------------------------------------------------
 # Suppress email sending in tests (set before any app imports)
-# ---------------------------------------------------------------------------
 os.environ.setdefault("SUPPRESS_SEND", "1")
 
-# ---------------------------------------------------------------------------
 # Postgres test engine (connects to the test_db docker service)
-# ---------------------------------------------------------------------------
 TEST_DATABASE_URL = os.environ.get(
     "DATABASE_URL",
     "postgresql+psycopg://KindDB:testpassword@test_db:5432/kindness_is_magic_test",
@@ -213,9 +207,7 @@ def db(_setup_test_schema: None) -> Generator[Session, Any, None]:
     connection.close()
 
 
-# ---------------------------------------------------------------------------
 # Override get_db so every route hit during tests uses the test DB
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -254,9 +246,7 @@ def test_client(db: Session) -> Generator[Any, Any, None]:
     database.SessionLocal = _original_db_session_local  # type: ignore[assignment]
 
 
-# ---------------------------------------------------------------------------
 # Helper: family factory (family + family wish in one call)
-# ---------------------------------------------------------------------------
 
 
 def make_family(db: Session, family_wish: str, **kwargs):
@@ -306,9 +296,7 @@ def mark_wish_purchased(db: Session, person_id: int, assigned_to_id: int | None 
     return wish
 
 
-# ---------------------------------------------------------------------------
 # Helper: create seed data for auth testing
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -404,9 +392,7 @@ def family_user(db: Session, family_record):
     return user
 
 
-# ---------------------------------------------------------------------------
 # Helper: log in as a user and return the response JSON
-# ---------------------------------------------------------------------------
 
 
 def login_as(client: Any, email: str, password: str) -> dict:
@@ -414,9 +400,7 @@ def login_as(client: Any, email: str, password: str) -> dict:
     return client.post("/api/auth/login", json={"email": email, "password": password}).json()
 
 
-# ---------------------------------------------------------------------------
 # Phase 1 fixtures — Referrer + Family + Person trees for admin CRUD tests
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -480,9 +464,7 @@ def family_with_people(db: Session, family_record):
     return {"family": family_record, "people": [p1, p2]}
 
 
-# ---------------------------------------------------------------------------
 # Phase 3 fixtures — Self-service trees for referrer/family ownership tests
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()

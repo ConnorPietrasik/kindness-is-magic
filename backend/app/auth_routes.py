@@ -77,28 +77,18 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 def _issue_session(response: Response, user: User, db: Session) -> None:
     """Mint an access + refresh token pair and set the HttpOnly auth cookies.
 
-    Used by every endpoint that logs a user in (login, refresh rotation,
-    and the self-registration flows).
-
     The refresh-token row is only flushed — the caller MUST ``db.commit()``
-    afterwards, or the row is rolled back at the end of the request and
-    /refresh answers 401 "Your session has ended. Please log in again."
-    (the cookie exists but the server has no record of the token).
+    afterwards, or the row rolls back and /refresh answers 401.
     """
-    # The access log middleware correlates log lines with the acting user via
-    # ``sub`` (see log_request_middleware in main.py). No email in the token
-    # — PII minimization; the user_id is enough to look it up if needed.
+    # No email in the token (PII minimization): the actor is the user_id.
     access_token = create_access_token(data={"sub": str(user.id), "role": user.role})
     refresh_token = create_refresh_token(data={"sub": str(user.id)}, db=db)
     set_auth_cookies(response, access_token, refresh_token)
 
 
 def _assert_referrer_login_allowed(user: User, db: Session) -> None:
-    """Raise 401 if the user is a referrer whose referrer record was rejected.
-
-    Enforced on both login and token refresh so rejected referrers are
-    locked out even with existing sessions.
-    """
+    """Raise 401 if the user is a referrer whose referrer record was rejected
+    (enforced on both login and refresh, so existing sessions lock out too)."""
     if user.role != UserRole.referrer or user.referrer_id is None:
         return
     ref = db.get(Referrer, user.referrer_id)
@@ -122,18 +112,11 @@ def _get_inviter_name(user: User, db: Session) -> str | None:
     return None
 
 
-# ---------------------------------------------------------------------------
-# Unsubscribe (public, no auth)
-#
-# Two-step: GET renders a confirmation page, and the page's form POSTs to
-# /unsubscribe/confirm, which performs the actual unsubscribe. A bare GET —
-# mail-client link prefetchers, corporate URL scanners, forwarded-email
-# preview bots — never writes the preference.
-#
-# CC/BCC emails can't carry a per-recipient token link (one shared message,
-# one footer), so their footer points at /unsubscribe/enter instead:
-# the recipient types their own address, which is the confirmation step.
-# ---------------------------------------------------------------------------
+# Unsubscribe (public): GET renders a confirmation page, POST
+# /unsubscribe/confirm writes the preference — a bare GET (link prefetchers,
+# URL scanners) never writes. CC/BCC emails can't carry per-recipient tokens,
+# so their footer points at /unsubscribe/enter (typing the address is the
+# confirmation step).
 
 
 def _decode_unsubscribe_token(token: str) -> str:
@@ -226,15 +209,9 @@ def _unsubscribe_enter_email_page() -> str:
 @router.get("/unsubscribe")
 @limiter.limit("5/minute")
 def unsubscribe(request: Request, token: str):
-    """Render the unsubscribe confirmation page (public, no auth, rate-limited 5/minute).
-
-    A valid token shows a page with the email address and a confirm button.
-    The page's form is the only thing that POSTs to /unsubscribe/confirm —
-    this endpoint itself never writes the preference.
-    """
+    """Render the unsubscribe confirmation page (public, rate-limited 5/minute)."""
     email = _decode_unsubscribe_token(token)
-    # no-store: the page shows the recipient's address and carries their
-    # live credential — it must never sit in a browser or proxy cache.
+    # no-store: the page shows the recipient's address and carries their live credential.
     return HTMLResponse(_unsubscribe_confirm_page(email, token), headers={"Cache-Control": "no-store"})
 
 
@@ -245,15 +222,10 @@ def unsubscribe_confirm(
     token: str,
     db: Session = Depends(get_db),
 ):
-    """Perform the unsubscribe after the user confirms on the GET page.
-
-    The confirmation form POSTs here carrying the same token in the query
-    string; it is re-validated before the EmailPreference row is upserted.
-    """
+    """Perform the unsubscribe after the user confirms on the GET page."""
     email = _decode_unsubscribe_token(token)
     now = datetime.now(timezone.utc)
 
-    # Upsert: insert or update unsubscribed_at
     existing = db.query(EmailPreference).filter(EmailPreference.email == email).first()
     if existing:
         existing.unsubscribed_at = now
@@ -304,7 +276,6 @@ async def unsubscribe_enter_email_confirm(
 
     now = datetime.now(timezone.utc)
 
-    # Upsert: insert or update unsubscribed_at (same as the token confirm)
     existing = db.query(EmailPreference).filter(EmailPreference.email == normalized).first()
     if existing:
         existing.unsubscribed_at = now
@@ -313,13 +284,10 @@ async def unsubscribe_enter_email_confirm(
     db.commit()
 
     logger.info("Email unsubscribed: %s", normalized)
-    # no-store: the page shows the recipient's address (see above).
     return HTMLResponse(_unsubscribe_done_page(normalized), headers={"Cache-Control": "no-store"})
 
 
-# ---------------------------------------------------------------------------
 # Login
-# ---------------------------------------------------------------------------
 
 
 @router.post("/login")
@@ -327,10 +295,8 @@ async def unsubscribe_enter_email_confirm(
 def login(request: Request, data: UserLogin, response: Response, db: Session = Depends(get_db)):
     """Authenticate and set HttpOnly cookies."""
     user = db.query(User).filter(User.email == data.email).first()
-    # Always run bcrypt — for unknown emails against a throwaway hash — so the
-    # response time can't reveal whether the account exists. The outcome is
-    # discarded for unknown emails: ``user is None`` alone fails the check,
-    # even if the password happened to match the throwaway hash.
+    # Always run bcrypt (throwaway hash for unknown emails) so response time
+    # can't reveal whether the account exists.
     matched = verify_password(data.password, user.hashed_password if user is not None else DUMMY_PASSWORD_HASH)
     if user is None or not matched:
         raise HTTPException(
@@ -357,9 +323,7 @@ def login(request: Request, data: UserLogin, response: Response, db: Session = D
     }
 
 
-# ---------------------------------------------------------------------------
 # Logout
-# ---------------------------------------------------------------------------
 
 
 @router.post("/logout")
@@ -369,14 +333,10 @@ def logout(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    """Clear auth cookies and delete the server-side refresh tokens.
-
-    Drops the presented token plus this user's rotated (grace-window) rows,
-    so a pre-rotation token cannot refresh its way back in after logout.
-    """
-    # Delete the presented token and all rotated rows so nothing can be replayed.
-    # (``token == None`` renders as ``IS NULL`` and never matches — the token
-    # column is not nullable — so a missing cookie still clears rotated rows.)
+    """Clear auth cookies and delete the server-side refresh tokens."""
+    # Drop the presented token and all rotated rows. (``token == None``
+    # renders as IS NULL and never matches — a missing cookie still clears
+    # rotated rows; the column is not nullable.)
     db.query(RefreshToken).filter(
         RefreshToken.user_id == _user.id,
         (RefreshToken.token == refresh_token_cookie) | RefreshToken.rotated_at.isnot(None),
@@ -388,9 +348,7 @@ def logout(
     return {"message": "Logged out"}
 
 
-# ---------------------------------------------------------------------------
 # Token refresh
-# ---------------------------------------------------------------------------
 
 
 @router.post("/refresh")
@@ -401,13 +359,11 @@ def refresh(
     refresh_token_cookie: str | None = Cookie(None, alias="refresh_token"),
     db: Session = Depends(get_db),
 ):
-    """Rotate refresh token and issue a new access token.
+    """Rotate the refresh token and issue a new access token.
 
-    The old refresh token must exist in the DB (logout and password change
-    delete it outright). Rotation stamps the row with ``rotated_at`` rather
-    than deleting it, so a concurrent client that still holds the
-    pre-rotation token (cookie jars are shared across tabs) is accepted
-    within REFRESH_ROTATION_GRACE_SECONDS of the rotation.
+    The old token must exist in the DB. Rotation stamps ``rotated_at``
+    instead of deleting, so a concurrent client holding the pre-rotation
+    token is accepted within REFRESH_ROTATION_GRACE_SECONDS.
     """
     if not refresh_token_cookie:
         raise HTTPException(status_code=401, detail="Your session has expired. Please log in again.")
@@ -424,9 +380,6 @@ def refresh(
     # Rejected referrers cannot refresh tokens
     _assert_referrer_login_allowed(user, db)
 
-    # Validate the token exists on the server. Rotation stamps rotated_at
-    # instead of deleting the row so a concurrent client presenting the
-    # same (pre-rotation) token within the grace window still succeeds.
     stored = (
         db.query(RefreshToken)
         .filter(
@@ -444,14 +397,11 @@ def refresh(
     elif now - stored.rotated_at > timedelta(seconds=REFRESH_ROTATION_GRACE_SECONDS):
         # A replay well after rotation — treat as a stolen token.
         raise HTTPException(status_code=401, detail="Your session has ended. Please log in again.")
-    # Within the grace window: a concurrent client replaying the token.
-    # Tolerate it, but do NOT slide rotated_at — otherwise a captured token
-    # could be replayed forever, minting new tokens indefinitely.
+    # Within the grace window: tolerate it, but do NOT slide rotated_at —
+    # otherwise a captured token could be replayed forever.
 
     # Housekeeping: drop this user's rotated rows past the grace window and
-    # any rows whose tokens have already expired (e.g. a session that logged
-    # in and never refreshed or logged out — the JWT's own ``exp`` already
-    # makes such tokens unusable; the row just kept the string around).
+    # expired rows.
     db.query(RefreshToken).filter(
         RefreshToken.user_id == user.id,
         (
@@ -460,7 +410,6 @@ def refresh(
         ),
     ).delete(synchronize_session=False)
 
-    # Issue new tokens and set cookies
     _issue_session(response, user, db)
 
     db.commit()
@@ -468,9 +417,7 @@ def refresh(
     return {"message": "Token refreshed", "user": UserResponse.model_validate(user)}
 
 
-# ---------------------------------------------------------------------------
 # Me (current user profile)
-# ---------------------------------------------------------------------------
 
 
 @router.get("/me", response_model=UserResponse)
@@ -495,9 +442,7 @@ def update_profile(
     return user
 
 
-# ---------------------------------------------------------------------------
 # Change own password
-# ---------------------------------------------------------------------------
 
 
 @router.put("/me/password")
@@ -529,9 +474,7 @@ def change_password(
     return {"message": "Password changed"}
 
 
-# ---------------------------------------------------------------------------
 # Forgot password (development: logs the token)
-# ---------------------------------------------------------------------------
 
 
 @router.post("/forgot-password")
@@ -542,15 +485,12 @@ async def forgot_password(request: Request, data: ForgotPassword, db: Session = 
     # the same generic 200, no reset email — enumeration stays safe.
     user = db.query(User).filter(User.email == data.email, User.deleted_at.is_(None)).first()
 
-    # Always return 200 to avoid email enumeration
     if not user:
         return {"message": "If the email exists, a reset link has been sent"}
 
-    # Generate token
     raw_token = secrets.token_urlsafe(32)
 
-    # Invalidate all existing reset tokens for this user (outstanding or
-    # expired — consumed rows are deleted on use, so none should remain)
+    # Invalidate all existing reset tokens for this user
     db.query(PasswordResetToken).filter(
         PasswordResetToken.user_id == user.id,
     ).delete(synchronize_session="fetch")
@@ -563,7 +503,6 @@ async def forgot_password(request: Request, data: ForgotPassword, db: Session = 
     db.add(reset)
     db.commit()
 
-    # Send password reset email (exempt from unsubscribe block)
     base = APP_BASE_URL
     reset_link = f"{base}/reset-password/{raw_token}"
     html_body = build_password_reset_email(reset_link)
@@ -585,9 +524,7 @@ async def forgot_password(request: Request, data: ForgotPassword, db: Session = 
     return {"message": "If the email exists, a reset link has been sent"}
 
 
-# ---------------------------------------------------------------------------
 # Reset password
-# ---------------------------------------------------------------------------
 
 
 @router.post("/reset-password")
@@ -618,9 +555,7 @@ def reset_password(request: Request, data: ResetPassword, db: Session = Depends(
         raise HTTPException(status_code=403, detail="Account is disabled")
 
     user.hashed_password = get_password_hash(data.new_password)
-    # Delete the consumed row outright — the token is one-shot and there is
-    # no audit value in keeping the raw string around (the log line below
-    # records the reset).
+    # Hard-delete the consumed row — no audit value in keeping the raw token.
     db.delete(reset)
 
     # Invalidate all refresh tokens (force re-login on all devices)
@@ -634,9 +569,7 @@ def reset_password(request: Request, data: ResetPassword, db: Session = Depends(
     return {"message": "Password has been reset"}
 
 
-# ---------------------------------------------------------------------------
 # Invite referrer (admin-only)
-# ---------------------------------------------------------------------------
 
 
 @router.post(
@@ -701,9 +634,7 @@ async def invite_referrer(
     }
 
 
-# ---------------------------------------------------------------------------
 # Register referrer (public, via invite code)
-# ---------------------------------------------------------------------------
 
 
 @router.post(
@@ -795,9 +726,7 @@ def register_referrer(
     )
 
 
-# ---------------------------------------------------------------------------
 # Register family (public, via family invite code)
-# ---------------------------------------------------------------------------
 
 
 @router.post(
@@ -813,16 +742,13 @@ async def register_family(
     db: Session = Depends(get_db),
 ):
     """Public self-registration: family registers via a referrer's family invite code."""
-    # 1. Look up referrer by family_invite_code.
-    # The lookup intentionally includes soft-deleted referrers so we can tell
-    # "code belongs to an inactive referrer" apart from "code is bogus" and
-    # show the family an actionable error.
+    # 1. Look up referrer by family_invite_code — intentionally including
+    # soft-deleted referrers so "inactive referrer" errors apart from "bogus code".
     referrer = db.query(Referrer).filter(Referrer.family_invite_code == data.code).first()
     if not referrer:
         raise HTTPException(status_code=400, detail="Invalid invite code")
-    # A deleted referrer can never confirm the family, and a rejected
-    # referrer is locked out of the app — a family registered against either
-    # would sit in a verification queue nobody can reach.
+    # A deleted or rejected referrer can never confirm the family, so reject
+    # registrations against either.
     if referrer.deleted_at is not None or referrer.approval_status == ReferrerApprovalStatus.rejected:
         raise HTTPException(
             status_code=400,
@@ -845,7 +771,6 @@ async def register_family(
         verification_status=FamilyVerificationStatus.pending,
     )
     db.add(family)
-    # Family wish is a wish row, created in the same transaction
     attach_family_wish(db, family, data.family_wish)
     db.flush()  # Get family.id
 
@@ -882,10 +807,9 @@ async def register_family(
             user_id=user.id,
         )
 
-    # 6. Build response
-    person_count = 0  # No persons yet
-    # Pending families use "PENDING" display_id (they don't have a stable
-    # position yet — the referrer's view only shows verified families).
+    person_count = 0
+    # Pending families use "PENDING" display_id — no stable position until
+    # the referrer's view shows them (verified families only).
     return FamilySelfRegisterResponse(
         user=UserResponse.model_validate(user),
         family=FamilySummary(
@@ -905,9 +829,7 @@ async def register_family(
     )
 
 
-# ---------------------------------------------------------------------------
 # Register donor (public, open — no invite code required)
-# ---------------------------------------------------------------------------
 
 
 @router.post(

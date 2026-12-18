@@ -1,10 +1,4 @@
-/**
- * Minimal HS256 JWT signing via Web Crypto (no external JWT dependency).
- *
- * Used to forge a valid-but-EXPIRED access token, simulating the browser
- * state after the 30-minute access-token window has elapsed while the
- * refresh token is still valid.
- */
+/** Minimal HS256 JWT signing via Web Crypto (no external JWT dependency). */
 import { webcrypto } from "node:crypto";
 
 function base64urlEncode(data: string | Uint8Array): string {

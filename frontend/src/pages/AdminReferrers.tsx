@@ -1,10 +1,4 @@
-/**
- * Admin — Manage Referrers
- *
- * List, create, edit, delete referrers.
- * Uses useCrudManager for data fetching and mutations.
- * Separate "Deleted" tab calls the /deleted endpoint.
- */
+/** Admin — Manage Referrers */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import React, { Fragment, useMemo, useState } from "react";

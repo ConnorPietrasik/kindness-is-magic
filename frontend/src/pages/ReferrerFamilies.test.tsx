@@ -13,9 +13,7 @@ import { headerUser } from "../test/fixtures";
 import type { FamilyDetail, ReferrerDetail } from "../types";
 import ReferrerFamilies from "./ReferrerFamilies";
 
-// ---------------------------------------------------------------------------
 // Fixtures
-// ---------------------------------------------------------------------------
 
 const mockReferrer: ReferrerDetail = {
   id: 2,
@@ -78,9 +76,7 @@ function listResponse(families: FamilyDetail[]) {
   return { families, total: families.length, page: 1, page_size: 20, total_pages: 1 };
 }
 
-// ---------------------------------------------------------------------------
 // Setup
-// ---------------------------------------------------------------------------
 
 function createQueryClient(families: FamilyDetail[] = allFamilies, referrer: ReferrerDetail = mockReferrer) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -121,9 +117,7 @@ function renderPage(families: FamilyDetail[] = allFamilies, referrer: ReferrerDe
   return qc;
 }
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 describe("ReferrerFamilies — Invite family link", () => {
   afterEach(() => {

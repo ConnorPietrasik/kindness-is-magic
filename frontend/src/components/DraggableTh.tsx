@@ -1,23 +1,4 @@
-/**
- * DraggableTh — sortable table header cell with drag-to-reorder support.
- *
- * The whole cell is draggable; drags that start inside an interactive
- * control (filter input, sort button) are ignored so text selection keeps
- * working. Dropping on the left/right half of another header inserts the
- * unit before/after it (a violet edge indicator shows the insertion point).
- * A selection ring shows while the header is focused (by click or Tab) so
- * it's clear which column the arrow keys will move.
- * Arrow keys shift the column one step when the header is focused.
- *
- * A "unit" is the list of column keys this header belongs to — normally a
- * single key, but columns that must stay adjacent (e.g. the paired wish
- * columns) share a unit and always move together.
- *
- * With `resizeProps` spread in, the header's right edge becomes a splitter:
- * drag to resize, double-click to reset, or Alt+Left/Right with the header
- * focused (plain arrows still reorder). Drags starting on the splitter never
- * start a reorder.
- */
+/** DraggableTh — sortable table header cell with drag-to-reorder support. */
 
 import { type DragEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { COLUMN_WIDTH_STEP } from "../hooks/useColumnWidths";

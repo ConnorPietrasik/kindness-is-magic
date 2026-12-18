@@ -93,9 +93,7 @@ def delivery_assigned_families(db, delivery_user, referrer_record):
     return {"fam1": fam1, "fam2": fam2, "fam3": fam3}
 
 
-# ---------------------------------------------------------------------------
 # GET /api/delivery/families
-# ---------------------------------------------------------------------------
 
 
 def test_delivery_list_families_returns_assigned_only(test_client, delivery_user, delivery_assigned_families):

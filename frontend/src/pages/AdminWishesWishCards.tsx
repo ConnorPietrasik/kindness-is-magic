@@ -1,11 +1,4 @@
-/**
- * Admin — Wish Cards (Manage Wishes selection)
- *
- * Printable wish-card sheet for the wishes selected on Manage Wishes —
- * any active wishes, assigned or not: the shared WishCardsPage scoped to
- * the page's `?wish_ids=` param. No family PII on the cards — display
- * IDs only, so each card still matches a gift to its family and person.
- */
+/** Admin — Wish Cards (Manage Wishes selection) */
 
 import { WishCardsPage } from "../components/WishCardsPage";
 import { adminBatchMarkPrinted, adminBatchUnmarkPrinted, adminGetWishCards } from "../lib/api";

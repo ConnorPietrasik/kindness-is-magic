@@ -1,21 +1,4 @@
-/**
- * Core Flow — complete end-to-end test of the primary user journey.
- *
- * Steps:
- *  1. Admin generates a referrer invite code
- *  2. Guest registers as a referrer using the code
- *  3. Admin approves the referrer
- *  4. Referrer views their dashboard (family invite code is visible)
- *  5. Guest registers as a family using the referrer's family invite code
- *  6. Referrer confirms the family
- *  7. Family adds a person with wishes
- *  8. Family requests review
- *  9. Referrer sees the notification and approves wishes (submits to admin)
- * 10. Admin sees notification and approves wishes (fully approved)
- * 11. Guest views the public wish list
- *
- * Uses unique names per run so re-runs without a DB wipe don't collide.
- */
+/** Core Flow — complete end-to-end test of the primary user journey. */
 import { test, expect, request } from "@playwright/test";
 import { getAdminEmail, getAdminPassword, getBaseUrl } from "../helpers/env";
 import { findRowInTable } from "../helpers/assertions";

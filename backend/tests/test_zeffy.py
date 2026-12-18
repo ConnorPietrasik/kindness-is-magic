@@ -27,9 +27,7 @@ def _zeffy_env(monkeypatch: pytest.MonkeyPatch):
     zeffy.clear_campaign_cache()
 
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _payment_raw(
@@ -97,9 +95,7 @@ def _install_transport(monkeypatch: pytest.MonkeyPatch, handler: Callable[[httpx
     return requests
 
 
-# ---------------------------------------------------------------------------
 # list_payments — request shape + envelope parsing
-# ---------------------------------------------------------------------------
 
 
 class TestListPayments:
@@ -144,9 +140,7 @@ class TestListPayments:
         assert page.next_cursor == "p-1"
 
 
-# ---------------------------------------------------------------------------
 # Error handling: 429 retry, 401, 404, unconfigured
-# ---------------------------------------------------------------------------
 
 
 class TestErrors:
@@ -236,9 +230,7 @@ class TestErrors:
         assert requests[0].url.path == "/api/v1/campaigns/c-missing"
 
 
-# ---------------------------------------------------------------------------
 # One-time campaign validation
-# ---------------------------------------------------------------------------
 
 
 class TestValidateConfiguredCampaign:
@@ -315,9 +307,7 @@ class TestValidateConfiguredCampaign:
         assert [r.url.path for r in requests] == ["/api/v1/campaigns/c-dedicated"]  # general never fetched
 
 
-# ---------------------------------------------------------------------------
 # Sync-path campaign validation (dedicated + optional general)
-# ---------------------------------------------------------------------------
 
 
 class TestValidateSyncCampaigns:
@@ -389,9 +379,7 @@ class TestValidateSyncCampaigns:
         assert [r.url.path for r in requests] == ["/api/v1/campaigns/c-dedicated", "/api/v1/campaigns/c-general"]
 
 
-# ---------------------------------------------------------------------------
 # find_cart_payment — reconciliation rule
-# ---------------------------------------------------------------------------
 
 
 class TestFindCartPayment:

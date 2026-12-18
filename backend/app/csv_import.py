@@ -1,43 +1,17 @@
-"""CSV import logic for bulk-loading referrers, families, people, and users.
+"""CSV import for referrers, families, people, and users.
 
-CSV Format
-----------
-The file is divided into *sections*, each introduced by a comment line
-starting with ``#``.  Recognised section names (case-insensitive) are:
+The file is divided into sections introduced by ``# name`` comment lines
+(case-insensitive): ``referrers``, ``families``, ``people``, ``users`` —
+processed in that dependency order. Unknown section names are reported under
+``unknown_sections`` rather than silently dropped. The first row of a section
+is its header. Lookup columns (referrer_name, family_name, …) match
+already-imported records first, then existing DB records; no match errors the
+row.
 
-- **referrers**  — name, family_limit, phone_number
-- **families**   — referrer_name, family_name, family_wish, contact_name, bio, address, phone_number, fully_approved
-- **people**     — family_name, given_name, age, wish, size, color, fun_wish, role, note
-- **users**      — email, password, role, referrer_name_or_id, family_name_or_id, display_name
-
-Sections are processed in dependency order:
-    referrers → families → people → users
-
-Unrecognised section names are not imported, but are reported in the
-import summary under ``unknown_sections`` so a typo'd header (e.g.
-``# referrer``) never silently drops an entire section.
-
-Within each section the first row is the *header* (column names).
-Subsequent rows are data.
-
-For ``families``, ``people``, and ``users`` the lookup column
-(``referrer_name``, ``family_name``, etc.) matches against already-imported
-records first, then falls back to existing DB records.  If nothing matches
-the row is recorded as an error.
-
-For ``families`` the optional ``fully_approved`` column marks a family as
-fully approved (admin wish lock, donor-visible) at creation: ``yes``/``true``/``1``
-(case-insensitive) approve it, ``no``/``false``/``0``/empty leave it at the
-default ``family`` lock level, and any other value errors the row.  Existing
-families are skipped and never modified by the import.
-
-Blank lines and lines starting with ``#`` (outside of a section header) are
-skipped.
-
-Free-text values are length-checked against the database column widths
-(the same bounds the JSON API enforces via pydantic ``max_length``).
-An over-length cell errors that row instead of raising a varchar overflow
-that would 500 and roll back the entire import.
+``families`` takes an optional ``fully_approved`` column (yes/true/1 approves
+at creation; anything else leaves the default lock). Free-text values are
+length-checked against column widths — an over-length cell errors the row
+instead of failing the whole import.
 """
 
 from __future__ import annotations
@@ -94,9 +68,7 @@ _FULLY_APPROVED_TRUE = {"yes", "true", "1"}
 _FULLY_APPROVED_FALSE = {"no", "false", "0"}
 
 
-# ---------------------------------------------------------------------------
 # Result types
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -162,9 +134,7 @@ class ImportSummary:
         }
 
 
-# ---------------------------------------------------------------------------
 # CSV parsing helpers
-# ---------------------------------------------------------------------------
 
 _SECTION_RE = re.compile(r"^\s*#\s*(\w+)\s*$")
 
@@ -236,9 +206,7 @@ def _length_error(value: str, field_name: str, max_length: int) -> str | None:
     return None
 
 
-# ---------------------------------------------------------------------------
 # Lookup helpers — match by name within a session
-# ---------------------------------------------------------------------------
 
 
 def _find_referrer(db: Session, name: str) -> Referrer | None:
@@ -302,9 +270,7 @@ def _resolve_family_id(name_or_id: str, db: Session) -> int | None:
     return None
 
 
-# ---------------------------------------------------------------------------
 # Per-entity processors
-# ---------------------------------------------------------------------------
 
 
 def _process_referrers(
@@ -822,9 +788,7 @@ def _process_people(
         summary.people_created += 1
 
 
-# ---------------------------------------------------------------------------
 # User processor
-# ---------------------------------------------------------------------------
 
 
 def _process_users(
@@ -978,9 +942,7 @@ def _process_users(
         summary.users_created += 1
 
 
-# ---------------------------------------------------------------------------
 # Public entry-point
-# ---------------------------------------------------------------------------
 
 
 def import_csv(
@@ -1001,9 +963,7 @@ def import_csv(
     summary = ImportSummary()
     summary.unknown_sections = sorted(name for name in sections if name not in _KNOWN_SECTIONS)
 
-    # Process in dependency order. Row numbers are the physical line numbers
-    # captured during parsing, so section headers, blank lines, and unknown
-    # sections in the file are accounted for automatically.
+    # Process in dependency order; row numbers are physical line numbers.
     for section_name in _KNOWN_SECTIONS:
         section_rows = sections.get(section_name)
         if not section_rows:

@@ -1,14 +1,4 @@
-/**
- * Referrer Wish Review Queue
- *
- * Lists families awaiting referrer wish review.
- * Referrer can approve (submit to admin) or reject (send back to family).
- * Queue logic/rendering is shared with the admin page via `WishReviewQueue`.
- *
- * Shows the referrer_review deadline banner (with the queue count). The
- * banner's count query shares the queue's key, so it reuses the same cache —
- * no extra request.
- */
+/** Referrer Wish Review Queue */
 
 import { useQuery } from "@tanstack/react-query";
 import { DeadlineBanner } from "../components/DeadlineBanner";

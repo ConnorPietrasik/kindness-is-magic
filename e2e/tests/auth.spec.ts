@@ -1,9 +1,4 @@
-/**
- * Authentication flows — login, logout, root redirects, already-logged-in page.
- *
- * These tests use unauthenticated contexts (no storageState).
- * Role-based access control tests live in role-guards.spec.ts.
- */
+/** Authentication flows — login, logout, root redirects, already-logged-in page. */
 import { test, expect, request as playwrightRequest } from "@playwright/test";
 import { loginAsAdmin, loginAsReferrer, loginAsFamily, logout } from "../helpers/auth";
 import { getAdminEmail, getAdminPassword, getBaseUrl, getSecretKey } from "../helpers/env";

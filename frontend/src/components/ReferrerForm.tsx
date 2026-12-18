@@ -1,9 +1,4 @@
-/**
- * ReferrerForm — shared form for creating/editing referrers.
- *
- * Used by AdminReferrers, AdminReferrerFamilies, and any page that needs
- * inline referrer creation or editing.
- */
+/** ReferrerForm — shared form for creating/editing referrers. */
 
 import { useCallback, useEffect, useState } from "react";
 import { FAMILY_LIMIT_ERROR, FAMILY_LIMIT_MAX, FAMILY_LIMIT_MIN, parseFamilyLimit, validatePhoneNumber } from "../lib/validators";
@@ -14,9 +9,7 @@ import { DatePicker } from "./DatePicker";
 import { FormField } from "./FormField";
 import { PhoneInput } from "./PhoneInput";
 
-// ---------------------------------------------------------------------------
 // Types
-// ---------------------------------------------------------------------------
 
 /**
  * The four fields this form edits. Written out rather than derived from `ReferrerPayload`
@@ -63,9 +56,7 @@ export interface ReferrerFormProps {
   wrapper?: boolean;
 }
 
-// ---------------------------------------------------------------------------
 // Component
-// ---------------------------------------------------------------------------
 
 export function ReferrerForm({ title, initial, isEdit = false, onSubmit, onCancel, loading = false, wrapper = true }: ReferrerFormProps) {
   const [form, setForm] = useState<ReferrerFormState>(() => formStateFrom(initial));

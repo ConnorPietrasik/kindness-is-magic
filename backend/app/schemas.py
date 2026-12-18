@@ -66,9 +66,7 @@ PasswordField = Annotated[
 ]
 
 
-# ---------------------------------------------------------------------------
 # Request schemas
-# ---------------------------------------------------------------------------
 
 
 class UserLogin(BaseModel):
@@ -350,9 +348,7 @@ class FamilySelfRegister(BaseModel):
         return v
 
 
-# ---------------------------------------------------------------------------
 # Response schemas
-# ---------------------------------------------------------------------------
 
 
 class UserResponse(BaseModel):
@@ -405,9 +401,7 @@ class ReferrerSelfRegisterResponse(BaseModel):
     referrer: ReferrerSummary
 
 
-# ---------------------------------------------------------------------------
 # Dropdown schemas — minimal {id, name} for select inputs
-# ---------------------------------------------------------------------------
 
 
 class UserDropdownItem(BaseModel):
@@ -437,9 +431,7 @@ class FamilyDropdownItem(BaseModel):
     model_config = {"from_attributes": True}
 
 
-# ---------------------------------------------------------------------------
 # Admin CRUD schemas — Referrers
-# ---------------------------------------------------------------------------
 
 
 class ReferrerCreate(BaseModel):
@@ -497,9 +489,7 @@ class ReferrerDetail(BaseModel):
     family_invite_code: str
     family_count: int
     invite_count: int | None = None
-    # Admin-only recipient prefill: the referrer user's email.
-    # Populated only by admin endpoints (null elsewhere, incl. referrer
-    # self-service, which shares this schema).
+    # Admin endpoints only (null elsewhere; referrer self-service shares this schema).
     email: str | None = None
     approval_status: ReferrerApprovalStatus
     approved_by_admin_name: str | None = None
@@ -591,9 +581,7 @@ class ReferrerInviteEmailItem(BaseModel):
     model_config = {"from_attributes": True}
 
 
-# ---------------------------------------------------------------------------
 # Admin sent-email log schemas
-# ---------------------------------------------------------------------------
 
 
 class SentEmailSummary(BaseModel):
@@ -632,10 +620,8 @@ class SentEmailDetail(SentEmailSummary):
     # Whether the actual send carried the unsubscribe footer (footer-less
     # kinds — replies, internal notices — omit it; the preview mirrors it).
     include_unsubscribe_link: bool = True
-    # Gallery keys for this row's kind, in gallery order (see
-    # ``email_examples.TEMPLATE_KEYS_BY_KIND``) — empty for the freeform kinds,
-    # which carry admin-written text rather than a template. Derived from the
-    # registry at read time, so rows logged before any of this report it too.
+    # Gallery keys for the row's kind, derived from the registry at read time;
+    # empty for the freeform kinds.
     template_keys: list[str] = Field(default_factory=list)
 
 
@@ -858,9 +844,7 @@ class AdminResubscribeRequest(BaseModel):
         return validate_email(v)
 
 
-# ---------------------------------------------------------------------------
 # Admin email campaign (batch email) schemas
-# ---------------------------------------------------------------------------
 
 
 class CampaignSelection(BaseModel):
@@ -1047,9 +1031,7 @@ class EmailCampaignDetailResponse(BaseModel):
     total_pages: int = 0
 
 
-# ---------------------------------------------------------------------------
 # Admin email images (the picture library)
-# ---------------------------------------------------------------------------
 
 
 class EmailImageCreate(BaseModel):
@@ -1123,9 +1105,7 @@ class EmailImageListResponse(BaseModel):
     images: list[EmailImageItem]
 
 
-# ---------------------------------------------------------------------------
 # Admin CRUD schemas — Families
-# ---------------------------------------------------------------------------
 
 
 class FamilyCreate(BaseModel):
@@ -1136,12 +1116,9 @@ class FamilyCreate(BaseModel):
     bio: Optional[str] = Field(None, max_length=FAMILY_BIO_MAX_LENGTH)
     address: str = Field(..., min_length=1, max_length=ADDRESS_MAX_LENGTH)
     phone_number: str = Field(..., min_length=1, max_length=PHONE_NUMBER_MAX_LENGTH)
-    # Admin-write only cash-only lock ("already shopping") — this is the admin
-    # create schema; the referrer create schema (FamilyCreateByReferrer) never
-    # carries the field.
+    # Admin-write only (FamilyCreateByReferrer never carries these).
     cash_only: Optional[bool] = None
-    # Admin-write only delivery method (free text, "Pick-up"/"Delivery" being
-    # the common values) — likewise absent from FamilyCreateByReferrer.
+    # Free-text delivery method (admin-write only).
     delivery_method: Optional[str] = Field(None, max_length=DELIVERY_METHOD_MAX_LENGTH)
 
     @field_validator("family_name", "family_wish", "contact_name", "address", "phone_number")
@@ -1161,10 +1138,7 @@ class FamilyCreate(BaseModel):
     def clean_delivery_method(cls, v: str | None) -> str | None:
         if v is None:
             return v
-        # Whitespace-only sanitizes to "" — store NULL rather than an empty
-        # string, so "no value" has one representation (the PATCH path reaches
-        # the same place: _resolve_sentinels maps "" to _CLEAR on a nullable
-        # column).
+        # Store NULL rather than "" so "no value" has one representation.
         return sanitize_plain_text(v) or None
 
     @field_validator("phone_number")
@@ -1268,13 +1242,9 @@ class FamilyDetail(BaseModel):
     wish_rejection_reason: Optional[str] = None
     cash_only: bool = False
     referrer_notes: str | None = None
-    # Free-text way the family's gifts reach them ("Pick-up"/"Delivery" are
-    # the common values). Populated only by admin endpoints — null on the
-    # referrer routes, which share this schema.
+    # Free-text delivery method; populated only by admin endpoints.
     delivery_method: str | None = None
-    # Admin-only recipient prefill: the family contact user's email.
-    # Populated only by admin endpoints (null elsewhere, incl. referrer
-    # self-service, which shares this schema).
+    # Admin endpoints only (null elsewhere; referrer self-service shares this schema).
     contact_email: str | None = None
     # Claim info for admin families table
     claim_status: str | None = None
@@ -1383,9 +1353,7 @@ class FamilyListResponse(BaseModel):
     total_pages: int = 0
 
 
-# ---------------------------------------------------------------------------
 # Wish schemas
-# ---------------------------------------------------------------------------
 
 
 def _normalize_size_or_color(v: str | None) -> str | None:
@@ -1654,19 +1622,10 @@ class WishListResponse(BaseModel):
 class PurchaserWishSummary(BaseModel):
     """Wish summary for purchaser self-service views.
 
-    Includes wish details, person context, and family context for wishlist
-    linking: ``family_id`` (DB key for the route), ``family_display_id``
-    (presentational, unscoped flat format — same as the public wish-list
-    heading), and ``wish_approval_status`` (gates the public wishlist link on
-    ``fully_approved``; the public endpoint 404s for other statuses).
-
-    Carries the non-PII admin-list context: person role/age/note (all public
-    on the family wish list), family bio/cash-only flag, the owner family's
-    referrer pickup window, ``created_at`` and ``printed_at``. No PII
-    (family_name, contact_name, phone_number, address, referrer identity and
-    referrer notes excluded). Person fields are None for family wishes; family/
-    referrer fields are None when the owner family (or its referrer)
-    doesn't exist (or the referrer is soft-deleted).
+    Carries the non-PII context: person role/age/note, family bio/cash-only
+    flag, referrer pickup window, ``family_id`` / ``family_display_id`` for
+    wishlist linking, and ``wish_approval_status`` (gates the public wishlist
+    link on ``fully_approved``). No family PII, no referrer identity or notes.
     """
 
     id: int
@@ -1778,9 +1737,7 @@ def validate_wishes_for_age(wishes: list[WishCreate], age: int) -> None:
             raise ValueError(f"Child (age {age}) must have one 'practical' and one 'fun' wish. Got: {sorted(types)}")
 
 
-# ---------------------------------------------------------------------------
 # Admin CRUD schemas — People
-# ---------------------------------------------------------------------------
 
 
 class PersonCreate(BaseModel):
@@ -1870,9 +1827,7 @@ class PersonListResponse(BaseModel):
     total_pages: int = 0
 
 
-# ---------------------------------------------------------------------------
 # Admin CRUD schemas — Users
-# ---------------------------------------------------------------------------
 
 
 class AdminUserCreate(BaseModel):
@@ -1951,9 +1906,7 @@ class UserListResponse(BaseModel):
     total_pages: int = 0
 
 
-# ---------------------------------------------------------------------------
 # Admin CRUD schemas — Deadlines
-# ---------------------------------------------------------------------------
 
 
 class DeadlineCreate(BaseModel):
@@ -2018,9 +1971,7 @@ class DeadlineListResponse(BaseModel):
     deadlines: list[DeadlineItem]
 
 
-# ---------------------------------------------------------------------------
 # Public families list schemas
-# ---------------------------------------------------------------------------
 
 
 class PublicFamilySummary(BaseModel):
@@ -2060,23 +2011,17 @@ class PublicFamilyListResponse(BaseModel):
     total_pages: int = 0
     # Number of families whose sponsorship is fulfilled (global, filter-independent)
     fulfilled_count: int = 0
-    # Every in-scope family, sponsored or not — zero means nothing has been
-    # reviewed yet (the season hasn't started), which must not read as "all
-    # sponsored".
+    # Zero with a nonzero in_scope_count means every family has a sponsor;
+    # in_scope_count itself is zero before the season is reviewed — must not
+    # read as "all sponsored". All counts are global, filter-independent.
     in_scope_count: int = 0
-    # Families with no live claim — the browse list's "available" tiers, gift-
-    # eligible and cash-only alike (global, filter-independent). Zero with a
-    # nonzero ``in_scope_count`` means every in-scope family has a sponsor.
+    # Families with no live claim (the browse list's "available" tiers).
     available_count: int = 0
-    # The families in ``available_count`` that are still open to gift
-    # sponsorships, i.e. not locked to cash because shopping has started
-    # (global, filter-independent).
+    # Of those, the ones still open to gift sponsorships (not cash-locked).
     open_gift_count: int = 0
 
 
-# ---------------------------------------------------------------------------
 # Public wish-list schemas
-# ---------------------------------------------------------------------------
 
 
 class PersonWishItem(BaseModel):
@@ -2111,9 +2056,7 @@ class FamilyWishListResponse(BaseModel):
     cash_only: bool = False
 
 
-# ---------------------------------------------------------------------------
 # Packing slip schemas
-# ---------------------------------------------------------------------------
 
 
 class PackingSlipPersonItem(BaseModel):
@@ -2136,9 +2079,7 @@ class PackingSlipItem(BaseModel):
     people: list[PackingSlipPersonItem] = []
 
 
-# ---------------------------------------------------------------------------
 # Delivery slip schemas
-# ---------------------------------------------------------------------------
 
 
 class DeliverySlipItem(BaseModel):
@@ -2159,9 +2100,7 @@ class DeliverySlipItem(BaseModel):
     delivery_method: str | None = None
 
 
-# ---------------------------------------------------------------------------
 # Self-service schemas (referrer / family — no FK IDs in body)
-# ---------------------------------------------------------------------------
 
 
 class FamilyCreateByReferrer(BaseModel):
@@ -2224,9 +2163,7 @@ class PersonCreateInFamily(BaseModel):
         return v
 
 
-# ---------------------------------------------------------------------------
 # Donor self-registration schemas
-# ---------------------------------------------------------------------------
 
 
 class DonorSelfRegister(BaseModel):
@@ -2253,9 +2190,7 @@ class DonorSelfRegisterResponse(BaseModel):
     user: UserResponse
 
 
-# ---------------------------------------------------------------------------
 # Donor claim schemas
-# ---------------------------------------------------------------------------
 
 
 class FamilyInfo(BaseModel):
@@ -2271,8 +2206,7 @@ class FamilyInfo(BaseModel):
     person_count: int
     min_age: int | None = None
     max_age: int | None = None
-    # Soft-deleted families stay readable on claims (e.g. an active claim whose
-    # family was deleted) — this flag lets the UI say so instead of showing a
+    # Lets the UI mark a claim whose family was deleted, instead of showing a
     # bare "no members" page.
     deleted: bool = False
 
@@ -2289,9 +2223,8 @@ class FamilyClaimSummary(BaseModel):
     fulfilled_at: datetime | None = None
     # Payment fields — for cash claims (gift claims stay at the defaults).
     paid_at: datetime | None = None
-    # Derived: created_at + CASH_CLAIM_PAYMENT_HOURS for pending cash claims,
-    # None otherwise. May be in the past while the claim is still pending
-    # (hourly-sweep lag) — clients render such items as expired.
+    # Derived; may already be past while the claim is pending (sweep lag) —
+    # clients render such items as expired.
     payment_expires_at: datetime | None = None
     zeffy_payment_id: str | None = None
     includes_groceries: bool = False
@@ -2390,9 +2323,7 @@ class FamilyClaimUpdate(BaseModel):
     notes: clearable_text(500)
 
 
-# ---------------------------------------------------------------------------
 # Donor cart (cash sponsorship checkout)
-# ---------------------------------------------------------------------------
 
 
 class CartItem(BaseModel):
@@ -2402,9 +2333,7 @@ class CartItem(BaseModel):
     family: FamilyInfo
     includes_groceries: bool
     line_total_usd: int
-    # Derived: created_at + CASH_CLAIM_PAYMENT_HOURS. May be in the past
-    # while the claim is still pending (hourly-sweep lag) — the cart renders
-    # such items as expired.
+    # Derived; may already be past while the claim is pending (sweep lag).
     payment_expires_at: datetime | None = None
 
 
@@ -2429,9 +2358,8 @@ class CartResponse(BaseModel):
     cash_claim_amount_usd: int
     cash_claim_groceries_amount_usd: int
     payment_expires_at: datetime | None = None
-    # Set when the window's "please pay" nudge has a failed send and no
-    # successful one (derived from the email log — the nudge went out on a
-    # previous request). The cart page shows a short inline note when set.
+    # Set when the window's "please pay" nudge failed and never succeeded;
+    # the cart shows an inline note when set.
     email_error: str | None = None
 
 
@@ -2497,9 +2425,7 @@ class AdminClaimMarkPaid(BaseModel):
     zeffy_payment_id: str | None = None
 
 
-# ---------------------------------------------------------------------------
 # Admin Zeffy reconciliation (unmatched-payments page)
-# ---------------------------------------------------------------------------
 
 
 class AdminZeffyPayment(BaseModel):
@@ -2609,9 +2535,7 @@ class AdminZeffyUnmatchResponse(BaseModel):
     claim_ids: list[int]
 
 
-# ---------------------------------------------------------------------------
 # Admin thank-you emails (fulfilled sponsors + general-donation donors)
-# ---------------------------------------------------------------------------
 
 
 class ThankYouDonor(BaseModel):

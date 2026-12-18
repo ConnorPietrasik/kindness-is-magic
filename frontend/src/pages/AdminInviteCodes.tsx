@@ -1,11 +1,4 @@
-/**
- * Admin — Invite Codes Management
- *
- * List, filter, revoke, extend, and remind invite codes. New codes are
- * generated from the Referrers page (InviteGenerator).
- * Uses useCrudManager for list query and revoke mutation; extend and remind
- * are standalone mutations (non-destructive, no confirm dialog).
- */
+/** Admin — Invite Codes Management */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useMemo, useState } from "react";

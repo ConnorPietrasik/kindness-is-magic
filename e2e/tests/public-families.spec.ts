@@ -1,21 +1,4 @@
-/**
- * Public Families Browse — the /families donor browse page (role-downstream
- * covers the per-family wish list, not the browse page itself).
- *
- *  - Cards show fully-approved families only; unapproved families are hidden.
- *  - The list is tiered: available gift-eligible families (🎁) first, then
- *    available cash-only families (💰), then sponsored families
- *    (green "(Sponsored)"), with a legend above the grid; the member-count
- *    filters narrow the card list and the sort applies within tier.
- *  - The sort button cycles family size / youngest age (both directions) and
- *    persists the choice in the saved browse view (localStorage).
- *
- * Cards show display ID + bio (no family names), so each family is identified
- * by a unique bio. Setup creates three available families with distinct
- * member counts and ages plus one cash-only and one sponsored family (all
- * tiers on one narrowed page); all data is API-created and cleaned up in
- * afterAll.
- */
+/** Public Families Browse — the /families donor browse page (role-downstream covers the per-family wish list, not the browse page itself). */
 import { test, expect, request as playwrightRequest } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import {
@@ -62,19 +45,10 @@ async function cardTexts(page: Page): Promise<string[]> {
 }
 
 /**
- * The families sharing a filtered list with our scenario families depend on
- * what concurrently-running e2e specs have alive on this shared stack, so
- * card assertions must never assume page 1 (the grid paginates). These helpers
- * walk the grid's pages instead.
- *
- * Two more hazards on this shared stack: (1) every filter/sort/page change
- * re-fetches and renders a FULL-PAGE spinner (grid + pagination unmounted
- * until the data lands), and (2) background refetches (window focus) plus
- * parallel specs' create/delete churn can re-render the list between any
- * two steps — page number, total, even which families are listed. So the
- * walks never trust their own bookkeeping: the list is settled before every
- * read/click, each page turn is verified against the "Showing X–Y of Z"
- * offset text, and positions are computed from that offset.
+ * Helpers for the shared-stack browse grid: other specs' churn means card
+ * assertions must never assume page 1, and every refetch renders a full-page
+ * spinner. The walks settle the list before every read/click and verify each
+ * page turn against the "Showing X–Y of Z" offset text.
  */
 
 /** Heading visible = the full-page spinner is gone = current data rendered. */

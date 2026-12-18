@@ -1,17 +1,4 @@
-/**
- * WishTipsPanel — collapsible wish-writing tips digest for the family
- * "Manage People" page.
- *
- * Open by default; once the family closes it, the closed state is sticky —
- * persisted in localStorage under `wish-tips-closed` — so it stays closed on
- * later visits. Re-opening clears the flag, remembering the last action.
- * This is a plain local UI preference (same category as the CartContext
- * localStorage draft), not server state: no API or React Query involved.
- * The collapse interaction follows the InternalNotesSection pattern.
- * Storage goes through the safe* wrappers — if access is blocked (site data
- * denied) or the quota is exceeded, the panel simply won't remember its state
- * instead of throwing during render and unmounting the whole page.
- */
+/** WishTipsPanel — collapsible wish-writing tips digest for the family "Manage People" page. */
 
 import { useState } from "react";
 import { Link } from "react-router-dom";

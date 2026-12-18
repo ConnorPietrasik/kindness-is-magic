@@ -1,12 +1,4 @@
-/**
- * Admin — Packing Slips
- *
- * Print-optimized table for volunteers to verify all gifts for a family.
- *
- * Accepts optional `family_ids` query param (comma-separated) to filter.
- * Rendering (cards, empty/error states, print styles) lives in
- * `PackingSlipsView`.
- */
+/** Admin — Packing Slips */
 
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";

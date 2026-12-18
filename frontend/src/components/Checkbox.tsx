@@ -1,18 +1,4 @@
-/**
- * Checkbox — the app's checkbox control.
- *
- * Deliberately CSS-drawn rather than a native `<input type="checkbox">`: the
- * OS themes native checkboxes as bitmaps that rasterize at whichever
- * device-pixel phase the control happens to land on, so under fractional
- * display scaling (Windows 125%/150%, browser zoom) the left edge snaps
- * between a full pixel and a shaved one as the window is resized — the box
- * looks like its border is missing a column of pixels at some widths and not
- * others. A CSS-drawn box antialiases continuously and renders identically on
- * every OS and browser.
- *
- * Nest it in a `<label>` (or pass `aria-label`) for the accessible name; the
- * real input stays focusable and is the element the label targets.
- */
+/** Checkbox — the app's checkbox control. */
 import type { InputHTMLAttributes } from "react";
 
 type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className">;

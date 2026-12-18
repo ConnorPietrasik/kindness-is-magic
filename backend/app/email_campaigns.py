@@ -1,39 +1,16 @@
-"""Email campaigns — admin batch email: creation core and the delivery worker.
+"""Email campaigns — creation core and the delivery worker.
 
-A campaign freezes its recipient set when it starts: an unscheduled
-campaign resolves at creation or at draft activation, and a campaign with
-a future ``scheduled_for`` (created or activated with one) stores the raw
-selection and is resolved by the worker at send time — in each case the
-role and state-segment selections resolve to the non-deleted users
-existing at that moment, with manual entries normalized and deduped
-against them — and is then delivered one recipient per worker cycle, with
-a fixed interval between consecutive sends of the same campaign, so a bulk
-send trickles out instead of bursting the SMTP account into a throttling
-block. ``scheduled_for`` delays the first send: the worker only picks a
-campaign up once it is due
-(``scheduled_for IS NULL OR <= now``), among due campaigns earliest-due
-first. The interval never spans campaigns: when an ongoing campaign settles
-(completes) or is canceled, the worker moves on instead of waiting out an
-interval it didn't cause. But two campaign emails of different campaigns
-are never sent closer together than one idle poll, so a queue of campaigns
-still trickles out (the next campaign's first send goes out at most two idle
-polls after the cancel).
+A campaign freezes its recipient set when it starts: an unscheduled campaign
+resolves at creation or draft activation; a future ``scheduled_for`` campaign
+is resolved by the worker at send time. Delivery is paced one recipient per
+worker cycle so bulk sends trickle instead of bursting the SMTP account, and
+two campaigns' sends are never closer than one idle poll.
 
-Every send goes through the shared ``send_email`` path — the unsubscribe
-gate applies (unsubscribed recipients are recorded as failed, never
-bypassed), and one ``SentEmail`` row (kind ``campaign``) is logged per
-attempt. Progress is crash-safe: each recipient row carries its own status,
-so a process restart resumes mid-campaign from the next pending row.
-Delivery is at-least-once, not at-most-once: ``send_email`` commits its
-``SentEmail`` log row mid-step (its documented no-commit-in-helpers
-exception), so a step interrupted in the window after that commit but
-before its final commit re-sends the in-flight recipient on restart — a
-millisecond-wide window, and both attempts remain in the log.
-
-Only the leader worker runs the loop for real (see main.lifespan); tests
-exercise ``process_next_campaign_email`` / ``create_campaign`` directly
-and drive the loop as a canceled task with its cycle work faked (see
-``tests/test_email_campaigns.py``).
+Every send goes through ``send_email`` — the unsubscribe gate applies, and
+one ``SentEmail`` row (kind ``campaign``) is logged per attempt. Progress is
+crash-safe: delivery is at-least-once — a step interrupted after
+``send_email``'s mid-step commit re-sends its recipient on restart (both
+attempts stay in the log).
 """
 
 import asyncio
@@ -92,11 +69,7 @@ class CampaignStateError(Exception):
     """
 
 
-# ---------------------------------------------------------------------------
-# State-segment resolvers — one per RecipientSegment value. Each returns the
-# non-deleted users the segment's state predicate maps to (the recipient
-# accounts), in id order.
-# ---------------------------------------------------------------------------
+# State-segment resolvers — one per RecipientSegment value.
 
 
 def _families_not_submitted_users(db: Session) -> list[User]:
@@ -175,22 +148,11 @@ def resolve_campaign_recipients(
 ) -> list[dict]:
     """Resolve a campaign selection to a snapshot of recipients.
 
-    Returns a list of ``{"email", "user_id", "role", "segment", "source"}``
-    dicts in send order: role users by id, then segment users by id in
-    enum-segment order, then manual-only addresses — an address matching
-    several buckets keeps its first bucket's position. The selection is a
-    union with dedup precedence manual > segment > role: a later bucket
-    overwrites an earlier match's ``source`` (and ``segment``) but keeps
-    the user id, so an address in several selections counts once. ``role``
-    (the user's role) feeds the preview's per-role tally and ``segment``
-    (the winning segment) its per-segment tally; the creation path
-    persists only ``email`` / ``user_id`` / ``source``.
-
-    ``segments`` are processed in enum order (duplicates collapsed), not
-    request order, so resolution is deterministic. ``extra_emails`` are
-    expected to be pre-validated (the schema does it); they are still
-    normalized here since future non-route callers pass raw text.
-    Soft-deleted users never resolve.
+    Send order: role users by id, then segment users in enum-segment order, then
+    manual-only addresses. Dedup precedence manual > segment > role — a later
+    bucket overwrites the ``source``/``segment`` but keeps the user id, so an
+    address in several selections counts once. Soft-deleted users never resolve;
+    resolution is deterministic (enum order, not request order).
     """
     resolved: dict[str, dict] = {}
     if roles:
@@ -217,9 +179,7 @@ def resolve_campaign_recipients(
                     "source": EmailCampaignRecipientSource.segment,
                 }
             else:
-                # A later bucket wins the source (segment > role) — the
-                # user id survives the overwrite so the account name still
-                # shows on the recipient row.
+                # Segment wins over role as the source; the user id survives.
                 entry["segment"] = segment.value
                 entry["source"] = EmailCampaignRecipientSource.segment
     for raw in extra_emails:
@@ -317,22 +277,10 @@ def create_campaign(
 ) -> EmailCampaign:
     """Create an activated campaign in the caller's transaction.
 
-    Applies the default subject to a blank one and adds the campaign.
-    ``scheduled_for`` (NULL = send ASAP) is the earliest send time — the
-    worker skips the campaign until it is due:
-
-    * No time (send ASAP), or a time already passed (due now): resolve the
-      recipients now (raising ``CampaignResolutionError`` when the
-      selection is empty or exceeds the cap) and add the recipient rows —
-      the snapshot is frozen at creation.
-    * A future time: store the raw selection and resolve **nothing** — no
-      recipient rows, ``total_recipients`` 0. The worker resolves it at
-      send time (``process_next_campaign_email``), so a state segment
-      matches who is in that state *then*, not at creation. A selection
-      that matches nothing today is still a valid campaign.
-
-    Does **not** commit — the caller (the admin route, or a future
-    background caller) owns the transaction.
+    Send-ASAP (or already-due) campaigns resolve recipients now (raising
+    ``CampaignResolutionError`` when empty or over the cap) and freeze the
+    snapshot; a future ``scheduled_for`` stores the raw selection unresolved —
+    the worker resolves it at send time. Does **not** commit.
     """
     recipients = _resolve_selection_or_defer(db, roles, segments, extra_emails, scheduled_for)
 
@@ -363,19 +311,9 @@ def create_draft(
     extra_emails: list[str],
     scheduled_for: datetime | None = None,
 ) -> EmailCampaign:
-    """Create a draft campaign: store the raw selection, send nothing.
-
-    Unlike ``create_campaign`` nothing is resolved and no recipient rows
-    are created — the snapshot is frozen when activation
-    (``activate_campaign``) resolves the selection: immediately for a
-    draft without a future send time, at send time for one with (the
-    worker then). A draft whose selection resolves to zero users is
-    therefore a valid draft (users — or the segment's state — may exist
-    by then); the selection just must not be empty (enforced by the
-    schema — at least one role, segment, or address). The default subject
-    applies to a blank one, as at creation. The stored ``extra_emails`` are
-    normalized (strip + lower, deduped). Does **not** commit — the caller
-    owns the transaction.
+    """Create a draft campaign: store the raw (normalized) selection, resolve
+    nothing. The snapshot freezes at activation; a draft is valid even if its
+    selection would resolve to zero users today. Does **not** commit.
     """
     campaign = EmailCampaign(
         created_by=created_by.id,
@@ -392,19 +330,10 @@ def create_draft(
 
 
 def activate_campaign(db: Session, campaign: EmailCampaign) -> EmailCampaign:
-    """Activate a draft: queue it, and freeze the snapshot when it sends.
-
-    Flips the status to ``pending`` and freezes the recipient snapshot the
-    same way ``create_campaign`` does: a draft without a future stored
-    ``scheduled_for`` (no time, or a past one — due now) resolves its
-    selection immediately (raising ``CampaignResolutionError`` when it is
-    empty or over the cap), creates the recipient rows, and sets
-    ``total_recipients``; a draft with a future time keeps the raw
-    selection unresolved — no rows, ``total_recipients`` 0 — and the
-    worker resolves it at send time (``process_next_campaign_email``), so
-    a state segment matches who is in that state *then*. Raises
-    ``CampaignStateError`` when the campaign is not a draft. Does **not**
-    commit — the caller owns the transaction.
+    """Activate a draft: flip to ``pending`` and freeze the snapshot the same way
+    ``create_campaign`` does (immediately, or at send time when a future
+    ``scheduled_for`` is stored). Raises ``CampaignStateError`` when the campaign
+    is not a draft. Does **not** commit.
     """
     if campaign.status != EmailCampaignStatus.draft:
         raise CampaignStateError("Only drafts can be sent — the campaign is already active")
@@ -436,27 +365,13 @@ def update_campaign(
 ) -> EmailCampaign:
     """Apply an admin edit to a not-yet-delivering campaign.
 
-    Editable means ``status in (draft, pending)`` with nothing settled
-    (``sent_count`` / ``failed_count`` both 0) — otherwise
-    ``CampaignStateError``. ``subject`` (blank falls back to the default,
-    as at creation) and ``message`` update in place. A selection change —
-    any of ``roles`` / ``segments`` / ``extra_emails`` provided — replaces
-    that dimension of the stored selection (normalized); the resulting
-    selection must be non-empty (``CampaignResolutionError``), and for an
-    activated campaign whose snapshot is frozen (it has recipient rows)
-    the recipients are re-resolved and its pending rows replaced
-    (``total_recipients`` updated) — a draft keeps only the stored
-    selection, its rows being created at activation, and an unresolved
-    scheduled campaign (no rows) keeps only the stored selection too, its
-    rows being created at send time. ``scheduled_for``:
-    ``None`` = no-op, ``clear_scheduled_for`` = clear (send ASAP), a value
-    = set. Does **not** commit — the caller owns the transaction (and holds
-    the campaign row lock, so no worker step can commit counter changes
-    under the editable check). One in-flight edge: a send already in flight
-    when the check ran has gone out — ``send_email`` commits the attempt
-    (SentEmail row) before the recipient row's settled status commits, so
-    that row is still ``pending`` and is replaced with the rest: the send
-    is counted (``sent_count``) but has no recipient audit row.
+    Editable means draft/pending with nothing settled (``sent_count`` /
+    ``failed_count`` both 0) — otherwise ``CampaignStateError``. A selection
+    change replaces that dimension of the stored selection and, when the
+    campaign's snapshot is frozen (it has recipient rows), re-resolves the
+    recipients and replaces its pending rows. ``scheduled_for``: ``None`` =
+    no-op, ``clear_scheduled_for`` = clear, a value = set. Does **not** commit —
+    the caller owns the transaction and holds the row lock.
     """
     if campaign.status not in (EmailCampaignStatus.draft, EmailCampaignStatus.pending) or campaign.sent_count or campaign.failed_count:
         raise CampaignStateError("Campaign is already delivering — it can no longer be edited")
@@ -477,9 +392,8 @@ def update_campaign(
         campaign.roles = new_roles
         campaign.segments = new_segments
         campaign.extra_emails = new_extra
-        # Only a resolved pending campaign (rows exist) re-resolves and
-        # replaces its rows. An unresolved scheduled campaign keeps the
-        # stored selection — the worker resolves it at send time.
+        # An unresolved scheduled campaign keeps its stored selection — the
+        # worker resolves it at send time.
         if campaign.status == EmailCampaignStatus.pending and _campaign_has_rows(db, campaign.id):
             recipients = _resolve_recipients_or_raise(
                 db,
@@ -487,12 +401,9 @@ def update_campaign(
                 [RecipientSegment(s) for s in new_segments],
                 new_extra,
             )
-            # The bulk delete executes immediately (sessions run with
-            # autoflush off). It may wait out a worker's in-flight recipient
-            # row lock — released by send_email's mid-step commit, before
-            # the in-flight row's settled status commits — so an in-flight
-            # send is counted but its still-pending row is replaced like the
-            # rest (no audit row for that one send; see the docstring).
+            # May wait out a worker's in-flight recipient row lock, so an
+            # in-flight send is counted but its row is replaced like the rest
+            # (no audit row for that one send).
             db.query(EmailCampaignRecipient).filter(
                 EmailCampaignRecipient.campaign_id == campaign.id,
                 EmailCampaignRecipient.status == EmailCampaignRecipientStatus.pending,
@@ -505,18 +416,10 @@ def update_campaign(
 def cancel_campaign(db: Session, campaign: EmailCampaign) -> EmailCampaign:
     """Cancel a campaign: flip every pending recipient to canceled.
 
-    Idempotent — a terminal campaign (completed/canceled) is returned
-    unchanged. The campaign goes to ``canceled`` when at least one recipient
-    is still pending, or when it never had any (an unresolved scheduled
-    campaign canceled before it became due — nothing was sent, so
-    ``canceled`` is the honest state, not a green ``completed``). When no
-    recipient is pending but rows exist (the worker just settled the last
-    row — a cancel's UPDATE can land in that gap while the worker's terminal
-    commit is in flight), it settles to ``completed`` with ``completed_at``
-    instead — everything was actually delivered. Does **not** commit — the
-    caller owns the transaction. Recipients mid-flight in the worker are not
-    touched (the send already left; the row settles to sent/failed by the
-    worker).
+    Idempotent. A campaign that never had recipient rows (canceled unresolved
+    scheduled campaign) settles to ``canceled``; when no recipient is pending but
+    rows exist, it settles to ``completed`` — everything was actually delivered.
+    Does **not** commit.
     """
     if campaign.status in (EmailCampaignStatus.completed, EmailCampaignStatus.canceled):
         return campaign
@@ -532,14 +435,10 @@ def cancel_campaign(db: Session, campaign: EmailCampaign) -> EmailCampaign:
         )
     )
     if canceled or not _campaign_has_rows(db, campaign.id):
-        # A skipped recipient — or a campaign that never had one (an
-        # unresolved scheduled campaign canceled before it became due) —
-        # settles to canceled.
+        # A skipped recipient (or one that never had rows) settles to canceled.
         campaign.status = EmailCampaignStatus.canceled
     else:
-        # No recipient was skipped but rows were settled — settle the
-        # campaign the way the worker would have (completed, with a
-        # timestamp), not "canceled".
+        # Rows were settled without a skip — settle as completed, not canceled.
         campaign.status = EmailCampaignStatus.completed
         if campaign.completed_at is None:
             campaign.completed_at = datetime.now(timezone.utc)
@@ -549,33 +448,14 @@ def cancel_campaign(db: Session, campaign: EmailCampaign) -> EmailCampaign:
 async def process_next_campaign_email(db: Session) -> EmailCampaign | None:
     """Deliver the next single recipient of the earliest-due active campaign.
 
-    A due ``pending`` campaign without recipient rows is an unresolved
-    scheduled one: its selection is resolved right now — send time — so a
-    state segment matches the users in that state *then*, and the campaign
-    is either settled (a selection matching nothing completes with zero
-    sent; one over the cap is canceled) or queued as recipient rows, of
-    which this step then sends the first.
-
-    Otherwise: picks the due ``pending``/``sending`` campaign
-    (``scheduled_for`` is NULL or in the past) that still has a pending
-    recipient — among due campaigns, earliest due first
-    (``COALESCE(scheduled_for, created_at)`` generalizes the old id-order
-    FIFO; immediate campaigns have NULL and keep their order) —, marks it
-    ``sending`` on first pickup, claims its lowest-id pending recipient
-    (``FOR UPDATE`` — a concurrent cancel that commits first flips the
-    row, Postgres re-checks the WHERE clause, and the worker claims the
-    next row instead), sends it via the shared ``send_email`` path, and
-    records the outcome. When no pending rows remain the campaign is
-    marked ``completed`` — unless a cancel won the terminal state first.
-    Commits each step (the worker owns its session; ``send_email`` also
-    commits its own ``SentEmail`` log row).
-
-    A campaign whose ``scheduled_for`` has not come is simply not due: the
-    step returns ``None`` (the caller idles at the shorter poll interval),
-    so a scheduled campaign starts at most one idle poll after its time.
-
-    Returns the campaign, or ``None`` when no due campaign has work (the
-    caller then idles at the shorter poll interval).
+    A due ``pending`` campaign without recipient rows is an unresolved scheduled
+    one: its selection resolves now (send time), then settles (nothing matched →
+    completed; over the cap → canceled) or queues its rows, of which this step
+    sends the first. Otherwise the step claims the earliest-due campaign's
+    lowest-id pending recipient (``FOR UPDATE``; a concurrent cancel wins the row
+    and the worker claims the next), sends it via the shared ``send_email`` path,
+    and marks the campaign ``completed`` when no pending rows remain. Commits
+    each step. Returns ``None`` when no due campaign has work.
     """
     now = datetime.now(timezone.utc)
     campaign = (
@@ -615,9 +495,7 @@ async def process_next_campaign_email(db: Session) -> EmailCampaign | None:
         db.commit()
         return campaign
 
-    # The unsubscribe gate inside send_email blocks unsubscribed recipients
-    # (recorded as failed with reason "unsubscribed") — campaigns never
-    # bypass it.
+    # The unsubscribe gate inside send_email applies here too.
     result = await send_email(
         to=recipient.email,
         subject=campaign.subject,
@@ -671,20 +549,11 @@ async def process_next_campaign_email(db: Session) -> EmailCampaign | None:
 def _resolve_due_unresolved_campaign(db: Session, now: datetime) -> EmailCampaign | None:
     """Resolve the earliest-due scheduled campaign that has no rows yet.
 
-    The snapshot freezes at send time: the selection is resolved against
-    the current state, a selection matching nothing settles the campaign
-    to ``completed`` (a reminder nobody needs is a success), one over
-    ``EMAIL_CAMPAIGN_MAX_RECIPIENTS`` to ``canceled`` (the safety cap is
-    never silently clamped) — both logged and committed (the worker owns
-    its session). Otherwise the rows are added (flushed, not committed —
-    the caller's step commits with the first send) and the campaign is
-    returned so the caller can send the first recipient.
-
-    The campaign row is locked (the same lock the edit/cancel routes take)
-    so a concurrent edit can't swap the selection between the resolve and
-    the worker's mid-step commit — it waits, then 409s: by the time the
-    lock is released the campaign is sending with a settled recipient, so
-    the editability check rejects it.
+    A selection matching nothing settles the campaign to ``completed``; one over
+    ``EMAIL_CAMPAIGN_MAX_RECIPIENTS`` settles to ``canceled`` (the cap is never
+    silently clamped). Otherwise the rows are added (flushed, not committed) and
+    the campaign is returned so the caller sends its first recipient. The campaign
+    row is locked so a concurrent edit can't swap the selection mid-resolve.
     """
     campaign_id = (
         db.query(EmailCampaign.id)
@@ -719,9 +588,8 @@ def _resolve_due_unresolved_campaign(db: Session, now: datetime) -> EmailCampaig
     if len(recipients) > EMAIL_CAMPAIGN_MAX_RECIPIENTS:
         campaign.status = EmailCampaignStatus.canceled
         db.commit()
-        # The no-email-in-logs scanner (tests/test_no_email_in_logs.py) is a
-        # static sweep that flags any log arg whose name contains "email" —
-        # including this constant — so the cap goes through a neutral local.
+        # The no-email-in-logs scanner flags any log arg named *email*, so the
+        # cap goes through a neutral local.
         cap = EMAIL_CAMPAIGN_MAX_RECIPIENTS
         logger.error(
             "Scheduled campaign %s over the recipient cap at send time (%d > %d) — canceled",
@@ -753,23 +621,10 @@ def _campaign_has_pending_recipients(db: Session, campaign_id: int) -> bool:
 
 
 async def _pace_ongoing_campaign(db: Session, campaign_id: int) -> None:
-    """Sleep out the post-send interval, in idle-poll chunks.
-
-    Wakes on every idle poll and returns early the moment the campaign has
-    no pending recipients left: while pacing the worker is asleep, so an
-    admin cancel (``cancel_campaign`` flips every pending row to canceled)
-    is the only thing that can clear them. It keeps the full
-    ``EMAIL_CAMPAIGN_INTERVAL_SECONDS`` between sends of an ongoing campaign,
-    while ending at most one idle poll after the cancel instead of waiting
-    out an interval the campaign didn't cause. An early exit goes straight
-    to the next cycle (see ``campaign_worker_loop``): a queued campaign's
-    first send is due immediately, and only an empty queue idles at the
-    normal poll.
-
-    The checks run on the worker's session, but a rollback before every
-    sleep chunk releases its pool connection (a check's autobegin
-    transaction is read-only, so nothing is lost), so the — much longer —
-    sleeps hold no connection and no open transaction.
+    """Sleep out the post-send interval in idle-poll chunks, returning early the
+    moment the campaign has no pending recipients left (an admin cancel is the
+    only thing that can clear them while the worker is asleep). A rollback
+    before every sleep chunk keeps the long sleeps connection-free.
     """
     elapsed = 0.0
     while elapsed < EMAIL_CAMPAIGN_INTERVAL_SECONDS:
@@ -801,16 +656,12 @@ async def campaign_worker_loop() -> None:
             try:
                 campaign = await process_next_campaign_email(db)
                 if campaign is not None and campaign.status == EmailCampaignStatus.sending:
-                    # Still has recipients queued: consume the post-send
-                    # interval in chunks (ends early if canceled), then go
-                    # straight to the next cycle — it continues the *same*
-                    # campaign and the interval above is the only wait.
+                    # Pace in chunks (ends early if canceled), then continue the
+                    # same campaign without extra wait.
                     await _pace_ongoing_campaign(db, campaign.id)
                     sleep_seconds = 0
-                # A settled campaign (or nothing due) keeps the default idle
-                # poll: the next cycle may start a *different* campaign's
-                # first send, and the poll is the minimum gap between two
-                # campaigns' sends (see the module docstring).
+                # A settled campaign keeps the default idle poll, which is also
+                # the minimum gap between two campaigns' sends.
             finally:
                 db.close()
         except Exception as exc:  # noqa: BLE001

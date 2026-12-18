@@ -39,18 +39,8 @@ interface MarkPurchasedDialogProps {
 }
 
 /**
- * Dialog for marking a wish as purchased.
- *
- * States: `error` → error message with optional retry; `wish == null` →
- * loading spinner; otherwise the form.
- *
- * Field semantics (backend contract):
- * - purchased_at: defaults to today (or the wish's existing
- *   value when already purchased); empty input submits "", which clears
- *   the value (omitted/null means "today")
- * - purchased_where: empty input submits null, which clears the value
- * - purchaser_note / received_at: "" is the backend sentinel for clearing
- * Unchanged (non-empty) values are submitted as-is and leave the record unchanged.
+ * Dialog for marking a wish as purchased. Field semantics: empty input
+ * submits the backend's clear sentinel ("" / null); omitted means keep/default.
  */
 export function MarkPurchasedDialog({ open, wish, error, onRetry, onSubmit, onCancel, loading }: MarkPurchasedDialogProps) {
   const [purchasedAt, setPurchasedAt] = useState("");

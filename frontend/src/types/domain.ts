@@ -2,14 +2,10 @@
 
 import type { AdminListParams } from "./api";
 
-// ---------------------------------------------------------------------------
 // User / Auth
-// ---------------------------------------------------------------------------
 
-/** Mirrors backend UserRole enum. */
 export type UserRole = "admin" | "referrer" | "family" | "purchaser" | "delivery" | "donor";
 
-/** Mirrors UserResponse — the shape returned by /api/auth/me. */
 export interface User {
   id: number;
   email: string;
@@ -20,11 +16,8 @@ export interface User {
   created_at: string;
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Users
-// ---------------------------------------------------------------------------
 
-/** Payload for admin creating a new user. */
 export interface AdminUserCreate {
   email: string;
   password: string;
@@ -42,12 +35,10 @@ export interface AdminUserUpdate {
   family_id?: number | null;
 }
 
-/** Payload for admin resetting a user's password. */
 export interface UserPasswordReset {
   password: string;
 }
 
-/** Mirrors UserDetail — full user with joined names. */
 export interface UserDetail {
   id: number;
   email: string;
@@ -61,14 +52,10 @@ export interface UserDetail {
   family_name: string | null;
 }
 
-// ---------------------------------------------------------------------------
 // Referrer
-// ---------------------------------------------------------------------------
 
-/** Mirrors backend ReferrerApprovalStatus enum. */
 export type ReferrerApprovalStatus = "pending" | "approved" | "rejected";
 
-/** Mirrors ReferrerSummary. */
 export interface ReferrerSummary {
   id: number;
   name: string;
@@ -81,7 +68,6 @@ export interface ReferrerSummary {
   deleted_at: string | null;
 }
 
-/** Mirrors ReferrerDetail (includes computed family_count). */
 export interface ReferrerDetail {
   id: number;
   name: string;
@@ -102,7 +88,6 @@ export interface ReferrerDetail {
   email: string | null;
 }
 
-/** Mirrors ReferrerInviteSummary. */
 export interface ReferrerInviteSummary {
   id: number;
   code: string;
@@ -123,9 +108,7 @@ export interface ReferrerInviteRemindResponse extends ReferrerInviteSummary {
   email_error: string | null;
 }
 
-// ---------------------------------------------------------------------------
 // Family
-// ---------------------------------------------------------------------------
 
 /** Family verification status — mirrors backend FamilyVerificationStatus enum. */
 export type FamilyVerificationStatus = "pending" | "verified" | "rejected";
@@ -135,7 +118,6 @@ export type FamilyVerificationStatus = "pending" | "verified" | "rejected";
  * lock + pending review request. */
 export type WishApprovalStatus = "entering_wishes" | "waiting_referrer" | "waiting_admin" | "fully_approved";
 
-/** Mirrors FamilySummary. */
 export interface FamilySummary {
   id: number;
   display_id: string;
@@ -223,9 +205,7 @@ export interface FamilySelfServiceDetail {
   wish_rejection_reason: string | null;
 }
 
-// ---------------------------------------------------------------------------
 // Payload types — all fields optional (create = all present, update = partial)
-// ---------------------------------------------------------------------------
 
 /** Payload for creating or updating a referrer. `family_limit` and `deleted_at` are admin-only. */
 export interface ReferrerPayload {
@@ -256,7 +236,6 @@ export interface FamilyPayload {
   delivery_method?: string | null;
 }
 
-/** Payload for family self-service update — no referrer_notes. */
 export interface FamilySelfPayload {
   family_name?: string;
   bio?: string | null;
@@ -391,7 +370,6 @@ export interface WishListSummary {
   created_at: string | null;
 }
 
-/** Payload for marking a wish as purchased. */
 export interface WishPurchaseMark {
   /** Date-only ISO ("YYYY-MM-DD"). Omitted or null → server defaults to today. "" clears. */
   purchased_at?: string | null;
@@ -400,7 +378,6 @@ export interface WishPurchaseMark {
   received_at?: string | null;
 }
 
-/** Payload for batch-assigning wishes to a user. */
 export interface WishBatchAssign {
   wish_ids: number[];
   /** The user to assign to, or `0` to unassign (the backend's clear-FK sentinel). */
@@ -505,11 +482,8 @@ export interface PersonPayload {
   deleted_at?: string | null;
 }
 
-// ---------------------------------------------------------------------------
 // Referrer Invite
-// ---------------------------------------------------------------------------
 
-/** Payload for admin creating an invite token. */
 export interface ReferrerInviteCreatePayload {
   family_limit: number;
   email?: string | null;
@@ -526,7 +500,6 @@ export interface ReferrerInviteResponse {
   email_error: string | null;
 }
 
-/** Payload for public referrer self-registration via invite. */
 export interface ReferrerSelfRegisterPayload {
   code: string;
   name: string;
@@ -541,11 +514,8 @@ export interface ReferrerSelfRegisterResponse {
   referrer: ReferrerSummary;
 }
 
-// ---------------------------------------------------------------------------
 // Family Invite / Self-Registration
-// ---------------------------------------------------------------------------
 
-/** Payload for public family self-registration via invite. */
 export interface FamilySelfRegisterPayload {
   code: string;
   family_name: string;
@@ -592,11 +562,8 @@ export interface FamilyReviewQueueItem {
   wish_rejection_reason: string | null;
 }
 
-// ---------------------------------------------------------------------------
 // Sent Emails
-// ---------------------------------------------------------------------------
 
-/** Mirrors backend EmailKind enum. */
 export type EmailKind =
   | "family_invite"
   | "referrer_invite"
@@ -617,7 +584,6 @@ export type EmailKind =
   | "custom_message"
   | "campaign";
 
-/** Mirrors backend EmailStatus enum. */
 export type EmailStatus = "sent" | "failed" | "reset";
 
 /**
@@ -626,17 +592,12 @@ export type EmailStatus = "sent" | "failed" | "reset";
  */
 export type EmailTemplateAudience = "referrer" | "family" | "donor" | "account" | "staff";
 
-// ---------------------------------------------------------------------------
 // Email Campaigns (admin batch email)
-// ---------------------------------------------------------------------------
 
-/** Mirrors backend EmailCampaignStatus enum. */
 export type EmailCampaignStatus = "draft" | "pending" | "sending" | "completed" | "canceled";
 
-/** Mirrors backend EmailCampaignRecipientSource enum. */
 export type CampaignRecipientSource = "role" | "segment" | "manual";
 
-/** Mirrors backend EmailCampaignRecipientStatus enum. */
 export type CampaignRecipientStatus = "pending" | "sent" | "failed" | "canceled";
 
 /**
@@ -808,7 +769,6 @@ export interface EmailTemplateExample {
   notes: string | null;
 }
 
-/** Mirrors EmailTemplateListResponse. */
 export interface EmailTemplateListResponse {
   /** Pre-sorted into audience groups — render in payload order. */
   templates: EmailTemplateExample[];
@@ -877,9 +837,7 @@ export interface EmailPreferenceSummary {
   unsubscribed_at: string;
 }
 
-// ---------------------------------------------------------------------------
 // Email images (the admin picture library)
-// ---------------------------------------------------------------------------
 
 /**
  * One picture in the admin library. Mirrors EmailImageItem — the image bytes
@@ -903,7 +861,6 @@ export interface EmailImageListResponse {
   images: EmailImage[];
 }
 
-/** Payload for a library upload. Mirrors EmailImageCreate. */
 export interface EmailImageCreatePayload {
   label: string;
   /** Base64 (no data-URI prefix) — the app has no multipart support. */
@@ -924,9 +881,7 @@ export interface EmailPreferenceListResponse {
   total_pages: number;
 }
 
-// ---------------------------------------------------------------------------
 // Public Families (donor browse)
-// ---------------------------------------------------------------------------
 
 /** Mirrors backend PublicFamilySummary — compact family card for the browse page. */
 export interface PublicFamilySummary {
@@ -963,11 +918,8 @@ export interface PublicFamilyListResponse {
   open_gift_count: number;
 }
 
-// ---------------------------------------------------------------------------
 // Family Wish List (public page)
-// ---------------------------------------------------------------------------
 
-/** Mirrors PersonWishItem on the backend wish-list response. */
 export interface PersonWishItem {
   /** Flat display ID (e.g. "3-2-1") — the person's hierarchical position. */
   display_id: string;
@@ -992,9 +944,7 @@ export interface FamilyWishListResponse {
   cash_only: boolean;
 }
 
-// ---------------------------------------------------------------------------
 // Packing Slips
-// ---------------------------------------------------------------------------
 
 /** Mirrors backend PackingSlipPersonItem (no family/contact/bio — volunteer-safe). */
 export interface PackingSlipPersonItem {
@@ -1006,7 +956,6 @@ export interface PackingSlipPersonItem {
   wishes: WishSummary[];
 }
 
-/** Mirrors backend PackingSlipItem. */
 export interface PackingSlipItem {
   id: number;
   display_id: string;
@@ -1014,11 +963,8 @@ export interface PackingSlipItem {
   people: PackingSlipPersonItem[];
 }
 
-// ---------------------------------------------------------------------------
 // Person (detail)
-// ---------------------------------------------------------------------------
 
-/** Mirrors PersonDetail. */
 export interface PersonDetail {
   id: number;
   family_id: number;
@@ -1032,9 +978,7 @@ export interface PersonDetail {
   wishes: WishSummary[];
 }
 
-// ---------------------------------------------------------------------------
 // Delivery
-// ---------------------------------------------------------------------------
 
 /**
  * Mirrors backend DeliverySlipItem. Unlike packing slips, this deliberately
@@ -1065,9 +1009,7 @@ export interface DeliveryFamilySummary {
   person_count: number;
 }
 
-// ---------------------------------------------------------------------------
 // Purchaser
-// ---------------------------------------------------------------------------
 
 /** Mirrors PurchaserWishSummary — wish with person/family context for purchaser views. */
 export interface PurchaserWishSummary {
@@ -1116,7 +1058,6 @@ export interface PurchaserWishUpdate {
   received_at?: string | null;
 }
 
-/** Mirrors WishCardPerson (no family PII). */
 export interface WishCardPerson {
   display_id: string;
   given_name: string;
@@ -1136,11 +1077,8 @@ export interface WishCardFamily {
   people: WishCardPerson[];
 }
 
-// ---------------------------------------------------------------------------
 // Donor / Claims
-// ---------------------------------------------------------------------------
 
-/** Payload for open donor self-registration. */
 export interface DonorSelfRegisterPayload {
   display_name: string;
   email: string;
@@ -1301,9 +1239,7 @@ export interface AdminClaimSponsorListResponse {
   sponsors: AdminClaimSponsor[];
 }
 
-// ---------------------------------------------------------------------------
 // Admin thank-you emails (fulfilled sponsors + general-donation donors)
-// ---------------------------------------------------------------------------
 
 /** One donor on the thank-you list (one row per donor email). */
 export interface ThankYouDonor {
@@ -1343,9 +1279,7 @@ export interface ThankYouThankedResponse {
   thanked_at: string | null;
 }
 
-// ---------------------------------------------------------------------------
 // Donor cart (cash sponsorship checkout)
-// ---------------------------------------------------------------------------
 
 /** One committed (in-progress) pending cash claim in the donor's cart. */
 export interface DonorCartItem {
@@ -1398,9 +1332,7 @@ export interface CartConfirmResult {
   claims?: FamilyClaimSummary[];
 }
 
-// ---------------------------------------------------------------------------
 // Admin — Zeffy payment reconciliation
-// ---------------------------------------------------------------------------
 
 /** One mirrored Zeffy payment on the dedicated campaign, enriched with local match state. */
 export interface ZeffyPayment {
@@ -1493,14 +1425,11 @@ export interface FamilyClaimUpdate {
   notes?: string | null;
 }
 
-// ---------------------------------------------------------------------------
 // Deadlines
-// ---------------------------------------------------------------------------
 
 /** Mirrors backend DeadlineType enum. The set of types is defined in code; admins create rows, not types. */
 export type DeadlineType = "family_info" | "referrer_review" | "gift_dropoff";
 
-/** Mirrors backend DeadlineMode enum. */
 export type DeadlineMode = "display" | "enforced";
 
 /** Mirrors backend DeadlineItem — one deadline row (shared public/admin shape). */

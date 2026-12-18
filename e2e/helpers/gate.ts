@@ -1,8 +1,3 @@
-/**
- * Shared gate-failure helper for the mock-dependent e2e specs (zeffy-mock,
- * imap-mock) — kept mock-agnostic so neither mock helper has to reach into
- * the other for it.
- */
 
 /**
  * A gate failure: the reason to skip locally, fatal on CI (`process.env.CI`).

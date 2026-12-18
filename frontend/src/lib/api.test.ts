@@ -51,9 +51,7 @@ vi.mock("axios", () => {
 // Import after mocking — this registers the interceptor on our mock
 import * as apiModule from "./api";
 
-// ---------------------------------------------------------------------------
 // Auth helpers
-// ---------------------------------------------------------------------------
 describe("auth API functions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -164,9 +162,7 @@ describe("auth API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Referrers
-// ---------------------------------------------------------------------------
 describe("admin referrer API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -246,9 +242,7 @@ describe("admin referrer API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Invite Tokens
-// ---------------------------------------------------------------------------
 describe("admin invite API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -288,9 +282,7 @@ describe("admin invite API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Families
-// ---------------------------------------------------------------------------
 describe("admin family API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -342,9 +334,7 @@ describe("admin family API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Users
-// ---------------------------------------------------------------------------
 describe("admin user API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -432,9 +422,7 @@ describe("admin user API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — People
-// ---------------------------------------------------------------------------
 describe("admin people API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -534,9 +522,7 @@ describe("admin people API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — CSV Import
-// ---------------------------------------------------------------------------
 describe("admin CSV API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -556,9 +542,7 @@ describe("admin CSV API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Referrer — Self
-// ---------------------------------------------------------------------------
 describe("referrer self API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -576,9 +560,7 @@ describe("referrer self API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Referrer — Families
-// ---------------------------------------------------------------------------
 describe("referrer family API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -615,9 +597,7 @@ describe("referrer family API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Referrer — People within a family
-// ---------------------------------------------------------------------------
 describe("referrer family people API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -642,9 +622,7 @@ describe("referrer family people API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Family — Self
-// ---------------------------------------------------------------------------
 describe("family self API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -662,9 +640,7 @@ describe("family self API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Family — People
-// ---------------------------------------------------------------------------
 describe("family people API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -689,9 +665,7 @@ describe("family people API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Shared — Person (multi-role)
-// ---------------------------------------------------------------------------
 describe("shared person API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -715,9 +689,7 @@ describe("shared person API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Family — Wish Review
-// ---------------------------------------------------------------------------
 describe("family wish review API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -736,9 +708,7 @@ describe("family wish review API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Referrer — Wish Review Queue
-// ---------------------------------------------------------------------------
 describe("referrer wish review API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -766,9 +736,7 @@ describe("referrer wish review API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Wish Review Queue
-// ---------------------------------------------------------------------------
 describe("admin wish review API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -803,9 +771,7 @@ describe("admin wish review API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Wishes
-// ---------------------------------------------------------------------------
 describe("admin wish API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -875,9 +841,7 @@ describe("admin wish API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Restore (family/person)
-// ---------------------------------------------------------------------------
 describe("admin restore API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -896,9 +860,7 @@ describe("admin restore API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Packing Slips
-// ---------------------------------------------------------------------------
 describe("admin packing slips API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -923,9 +885,7 @@ describe("admin packing slips API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Auth — Referrer Invite
-// ---------------------------------------------------------------------------
 describe("auth invite API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -982,9 +942,7 @@ describe("auth invite API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Referrer — Pending Families (verification queue)
-// ---------------------------------------------------------------------------
 describe("referrer pending family API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1019,9 +977,7 @@ describe("referrer pending family API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Public — Family Wish List
-// ---------------------------------------------------------------------------
 describe("public wish list API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1033,9 +989,7 @@ describe("public wish list API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Purchaser — Assigned Wishes
-// ---------------------------------------------------------------------------
 describe("purchaser API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1097,9 +1051,7 @@ describe("purchaser API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Delivery — Assigned Families
-// ---------------------------------------------------------------------------
 describe("delivery API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1111,9 +1063,7 @@ describe("delivery API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Auth — setAuthQueryData / _registerSetAuthQueryData
-// ---------------------------------------------------------------------------
 describe("auth query data registry", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1134,9 +1084,7 @@ describe("auth query data registry", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Donor — Self-Registration
-// ---------------------------------------------------------------------------
 describe("donor self-registration API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1156,9 +1104,7 @@ describe("donor self-registration API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Donor — Profile
-// ---------------------------------------------------------------------------
 describe("donor profile API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1170,9 +1116,7 @@ describe("donor profile API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Donor — Claims
-// ---------------------------------------------------------------------------
 describe("donor claims API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1214,9 +1158,7 @@ describe("donor claims API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Donor — Cart (cash sponsorship checkout)
-// ---------------------------------------------------------------------------
 describe("donor cart API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1266,9 +1208,7 @@ describe("donor cart API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Zeffy Payments (unmatched-payment reconciliation)
-// ---------------------------------------------------------------------------
 describe("admin zeffy payments API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1335,9 +1275,7 @@ describe("admin zeffy payments API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Thank-you emails
-// ---------------------------------------------------------------------------
 describe("admin thank-you API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1380,9 +1318,7 @@ describe("admin thank-you API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Public — Claim Family
-// ---------------------------------------------------------------------------
 describe("claim family API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1394,9 +1330,7 @@ describe("claim family API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Deadlines
-// ---------------------------------------------------------------------------
 describe("deadline API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1445,9 +1379,7 @@ describe("deadline API functions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Admin — Sent Email Log
-// ---------------------------------------------------------------------------
 describe("admin sent-email API functions", () => {
   beforeEach(() => vi.clearAllMocks());
 

@@ -1,20 +1,14 @@
-"""Cash-claim payment lifecycle: shared apply path, the Zeffy payment
-mirror sync, and the hourly expiry sweep.
+"""Cash-claim payment lifecycle: shared apply path, Zeffy mirror sync, hourly expiry sweep.
 
-The apply path is the single place a Zeffy payment gets marked onto claims
-(idempotent on the stored payment id) and the per-donor confirmation email
-goes out (when ``SEND_PAYMENT_CONFIRMED_EMAIL`` is on — off by default,
-since Zeffy emails its own receipt) — used by the manual confirm endpoint,
-the webhook, and the admin manual match, so every payment — however
-recorded — gets at most one confirmation (a sequential re-apply is a no-op
-before any email is considered; a double send is only possible inside the
-sub-second check→apply→send window of a *concurrent* first-apply, which is
-accepted).
+The apply path is the single place a Zeffy payment is marked onto claims
+(idempotent on the stored payment id) and per-donor confirmations go out
+(off by default: Zeffy emails its own receipt) — used by the manual confirm
+endpoint, the webhook, and the admin match, so every payment yields at most
+one confirmation.
 
-The expiry sweep soft-deletes lapsed pending cash claims on the hourly
-cycle only (no lazy sweep) — an expired family can stay hidden / 409 /
-visible in the owner's cart for up to one hour past the deadline (its
-derived ``payment_expires_at`` is already in the past in that window).
+The expiry sweep soft-deletes lapsed pending cash claims on the hourly cycle
+only (no lazy sweep) — an expired family can stay visible as payable in the
+owner's cart for up to an hour past the deadline.
 """
 
 import asyncio
@@ -47,12 +41,7 @@ from app.zeffy import ZeffyPayment
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Pricing — the server recompute at checkout is the source of truth. The
-# donor cart prices lines from these values as served by GET /api/donor/cart
-# (no mirroring); the only frontend constant mirror is display-only copy on
-# the public families page (frontend/src/lib/constants.ts).
-# ---------------------------------------------------------------------------
+# Pricing — the server recompute at checkout is the source of truth.
 
 
 def claim_line_total(claim: FamilyClaim) -> int:
@@ -147,9 +136,7 @@ async def _best_effort_payment_email(
     return "Payment email failed to send"
 
 
-# ---------------------------------------------------------------------------
 # Shared apply path (confirm / webhook / admin Zeffy match)
-# ---------------------------------------------------------------------------
 
 
 async def apply_payment_to_claims(db: Session, claims: list[FamilyClaim], payment: ZeffyPayment) -> bool:
@@ -178,10 +165,8 @@ async def apply_payment_to_claims(db: Session, claims: list[FamilyClaim], paymen
         claim.payment_status = ClaimPaymentStatus.paid
         claim.paid_at = paid_at
         claim.zeffy_payment_id = payment.id
-    # Mirror row (idempotent) so every applied payment — webhook, donor
-    # confirm, manual match — appears in the local reconciliation list, and
-    # clear any "seen" acknowledgment: the match resolves what the banner
-    # flagged, and a later unmatch re-surfaces the payment.
+    # Idempotent mirror row for the reconciliation list; clear "seen" so a
+    # later unmatch re-surfaces the payment.
     record = upsert_zeffy_payment(db, payment)
     record.seen_at = None
     record.seen_by = None
@@ -222,9 +207,7 @@ async def send_payment_confirmation_email(db: Session, claims: list[FamilyClaim]
         await _best_effort_payment_email(donor, f"Sponsorship Payment Confirmed — ${total:,.0f}", body, db, EmailKind.payment_confirmed)
 
 
-# ---------------------------------------------------------------------------
 # Zeffy payment mirror (local reconciliation list + admin banner)
-# ---------------------------------------------------------------------------
 
 
 def payment_buyer_name(payment: ZeffyPayment) -> str | None:
@@ -356,9 +339,7 @@ async def zeffy_payment_sync_loop() -> None:
         await asyncio.sleep(SYNC_INTERVAL_SECONDS)
 
 
-# ---------------------------------------------------------------------------
 # "Please pay" nudge (checkout / gifts→cash toggle)
-# ---------------------------------------------------------------------------
 
 
 async def send_payment_request_email(db: Session, donor: User, claims: list[FamilyClaim]) -> str | None:
@@ -390,9 +371,7 @@ async def send_payment_request_email(db: Session, donor: User, claims: list[Fami
     return None
 
 
-# ---------------------------------------------------------------------------
 # Expiry sweep (hourly background task)
-# ---------------------------------------------------------------------------
 
 
 def _lapsed_pending_cash_claims(db: Session, now: datetime) -> list[FamilyClaim]:
@@ -438,10 +417,8 @@ async def run_claim_expiry(db: Session) -> int:
         return 0
     logger.info("Expiry sweep soft-deleted %s lapsed pending cash claims", swept)
 
-    # Expiry email per donor (best-effort). A claim paid in the sub-second
-    # gap between the pre-select and the UPDATE may still be named in its
-    # donor's email — harmless (the cart shows it paid; the money is
-    # handled), and the sweep itself never touches a just-paid claim.
+    # Expiry email per donor (best-effort); a just-paid claim named in the
+    # gap between pre-select and UPDATE is harmless.
     by_donor: dict[int, list[FamilyClaim]] = {}
     for claim in affected:
         by_donor.setdefault(claim.donor_user_id, []).append(claim)

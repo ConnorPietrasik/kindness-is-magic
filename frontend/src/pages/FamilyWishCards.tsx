@@ -1,18 +1,4 @@
-/**
- * Family Wish Cards — Public Page
- *
- * Printable wish-card sheet: one card per active wish — people in id order,
- * each person's wishes in practical → fun → adult order (adults: adult),
- * then the family-wish card last — packed 4 per US Letter page (2×2 grid).
- * The card layout and print styles are shared with the purchaser's sheet
- * via `WishCardSheet`/`WishCardView`.
- * Donors print the sheet (linked from the gift-claim confirmation email)
- * and attach each card to the gift they buy for that wish.
- *
- * No authentication required — donors arriving from the email may be logged
- * out. Data comes from the public wish-list endpoint (same query key as
- * FamilyWishList).
- */
+/** Family Wish Cards — Public Page */
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";

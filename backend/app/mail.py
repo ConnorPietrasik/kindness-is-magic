@@ -33,9 +33,7 @@ from app.response_builders import batch_load_family_wishes, batch_load_person_wi
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
 # Configuration (from environment)
-# ---------------------------------------------------------------------------
 
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "")
 
@@ -46,15 +44,11 @@ MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
 MAIL_FROM = os.environ.get("MAIL_FROM", os.environ.get("MAIL_USERNAME", "no-reply@kindnessismagic.love"))
 MAIL_FROM_NAME = os.environ.get("MAIL_FROM_NAME", "Kindness Is Magic")
 
-# SUPPRESS_SEND defaults to DEBUG so emails are suppressed in dev.
-# Override by setting SUPPRESS_SEND explicitly in .env.
-# Tests set this independently — do not rely on DEBUG coupling.
+# Defaults to DEBUG; tests set SUPPRESS_SEND independently.
 _SUPPRESS_RAW = os.environ.get("SUPPRESS_SEND", os.environ.get("DEBUG", "false")).lower()
 SUPPRESS_SEND: bool = _SUPPRESS_RAW in ("1", "true")
 
-# ---------------------------------------------------------------------------
 # Singleton MailManager
-# ---------------------------------------------------------------------------
 
 conf = ConnectionConfig(
     MAIL_SERVER=MAIL_SERVER,
@@ -73,18 +67,14 @@ conf = ConnectionConfig(
 mail_manager: FastMail = FastMail(conf)
 
 
-# ---------------------------------------------------------------------------
 # Unsubscribe helpers
-# ---------------------------------------------------------------------------
 
 
 # How long an unsubscribe link stays valid — a forwarded email shouldn't
 # be able to mute someone indefinitely.
 UNSUBSCRIBE_TOKEN_TTL_DAYS = 30
 
-# Default subject for admin-written emails (single custom send and email
-# campaigns) when the admin leaves the subject blank. Mirrored by the
-# frontend as a placeholder/preview — keep in sync.
+# Default subject for admin-written emails; the frontend mirrors it — keep in sync.
 CUSTOM_EMAIL_DEFAULT_SUBJECT = "A message from Kindness Is Magic ✨"
 
 
@@ -124,9 +114,7 @@ def _unsubscribe_enter_url() -> str:
     return f"{APP_BASE_URL}/api/auth/unsubscribe/enter"
 
 
-# ---------------------------------------------------------------------------
 # Send email
-# ---------------------------------------------------------------------------
 
 
 def _record_sent_email(
@@ -145,19 +133,10 @@ def _record_sent_email(
 ) -> int:
     """Insert + commit one ``SentEmail`` row for a send attempt; returns its id.
 
-    Exception to the "no ``commit()`` in helper functions" rule: ``send_email``
-    owns the send outcome, and the log row must persist independently of the
-    caller's transaction (e.g. a failed send that the route turns into a 500).
-
-    ``subject`` / ``body_html`` / ``cc_emails`` / ``bcc_emails`` record the
-    email itself (body as passed to ``send_email`` — pre brand-chrome — and
-    the requested envelope, normalized) so the admin history view can show
-    what was (attempted to be) sent. Only ``custom_message`` rows carry
-    these: the other kinds hold fixed template bodies, and persisting a copy
-    of every one is just space. ``send_email`` passes them on every attempt
-    of a custom send, blocked ones included. An empty envelope (nothing
-    requested) is stored as NULL, like the never-requested columns of the
-    other kinds — the history API reports both as ``[]``.
+    Exception to the "no commit in helpers" rule: the log row must persist
+    independently of the caller's transaction. ``subject`` / ``body_html`` /
+    ``cc_emails`` / ``bcc_emails`` are recorded only for ``custom_message`` rows
+    (other kinds hold template bodies); an empty envelope is stored as NULL.
     """
     # Only custom (freeform admin) emails record the email itself — the
     # other kinds' bodies are fixed templates (see docstring).
@@ -301,49 +280,23 @@ async def send_email(
     bcc: list[str] = (),
     headers: dict[str, str] | None = None,
 ) -> dict:
-    """Send an email via SMTP.
+    """Send an email via SMTP. Never raises — failures are recorded and returned.
 
-    * ``cc`` / ``bcc`` are extra envelope addresses, normalized internally
-      (strip + lower, deduped). The unsubscribe gate covers **all** of To +
-      CC + BCC — an explicit opt-out beats a forgotten CC: when any of them
-      is unsubscribed the whole send is blocked (nothing is built or sent)
-      and the result names the matching addresses in ``unsubscribed_emails``
-      so the caller can tell the admin what to fix. Transactional callers
-      pass no cc/bcc, so their gate behavior is unchanged.
-    * Checks unsubscribe unless ``exempt_unsubscribe=True``.
-    * Wraps body with a branded header and optional unsubscribe footer. The
-      footer's link is per-recipient (a signed token bound to the To address)
-      — except when the envelope has CC/BCC recipients, where one shared
-      footer can't be per-recipient, so it links the enter-your-email page
-      and each recipient unsubscribes their own address.
-    * Records one ``SentEmail`` log row per attempt (``user_id`` is the actor
-      whose action triggered the send, NULL when unauthenticated). Custom
-      (freeform admin) sends also record the subject, the body as passed
-      here (pre brand-chrome), and the requested envelope — on every attempt,
-      blocked ones included; the other kinds store NULL (their bodies are
-      templates).
-    * ``headers`` — extra message headers (e.g. ``In-Reply-To`` /
-      ``References`` for replies to received email, so the reply threads in
-      the recipient's client). Never pass ``message-id``: the mail layer
-      would adopt it as the outgoing message's own Message-ID.
-    * Never raises: the whole envelope (To + CC + BCC) is checked against
-      the mail layer's strict validation before anything is built — an
-      address it rejects (e.g. special-use domains like ``.test``, which the
-      app's own looser validation accepts) is recorded as failed with reason
-      ``invalid_address`` and named (part + address) in the result's
-      ``invalid_emails``; SMTP failures are logged at ERROR level and
-      recorded with reason ``smtp_error``. If message construction itself
-      fails (which the up-front check makes essentially impossible), it is
-      recorded the same way, naming the offender best-effort from pydantic's
-      error info. Escaping an exception here would wedge the campaign
-      delivery worker on one recipient forever.
-    * Returns ``{"sent": bool, "reason": str | None, "unsubscribed_emails":
-      list[str], "invalid_emails": list[{"part", "address"}],
-      "sent_email_id": int | None}`` — ``unsubscribed_emails`` is non-empty
-      only for an unsubscribed block, ``invalid_emails`` only for an
-      envelope validation failure, and ``sent_email_id`` is the logged
-      ``SentEmail`` row's id on success (None on every failure path) so a
-      caller can link the attempt (e.g. a reply pointing at its log row).
+    * The unsubscribe gate covers all of To + CC + BCC: if any is unsubscribed
+      the whole send is blocked, with the addresses named in
+      ``unsubscribed_emails``. ``exempt_unsubscribe=True`` skips the check.
+    * Records one ``SentEmail`` row per attempt (``user_id`` is the actor).
+      Custom sends also record subject, body, and envelope — blocked attempts
+      included.
+    * ``headers`` — extra message headers for threading (e.g. ``In-Reply-To``).
+      Never pass ``message-id``: the mail layer would adopt it as the outgoing
+      Message-ID.
+    * Escaping an exception here would wedge the campaign worker forever, so
+      envelope validation failures (``invalid_emails``) and SMTP failures
+      (``smtp_error``) are recorded and returned instead.
+    * Returns ``{"sent", "reason", "unsubscribed_emails", "invalid_emails",
+      "sent_email_id"}`` — ``sent_email_id`` is the logged row's id on success
+      (None on failure) so callers can link the attempt.
     """
     to_addr = to.lower()
     cc_addrs = _normalize_cc_bcc(cc)
@@ -370,9 +323,8 @@ async def send_email(
             )
             return {"sent": False, "reason": "unsubscribed", "unsubscribed_emails": blocked, "invalid_emails": [], "sent_email_id": None}
 
-    # Strict envelope validation — the same NameEmail check MessageSchema
-    # runs at construction, run up front so a failing CC/BCC is named as such
-    # (blaming the recipient would be wrong: the To address may be fine).
+    # Strict envelope validation up front so a failing CC/BCC is named as such
+    # instead of blaming the recipient.
     offenders = _invalid_envelope_addresses(to_addr, cc_addrs, bcc_addrs)
     if offenders:
         # No address in the log — PII rule (the msg names the domain class).
@@ -403,10 +355,8 @@ async def send_email(
             "sent_email_id": None,
         }
 
-    # Build full HTML with branded header and optional unsubscribe footer.
     # With CC/BCC on the envelope the shared footer can't carry a
-    # per-recipient token link — it would only cover the To address — so
-    # everyone gets the enter-your-email page instead.
+    # per-recipient token link, so everyone gets the enter-your-email page.
     if not include_unsubscribe_link:
         unsubscribe_url = None
     elif cc_addrs or bcc_addrs:
@@ -416,9 +366,8 @@ async def send_email(
     full_html = _wrap_email(html_body, unsubscribe_url)
 
     try:
-        # MessageSchema's strict EmailStr is validated as part of construction
-        # — it is inside the try on purpose: an escaping ValidationError would
-        # retry the same failing step forever (see the docstring above).
+        # Inside the try on purpose: an escaping ValidationError would retry
+        # the same failing step forever.
         message = MessageSchema(
             subject=subject,
             recipients=[to_addr],
@@ -445,12 +394,7 @@ async def send_email(
         )
         return {"sent": True, "reason": None, "unsubscribed_emails": [], "invalid_emails": [], "sent_email_id": sent_email_id}
     except ValidationError as exc:
-        # Defensive fallback — the up-front envelope check runs the same
-        # NameEmail validation MessageSchema applies, so this only fires if
-        # construction fails on something the check didn't see (e.g. a
-        # fastapi_mail change). Name the offending envelope field from
-        # pydantic's error info when it is on one (``[]`` otherwise) —
-        # never blame the To address outright.
+        # Defensive fallback — the up-front envelope check normally catches this.
         first = exc.errors()[0] if exc.errors() else {}
         # No address in the log — PII rule (the msg names the domain class).
         logger.error("Message construction failed (kind=%s): %s", kind, first.get("msg", "unknown"))
@@ -492,9 +436,7 @@ async def send_email(
         return {"sent": False, "reason": "smtp_error", "unsubscribed_emails": [], "invalid_emails": [], "sent_email_id": None}
 
 
-# ---------------------------------------------------------------------------
 # HTML wrappers
-# ---------------------------------------------------------------------------
 
 _BRAND_COLOR = "#4c1d95"  # brand-dark (matches frontend palette)
 
@@ -512,37 +454,20 @@ def _wrap_email(body_html: str, unsubscribe_url: str | None) -> str:
     return f"""<html><body style="margin:0;padding:0;background-color:#f9f9f9;">\n<table style="max-width:600px;margin:0 auto;background-color:#ffffff;width:100%;border-collapse:collapse;" cellpadding="0" cellspacing="0">\n<tr><td>\n{header}\n{content}\n{footer}\n</td></tr>\n</table>\n</body></html>"""
 
 
-# ---------------------------------------------------------------------------
-# Template helpers
-#
-# User-provided values (names, bios, wish text) reach these builders after
-# ``sanitize_plain_text``, which only rejects *terminated* tags — an
-# unterminated payload like ``<img src=x onerror=...`` slips through and is
-# completed by the template's own ``>``. So every user-provided
-# interpolation below is HTML-escaped.
-# ---------------------------------------------------------------------------
+# Template helpers — every user-provided interpolation is HTML-escaped
+# (sanitize_plain_text only rejects *terminated* tags).
 
 
 def render_custom_message_html(message: str, image_refs: Mapping[str, ImageRef] | None = None) -> str:
     """Render a plain-text message as escaped HTML paragraphs (shared renderer).
 
-    Input is plain text, never HTML — every line is escaped. Line-break
-    rendering (shared with the frontend preview): normalize ``\r\n`` to
-    ``\n`` first, then blank lines split paragraphs and single newlines
-    within a paragraph become ``<br/>``.
+    Input is plain text, never HTML — every line is escaped; blank lines split
+    paragraphs and single newlines within one become ``<br/>``.
 
-    A line that is exactly an image marker (``{{image:<token>}}`` — see
-    ``email_images.IMAGE_MARKER_RE``) renders as that library picture instead
-    of as text — but only when ``image_refs`` is passed. The referrer invite's
-    custom message is the one caller that omits it, and a marker stays plain
-    text to it. With a mapping, it maps
-    the referenced tokens to their URL and alt text
-    (``email_images.image_refs_for_message`` builds it from the database);
-    a marker whose token isn't in the mapping renders as nothing rather than
-    as an error — delivery must never break on content. The ``<img>`` is
-    generated here from the token and the row's label, so the only unescaped
-    text in the output is our own markup; the alt text is escaped like any
-    other user-provided value.
+    A line that is exactly an image marker (``{{image:<token>}}``) renders as
+    the library picture — but only when ``image_refs`` maps the token (a mapping
+    built by ``email_images.image_refs_for_message``); an unmapped marker renders
+    as nothing, never an error. Without the mapping, a marker stays plain text.
     """
     text = message.replace("\r\n", "\n")
     paragraphs = [p for p in re.split(r"\n\s*\n", text) if p.strip()]
@@ -567,9 +492,6 @@ def _render_paragraph_lines(paragraph: str, refs: Mapping[str, ImageRef] | None)
         match = IMAGE_MARKER_RE.match(line.strip()) if refs is not None else None
         ref = refs.get(match.group(1)) if match and refs is not None else None
         if match and ref is None:
-            # An unknown token is dropped, not shown as raw text — the write
-            # paths reject one before it can be stored (see
-            # assert_message_images_exist), so this branch is defensive.
             continue
         parts.append(_image_html(ref) if match else escape(line))
     return "<br/>".join(parts)
@@ -606,9 +528,8 @@ def _invite_email_functional_block(code: str, expires_at: datetime, email: str |
     if email:
         register_path += f"?{urlencode({'code': code, 'email': email})}"
         email_locked_note = f'<p style="font-size:14px;color:#666666;">This invite is locked to <strong>{email}</strong>. You\'ll register using this email address.</p>'
-    # An empty limit_line is skipped entirely. email_locked_note keeps its
-    # slot even when empty: the long-standing no-email default output has a
-    # blank line there, and this refactor must not change that email.
+    # email_locked_note keeps its slot even when empty — the long-standing
+    # default output has a blank line there.
     block = [
         f'<p style="text-align:center;font-size:24px;font-weight:bold;letter-spacing:2px;padding:16px;background-color:#f0f4f0;border:1px dashed {_BRAND_COLOR};">{code}</p>',
         email_locked_note,
@@ -744,9 +665,7 @@ def build_referrer_rejected_email(referrer_name: str) -> str:
 <p>After review, we've decided not to move forward with your account at this time. We appreciate your willingness to contribute and wish you the best.</p>"""
 
 
-# ---------------------------------------------------------------------------
 # Donor claim confirmation email
-# ---------------------------------------------------------------------------
 
 
 def _format_wish_text(desc: str, size: str | None, color: str | None) -> str:
@@ -1012,13 +931,8 @@ async def send_large_cash_claim_notice(db: Session, user: User, claims: list[Fam
     family_ids = [c.family_id for c in claims]
     fams = db.query(Family).filter(Family.id.in_(family_ids)).all()
     display_id_map = compute_display_ids(db, "family", list(fams), scope=None)
-    # "0" is the codebase placeholder for a family outside the active
-    # enumeration (e.g. soft-deleted out from under a pending claim);
-    # compute_display_ids holds an entry for every looked-up family, so the
-    # fallback is purely defensive.
     display_ids = [display_id_map.get(cid, "0") for cid in family_ids]
-    # Sort like the admin listings (numeric segments, so "3-10" follows
-    # "3-9") before the builder truncates, so the IDs shown are the first
+    # Numeric-segment sort ("3-10" after "3-9") so the shown IDs are the first
     # in list order.
     display_ids.sort(key=lambda d: tuple(int(part) for part in d.split("-")))
     total_usd = sum(CASH_CLAIM_AMOUNT_USD + (CASH_CLAIM_GROCERIES_AMOUNT_USD if c.includes_groceries else 0) for c in claims)
@@ -1037,19 +951,9 @@ async def send_large_cash_claim_notice(db: Session, user: User, claims: list[Fam
 
 def large_order_notice_already_sent(donor_user_id: int, window_anchor: datetime, db: Session) -> bool:
     """True if a large-order notice for this donor was already sent after
-    *window_anchor*.
-
-    Same at-most-once-per-window rule as the payment-request nudge: the
-    anchor is the ``min(created_at)`` of the donor's pending cash claims, so
-    topping up an already-flagged cart doesn't re-alert, while a fresh large
-    cart in a new window does. Keyed on ``user_id`` (the checkout actor)
-    rather than the recipient — the staff address is shared by every donor.
-    Only ``sent`` rows count (a failed send doesn't block a retry in the
-    same window). Served by the existing user+sent_at index.
-
-    ``>=`` (not ``>``): the notice is always recorded after its claims are
-    created, and ``>=`` stays correct when both timestamps collapse to the
-    same instant (e.g. one long database transaction).
+    *window_anchor* (the ``min(created_at)`` of the donor's pending cash claims)
+    — at-most-once per window. Keyed on ``user_id`` (the checkout actor), not the
+    shared staff address; only ``sent`` rows count.
     """
     return (
         db.query(SentEmail.id)
@@ -1064,9 +968,7 @@ def large_order_notice_already_sent(donor_user_id: int, window_anchor: datetime,
     )
 
 
-# ---------------------------------------------------------------------------
 # Sponsorship cancellation — staff notice
-# ---------------------------------------------------------------------------
 
 
 async def send_claim_cancellation_notice(db: Session, claim: FamilyClaim, actor: User) -> None:
@@ -1088,9 +990,6 @@ async def send_claim_cancellation_notice(db: Session, claim: FamilyClaim, actor:
     try:
         donor = db.get(User, claim.donor_user_id)
         family = db.get(Family, claim.family_id)
-        # "0" is the codebase placeholder for a family outside the active
-        # enumeration (e.g. soft-deleted); the fallback is defensive, the way
-        # the large-order notice treats it.
         display_ids = compute_display_ids(db, "family", [family], scope=None) if family else {}
         display_id = display_ids.get(claim.family_id, "0")
         await send_email(
@@ -1117,10 +1016,8 @@ async def send_claim_cancellation_notice(db: Session, claim: FamilyClaim, actor:
         logger.error("Could not send cancellation notice for claim %s", claim.id, exc_info=True)
 
 
-# ---------------------------------------------------------------------------
 # Gift claim confirmation — send flow (shared by the claim endpoint and the
 # cash→gifts commitment toggle)
-# ---------------------------------------------------------------------------
 
 
 async def send_claim_confirmation(claim: FamilyClaim, fam: Family, user: User, db: Session) -> str | None:
@@ -1220,13 +1117,9 @@ async def _send_admin_failure_notice(
     return "Confirmation email failed to send"
 
 
-# ---------------------------------------------------------------------------
 # Cash sponsorship payment emails (Zeffy flow)
-# ---------------------------------------------------------------------------
 
-# Settled donor-reassurance copy — shown wherever a cash claim is unpaid so a
-# donor whose payment doesn't auto-match never thinks the processor ate their
-# money.
+# Shown wherever a cash claim is unpaid (settled donor-reassurance copy).
 PAYMENT_REASSURANCE_LINE = "If your payment doesn't match automatically, an admin will review it within a day."
 
 

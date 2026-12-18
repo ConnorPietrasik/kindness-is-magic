@@ -1,15 +1,4 @@
-/**
- * Admin email templates — the Emails page's Templates tab shows an example of
- * every email the app sends, grouped by who receives it, and any one entry can
- * be deep-linked (?tab=templates&template=<key>) — the sent log's drill-in
- * links there for the rows whose body isn't stored.
- *
- * Read-only: the tab renders a static server registry (no sends, no rows), so
- * there is nothing to seed or clean up. Entries are addressed by their
- * registry key (the payload's stable identifier) — several labels share a
- * prefix ("Referrer invite" and "Referrer invite reminder"), so name matching
- * would be ambiguous.
- */
+/** Admin email templates — the Templates tab shows an example of every email kind. */
 import { test, expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 

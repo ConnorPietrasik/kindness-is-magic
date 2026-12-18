@@ -1,24 +1,4 @@
-/**
- * Admin — Zeffy unmatched payments (against the bundled Zeffy mock).
- *
- * Two donors each hold a pending cash claim (created through the checkout
- * API in setup); the mock is seeded with their payments plus a stray one.
- * The app's local mirror starts empty, so the admin pulls the seeded
- * payments in with the page's "Sync with Zeffy" button. Covers the admin
- * reconciliation page: the unmatched-default payment list, the manual-match
- * modal (pending claims grouped by donor + expected-amount hint), the
- * matched state (linked claim + hidden behind the toggle), the donor's paid
- * state, the donor waiting page picking up an admin match through its
- * periodic cart poll (success panel with no confirm click), the unmatch correction
- * (confirm dialog reverts the claim to pending and the payment lists
- * unmatched again, claim reads "Awaiting payment"), the dashboard
- * unmatched-payments banner, and the Seen suppression.
- *
- * Skips (with a reason) when the mock or its .env wiring is missing —
- * see e2e/AGENTS.md. Mock payments are tag-scoped: the suite runs fully
- * parallel against one shared mock (and one shared local mirror, so
- * banner-count assertions match the alert text, not an exact number).
- */
+/** Admin — Zeffy unmatched payments (against the bundled Zeffy mock). */
 import { test, expect, request as playwrightRequest, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import {
   createReferrerWithUserAndCredentials,

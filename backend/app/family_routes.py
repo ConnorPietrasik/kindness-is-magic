@@ -38,9 +38,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/family", tags=["family"])
 
 
-# ---------------------------------------------------------------------------
 # Family — Self
-# ---------------------------------------------------------------------------
 
 
 @router.get("/me")
@@ -73,9 +71,7 @@ def update_self(
     return FamilySelfServiceDetail(**build_family_detail(fam, db, include_delivery=False, include_claim=False))
 
 
-# ---------------------------------------------------------------------------
 # Family — Review workflow
-# ---------------------------------------------------------------------------
 
 
 @router.post("/me/request-review")
@@ -133,9 +129,7 @@ def cancel_review(
     return FamilySelfServiceDetail(**build_family_detail(fam, db, include_delivery=False, include_claim=False))
 
 
-# ---------------------------------------------------------------------------
 # Family — People
-# ---------------------------------------------------------------------------
 
 
 @router.get("/people")

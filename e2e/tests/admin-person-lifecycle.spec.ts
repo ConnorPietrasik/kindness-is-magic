@@ -1,9 +1,4 @@
-/**
- * Admin Person Lifecycle — create person, edit person, soft-delete person.
- *
- * Uses CSV-seeded family (The Williams Family) for the person tests.
- * Creates and cleans up its own person records.
- */
+/** Admin Person Lifecycle — create person, edit person, soft-delete person. */
 import { test, expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { deletePersonViaApi, loginViaApi } from "../helpers/api";

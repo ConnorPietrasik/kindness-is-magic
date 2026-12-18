@@ -1,14 +1,8 @@
-"""Admin CRUD routes for event deadlines.
+"""Admin CRUD routes for event deadlines (all require_admin).
 
-All endpoints are guarded with ``require_admin``.
-
-Deliberate deviations from the admin list-endpoint convention:
-
-* No pagination or ``columns`` — deadlines are a handful-of-rows settings
-  list.
-* DELETE is a **hard delete**: deadlines are trivially re-creatable config
-  rows that nothing references, so the soft-delete convention (domain
-  entities) doesn't apply.
+Deliberate deviations from the admin list convention: no pagination or
+``columns`` (a handful-of-rows settings list), and DELETE is a hard delete —
+trivially re-creatable config rows that nothing references.
 """
 
 import logging

@@ -7,9 +7,7 @@ from sqlalchemy.orm import Session
 
 from tests.conftest import login_as
 
-# ---------------------------------------------------------------------------
 # Login
-# ---------------------------------------------------------------------------
 
 
 class TestLogin:
@@ -103,9 +101,7 @@ class TestLogin:
         assert resp.status_code == 200
 
 
-# ---------------------------------------------------------------------------
 # Logout
-# ---------------------------------------------------------------------------
 
 
 class TestLogout:
@@ -120,9 +116,7 @@ class TestLogout:
         assert resp.status_code == 401
 
 
-# ---------------------------------------------------------------------------
 # /api/auth/me
-# ---------------------------------------------------------------------------
 
 
 class TestMe:
@@ -140,9 +134,7 @@ class TestMe:
         assert resp.status_code == 401
 
 
-# ---------------------------------------------------------------------------
 # /api/auth/me/password (change own password)
-# ---------------------------------------------------------------------------
 
 
 class TestChangePassword:
@@ -295,9 +287,7 @@ class TestChangePassword:
         assert "session has ended" in resp.json()["detail"].lower()
 
 
-# ---------------------------------------------------------------------------
 # Forgot / Reset password
-# ---------------------------------------------------------------------------
 
 
 class TestForgotPassword:
@@ -675,9 +665,7 @@ class TestResetPassword:
         assert login_b_old.status_code == 401
 
 
-# ---------------------------------------------------------------------------
 # Token refresh
-# ---------------------------------------------------------------------------
 
 
 class TestRefresh:
@@ -832,9 +820,7 @@ class TestRefresh:
         assert "session has ended" in resp.json()["detail"].lower()
 
 
-# ---------------------------------------------------------------------------
 # Post-logout session invalidation
-# ---------------------------------------------------------------------------
 
 
 class TestAuthCookies:
@@ -850,9 +836,7 @@ class TestAuthCookies:
         assert resp.status_code == 401
 
 
-# ---------------------------------------------------------------------------
 # PATCH /api/auth/me (update profile)
-# ---------------------------------------------------------------------------
 
 
 class TestUpdateProfile:

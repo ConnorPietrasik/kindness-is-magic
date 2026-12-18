@@ -62,9 +62,7 @@ def family_for_delivery(db, referrer_record):
     return fam
 
 
-# ---------------------------------------------------------------------------
 # Admin assign / unassign delivery person
-# ---------------------------------------------------------------------------
 
 
 def test_admin_assign_delivery_user(test_client, admin_user, family_for_delivery, delivery_user, db):
@@ -142,9 +140,7 @@ def test_admin_assign_deleted_delivery_user_returns_422(test_client, admin_user,
     assert resp.status_code == 422
 
 
-# ---------------------------------------------------------------------------
 # Bulk assign / unassign delivery person
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -288,9 +284,7 @@ def test_batch_assign_counts_already_assigned_families(test_client, admin_user, 
     assert resp.json() == {"assigned_count": 3}
 
 
-# ---------------------------------------------------------------------------
 # Audit log — event="family_delivery_assigned" from both write paths
-# ---------------------------------------------------------------------------
 
 
 def _delivery_events(caplog):
@@ -373,9 +367,7 @@ def test_batch_unassign_logs_previous_assignee(test_client, admin_user, families
     assert _delivery_events(caplog) == [(f.id, delivery_user.id, None) for f in families_for_batch]
 
 
-# ---------------------------------------------------------------------------
 # Family detail / summary includes delivery fields
-# ---------------------------------------------------------------------------
 
 
 def test_family_detail_includes_delivery_fields(test_client, admin_user, family_for_delivery, delivery_user, db):
@@ -417,9 +409,7 @@ def test_family_detail_null_delivery_when_unassigned(test_client, admin_user, fa
     assert data["delivery_user_name"] is None
 
 
-# ---------------------------------------------------------------------------
 # Soft-delete delivery user unassigns families
-# ---------------------------------------------------------------------------
 
 
 def test_soft_delete_delivery_user_unassigns_families(test_client, admin_user, family_for_delivery, delivery_user, db):
@@ -511,9 +501,7 @@ def test_list_sends_delivery_user_id_regardless_of_columns(test_client, admin_us
     assert "delivery_user_name" not in row
 
 
-# ---------------------------------------------------------------------------
 # Soft-delete purchaser user unassigns wishes
-# ---------------------------------------------------------------------------
 
 
 def test_soft_delete_purchaser_unassigns_wishes(test_client, admin_user, family_for_delivery, non_delivery_user, db):

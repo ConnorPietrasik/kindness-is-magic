@@ -1,14 +1,4 @@
-/**
- * Admin Family Lifecycle — create, edit, soft-delete, deleted tab, restore, cascade-delete people,
- * display IDs, fully approve, bulk delivery assignment, and the delivery method.
- *
- * Self-contained: creates families via the admin UI so they are guaranteed to appear in the table.
- * Uses unique suffixes so parallel workers never collide on shared CSV data.
- *
- * When checking the Deleted tab, navigates through paginated pages to find the
- * target record — accumulated soft-deleted records from prior runs can push new
- * records off the first page.
- */
+/** Admin family lifecycle — create, edit, soft-delete, restore, cascade-delete via the Deleted tab. */
 import { test, expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { createFamilyViaApi, deleteFamilyViaApi, deleteUserViaApi, listReferrersViaApi, loginViaApi } from "../helpers/api";

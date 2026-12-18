@@ -1,16 +1,4 @@
-/**
- * imap-mock — control + gate helpers for the e2e suite.
- *
- * The dev/e2e stack runs an `imap-mock` compose service (e2e/mock/imap_mock.py)
- * and the stack's .env points MAIL_IMAP_HOST at it (with MAIL_IMAP_SSL=false —
- * the mock speaks plaintext IMAP on the compose network), so the backend's
- * received-email ingestion and the admin inbox UI work end to end without
- * real mailbox credentials.
- *
- * The backend polls the mock over IMAP by compose service name (unreachable
- * from here); the tests reach the same server through its published control
- * port on the stack host (port 8932) to seed and reset mailbox messages.
- */
+/** imap-mock — control + gate helpers for the e2e suite. */
 import { request as playwrightRequest } from "@playwright/test";
 import { getBaseUrl, getEnvValue } from "./env";
 import { gateFail } from "./gate";

@@ -1,11 +1,4 @@
-/**
- * Referrer Families — verified families CRUD page.
- *
- * Extracted from the old ReferrerDashboard. Shows the families table
- * with Manage / Edit / Delete actions (admin-approved rows are locked and
- * show "Locked" instead), plus the inline add/edit forms.
- * Also shows a pending verification alert when there are pending families.
- */
+/** Referrer Families — verified families CRUD page. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useState } from "react";

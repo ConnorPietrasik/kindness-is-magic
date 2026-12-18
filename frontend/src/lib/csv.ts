@@ -1,10 +1,4 @@
-/**
- * Client-side CSV parsing and validation utilities for the import workflow.
- *
- * These functions mirror the backend's section-based CSV format so we can
- * catch obvious problems before uploading.  Full validation (FK lookups,
- * constraint checks, sanitisation) still happens server-side.
- */
+/** Client-side CSV parsing and validation utilities for the import workflow. */
 
 import type { CsvSections, CsvValidationResult } from "../types";
 

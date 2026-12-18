@@ -11,12 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 
-# ---------------------------------------------------------------------------
-# Configuration (from environment)
-# ---------------------------------------------------------------------------
-# Built-in fallback keys, committed to the repository — fine for DEBUG/dev,
-# but anyone who can read the repo can forge tokens with them.
-# validate_production_secrets() refuses to boot outside DEBUG with either.
+# Committed dev fallbacks — validate_production_secrets() refuses to boot
+# outside DEBUG with either (repo readers could forge tokens).
 _DEFAULT_SECRET_KEY = "dev-secret-key-change-me-in-production-aaaabbbbccccdddd"
 _DEFAULT_REFRESH_SECRET_KEY = "dev-refresh-secret-key-change-me-in-production-aaaabbbbccccdddd"
 
@@ -54,9 +50,7 @@ def validate_production_secrets() -> None:
         )
 
 
-# ---------------------------------------------------------------------------
 # Invite code generation
-# ---------------------------------------------------------------------------
 
 
 def generate_invite_code(prefix: str = "KRI") -> str:
@@ -82,21 +76,15 @@ def generate_unique_family_invite_code(db: "Session") -> str:
     return code
 
 
-# ---------------------------------------------------------------------------
 # Password hashing (bcrypt)
-# ---------------------------------------------------------------------------
 
 
 # bcrypt only accepts passwords of at most 72 bytes (UTF-8); longer input raises ValueError.
 PASSWORD_MAX_LENGTH = 72
 
-# DUMMY_PASSWORD_HASH is a precomputed bcrypt hash (rounds=12) of DUMMY_PASSWORD.
-# Login verifies unknown emails against it so both outcomes cost the same bcrypt
-# work — the response time must not reveal whether the account exists (timing
-# oracle). The password is deliberately a known, recorded constant rather than a
-# secret: login discards this hash's verification result for unknown emails, so
-# a match there can never authenticate, and recording the password keeps the
-# committed hash auditable.
+# Login verifies unknown emails against this precomputed hash so response time
+# can't reveal whether the account exists (timing oracle). The password is a
+# recorded constant, not a secret — its result is discarded for unknown emails.
 DUMMY_PASSWORD = "kindness-is-magic-dummy-password"
 DUMMY_PASSWORD_HASH = "$2b$12$flhtsPAEoXsHkFCqA5RLpuHEMkARaVmxgOTBNNg1VgU0qtcDIMPei"
 
@@ -127,9 +115,7 @@ def verify_password(plain: str, hashed: str) -> bool:
     return bcrypt.checkpw(plain_bytes, hashed.encode("utf-8"))
 
 
-# ---------------------------------------------------------------------------
 # JWT helpers
-# ---------------------------------------------------------------------------
 
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
@@ -214,9 +200,7 @@ def decode_refresh_token(token: str) -> dict:
         )
 
 
-# ---------------------------------------------------------------------------
 # Cookie helpers
-# ---------------------------------------------------------------------------
 
 
 def set_auth_cookies(response, access_token: str, refresh_token: str):
@@ -254,9 +238,7 @@ def clear_auth_cookies(response):
         response.delete_cookie(key=cookie_name, path="/")
 
 
-# ---------------------------------------------------------------------------
 # FastAPI dependencies
-# ---------------------------------------------------------------------------
 
 
 async def get_current_user(

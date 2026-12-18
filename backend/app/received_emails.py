@@ -1,35 +1,17 @@
-"""Received-email ingestion — poll the org mailbox over IMAP and mirror new mail.
-
-The org address only ever *sends* through SMTP (see ``mail.py``); this
-module is the inbound half. A background loop (started by the app lifespan
-in the leader worker, disabled in tests via ``DISABLE_BACKGROUND_TASKS``)
-polls the mailbox every ``RECEIVED_EMAIL_POLL_SECONDS`` and stores each new
-message in ``received_emails`` for the admin inbox UI.
+"""Received-email ingestion — poll the org mailbox over IMAP and mirror new mail
+into ``received_emails`` for the admin inbox.
 
 Design notes:
 
-* **Watermark, not flags.** Each poll fetches messages with a UID above the
-  persisted ``EmailInboxState.last_uid`` and advances it — the mailbox is
-  never modified (no ``\\Seen`` flag changes), and messages fetched but
-  deliberately skipped still advance the watermark, so they are never
-  re-fetched.
-* **No backfill.** On the first poll (no state row) the mailbox's current
-  highest UID is recorded as the baseline and nothing is stored — mail that
-  predates the feature is never imported.
-* **Loop prevention.** Messages sent by the org's own addresses are skipped
-  (our sends mirror back into the mailbox), as are auto-replies (any
-  ``Auto-Submitted`` header other than ``no``: vacation responders, bounce
-  notices).
-* **Dedupe on Message-ID** (unique column; a UID-derived fallback for the
-  rare message without one), so an overlapping poll can't double-insert —
-  and so a retried message lands at most once.
-* **PII:** log counts and errors only — never bodies, sender addresses, or
-  subjects.
-* Every stored value is clamped to its column width: senders control these
-  headers, and one over-long field must never break the poll batch (each
-  message commits on its own transaction; a failing row is logged and
-  skipped while the rest proceed — and the watermark is held below the
-  failed message so the next poll retries it instead of losing it).
+* Watermark-based (``EmailInboxState.last_uid``), never mailbox flags:
+  fetched-but-skipped messages still advance the watermark. No state row =
+  baseline: store nothing, so pre-feature mail is never imported.
+* Loop prevention: skip the org's own addresses and auto-replies (any
+  ``Auto-Submitted`` header other than ``no``).
+* Dedupe on Message-ID (unique column; UID-derived fallback).
+* PII: log counts and errors only — never bodies, sender addresses, or subjects.
+* Stored values are clamped to column widths. A failing row is logged and
+  skipped; the watermark is held below it so the next poll retries it.
 """
 
 import asyncio
@@ -82,9 +64,7 @@ def _own_sender_addresses() -> set[str]:
     for raw in (mail.MAIL_FROM, mail.MAIL_USERNAME):
         if not raw or not raw.strip():
             continue
-        # MAIL_FROM may carry a display name ("Kindness Is Magic <no-reply@x>")
-        # — parse it so loop prevention compares addresses, not raw header
-        # text; a value parseaddr can't make sense of falls back to itself.
+        # Parse display names so loop prevention compares addresses.
         _, addr = parseaddr(raw)
         addr = (addr or raw).strip().lower()
         if addr:
@@ -138,16 +118,14 @@ def parse_message(msg) -> ParsedEmail | None:
         to_email = (mail.MAIL_FROM or mail.MAIL_USERNAME).strip().lower()
 
     message_id = _header(msg, "message-id").strip() or f"uid-{msg.uid}"
-    # imap-tools' parse_email_date returns a naive 1900-01-01 sentinel for
-    # unparseable Date headers (None only occurs for test stand-ins) — treat
-    # both as "no usable date" so a broken header can't sink the row to 1900.
+    # 1900-01-01 is imap-tools' sentinel for an unparseable Date header;
+    # treat it (and None) as "no usable date".
     received_at = msg.date
     if received_at is None or received_at.year < 1901:
         received_at = datetime.now(timezone.utc)
     elif received_at.tzinfo is None:
-        # A Date header without zone info parses naive — interpret it as UTC;
-        # a naive datetime stored into timestamptz comes back in the DB
-        # session's timezone instead.
+        # Naive datetimes stored into timestamptz come back in the DB
+        # session's timezone — interpret as UTC.
         received_at = received_at.replace(tzinfo=timezone.utc)
 
     return ParsedEmail(
@@ -257,10 +235,8 @@ def sync_received_emails(db: Session) -> int:
     parsed_messages = [p for p in (parse_message(m) for m in messages) if p is not None]
     inserted, lowest_failed_uid = ingest_parsed_emails(db, parsed_messages)
 
-    # Advance to the highest fetched UID — except past a message that failed
-    # to store: hold the watermark just below it so the next poll retries
-    # that message (and re-sees the ones after it; dedupe makes those a
-    # no-op). Without this a transient DB error would drop mail forever.
+    # Hold the watermark below any message that failed to store, so the next
+    # poll retries it (dedupe makes re-seen ones a no-op).
     watermark = highest_uid
     if lowest_failed_uid is not None:
         watermark = min(watermark, lowest_failed_uid - 1)
@@ -277,11 +253,8 @@ async def received_email_poll_loop() -> None:
     unconfigured (the dev/e2e default state); IMAP/DB errors are logged and
     swallowed — the next poll retries. Mirrors ``zeffy_payment_sync_loop``.
     """
-    # Prod-misconfiguration guard: the committed .env.example points at the
-    # bundled e2e mock with plaintext IMAP. A production deploy that copied
-    # it without editing would otherwise poll a nonexistent host, surfacing
-    # only as a recurring per-poll failure warning — say it once, loudly, at
-    # startup instead.
+    # Prod-misconfiguration guard: .env.example points at the e2e mock — say
+    # so loudly at startup instead of failing quietly per poll.
     if "imap-mock" in IMAP_HOST:
         logger.warning(
             "Received-email sync: MAIL_IMAP_HOST=%s is the e2e mock's service name — "

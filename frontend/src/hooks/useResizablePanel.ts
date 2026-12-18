@@ -1,20 +1,4 @@
-/**
- * useResizablePanel — width state for a right-docked panel the user resizes by
- * dragging its left edge (e.g. the AdminEmailComposer drawer).
- *
- * `width` is null while the panel sits at its CSS default; a number (px) once
- * the user has dragged or key-adjusted the edge. The settled width is persisted
- * to localStorage so the admin's preferred size survives reloads. All widths
- * are clamped to [MIN_PANEL_WIDTH, 85% of the viewport] so the panel can never
- * eat the whole page.
- *
- * Parking: dragging the edge past the minimum — beyond a small grace, with the
- * panel hinting at it while armed — and releasing collapses the panel into a
- * slim rail (`collapsed`). The pre-park width is kept in `width` and restored
- * by dragging the edge back out, double-clicking, or an expanding arrow key,
- * so whatever the panel renders (e.g. an in-flight draft) survives. The
- * collapsed flag itself is transient — only the width is persisted.
- */
+/** useResizablePanel — width state for a right-docked panel the user resizes by dragging its left edge (e.g. the AdminEmailComposer drawer). */
 
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";

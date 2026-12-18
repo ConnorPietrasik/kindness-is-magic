@@ -14,15 +14,9 @@ interface ErrorBoundaryState {
 }
 
 /**
- * ErrorBoundary — app-wide last-resort error screen.
- *
- * Without this, one uncaught render error tears down the entire React tree
- * and leaves the user with a blank white screen. The main way that happens:
- * a lazy page's chunk fails to load and lazyPage can't schedule its one-shot
- * recovery reload (the guard was already consumed, or sessionStorage is
- * blocked so the guard can't persist) — it rethrows so the failure surfaces
- * instead of looping, and this boundary catches it. The recovery screen
- * always offers a refresh, which fetches the current build's index.html.
+ * ErrorBoundary — app-wide last-resort error screen (e.g. a lazy chunk that
+ * fails after lazyPage's one-shot recovery is spent). Offers a refresh that
+ * fetches the current build's index.html.
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false };

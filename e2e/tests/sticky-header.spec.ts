@@ -1,16 +1,4 @@
-/**
- * Sticky-header e2e coverage for the list tables.
- *
- * The header row pins under the app's header bar while the page scrolls. These
- * specs check the promise — the header pins, and rows genuinely pass under it —
- * plus the two things that quietly break it: a wrapper that scrolls vertically
- * would pin the header to a box that never moves, and a header-cell rule that
- * wins the cascade over a per-cell class loses that class (the column drag
- * indicator's background and violet edge).
- *
- * Data: the seeded rows provide the list. The storageState context may carry a
- * saved view, so each test normalizes it via "Clear filters" first.
- */
+/** Sticky-header e2e coverage for the list tables. */
 import { expect, test, type Page } from "@playwright/test";
 
 const STORAGE_ADMIN = "storage/admin.json";

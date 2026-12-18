@@ -1,13 +1,4 @@
-/**
- * EmailUnsubscribesTab — the "Unsubscribes" tab of the admin Emails page
- *
- * The unsubscribe blocklist: people who clicked an unsubscribe link on any
- * app email. Re-subscribing removes their record and restores all app
- * emails for that address.
- *
- * Rendered by AdminEmails (the page owns the shell, the tabs, and the
- * table width); there is no page chrome here.
- */
+/** EmailUnsubscribesTab — the "Unsubscribes" tab of the admin Emails page */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type React from "react";

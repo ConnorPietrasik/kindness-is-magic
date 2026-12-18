@@ -17,18 +17,10 @@ interface HeaderBarProps {
 }
 
 /**
- * HeaderBar — the app's single top bar.
- *
- * Its content is a function of auth state, not of the current page:
- *  - Guest: the logo and centred title link to the brochure (/home — on /home
- *    they scroll to the top instead), the "How it works • Our mission" section
- *    nav is shown, and the right side offers "Sign in".
- *  - Signed in: the logo and title link to the user's role home (ROLE_HOME),
- *    the right side always shows "Sign out", and the brochure nav is hidden.
- *  - While the session is still resolving: plain logo and title with no
- *    controls, so the header never flickers between guest and signed-in.
- *
- * Pages may supply back links via `left` and actions (e.g. print) via `right`.
+ * HeaderBar — the app's single top bar; its content is a function of auth
+ * state, not of the page (guests: brochure nav + "Sign in"; signed in: role
+ * home link + "Sign out"; resolving: no controls, so no flicker). Pages pass
+ * only `left` (back links) and `right` (actions).
  */
 export const HeaderBar = memo(({ left, right, className = "" }: HeaderBarProps) => {
   const { user, isLoading, logout } = useAuth();

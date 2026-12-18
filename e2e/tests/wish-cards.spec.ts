@@ -1,28 +1,4 @@
-/**
- * Wish Cards — printable wish-card sheet (public page).
- *
- *  - The public wish list links to the /families/:id/wish-cards page.
- *  - The cards page shows one card per active wish — people in id order,
- *    each person's wishes in practical → fun → adult order — then the
- *    family-wish card last (distinct style, no name/age/wish type).
- *  - Person cards show the wish's display ID ("#" + owner's flat ID +
- *    type suffix) + role name + age + wish type (adult cards show no
- *    type label) + size/color; the family card shows the family wish's
- *    display ID ("#" + family ID + F).
- *  - The ID + logo are oversized for distance readability.
- *  - @page margin is 0 so the browser skips its print header/footer (date,
- *    title, URL); the cards' own print margins keep content off the paper
- *    edge on every page.
- *  - The grid is 2×2 (4 cards per US Letter page), cards stay unsplit
- *    under print media, and screen chrome is hidden when printing.
- *
- * Self-contained: setup creates a reviewed family via the API — direct
- * (admin) creation (verified) + full approval (admin wish lock) — with a
- * child (practical + fun wishes), an adult (adult wish) and a family wish,
- * then cleans everything up in afterAll. The user path under test is
- * wish list → "Print wish cards" link → cards page (guest context — the
- * page is public; donors arriving from the email link may be logged out).
- */
+/** Wish Cards — printable wish-card sheet (public page). */
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import {

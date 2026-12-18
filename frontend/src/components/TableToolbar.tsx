@@ -1,7 +1,4 @@
-/**
- * TableToolbar — the filter row above an admin table. Page-level actions stay
- * in the page header; bulk buttons belong in `BulkActionsBar`.
- */
+/** TableToolbar — the filter row above an admin table. Page-level actions stay in the page header; bulk buttons belong in `BulkActionsBar`. */
 
 import type { ReactNode } from "react";
 import { Button } from "./Button";

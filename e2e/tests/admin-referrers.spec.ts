@@ -1,9 +1,4 @@
-/**
- * Admin Referrers — view referrers, create referrer, hierarchical family view.
- *
- * Self-contained: creates its own referrer via admin UI for CRUD tests.
- * Views CSV-seeded referrers by name (safe — never mutated).
- */
+/** Admin Referrers — view referrers, create referrer, hierarchical family view. */
 import { test, expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 import { deleteReferrerViaApi, loginViaApi } from "../helpers/api";

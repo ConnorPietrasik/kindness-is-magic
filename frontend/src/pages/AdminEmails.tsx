@@ -1,19 +1,4 @@
-/**
- * Admin — Emails (sent log · received inbox · campaigns · images · templates · unsubscribes)
- *
- * One page, six tabs: the read-only sent-email audit log, the received
- * inbox (mirrored from the org mailbox), batch email campaigns, the picture
- * library composed emails draw on, the email template gallery, and the
- * unsubscribe blocklist. The active tab is a URL
- * query param (?tab=received | ?tab=campaigns | ?tab=images | ?tab=templates |
- * ?tab=unsubscribes; the log is the default), so every tab deep-links. The
- * templates tab takes a second param, ?template=<key>, which opens and
- * scrolls to one entry; switching tabs drops it.
- *
- * The page owns the shell (header, tablist, per-tab content width) and the
- * generic compose dialog; each tab is a self-contained component under
- * src/components/ that brings its own queries, filters, and mutations.
- */
+/** Admin — Emails (sent log · received inbox · campaigns · images · templates · unsubscribes) */
 
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";

@@ -1,12 +1,4 @@
-/**
- * Family People Management
- *
- * List, create, edit, delete people for the current family.
- * Uses useCrudManager for data fetching and mutations.
- *
- * Editing is disabled once the family is past the entering-wishes state —
- * while its wishes await referrer or admin review, or once fully approved.
- */
+/** Family People Management */
 
 import { useQuery } from "@tanstack/react-query";
 import React from "react";

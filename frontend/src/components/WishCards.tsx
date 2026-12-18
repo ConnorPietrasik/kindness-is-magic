@@ -1,41 +1,4 @@
-/**
- * WishCards — shared printable wish-card sheet.
- *
- * Used by the public per-family sheet (FamilyWishCards) and the purchaser's
- * sheet covering every assigned wish (PurchaserWishCards): the same card
- * layout and print styles (B&W, cards unsplit, screen chrome hidden), in
- * one of four print layouts — three grid layouts, plus the pre-printed
- * overlay that only the sheets rendering it offer:
- *
- *  - standard — 2×2 US Letter grid (4 cards per page) at the card's full
- *    size (3.7in × 4.9in);
- *  - compact — 3×3 grid (9 cards per page) with shrunken cards (2.6in ×
- *    3.1in, content zoomed 0.6);
- *  - dense — 3×4 grid (12 cards per page) with smaller cards (2.6in ×
- *    2.5in, content zoomed 0.55, tighter 0.1in print margins) for the
- *    densest pocket-size sheets; the purchaser/admin print pages offer the
- *    choice, the public page stays standard;
- *  - preprinted — not a grid at all: an overlay sheet of bare values, no
- *    logos/labels/borders, positioned to land next to the labels of the
- *    professionally pre-printed cards (see the pre-printed section below).
- *    Only the sheets that render the overlay offer it — the public page
- *    and the blank-card sheet take the grid layouts only.
- *
- * Each card leads with the wish ID + logo oversized for distance
- * readability — the ID block takes ~2/3 of the card width, the logo the
- * remaining 1/3. The family-wish card keeps a heavier green border so the
- * two card styles stay distinguishable in B&W. The purchaser/admin sheets
- * can optionally print the purchased location + purchaser note under the
- * size/color lines (the `showPurchase` flag on `WishCardView`).
- *
- * The same sheets can also print with the wish content left off (the
- * `hideWishes` flag on `WishCardView` and `PreprintedWishCardSheet`) — the ID,
- * the person's name/role and their age stay, while the wish type's word, the
- * description and the size/color lines go — so the final print tags a wrapped
- * gift without giving the wish away. It is the replacement for tearing the
- * wish off a card by hand. The ID's trailing letter still names the type
- * (A/B/X/F); that is what the recipient matches against their own list.
- */
+/** WishCards — shared printable wish-card sheet. */
 
 import type { ReactNode } from "react";
 import type { DonorWishSummary, PersonRole, WishCardFamily, WishType } from "../types";
