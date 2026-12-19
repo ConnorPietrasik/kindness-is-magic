@@ -149,11 +149,38 @@ describe("AdminFamilyPeople", () => {
     // Note column is hidden by default (adminPeople column visibility)
     expect(screen.queryByText("Likes blue")).not.toBeInTheDocument();
     // Person display ID: the admin list returns the full hierarchy, so the
-    // referrer and family segments link
+    // referrer and family segments link. The wish-count mark shares the cell.
     const samRow = screen.getByText("Sam").closest("tr");
     expect(samRow).not.toBeNull();
-    expect(within(samRow!).getByRole("cell", { name: "2-1-1" })).toBeInTheDocument();
+    expect(within(samRow!).getByRole("cell", { name: "2-1-1(A/B)" })).toBeInTheDocument();
     expect(within(samRow!).getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("marks an adult's ID with the single wish letter", async () => {
+    renderPage({}, { age: 30 });
+
+    const samRow = (await screen.findByText("Sam")).closest("tr");
+    expect(samRow).not.toBeNull();
+    expect(within(samRow!).getByText("(X)")).toBeInTheDocument();
+  });
+
+  it("leaves the mark off the deleted tab, whose ID cell is a status label", async () => {
+    localStorage.setItem("kim:listView:adminFamilyPeople:5:tab", JSON.stringify("deleted"));
+    vi.spyOn(api, "adminListDeletedPeople").mockResolvedValue({
+      people: [{ ...mockPerson, display_id: "DELETED" }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+
+    renderPage();
+    await screen.findByText("Sam");
+
+    const samRow = screen.getByText("Sam").closest("tr");
+    expect(samRow).not.toBeNull();
+    expect(within(samRow!).getByRole("cell", { name: "DELETED" })).toBeInTheDocument();
+    expect(screen.queryByText("(A/B)")).not.toBeInTheDocument();
   });
 
   it("shows the Fully approve button for non-admin-locked families", async () => {

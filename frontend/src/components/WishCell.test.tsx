@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WishSummary } from "../types";
-import { WishCellAdult, WishCellType, wishText } from "./WishCell";
+import { WishCellAdult, WishCellType, WishCountMark, wishText } from "./WishCell";
 
 function makeWish(overrides: Partial<WishSummary> = {}): WishSummary {
   return {
@@ -40,6 +40,26 @@ describe("wishText", () => {
 
   it("omits parentheses when both are null", () => {
     expect(wishText({ description: "Gift Card", size: null, color: null })).toBe("Gift Card");
+  });
+});
+
+describe("WishCountMark", () => {
+  it("marks a child with both wish letters", () => {
+    render(<WishCountMark age={7} />);
+    const mark = screen.getByText("(A/B)");
+    expect(mark).toHaveAttribute("title", "Two wishes: practical (A) + fun (B)");
+  });
+
+  it("marks an adult with the single wish letter", () => {
+    render(<WishCountMark age={30} />);
+    const mark = screen.getByText("(X)");
+    expect(mark).toHaveAttribute("title", "One wish: adult (X)");
+  });
+
+  it("switches to the adult mark at 18", () => {
+    render(<WishCountMark age={18} />);
+    expect(screen.getByText("(X)")).toBeInTheDocument();
+    expect(screen.queryByText("(A/B)")).not.toBeInTheDocument();
   });
 });
 

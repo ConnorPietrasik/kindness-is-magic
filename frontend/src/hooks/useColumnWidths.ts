@@ -84,12 +84,12 @@ export interface UseColumnWidthsResult {
  * Per-page column widths (px). Only overrides are stored; a column with no
  * entry uses its registry default.
  *
- * `staticWidths` supplies the default width for fixed columns that aren't in
- * the reorderable registry (e.g. the Actions column) so they persist
- * overrides through the same store. Keep the object referentially stable
- * (module constant or `useMemo`) — a dynamic value (e.g. a measured content
- * width) is fine as long as it settles, since each change re-derives the
- * defaults.
+ * `staticWidths` supplies default widths for columns that aren't in the
+ * reorderable registry (e.g. the Actions column) so they persist overrides
+ * through the same store; an entry also overrides a registry column's default
+ * for this page only. Keep the object referentially stable (module constant or
+ * `useMemo`) — a dynamic value (e.g. a measured content width) is fine as long
+ * as it settles, since each change re-derives the defaults.
  */
 export function useColumnWidths(resourceKey: string, staticWidths: Record<string, number> = {}): UseColumnWidthsResult {
   const defs: ColumnDef[] = COLUMNS[resourceKey] ?? NO_COLUMN_DEFS;

@@ -28,7 +28,7 @@ import { ResizeTh } from "../components/ResizeTh";
 import { Spinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
 import { TableToolbar, ViewControls } from "../components/TableToolbar";
-import { WishCellAdult, WishCellType, wishText } from "../components/WishCell";
+import { WishCellAdult, WishCellType, WishCountMark, wishText } from "../components/WishCell";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
@@ -75,8 +75,12 @@ import { normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload, PersonDetail, PersonPayload, WishSummary } from "../types";
 import { personRoleLabel } from "../types";
 
-/** Default widths for fixed columns outside the toggleable registry. */
-const STATIC_COLUMN_WIDTHS = { actions: 200 };
+/**
+ * Page-level column widths, merged over the registry defaults: Actions (not in
+ * the registry) and the ID, which carries a wish-count mark and so is wider
+ * than the shared default.
+ */
+const STATIC_COLUMN_WIDTHS = { actions: 200, display_id: 112 };
 
 /* ------------------------------------------------------------------ */
 /* Page                                                                */
@@ -574,6 +578,8 @@ function PeopleTable({
                 display_id: (
                   <Td className="text-xs text-gray-400">
                     <DisplayId displayId={p.display_id} familyId={p.family_id} />
+                    {/* The deleted tab's ID cell is a status label, not an ID */}
+                    {!isDeletedView && <WishCountMark age={p.age} />}
                   </Td>
                 ),
                 given_name: <Td className="font-medium text-gray-900">{p.given_name}</Td>,
