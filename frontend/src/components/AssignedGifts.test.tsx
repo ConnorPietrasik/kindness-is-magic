@@ -21,6 +21,10 @@ describe("sanitizeAssignedGiftsView", () => {
           PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH
         ).sortField
       ).toBe("-person_given_name");
+      // The shared endpoint takes sort=display_id; the purchaser one doesn't
+      expect(
+        sanitizeAssignedGiftsView({ sortField: "display_id" }, ADMIN_ASSIGNED_GIFT_SORT_FIELDS, ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH).sortField
+      ).toBe("display_id");
     });
 
     it("drops a sort field the instance's endpoint would silently ignore", () => {
@@ -28,6 +32,10 @@ describe("sanitizeAssignedGiftsView", () => {
       // purchaser list (PURCHASER_WISH_SORT_FIELDS) — it must not be sent.
       expect(
         sanitizeAssignedGiftsView({ sortField: "family_name" }, PURCHASER_ASSIGNED_GIFT_SORT_FIELDS, PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH)
+          .sortField
+      ).toBeUndefined();
+      expect(
+        sanitizeAssignedGiftsView({ sortField: "display_id" }, PURCHASER_ASSIGNED_GIFT_SORT_FIELDS, PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH)
           .sortField
       ).toBeUndefined();
       expect(
@@ -111,6 +119,24 @@ describe("sanitizeAssignedGiftsView", () => {
         PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH
       );
       expect(view.columnSearch).toEqual({ family_bio: "loves board games", person_role: "son" });
+    });
+
+    it("keeps the display-ID filter for the admin instance only", () => {
+      // Both pages share the component, but the purchaser endpoint has no
+      // display_id param — a persisted value must not survive for it.
+      const admin = sanitizeAssignedGiftsView(
+        { columnSearch: { display_id: "3-2" } },
+        ADMIN_ASSIGNED_GIFT_SORT_FIELDS,
+        ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH
+      );
+      expect(admin.columnSearch).toEqual({ display_id: "3-2" });
+      expect(
+        sanitizeAssignedGiftsView(
+          { columnSearch: { display_id: "3-2" } },
+          PURCHASER_ASSIGNED_GIFT_SORT_FIELDS,
+          PURCHASER_ASSIGNED_GIFT_COLUMN_SEARCH
+        ).columnSearch
+      ).toBeUndefined();
     });
 
     it("returns nothing for non-object input", () => {

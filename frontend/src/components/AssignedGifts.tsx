@@ -130,6 +130,8 @@ export interface AssignedGiftsListParams {
   assigned_to_name?: string;
   purchased_where?: string;
   purchaser_note?: string;
+  /** Display-ID prefix, matched on segment boundaries — the admin instance's endpoint only. */
+  display_id?: string;
   // Per-column date ranges (YYYY-MM-DD). purchased_at / received_at are
   // pure dates — inclusive calendar-day comparison; the datetime columns use
   // inclusive Pacific-day boundaries (fixed UTC-8).
@@ -211,6 +213,7 @@ const DEFAULT_PAGE_SIZE = 50;
 /**
  * Column key → input kind; keys absent from the map get no search input.
  * Text filters via the field of the same name; date columns send `<field>_from` / `<field>_to`.
+ * `display_id` is the exception — the endpoint matches it as a segment-aware prefix.
  */
 // Mirrors the admin Manage Wishes column search, minus family_verification_status
 export const ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH: Record<string, "text" | "date"> = {
@@ -230,6 +233,7 @@ export const ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH: Record<string, "text" | "date"> 
   description: "text",
   size: "text",
   color: "text",
+  display_id: "text",
   assigned_to: "text",
   purchased_at: "date",
   created_at: "date",
@@ -293,11 +297,13 @@ const PRINTED_VALUES = ["all", "true", "false"] as const;
 const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
 
 /** Each mirrors the backend sort whitelist for that instance's list endpoint; stale persisted values are dropped. */
-// Mirrors the backend's WISH_SORT_FIELDS (admin wishes list), minus family_verification_status
+// Mirrors the backend's WISH_SORT_FIELDS (admin wishes list), minus the sorts for
+// columns the assigned-gifts table has no column for (raw id, verification, sponsored)
 export const ADMIN_ASSIGNED_GIFT_SORT_FIELDS = [
   "description",
   "type",
-  "id",
+  // "display_id" is the backend's special display-ID hierarchy order, not a registry column
+  "display_id",
   "size",
   "color",
   "purchased_at",
@@ -790,18 +796,18 @@ export function AssignedGiftsView<
             </Th>
             {displayColumns.map((key) => (
               <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, defByKey[key]?.label)}>
-                {key === "display_id" ? (
-                  <span>ID</span>
-                ) : key === familyColumn.key && !familyColumn.sortable ? (
+                {key === familyColumn.key && !familyColumn.sortable ? (
                   <span>{defByKey[key]?.label ?? key}</span>
                 ) : (
                   <ColumnHeader
                     label={defByKey[key]?.label ?? key}
                     field={fieldFor(key)}
                     searchKind={columnSearch[key]}
-                    sortField={view.sortField}
+                    // Sortability is per instance — each page's endpoint has its own whitelist
+                    {...(sortFields.includes(fieldFor(key))
+                      ? { sortable: true as const, sortField: view.sortField, onSort: handleSortClick }
+                      : { sortable: false as const })}
                     columnSearch={view.columnSearch}
-                    onSort={handleSortClick}
                     onSearchChange={updateColumnSearch}
                   />
                 )}

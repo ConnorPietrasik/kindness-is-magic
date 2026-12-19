@@ -1417,6 +1417,7 @@ const WISH_COLUMN_SEARCH: Record<string, "text" | "date"> = {
   description: "text",
   size: "text",
   color: "text",
+  display_id: "text",
   assigned_to: "text",
   purchased_at: "date",
   created_at: "date",

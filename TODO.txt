@@ -1,7 +1,6 @@
 Add the warehouse front image to the gift donor email
 
 Add the ability for an admin to change the donor that a sponsorship is attached to
-Search by display_id on the admin manage wishes page
 Automatic delivery grouping suggestions based on area? Maybe a full efficient route?
 Add a "do you want to reassign to yourself?" popup when marking something purchased
 Adjust the sponsorship view so that the text is closer to its label

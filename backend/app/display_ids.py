@@ -2,15 +2,18 @@
 
 Hierarchical presentational positions for families and people (ROW_NUMBER
 over active entities) and wish display IDs derived from the owner's
-display ID.
+display ID. :func:`apply_wish_display_id_filter` is the same rendering in SQL,
+so a wish list can filter by display-ID prefix without loading the rows first.
 """
 
 from typing import Literal
 
-from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy.orm import Query, Session
+from sqlalchemy.orm.util import AliasedClass
 
-from app.models import Family, FamilyVerificationStatus, Person, WishType
+from app.models import Family, FamilyVerificationStatus, Person, Wish, WishType
+from app.search_sort import escape_like
 
 # Suffix appended to the owner's display_id to form a wish display_id — a
 # pure function of wish type (no DB enumeration).
@@ -32,6 +35,87 @@ def wish_display_id(owner_display_id: str, wish_type: WishType) -> str:
     the full owner id; scoped views pass the bare within-family position).
     """
     return f"{owner_display_id}{_WISH_TYPE_SUFFIXES[wish_type]}"
+
+
+# --- SQL side: the same rules, as a list filter --------------------------
+#
+# The position subqueries carry their own soft-delete checks: the wish list's
+# Family joins deliberately don't, so without them a soft-deleted family would
+# leak into the numbering and shift every position after it.
+
+_FAMILY_POSITIONS = (
+    select(
+        Family.id.label("family_id"),
+        func.row_number().over(partition_by=func.coalesce(Family.referrer_id, 0), order_by=Family.id).label("pos"),
+    )
+    .where(Family.deleted_at.is_(None), Family.verification_status == FamilyVerificationStatus.verified)
+    .subquery()
+)
+
+_PERSON_POSITIONS = (
+    select(
+        Person.id.label("person_id"),
+        func.row_number().over(partition_by=Person.family_id, order_by=Person.id).label("pos"),
+    )
+    .where(Person.deleted_at.is_(None))
+    .subquery()
+)
+
+# Built from the same dict as the Python suffix map, so the two cannot drift.
+_WISH_TYPE_SUFFIX_CASE = case(*[(Wish.type == wt, sfx) for wt, sfx in _WISH_TYPE_SUFFIXES.items()])
+
+
+def apply_wish_display_id_filter(query: Query, direct_family: AliasedClass, term: str) -> Query:
+    """Narrow *query* to the wishes whose display ID starts with *term*,
+    aligned to segment boundaries. An empty *term* matches everything.
+
+    The SQL twin of :func:`compute_display_ids` + :func:`wish_display_id`,
+    kept honest by a round-trip test: a wish's own rendered display ID must
+    find it. An owner that is not enumerated (pending or deleted family,
+    deleted person) renders as ``"0"``.
+
+    Adds the two position subqueries as plain equi-joins, so each ROW_NUMBER is
+    computed once for the query rather than once per row. *direct_family* is
+    the caller's ``aliased(Family)`` on ``Wish.family_id``, joined alongside
+    Person and the person's Family (the joins ``wish_display_order()`` in
+    search_sort requires) — the referrer segment reads from those.
+    """
+    if not term:
+        return query
+
+    query = query.outerjoin(
+        _FAMILY_POSITIONS, _FAMILY_POSITIONS.c.family_id == func.coalesce(Person.family_id, direct_family.id)
+    ).outerjoin(_PERSON_POSITIONS, _PERSON_POSITIONS.c.person_id == Wish.person_id)
+
+    fam_pos = _FAMILY_POSITIONS.c.pos
+    per_pos = _PERSON_POSITIONS.c.pos
+    referrer = func.coalesce(Family.referrer_id, direct_family.referrer_id, 0)
+
+    # A NULL position means the owner isn't enumerated; concat() skips NULLs,
+    # so the enumeration has to be a condition rather than fall out of the
+    # arithmetic.
+    # Mirrors wish_display_order's owner_enumerated: a person wish enumerates
+    # only through a live person, a family wish only through the family itself —
+    # anything else (pending/deleted family, deleted or missing person) is "0".
+    owner = case(
+        (
+            and_(Wish.person_id.isnot(None), Person.deleted_at.is_(None), fam_pos.isnot(None), per_pos.isnot(None)),
+            func.concat(referrer, "-", fam_pos, "-", per_pos),
+        ),
+        (and_(Wish.person_id.is_(None), fam_pos.isnot(None)), func.concat(referrer, "-", fam_pos)),
+        else_="0",
+    )
+    display_id = func.concat(owner, _WISH_TYPE_SUFFIX_CASE)
+
+    query = query.filter(display_id.ilike(f"{escape_like(term)}%", escape="\\"))
+    # Segment-aware anchor: a digit only ever continues a position number, so
+    # when the term ends in one, the next ID character must not be a digit
+    # either — "3-2" stops before "3-20-F" and "1-1" before "1-10A", while "-"
+    # and suffix letters continue normally ("3-2" reaches "3-2-F" and "3-2-1A").
+    if term[-1].isdigit():
+        next_char = func.substring(display_id, func.length(term) + 1, 1)
+        query = query.filter(or_(next_char == "", next_char.notin_(tuple("0123456789"))))
+    return query
 
 
 def compute_position_maps(

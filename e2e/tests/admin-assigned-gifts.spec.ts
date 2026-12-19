@@ -45,7 +45,7 @@ function plusDays(day: string, days: number): string {
 const STORAGE_ADMIN = "storage/admin.json";
 
 // Sortable headers carry the idle ⇅ arrow glyph in their text.
-const DEFAULT_GIFT_HEADERS = ["ID", "Person⇅", "Family⇅", "Type⇅", "Description⇅", "Size⇅", "Color⇅", "Purchased⇅"];
+const DEFAULT_GIFT_HEADERS = ["ID⇅", "Person⇅", "Family⇅", "Type⇅", "Description⇅", "Size⇅", "Color⇅", "Purchased⇅"];
 
 /**
  * Header cell by its visible text prefix — the th's accessible name is composed
@@ -56,6 +56,15 @@ const DEFAULT_GIFT_HEADERS = ["ID", "Person⇅", "Family⇅", "Type⇅", "Descri
  */
 const headerCell = (page: import("@playwright/test").Page, label: string) =>
   giftHeaders(page).filter({ hasText: new RegExp(`^${label}`) });
+
+/** Row's top edge, matched by its text — the y coordinate sort assertions compare. */
+const rowY = (page: import("@playwright/test").Page, text: string) =>
+  page
+    .getByRole("row")
+    .filter({ hasText: text })
+    .first()
+    .boundingBox()
+    .then((box) => box!.y);
 
 const state: {
   referrerId?: number;
@@ -384,6 +393,43 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await context.close();
   });
 
+  test("the ID column filters by display-ID prefix", async ({ browser }) => {
+    if (!state.adminUserId || !state.referrerId) test.skip();
+
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+
+    await page.goto("/admin/assigned-gifts");
+    await page.waitForLoadState("networkidle");
+    await resetColumnsViaTableSettings(page);
+
+    const ourRow = page.getByRole("row").filter({ hasText: WISH_DESC });
+    const funRow = page.getByRole("row").filter({ hasText: FUN_WISH_DESC });
+    const siblingRow = page.getByRole("row").filter({ hasText: BATCH_WISH_DESC });
+    await expect(ourRow).toBeVisible({ timeout: 10_000 });
+
+    // The isolated family gives the IDs: the scenario's referrer has one
+    // verified family, and the scenario person is its first child. The full
+    // ID (fun → "B") leaves that one wish — the anchored match keeps the
+    // family's other rows out.
+    await page.getByLabel("Filter by ID").fill(`${state.referrerId}-1-1B`);
+    await expect(funRow).toBeVisible({ timeout: 10_000 });
+    await expect(ourRow).toBeHidden();
+    await expect(siblingRow).toBeHidden();
+
+    // One segment shorter: the first child's two wishes
+    await page.getByLabel("Filter by ID").fill(`${state.referrerId}-1-1`);
+    await expect(funRow).toBeVisible({ timeout: 10_000 });
+    await expect(ourRow).toBeVisible();
+    await expect(siblingRow).toBeHidden();
+
+    // Cleared, every row is back
+    await page.getByLabel("Filter by ID").fill("");
+    await expect(siblingRow).toBeVisible({ timeout: 10_000 });
+
+    await context.close();
+  });
+
   test("new context columns render, and the Age column filters and sorts", async ({ browser }) => {
     if (!state.adminUserId) test.skip();
 
@@ -413,20 +459,13 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await expect(ourRow.getByText(`E2E Ref ${SUFFIX}`, { exact: true })).toBeVisible();
 
     // Age header sort: asc puts the age-7 person first, desc last
-    const yOf = (text: string) =>
-      page
-        .getByRole("row")
-        .filter({ hasText: text })
-        .first()
-        .boundingBox()
-        .then((box) => box!.y);
     const ageSort = page.getByRole("button", { name: "Sort by Age" });
     await ageSort.click();
     await expect(ageSort).toContainText("↑");
-    await expect.poll(async () => (await yOf(WISH_DESC)) < (await yOf(BATCH_WISH_DESC))).toBe(true);
+    await expect.poll(async () => (await rowY(page, WISH_DESC)) < (await rowY(page, BATCH_WISH_DESC))).toBe(true);
     await ageSort.click();
     await expect(ageSort).toContainText("↓");
-    await expect.poll(async () => (await yOf(BATCH_WISH_DESC)) < (await yOf(WISH_DESC))).toBe(true);
+    await expect.poll(async () => (await rowY(page, BATCH_WISH_DESC)) < (await rowY(page, WISH_DESC))).toBe(true);
     await ageSort.click(); // clear — the filter below starts from the default order
 
     // Age per-column filter (exact whole-value): the age-7 person's row
@@ -491,25 +530,47 @@ test.describe.serial("Admin Assigned Gifts", () => {
     await resetColumnsViaTableSettings(page);
 
     const sortBtn = page.getByRole("button", { name: "Sort by Description" });
-    const yOf = (text: string) =>
-      page
-        .getByRole("row")
-        .filter({ hasText: text })
-        .first()
-        .boundingBox()
-        .then((box) => box!.y);
 
     // "Admin batch e2e wish …" sorts before "Admin gifts e2e wish …"
     await sortBtn.click();
     await expect(sortBtn).toContainText("↑");
-    await expect.poll(async () => (await yOf(BATCH_WISH_DESC)) < (await yOf(WISH_DESC))).toBe(true);
+    await expect.poll(async () => (await rowY(page, BATCH_WISH_DESC)) < (await rowY(page, WISH_DESC))).toBe(true);
 
     // Descending reverses the two rows
     await sortBtn.click();
     await expect(sortBtn).toContainText("↓");
-    await expect.poll(async () => (await yOf(WISH_DESC)) < (await yOf(BATCH_WISH_DESC))).toBe(true);
+    await expect.poll(async () => (await rowY(page, WISH_DESC)) < (await rowY(page, BATCH_WISH_DESC))).toBe(true);
 
     // Third click clears the sort — arrow reverts to the idle ⇅, grouped default returns
+    await sortBtn.click();
+    await expect(sortBtn).not.toContainText(/↑|↓/);
+
+    await context.close();
+  });
+
+  test("the ID column sorts by the display-ID hierarchy", async ({ browser }) => {
+    if (!state.adminUserId) test.skip();
+
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+
+    await page.goto("/admin/assigned-gifts");
+    await page.waitForLoadState("networkidle");
+    await resetColumnsViaTableSettings(page);
+
+    const sortBtn = page.getByRole("button", { name: /Sort by ID/ });
+
+    // Ascending: one child's practical wish (A) precedes their fun wish (B)
+    await sortBtn.click();
+    await expect(sortBtn).toContainText("↑");
+    await expect.poll(async () => (await rowY(page, WISH_DESC)) < (await rowY(page, FUN_WISH_DESC))).toBe(true);
+
+    // Descending reverses the pair
+    await sortBtn.click();
+    await expect(sortBtn).toContainText("↓");
+    await expect.poll(async () => (await rowY(page, FUN_WISH_DESC)) < (await rowY(page, WISH_DESC))).toBe(true);
+
+    // Third click clears it
     await sortBtn.click();
     await expect(sortBtn).not.toContainText(/↑|↓/);
 
@@ -537,7 +598,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
     });
 
     await expect(giftHeaders(page)).toHaveText([
-      "ID",
+      "ID⇅",
       "Person⇅",
       "Family⇅",
       "Type⇅",
@@ -550,7 +611,7 @@ test.describe.serial("Admin Assigned Gifts", () => {
     // The custom order survives a reload (persisted in localStorage).
     await page.reload({ waitUntil: "networkidle" });
     await expect(giftHeaders(page)).toHaveText([
-      "ID",
+      "ID⇅",
       "Person⇅",
       "Family⇅",
       "Type⇅",

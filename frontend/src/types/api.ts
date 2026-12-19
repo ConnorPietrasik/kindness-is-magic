@@ -103,6 +103,8 @@ export interface AdminWishesListParams extends AdminListParams {
   /** false = no active gifts commitment (unsponsored or cash-sponsored) — the work-queue filter. */
   family_gift_sponsored?: boolean;
   family_wish_approval_status?: string;
+  /** Display-ID prefix, matched on segment boundaries — unlike the substring column params below. */
+  display_id?: string;
   // Per-column text search
   description?: string;
   size?: string;

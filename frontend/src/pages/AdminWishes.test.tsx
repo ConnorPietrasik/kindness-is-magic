@@ -1708,13 +1708,14 @@ describe("AdminWishes", () => {
     // Color is hidden by default, so its filter is not rendered either
     expect(screen.queryByLabelText("Filter by Color")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Filter by Assigned To")).toBeInTheDocument();
+    // The ID column filters by display-ID prefix
+    expect(screen.getByLabelText("Filter by ID")).toBeInTheDocument();
 
     // From/to date pair for the visible date column
     expect(screen.getByLabelText("Purchased from")).toBeInTheDocument();
     expect(screen.getByLabelText("Purchased to")).toBeInTheDocument();
 
-    // No input for the non-searchable ID column or the sort-only Type column
-    expect(screen.queryByLabelText("Filter by ID")).not.toBeInTheDocument();
+    // No input for the sort-only Type column
     expect(screen.queryByLabelText("Filter by Type")).not.toBeInTheDocument();
   });
 
@@ -1780,6 +1781,35 @@ describe("AdminWishes", () => {
       await waitFor(() => {
         expect(api.adminListWishes).toHaveBeenCalledWith(expect.objectContaining({ person_given_name: "Ali", family_name: "John" }));
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends display_id while the ID filter has a value and drops it once cleared", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 });
+    const lastListParams = () => {
+      const calls = (api.adminListWishes as ReturnType<typeof vi.spyOn>).mock.calls;
+      return calls[calls.length - 1]?.[0] as AdminWishesListParams | undefined;
+    };
+
+    try {
+      vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+      vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+      wrap(<AdminWishes />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Alice")).toBeInTheDocument();
+      });
+
+      await user.type(screen.getByLabelText("Filter by ID"), "3-2");
+      await waitFor(() => expect(lastListParams()?.display_id).toBe("3-2"));
+
+      // The refetch swaps the table for a spinner, so re-locate the input
+      await user.clear(await screen.findByLabelText("Filter by ID"));
+      await waitFor(() => expect(lastListParams()?.display_id).toBeUndefined());
     } finally {
       vi.useRealTimers();
     }

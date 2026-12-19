@@ -196,6 +196,33 @@ test.describe.serial("Admin Wish Management — mutations", () => {
     await context.close();
   });
 
+  test("filter by display ID narrows the list to one wish", async ({ browser }) => {
+    if (!mutationData.familyId || !mutationData.referrerId) test.skip();
+
+    // Same derivation as the test above: the isolated referrer's only family
+    // has one person, so the fun wish's display id is `{referrerId}-1-1B`.
+    const expectedDisplayId = `${mutationData.referrerId}-1-1B`;
+
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/wishes");
+    await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+
+    await page.getByLabel("Filter by ID").fill(expectedDisplayId);
+
+    // The anchored match leaves the fun wish alone — the family wish and the
+    // practical wish share its prefix but not the whole ID. Header row + one.
+    await expect(page.getByRole("row")).toHaveCount(2, { timeout: 10_000 });
+    await expect(page.getByRole("row").filter({ hasText: FUN_WISH_DESC })).toBeVisible();
+
+    // Clearing it brings the family's rows back
+    await page.getByLabel("Filter by ID").fill("");
+    await expect(page.getByRole("row").filter({ hasText: MUTATION_PERSON_NAME })).toBeVisible({ timeout: 10_000 });
+
+    await context.close();
+  });
+
   test("edit wish description and save", async ({ browser }) => {
     if (!mutationData.familyId) test.skip();
 

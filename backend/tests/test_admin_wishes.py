@@ -1727,6 +1727,273 @@ class TestDisplayIdSort:
         assert paged_ids == full_ids == expected_sort_order(sort_tree)
 
 
+# Display-ID filter tests
+
+
+@pytest.fixture()
+def display_id_tree(db: Session):
+    """The three owner shapes a wish can hang off: a verified family with a
+    person, an orphan verified family, and a pending (un-enumerated) family.
+    """
+    ref = Referrer(
+        name="Filter Referrer",
+        family_limit=10,
+        phone_number="555-6000-0001",
+        family_invite_code="KFI-FILT01",
+        approval_status=ReferrerApprovalStatus.approved,
+    )
+    db.add(ref)
+    db.flush()
+
+    family = make_family(
+        db,
+        family_wish="Filter family wish",
+        referrer_id=ref.id,
+        family_name="Filter Family",
+        contact_name="Filter Contact",
+        phone_number="555-6000-0002",
+        verification_status=FamilyVerificationStatus.verified,
+    )
+    db.flush()
+
+    person = Person(family_id=family.id, given_name="Filter Kid", age=10, role=PersonRole.son)
+    db.add(person)
+    db.flush()
+
+    practical = Wish(person_id=person.id, type=WishType.practical, description="Filter practical", size="Medium")
+    fun = Wish(person_id=person.id, type=WishType.fun, description="Filter fun")
+    db.add_all([practical, fun])
+
+    orphan = make_family(
+        db,
+        family_wish="Filter orphan family wish",
+        family_name="Filter Orphan",
+        contact_name="Filter Orphan Contact",
+        phone_number="555-6000-0003",
+        verification_status=FamilyVerificationStatus.verified,
+    )
+    db.flush()
+
+    pending = make_family(
+        db,
+        family_wish="Filter pending family wish",
+        referrer_id=ref.id,
+        family_name="Filter Pending",
+        contact_name="Filter Pending Contact",
+        phone_number="555-6000-0004",
+        verification_status=FamilyVerificationStatus.pending,
+    )
+    db.flush()
+
+    pending_person = Person(family_id=pending.id, given_name="Pending Kid", age=8, role=PersonRole.son)
+    db.add(pending_person)
+    db.flush()
+
+    pending_wish = Wish(person_id=pending_person.id, type=WishType.practical, description="Pending kid wish")
+    db.add(pending_wish)
+    db.commit()
+
+    return {
+        "referrer": ref,
+        "family": family,
+        "family_wish": db.query(Wish).filter(Wish.family_id == family.id, Wish.type == WishType.family).first(),
+        "practical": practical,
+        "fun": fun,
+        "orphan_wish": db.query(Wish).filter(Wish.family_id == orphan.id, Wish.type == WishType.family).first(),
+        "pending_wish": db.query(Wish).filter(Wish.family_id == pending.id, Wish.type == WishType.family).first(),
+        "pending_person_wish": pending_wish,
+    }
+
+
+class TestDisplayIdFilter:
+    """display_id narrows the list to wishes whose display ID starts with it."""
+
+    @staticmethod
+    def _ids(client, **params) -> set[int]:
+        resp = client.get("/api/admin/wishes", params=params)
+        assert resp.status_code == 200
+        return {w["id"] for w in resp.json()["wishes"]}
+
+    def test_every_rendered_display_id_finds_its_own_wish(self, logged_in_admin, display_id_tree):
+        """Round trip: the SQL filter agrees with what the list renders.
+
+        This is the test that pins the two renderings of the enumeration rules
+        (display_ids.py's Python side and its SQL side) together.
+        """
+        tree = display_id_tree
+        resp = logged_in_admin.get("/api/admin/wishes")
+        assert resp.status_code == 200
+        rendered = {w["id"]: w["display_id"] for w in resp.json()["wishes"]}
+        ref = tree["referrer"].id
+        assert set(rendered.values()) == {
+            f"{ref}-1-F",
+            f"{ref}-1-1A",
+            f"{ref}-1-1B",
+            "0-1-F",  # orphan family: no referrer, still enumerated
+            "0-F",  # pending family: owner not enumerated
+            "0A",  # person under the pending family: not enumerated either
+        }
+
+        for wish_id, display_id in rendered.items():
+            found = self._ids(logged_in_admin, display_id=display_id)
+            assert wish_id in found
+            # And no more than the rows sharing that display ID.
+            assert {wid for wid, did in rendered.items() if did == display_id} == found
+
+    def test_family_and_referrer_prefixes(self, logged_in_admin, display_id_tree):
+        """A family prefix returns the family wish and its people's wishes; a
+        referrer prefix returns that referrer's whole block.
+        """
+        tree = display_id_tree
+        ref = tree["referrer"].id
+        family_block = {tree["family_wish"].id, tree["practical"].id, tree["fun"].id}
+
+        assert self._ids(logged_in_admin, display_id=f"{ref}-1") == family_block
+        # One step deeper narrows to the single person.
+        assert self._ids(logged_in_admin, display_id=f"{ref}-1-1") == {tree["practical"].id, tree["fun"].id}
+        # The referrer segment alone covers every family under it.
+        assert self._ids(logged_in_admin, display_id=f"{ref}-") == family_block
+        # The orphan family sits in the "0" referrer partition.
+        assert self._ids(logged_in_admin, display_id="0-1") == {tree["orphan_wish"].id}
+
+        # Anchored, not substring: "-1-F" occurs only inside longer IDs.
+        assert self._ids(logged_in_admin, display_id="-1-F") == set()
+
+    def test_soft_deleted_family_keeps_the_numbering(self, logged_in_admin, display_id_tree, db):
+        """A soft-deleted family takes up no position, so the family after it keeps
+        the lower one — the enumeration subqueries carry their own ``deleted_at``
+        checks (the wish query's Family joins deliberately don't).
+        """
+        ref = display_id_tree["referrer"].id
+        deleted = make_family(
+            db,
+            family_wish="Filter deleted family wish",
+            referrer_id=ref,
+            family_name="Filter Deleted",
+            contact_name="Filter Deleted Contact",
+            phone_number="555-6000-0005",
+            verification_status=FamilyVerificationStatus.verified,
+        )
+        db.flush()
+        deleted.deleted_at = datetime.now(timezone.utc)
+
+        later = make_family(
+            db,
+            family_wish="Filter later family wish",
+            referrer_id=ref,
+            family_name="Filter Later",
+            contact_name="Filter Later Contact",
+            phone_number="555-6000-0006",
+            verification_status=FamilyVerificationStatus.verified,
+        )
+        db.flush()
+        later_person = Person(family_id=later.id, given_name="Filter Later Kid", age=11, role=PersonRole.son)
+        db.add(later_person)
+        db.flush()
+        later_wish = Wish(person_id=later_person.id, type=WishType.practical, description="Filter later wish")
+        db.add(later_wish)
+        db.commit()
+
+        later_family_wish = db.query(Wish).filter(Wish.family_id == later.id, Wish.type == WishType.family).first()
+        assert self._ids(logged_in_admin, display_id=f"{ref}-2") == {later_family_wish.id, later_wish.id}
+        assert self._ids(logged_in_admin, display_id=f"{ref}-3") == set()
+
+    def test_suffix_letter_matches_case_insensitively(self, logged_in_admin, display_id_tree):
+        """The A/B/X suffix is part of the match, case-insensitively."""
+        tree = display_id_tree
+        ref = tree["referrer"].id
+        assert self._ids(logged_in_admin, display_id=f"{ref}-1-1a") == {tree["practical"].id}
+        assert self._ids(logged_in_admin, display_id=f"{ref}-1-1b") == {tree["fun"].id}
+        assert self._ids(logged_in_admin, display_id="0a") == {tree["pending_person_wish"].id}
+
+    def test_wildcards_match_literally(self, logged_in_admin, display_id_tree):
+        """A typed ``%`` is a literal character, not a wildcard."""
+        tree = display_id_tree
+        unenumerated_owner = {tree["orphan_wish"].id, tree["pending_wish"].id, tree["pending_person_wish"].id}
+        assert self._ids(logged_in_admin, display_id="0") == unenumerated_owner
+        assert self._ids(logged_in_admin, display_id="0%") == set()
+
+    def test_ands_with_a_column_filter(self, logged_in_admin, display_id_tree):
+        """display_id ANDs with the other per-column params."""
+        tree = display_id_tree
+        assert self._ids(logged_in_admin, display_id=f"{tree['referrer'].id}-1", size="Medium") == {tree["practical"].id}
+        assert self._ids(logged_in_admin, display_id="0", person_given_name="Filter") == set()
+
+    def test_works_without_the_display_id_column(self, logged_in_admin, display_id_tree):
+        """The filter is independent of the ``columns`` param."""
+        resp = logged_in_admin.get("/api/admin/wishes", params={"display_id": "0", "columns": "description"})
+        assert resp.status_code == 200
+        items = resp.json()["wishes"]
+        assert all("display_id" not in w for w in items)
+
+    def test_live_wish_under_soft_deleted_person_is_not_enumerated(self, logged_in_admin, display_id_tree, db):
+        """Person deletion normally cascades to the wishes, so this shape only
+        arises outside the cascade — but the SQL twin must still agree with the
+        Python rendering: a deleted person is not enumerated, owner "0".
+        """
+        ref = display_id_tree["referrer"].id
+        ghost = Person(family_id=display_id_tree["family"].id, given_name="Ghost Kid", age=12, role=PersonRole.son)
+        db.add(ghost)
+        db.flush()
+        ghost_wish = Wish(person_id=ghost.id, type=WishType.practical, description="Ghost wish")
+        db.add(ghost_wish)
+        db.flush()
+        ghost.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+        rendered = {w["id"]: w["display_id"] for w in logged_in_admin.get("/api/admin/wishes").json()["wishes"]}
+        assert rendered[ghost_wish.id] == "0A"
+        # The filter finds it under "0" (shared with the other un-enumerated
+        # owners) and — unlike a bare prefix match — not under the family's.
+        assert self._ids(logged_in_admin, display_id="0a") == {display_id_tree["pending_person_wish"].id, ghost_wish.id}
+        assert ghost_wish.id not in self._ids(logged_in_admin, display_id=f"{ref}-1")
+
+    def test_match_respects_segment_boundaries(self, logged_in_admin, display_id_tree, db):
+        """A term ending in a digit stops at the segment boundary: "-1" must
+        not reach position 10, "-1-1" not person 10.
+        """
+        ref = display_id_tree["referrer"].id
+        family = display_id_tree["family"]
+
+        # Families 2..10 under the same referrer (family 1 is the fixture's).
+        for i in range(2, 11):
+            make_family(
+                db,
+                family_wish=f"Seg family {i} wish",
+                referrer_id=ref,
+                family_name=f"Seg Family {i}",
+                contact_name=f"Seg Contact {i}",
+                phone_number=f"555-62{i:03d}-0001",
+                verification_status=FamilyVerificationStatus.verified,
+            )
+        # Persons 2..10 under the fixture's family, each with a practical wish.
+        seg_person_wishes = {}
+        for i in range(2, 11):
+            person = Person(family_id=family.id, given_name=f"Seg Kid {i}", age=9, role=PersonRole.son)
+            db.add(person)
+            db.flush()
+            wish = Wish(person_id=person.id, type=WishType.practical, description=f"Seg wish {i}")
+            db.add(wish)
+            db.flush()
+            seg_person_wishes[i] = wish
+        db.commit()
+
+        # "-1" covers family 1's whole block, but stops at the boundary: family
+        # 10's rows stay out.
+        assert self._ids(logged_in_admin, display_id=f"{ref}-1") == {
+            display_id_tree["family_wish"].id,
+            display_id_tree["practical"].id,
+            display_id_tree["fun"].id,
+            *(w.id for w in seg_person_wishes.values()),
+        }
+        # Person position 1 likewise stops before person 10.
+        assert self._ids(logged_in_admin, display_id=f"{ref}-1-1") == {display_id_tree["practical"].id, display_id_tree["fun"].id}
+        # The full two-digit segments match on their own.
+        tenth_family_wish = db.query(Wish).filter(Wish.description == "Seg family 10 wish").first()
+        assert self._ids(logged_in_admin, display_id=f"{ref}-10") == {tenth_family_wish.id}
+        assert self._ids(logged_in_admin, display_id=f"{ref}-1-10") == {seg_person_wishes[10].id}
+
+
 # Get endpoint tests
 
 

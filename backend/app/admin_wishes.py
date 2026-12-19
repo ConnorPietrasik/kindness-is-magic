@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.config import MAX_PAGE_SIZE
 from app.database import get_db
-from app.display_ids import compute_display_ids, wish_display_id
+from app.display_ids import apply_wish_display_id_filter, compute_display_ids, wish_display_id
 from app.models import (
     CommitmentType,
     Family,
@@ -120,6 +120,8 @@ def list_wishes(
     family_wish_approval_status: WishApprovalStatus | None = Query(None),
     columns: str | None = Query(None),
     sort: str | None = Query(None),
+    # Not a column: the wish's display ID, filtered by a segment-aware prefix.
+    display_id: str | None = Query(None),
     # Per-column text search, ANDed: substring ILIKE for free text, whole
     # value for closed vocabularies.
     description: str | None = Query(None),
@@ -161,6 +163,8 @@ def list_wishes(
     Search: the global ``search`` box (OR across text fields), per-field text
     params (substring for free text, whole value for closed vocabularies), and
     ``_from``/``_to`` inclusive day params per date field — all ANDed together.
+    The ``display_id`` param is the ID column's own filter: a segment-aware
+    prefix match on the rendered display ID, not a substring one.
 
     Default order groups each family's wishes (family wish first, then type
     display order). An explicit ``sort`` orders by a single ``WISH_SORT_FIELDS``
@@ -299,6 +303,9 @@ def list_wishes(
                 family_approval_status_condition(DIRECT_FAMILY, family_wish_approval_status),
             )
         )
+
+    if display_id is not None:
+        query = apply_wish_display_id_filter(query, DIRECT_FAMILY, display_id)
 
     total = query.count()
 
