@@ -325,6 +325,11 @@ export interface WishPurchaseMark {
   received_at?: string | null;
 }
 
+/** Admin mark-purchased — ``assign_to_self`` also hands the wish to the caller. */
+export interface AdminWishPurchaseMark extends WishPurchaseMark {
+  assign_to_self?: boolean;
+}
+
 export interface WishBatchAssign {
   wish_ids: number[];
   /** 0 = unassign (backend clear-FK sentinel). */
@@ -337,6 +342,11 @@ export interface WishBatchMarkPurchased {
   purchased_at?: string | null;
   purchased_where?: string | null;
   received_at?: string | null;
+}
+
+/** Admin batch mark-purchased — ``assign_to_self`` also hands someone else's selected wishes to the caller. */
+export interface AdminWishBatchMarkPurchased extends WishBatchMarkPurchased {
+  assign_to_self?: boolean;
 }
 
 /** Received date only — a gift can arrive without a recorded purchase. */

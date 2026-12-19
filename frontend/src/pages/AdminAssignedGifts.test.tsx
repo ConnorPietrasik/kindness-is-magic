@@ -336,7 +336,7 @@ describe("AdminAssignedGifts", () => {
   it("batch marks selected wishes through the dialog", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish, familyWish]));
-    const batchSpy = vi.spyOn(api, "adminBatchMarkPurchased").mockResolvedValue({ marked_count: 2 });
+    const batchSpy = vi.spyOn(api, "adminBatchMarkPurchased").mockResolvedValue({ marked_count: 2, assigned_count: 0 });
 
     renderPage();
 
@@ -363,7 +363,7 @@ describe("AdminAssignedGifts", () => {
     // One of the two selected rows already carries a received date, so the
     // dialog's empty picker (the clear sentinel) would wipe it
     vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([{ ...personWish, received_at: "2026-02-25" }, familyWish]));
-    const batchSpy = vi.spyOn(api, "adminBatchMarkPurchased").mockResolvedValue({ marked_count: 2 });
+    const batchSpy = vi.spyOn(api, "adminBatchMarkPurchased").mockResolvedValue({ marked_count: 2, assigned_count: 0 });
 
     renderPage();
 

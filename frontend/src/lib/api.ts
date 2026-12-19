@@ -21,7 +21,9 @@ import type {
   AdminUserCreate,
   AdminUsersListParams,
   AdminUserUpdate,
+  AdminWishBatchMarkPurchased,
   AdminWishesListParams,
+  AdminWishPurchaseMark,
   AdminWishUpdate,
   AdminZeffyPaymentsParams,
   CartCheckoutItem,
@@ -699,7 +701,7 @@ export function adminUpdateWish(wishId: number, payload: Partial<AdminWishUpdate
   return apiPatch(`/api/admin/wishes/${wishId}`, payload);
 }
 
-export function adminMarkPurchased(wishId: number, payload: WishPurchaseMark): Promise<WishDetail> {
+export function adminMarkPurchased(wishId: number, payload: AdminWishPurchaseMark): Promise<WishDetail> {
   return apiPost(`/api/admin/wishes/${wishId}/mark-purchased`, payload);
 }
 
@@ -712,7 +714,7 @@ export function adminBatchAssignWishes(payload: WishBatchAssign): Promise<{ assi
   return apiPost("/api/admin/wishes/batch-assign", payload);
 }
 
-export function adminBatchMarkPurchased(payload: WishBatchMarkPurchased): Promise<{ marked_count: number }> {
+export function adminBatchMarkPurchased(payload: AdminWishBatchMarkPurchased): Promise<{ marked_count: number; assigned_count: number }> {
   return apiPost("/api/admin/wishes/batch-mark-purchased", payload);
 }
 

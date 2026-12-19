@@ -39,16 +39,16 @@ from app.response_builders import (
 )
 from app.schemas import (
     _CLEAR,
+    AdminWishBatchMarkPurchased,
+    AdminWishPurchaseMark,
     AdminWishUpdate,
     WishBatchAssign,
-    WishBatchMarkPurchased,
     WishBatchPrintMark,
     WishBatchReceivedMark,
     WishCardFamily,
     WishDetail,
     WishListResponse,
     WishListSummary,
-    WishPurchaseMark,
 )
 from app.search_sort import (
     ASSIGNED_USER,
@@ -484,7 +484,7 @@ def batch_assign(
 
 @admin_wishes_router.post("/batch-mark-purchased")
 def batch_mark_purchased(
-    body: WishBatchMarkPurchased,
+    body: AdminWishBatchMarkPurchased,
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ) -> dict:
@@ -494,8 +494,10 @@ def batch_mark_purchased(
     ``purchased_at`` from the body (omitted/null defaults to today, ``''``
     clears), ``purchased_where`` overwritten (None or ``''`` clears),
     ``received_at`` per the partial-update sentinel convention.
-    ``purchaser_note`` and ``assigned_to_id`` are not touched — notes are
-    per-item, and marking purchased is not an assignment change.
+    Unassigned wishes are always claimed by the caller — there is no one to
+    ask. ``assign_to_self`` additionally takes over wishes someone else
+    holds — "I bought these myself" — in the same transaction.
+    ``purchaser_note`` is not touched — notes are per-item.
     """
     # Deduplicate so repeated IDs don't inflate the count
     seen: set[int] = set()
@@ -511,9 +513,9 @@ def batch_mark_purchased(
         if wish_map[wid].deleted_at is not None:
             raise HTTPException(status_code=400, detail=f"Wish {wid} is deleted")
 
-    # Mark each wish; assignment is deliberately untouched — this records the
-    # purchase, not a wish takeover.
     purchased_at = body.purchased_at or pacific_today()
+    # What the claim moved, keyed by wish id with the pre-claim assignee
+    taken_over: dict[int, int | None] = {}
     for wid in wish_ids:
         wish = wish_map[wid]
         # purchaser_note=None is a no-op — notes are per-item
@@ -524,8 +526,23 @@ def batch_mark_purchased(
             purchaser_note=None,
             received_at=body.received_at,
         )
+        # Unassigned is claimed outright; the flag adds takeovers of foreign wishes
+        if (wish.assigned_to_id is None or body.assign_to_self) and wish.assigned_to_id != admin.id:
+            taken_over[wid] = wish.assigned_to_id
+            wish.assigned_to_id = admin.id
 
     db.commit()
+
+    for wid, previous in taken_over.items():
+        logger.info(
+            "Wish assignment changed",
+            extra={
+                "event": "wish_assigned",
+                "wish_id": wid,
+                "from_assignee": previous,
+                "to_assignee": admin.id,
+            },
+        )
 
     logger.info(
         "Admin batch-marked %d wishes as purchased",
@@ -536,7 +553,8 @@ def batch_mark_purchased(
             "purchased_at": purchased_at.isoformat() if isinstance(purchased_at, date) else None,
         },
     )
-    return {"marked_count": len(wish_ids)}
+
+    return {"marked_count": len(wish_ids), "assigned_count": len(taken_over)}
 
 
 @admin_wishes_router.post("/batch-mark-received")
@@ -755,7 +773,7 @@ def update_wish(
 @admin_wishes_router.post("/{wish_id}/mark-purchased")
 def mark_purchased(
     wish_id: int,
-    body: WishPurchaseMark,
+    body: AdminWishPurchaseMark,
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ) -> WishDetail:
@@ -763,8 +781,10 @@ def mark_purchased(
 
     Sets purchased_at (body value; omitted/null defaults to today, ``''``
     clears), overwrites purchased_where, sets purchaser_note.
-    ``assigned_to_id`` is not touched — marking a purchaser's gift bought
-    is not an assignment change.
+    Unassigned wishes are always claimed by the caller — there is no one to
+    ask. ``assign_to_self`` additionally takes over a wish someone else
+    holds — "I bought this myself" — in the same transaction, so the
+    purchase and the new assignee can't disagree.
     """
     wish = get_active_or_404(db, Wish, wish_id, "Wish not found")
     person = get_or_404(db, Person, wish.person_id, "Person not found") if wish.person_id is not None else None
@@ -778,8 +798,24 @@ def mark_purchased(
         received_at=body.received_at,
     )
 
+    previous_assignee = wish.assigned_to_id
+    # Unassigned is claimed outright; the flag adds takeovers of foreign wishes
+    if wish.assigned_to_id is None or body.assign_to_self:
+        wish.assigned_to_id = admin.id
+
     db.commit()
     db.refresh(wish)
+
+    if previous_assignee != wish.assigned_to_id:
+        logger.info(
+            "Wish assignment changed",
+            extra={
+                "event": "wish_assigned",
+                "wish_id": wish_id,
+                "from_assignee": previous_assignee,
+                "to_assignee": wish.assigned_to_id,
+            },
+        )
 
     logger.info("Admin marked wish (id=%d) as purchased", wish_id)
     return WishDetail(**build_wish_detail(wish, person, db))

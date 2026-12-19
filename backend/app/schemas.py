@@ -1311,6 +1311,15 @@ class WishPurchaseMark(BaseModel):
     received_at: clearable_date()
 
 
+class AdminWishPurchaseMark(WishPurchaseMark):
+    """Admin-only mark-purchased. Unassigned wishes are always claimed by the
+    calling admin; ``assign_to_self`` additionally takes over a wish someone
+    else holds, so the purchase and the new assignee land together.
+    """
+
+    assign_to_self: bool = False
+
+
 class WishBatchAssign(BaseModel):
     """``assigned_to_id: 0`` unassigns the selected wishes."""
 
@@ -1327,6 +1336,15 @@ class WishBatchMarkPurchased(BaseModel):
     purchased_at: clearable_date()
     purchased_where: clearable_text(200)
     received_at: clearable_date()
+
+
+class AdminWishBatchMarkPurchased(WishBatchMarkPurchased):
+    """Admin-only batch mark-purchased. Unassigned wishes are always claimed
+    by the caller; ``assign_to_self`` additionally takes over every selected
+    wish someone else holds — "I bought these myself".
+    """
+
+    assign_to_self: bool = False
 
 
 class WishBatchReceivedMark(BaseModel):

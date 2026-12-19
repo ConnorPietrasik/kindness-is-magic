@@ -2517,7 +2517,7 @@ class TestMarkPurchased:
         assert data["person_id"] is None
 
     def test_assignment_preserved(self, test_client, admin_user, wish_tree, db):
-        """Mark-purchased leaves someone else's wish with them — it is not an assignment change."""
+        """Without ``assign_to_self``, mark-purchased leaves someone else's wish with them."""
         from app.auth import get_password_hash
 
         # Create another user and assign the wish to them
@@ -2547,8 +2547,40 @@ class TestMarkPurchased:
         assert resp.json()["purchased_at"] is not None
         assert resp.json()["assigned_to_id"] == other_user.id
 
-    def test_unassigned_stays_unassigned(self, test_client, admin_user, wish_tree):
-        """Mark-purchased does not assign an unassigned wish to the acting admin."""
+    def test_assign_to_self_hands_the_wish_to_the_admin(self, test_client, admin_user, wish_tree, db):
+        """``assign_to_self`` reassigns the wish to the caller in the same request."""
+        from app.auth import get_password_hash
+
+        other_user = User(
+            email="other_admin_assign@test.com",
+            hashed_password=get_password_hash("OtherPass123!"),
+            role=UserRole.admin,
+            display_name=None,
+        )
+        db.add(other_user)
+        db.commit()
+        db.refresh(other_user)
+
+        wish = wish_tree["wishes"][0]
+        wish.assigned_to_id = other_user.id
+        db.commit()
+
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        resp = test_client.post(
+            f"/api/admin/wishes/{wish.id}/mark-purchased",
+            json={"purchased_where": "Target", "assign_to_self": True},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["purchased_at"] is not None
+        assert resp.json()["assigned_to_id"] == admin_user.id
+        db.refresh(wish)
+        assert wish.assigned_to_id == admin_user.id
+
+    def test_unassigned_is_claimed_by_the_admin(self, test_client, admin_user, wish_tree):
+        """An unassigned wish is claimed outright — there is no one to ask."""
         test_client.post(
             "/api/auth/login",
             json={"email": admin_user.email, "password": "AdminPass123!"},
@@ -2561,7 +2593,7 @@ class TestMarkPurchased:
             json={"purchased_where": None},
         )
         assert resp.status_code == 200
-        assert resp.json()["assigned_to_id"] is None
+        assert resp.json()["assigned_to_id"] == admin_user.id
 
     def test_note_preservation_omit(self, test_client, admin_user, wish_tree, db):
         """Omitting purchaser_note keeps existing note."""
@@ -2873,14 +2905,15 @@ class TestBatchMarkPurchased:
             },
         )
         assert resp.status_code == 200
-        assert resp.json() == {"marked_count": 4}
+        assert resp.json() == {"marked_count": 4, "assigned_count": 4}
 
         fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
         for w in wishes:
             assert fresh[w.id].purchased_at is not None
             assert fresh[w.id].purchased_where == "Walmart"
             assert fresh[w.id].received_at is not None
-            assert fresh[w.id].assigned_to_id is None
+            # Unassigned wishes are claimed by the caller
+            assert fresh[w.id].assigned_to_id == admin_user.id
 
     def test_batch_mark_purchased_at_explicit(self, test_client, admin_user, wish_tree, db):
         """An explicit purchased_at is applied to every wish in the batch."""
@@ -2946,7 +2979,7 @@ class TestBatchMarkPurchased:
             json={"wish_ids": [wishes[0].id, wishes[0].id, wishes[1].id], "purchased_where": "Target"},
         )
         assert resp.status_code == 200
-        assert resp.json() == {"marked_count": 2}
+        assert resp.json() == {"marked_count": 2, "assigned_count": 2}
 
         fresh = db.query(Wish).filter(Wish.id == wishes[0].id).first()
         assert fresh.purchased_where == "Target"
@@ -2963,14 +2996,14 @@ class TestBatchMarkPurchased:
             json={"wish_ids": [w.id], "purchased_where": "Target"},
         )
         assert resp.status_code == 200
-        assert resp.json() == {"marked_count": 1}
+        assert resp.json() == {"marked_count": 1, "assigned_count": 1}
 
         fresh = db.query(Wish).filter(Wish.id == w.id).first()
         assert fresh.purchased_at is not None
         assert fresh.purchased_where == "Target"
 
     def test_batch_mark_preserves_assignment(self, test_client, admin_user, wish_tree, db):
-        """Batch mark leaves each wish's assignee alone, even when someone else holds it."""
+        """Batch mark leaves a wish someone else holds with them; assigned_count stays 0."""
         from app.auth import get_password_hash
 
         other_user = User(
@@ -2996,11 +3029,67 @@ class TestBatchMarkPurchased:
             json={"wish_ids": [wish.id], "purchased_where": "Target"},
         )
         assert resp.status_code == 200
-        assert resp.json() == {"marked_count": 1}
+        assert resp.json() == {"marked_count": 1, "assigned_count": 0}
 
         fresh = db.query(Wish).filter(Wish.id == wish.id).first()
         assert fresh.purchased_at is not None
         assert fresh.assigned_to_id == other_user.id
+
+    def test_batch_assign_to_self_takes_over_foreign_wishes(self, test_client, admin_user, wish_tree, db):
+        """``assign_to_self`` hands the selected wishes someone else holds to the caller;
+        already-mine wishes keep their assignee."""
+        from app.auth import get_password_hash
+
+        other_user = User(
+            email="other_batch_takeover@test.com",
+            hashed_password=get_password_hash("OtherPass123!"),
+            role=UserRole.admin,
+            display_name=None,
+        )
+        db.add(other_user)
+        db.commit()
+        db.refresh(other_user)
+
+        w1, w2 = wish_tree["wishes"]
+        w1.assigned_to_id = other_user.id
+        w2.assigned_to_id = admin_user.id
+        db.commit()
+
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-purchased",
+            json={"wish_ids": [w1.id, w2.id], "purchased_where": "Target", "assign_to_self": True},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"marked_count": 2, "assigned_count": 1}
+
+        db.refresh(w1)
+        db.refresh(w2)
+        assert w1.purchased_at is not None
+        assert w1.assigned_to_id == admin_user.id
+        assert w2.assigned_to_id == admin_user.id
+
+    def test_batch_assign_to_self_takes_over_unassigned_too(self, test_client, admin_user, wish_tree, db):
+        """Unassigned wishes come to the caller too — the whole purchase is theirs."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        w1, w2 = wish_tree["wishes"]
+        resp = test_client.post(
+            "/api/admin/wishes/batch-mark-purchased",
+            json={"wish_ids": [w1.id, w2.id], "assign_to_self": True},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"marked_count": 2, "assigned_count": 2}
+
+        db.refresh(w1)
+        db.refresh(w2)
+        assert w1.assigned_to_id == admin_user.id
+        assert w2.assigned_to_id == admin_user.id
 
     def test_batch_mark_null_purchased_where_clears(self, test_client, admin_user, wish_tree, db):
         """purchased_where=null clears any existing value."""
@@ -3018,7 +3107,7 @@ class TestBatchMarkPurchased:
             json={"wish_ids": [w.id for w in wishes], "purchased_where": None},
         )
         assert resp.status_code == 200
-        assert resp.json() == {"marked_count": 2}
+        assert resp.json() == {"marked_count": 2, "assigned_count": 2}
 
         fresh = {w.id: w for w in db.query(Wish).filter(Wish.id.in_([w.id for w in wishes])).all()}
         for w in wishes:

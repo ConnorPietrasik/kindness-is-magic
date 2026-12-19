@@ -186,7 +186,9 @@ export interface AssignedGiftsViewProps<
   markPurchasedFn: (id: number, data: WishPurchaseMark) => Promise<WishDetail>;
   /** Undo mark-purchased on a single wish (confirmation-gated in the view). */
   unmarkPurchasedFn: (id: number) => Promise<WishDetail>;
-  /** Batch-mark selected wishes as purchased. */
+  /** Batch-mark selected wishes as purchased. The admin page's rows are all
+   * already the admin's, so ``assigned_count`` is always 0 there; the purchaser
+   * page uses the purchaser endpoint, whose response has no such field. */
   batchMarkPurchasedFn: (payload: WishBatchMarkPurchased) => Promise<{ marked_count: number }>;
   /** Batch-mark selected wishes as received (received_at only — purchase fields untouched). */
   batchMarkReceivedFn: (payload: WishBatchReceivedMark) => Promise<{ received_count: number }>;

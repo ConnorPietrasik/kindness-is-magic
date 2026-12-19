@@ -72,6 +72,32 @@ describe("ConfirmDialog", () => {
     expect(defaultProps.onCancel).toHaveBeenCalledTimes(1);
   });
 
+  /* ── Close (✕) ──────────────────────────────────────────── */
+
+  it("calls onCancel when the ✕ is clicked and onDismiss is omitted", async () => {
+    const user = userEvent.setup();
+    render(<ConfirmDialog {...defaultProps} />);
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(defaultProps.onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("the ✕ calls onDismiss when provided, not onCancel", async () => {
+    const user = userEvent.setup();
+    const onDismiss = vi.fn();
+    render(<ConfirmDialog {...defaultProps} onDismiss={onDismiss} />);
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(defaultProps.onCancel).not.toHaveBeenCalled();
+  });
+
+  it("disables the ✕ while loading", () => {
+    render(<ConfirmDialog {...defaultProps} loading={true} />);
+
+    expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+  });
+
   /* ── Escape ─────────────────────────────────────────────── */
 
   it("cancels on Escape", async () => {
@@ -80,6 +106,24 @@ describe("ConfirmDialog", () => {
 
     await user.keyboard("{Escape}");
     expect(defaultProps.onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape calls onDismiss when provided, not onCancel", async () => {
+    const user = userEvent.setup();
+    const onDismiss = vi.fn();
+    render(<ConfirmDialog {...defaultProps} onDismiss={onDismiss} />);
+
+    await user.keyboard("{Escape}");
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(defaultProps.onCancel).not.toHaveBeenCalled();
+  });
+
+  it("ignores Escape while loading", async () => {
+    const user = userEvent.setup();
+    render(<ConfirmDialog {...defaultProps} loading={true} />);
+
+    await user.keyboard("{Escape}");
+    expect(defaultProps.onCancel).not.toHaveBeenCalled();
   });
 
   it("ignores Escape while closed", async () => {
@@ -144,6 +188,12 @@ describe("ConfirmDialog", () => {
 
     const confirmButton = screen.getByText("Deleting…").closest("button");
     expect(confirmButton).toBeDisabled();
+  });
+
+  it("disables cancel button when loading", () => {
+    render(<ConfirmDialog {...defaultProps} loading={true} />);
+
+    expect(screen.getByText("Cancel")).toBeDisabled();
   });
 
   it("shows loading spinner SVG when loading", () => {

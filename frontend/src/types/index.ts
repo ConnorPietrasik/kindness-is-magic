@@ -53,6 +53,8 @@ export type {
   AdminSendEmailResult,
   AdminUserCreate,
   AdminUserUpdate,
+  AdminWishBatchMarkPurchased,
+  AdminWishPurchaseMark,
   AdminWishUpdate,
   CampaignRecipientSource,
   CampaignRecipientStatus,

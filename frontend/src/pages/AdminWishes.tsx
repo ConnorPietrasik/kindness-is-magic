@@ -6,6 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ActionsDropdown } from "../components/ActionsDropdown";
 import { ApprovalBadge } from "../components/ApprovalBadge";
 import { BatchAssignDialog } from "../components/BatchAssignDialog";
+import { BatchMarkPurchasedDialog } from "../components/BatchMarkPurchasedDialog";
 import { BatchMarkReceivedDialog } from "../components/BatchMarkReceivedDialog";
 import { BulkActionsBar } from "../components/BulkActionsBar";
 import { Button } from "../components/Button";
@@ -32,6 +33,7 @@ import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
 import { FilterField, TableToolbar, ViewControls } from "../components/TableToolbar";
 import { WISH_APPROVAL_STATUS_LABELS, WishApprovalBadge } from "../components/WishApprovalBadge";
 import { WishTypeBadge } from "../components/WishTypeBadge";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
@@ -45,6 +47,7 @@ import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { useTableWidth } from "../hooks/useTableWidth";
 import {
   adminBatchAssignWishes,
+  adminBatchMarkPurchased,
   adminBatchMarkReceived,
   adminBatchUnmarkPrinted,
   adminGetWish,
@@ -60,7 +63,9 @@ import { adminClaimSponsors, adminPackingSlips, adminWishCards, adminWishDetail,
 import { ROUTES, route } from "../lib/routes";
 import { formatDateTime, formatDay, normalizeUpdatePayload } from "../lib/utils";
 import {
+  type AdminWishBatchMarkPurchased,
   type AdminWishesListParams,
+  type AdminWishPurchaseMark,
   type AdminWishUpdate,
   type FilterSelectOption,
   PRINTED_FILTERS,
@@ -73,7 +78,6 @@ import {
   type WishBatchReceivedMark,
   type WishDetail,
   type WishListResponse,
-  type WishPurchaseMark,
   type WishType,
 } from "../types";
 import type { ColumnDef } from "../types/columns";
@@ -242,17 +246,34 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
 /* ------------------------------------------------------------------ */
 export default function AdminWishes() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [view, setView] = usePersistentState(listViewKey("adminWishes", "filters"), DEFAULT_VIEW, sanitizeView);
   // Ephemeral selection / dialog state (not part of the saved view)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [markPurchasedId, setMarkPurchasedId] = useState<number | null>(null);
   const [unmarkId, setUnmarkId] = useState<number | null>(null);
   const [batchAssignOpen, setBatchAssignOpen] = useState(false);
+  const [batchMarkOpen, setBatchMarkOpen] = useState(false);
   const [batchMarkReceivedOpen, setBatchMarkReceivedOpen] = useState(false);
   // Confirm gates for overwriting an assignment — each snapshots what the dialog
   // needs at open time, so a list refetch can't change the wording mid-confirm.
   const [pendingAssign, setPendingAssign] = useState<{ payload: WishBatchAssign; overwriteCount: number } | null>(null);
   const [pendingUnassign, setPendingUnassign] = useState<{ wishId: number; assigneeName: string | null } | null>(null);
+  // Takeover offer for marking a wish purchased. Both buttons submit the
+  // snapshot payload, with or without the flag; ``assigneeId`` is the
+  // pre-mark assignee the success toast compares the response against.
+  const [pendingSelfAssign, setPendingSelfAssign] = useState<{
+    wishId: number;
+    assigneeId: number | null;
+    assigneeName: string | null;
+    data: AdminWishPurchaseMark;
+  } | null>(null);
+  // Same offer for a batch mark-purchased; the count is what it would move.
+  const [pendingBatchSelfAssign, setPendingBatchSelfAssign] = useState<{
+    wishIds: number[];
+    takeoverCount: number;
+    data: AdminWishBatchMarkPurchased;
+  } | null>(null);
   const [pendingEditAssign, setPendingEditAssign] = useState<{ payload: Partial<AdminWishUpdate>; assigneeName: string | null } | null>(
     null
   );
@@ -466,13 +487,17 @@ export default function AdminWishes() {
   });
 
   const markPurchasedMut = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: WishPurchaseMark }) => adminMarkPurchased(id, data),
-    onSuccess: () => {
+    mutationFn: ({ id, data }: { id: number; data: AdminWishPurchaseMark; prevAssigneeId: number | null }) => adminMarkPurchased(id, data),
+    onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: adminWishes });
       queryClient.invalidateQueries({ queryKey: adminPackingSlips });
       queryClient.invalidateQueries({ queryKey: adminWishCards });
       setMarkPurchasedId(null);
-      toast.success("Wish marked as purchased");
+      setPendingSelfAssign(null);
+      // The backend claims unassigned wishes whether or not the flag was sent,
+      // so the response's assignee — not the flag — decides the wording.
+      const claimed = data.assigned_to_id != null && data.assigned_to_id !== variables.prevAssigneeId;
+      toast.success(claimed ? "Wish marked as purchased and assigned to you" : "Wish marked as purchased");
     },
   });
 
@@ -484,6 +509,25 @@ export default function AdminWishes() {
       queryClient.invalidateQueries({ queryKey: adminWishCards });
       setUnmarkId(null);
       toast.success("Wish unmarked as purchased");
+    },
+  });
+
+  const batchMarkPurchasedMut = useMutation({
+    mutationFn: (data: AdminWishBatchMarkPurchased) => adminBatchMarkPurchased(data),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: adminWishes });
+      queryClient.invalidateQueries({ queryKey: adminPackingSlips });
+      queryClient.invalidateQueries({ queryKey: adminWishCards });
+      setBatchMarkOpen(false);
+      setPendingBatchSelfAssign(null);
+      setSelectedIds(new Set());
+      const count = data.marked_count;
+      const assigned = data.assigned_count;
+      toast.success(
+        assigned > 0
+          ? `${count} wish${count > 1 ? "es" : ""} marked as purchased, ${assigned} assigned to you`
+          : `${count} wish${count > 1 ? "es" : ""} marked as purchased`
+      );
     },
   });
 
@@ -770,6 +814,13 @@ export default function AdminWishes() {
           <BulkActionsBar count={selectedIds.size} onClear={() => setSelectedIds(new Set())}>
             <Button onClick={() => setBatchAssignOpen(true)} disabled={selectedIds.size === 0 || batchAssignMut.isPending}>
               Batch assign ({selectedIds.size})
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setBatchMarkOpen(true)}
+              disabled={selectedIds.size === 0 || batchMarkPurchasedMut.isPending}
+            >
+              Mark purchased ({selectedIds.size})
             </Button>
             <Button
               variant="secondary"
@@ -1081,11 +1132,61 @@ export default function AdminWishes() {
             onRetry={() => markWishQuery.refetch()}
             onSubmit={(data) => {
               if (markPurchasedId == null) return;
-              // No confirm gate: marking purchased doesn't change the assignee
-              markPurchasedMut.mutate({ id: markPurchasedId, data });
+              // Same rule as the edit gate: the freshly-fetched detail decides
+              // whether a takeover is owed; the row only lends its name.
+              const assigneeId = markWishQuery.data?.assigned_to_id ?? null;
+              if (user && assigneeId != null && assigneeId !== user.id) {
+                setPendingSelfAssign({
+                  wishId: markPurchasedId,
+                  assigneeId,
+                  assigneeName: assigneeNameFor(markPurchasedId, assigneeId),
+                  data,
+                });
+                return;
+              }
+              // Unassigned is claimed outright by the backend — nobody to ask
+              markPurchasedMut.mutate({ id: markPurchasedId, data, prevAssigneeId: assigneeId });
             }}
             onCancel={() => setMarkPurchasedId(null)}
             loading={markPurchasedMut.isPending}
+          />
+
+          {/* Takeover offer — rendered after the purchase dialog: both overlays
+            are `fixed inset-0 z-50`, so the later sibling stacks on top. */}
+          <ConfirmDialog
+            open={pendingSelfAssign !== null}
+            title="Assign this wish to yourself?"
+            description={
+              pendingSelfAssign !== null
+                ? pendingSelfAssign.assigneeName != null
+                  ? `It's assigned to ${pendingSelfAssign.assigneeName}. Reassign it to yourself so the purchase is on your record?`
+                  : "It's assigned to someone else. Reassign it to yourself so the purchase is on your record?"
+                : undefined
+            }
+            confirmLabel="Yes, assign to me"
+            cancelLabel={pendingSelfAssign?.assigneeName != null ? `Leave it with ${pendingSelfAssign.assigneeName}` : "Leave it assigned"}
+            loadingLabel="Marking…"
+            confirmVariant="warning-soft"
+            loading={markPurchasedMut.isPending}
+            onDismiss={() => setPendingSelfAssign(null)}
+            onConfirm={() => {
+              if (pendingSelfAssign != null) {
+                markPurchasedMut.mutate({
+                  id: pendingSelfAssign.wishId,
+                  data: { ...pendingSelfAssign.data, assign_to_self: true },
+                  prevAssigneeId: pendingSelfAssign.assigneeId,
+                });
+              }
+            }}
+            onCancel={() => {
+              if (pendingSelfAssign != null) {
+                markPurchasedMut.mutate({
+                  id: pendingSelfAssign.wishId,
+                  data: pendingSelfAssign.data,
+                  prevAssigneeId: pendingSelfAssign.assigneeId,
+                });
+              }
+            }}
           />
 
           {/* Batch mark-received dialog — bulk bar */}
@@ -1095,6 +1196,61 @@ export default function AdminWishes() {
             onSubmit={(data) => batchMarkReceivedMut.mutate(data)}
             onCancel={() => setBatchMarkReceivedOpen(false)}
             loading={batchMarkReceivedMut.isPending}
+          />
+
+          {/* Batch mark-purchased dialog — bulk bar */}
+          <BatchMarkPurchasedDialog
+            open={batchMarkOpen}
+            wishIds={Array.from(selectedIds)}
+            receivedDateCount={wishes.filter((w) => selectedIds.has(w.id) && w.received_at != null).length}
+            onSubmit={(data) => {
+              // Only wishes someone else holds need asking — unassigned ones are claimed outright
+              const takeoverCount =
+                user == null
+                  ? 0
+                  : wishes.filter((w) => selectedIds.has(w.id) && w.assigned_to_id != null && w.assigned_to_id !== user.id).length;
+              if (takeoverCount > 0) {
+                setPendingBatchSelfAssign({ wishIds: Array.from(selectedIds), takeoverCount, data });
+                return;
+              }
+              batchMarkPurchasedMut.mutate(data);
+            }}
+            onCancel={() => setBatchMarkOpen(false)}
+            loading={batchMarkPurchasedMut.isPending}
+          />
+
+          {/* Batch takeover offer — same shape as the single one. Rendered after
+            the batch dialog (and its inner confirm) so it stacks on top. */}
+          <ConfirmDialog
+            open={pendingBatchSelfAssign !== null}
+            title="Assign these wishes to yourself?"
+            description={
+              pendingBatchSelfAssign != null
+                ? `${pendingBatchSelfAssign.takeoverCount} of the ${pendingBatchSelfAssign.wishIds.length} selected wish${
+                    pendingBatchSelfAssign.wishIds.length > 1 ? "es" : ""
+                  } ${pendingBatchSelfAssign.takeoverCount === 1 ? "is" : "are"} assigned to someone else. Hand ${
+                    pendingBatchSelfAssign.takeoverCount === 1 ? "it" : "them"
+                  } to yourself so the purchase${pendingBatchSelfAssign.takeoverCount === 1 ? "" : "s"} ${
+                    pendingBatchSelfAssign.takeoverCount === 1 ? "is" : "are"
+                  } on your record?`
+                : undefined
+            }
+            confirmLabel="Yes, assign to me"
+            cancelLabel={pendingBatchSelfAssign?.takeoverCount === 1 ? "Leave it with its assignee" : "Leave them with their assignees"}
+            loadingLabel="Marking…"
+            confirmVariant="warning-soft"
+            loading={batchMarkPurchasedMut.isPending}
+            onDismiss={() => setPendingBatchSelfAssign(null)}
+            onConfirm={() => {
+              if (pendingBatchSelfAssign != null) {
+                batchMarkPurchasedMut.mutate({ ...pendingBatchSelfAssign.data, assign_to_self: true });
+              }
+            }}
+            onCancel={() => {
+              if (pendingBatchSelfAssign != null) {
+                batchMarkPurchasedMut.mutate(pendingBatchSelfAssign.data);
+              }
+            }}
           />
 
           {/* Unmark-purchased confirmation — destructive (clears purchase details) */}
@@ -1221,6 +1377,7 @@ export default function AdminWishes() {
               updateMut,
               markPurchasedMut,
               unmarkMut,
+              batchMarkPurchasedMut,
               batchAssignMut,
               batchMarkReceivedMut,
               markPrintedMut,

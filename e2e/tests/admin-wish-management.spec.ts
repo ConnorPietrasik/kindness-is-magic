@@ -2,12 +2,14 @@
 import { test, expect } from "@playwright/test";
 import { cellUnder, formatDay } from "../helpers/assertions";
 import {
+  batchAssignWishesViaApi,
   createIsolatedFamilyScenario,
   deleteReferrerViaApi,
   deleteFamilyViaApi,
   deleteUserViaApi,
   loginViaApi,
   listWishesViaApi,
+  createPersonViaApi,
   pacificToday,
 } from "../helpers/api";
 
@@ -121,7 +123,7 @@ const mutationData: {
   purchaserUserId?: number;
 } = {};
 
-const FUN_WISH_DESC = "Original fun wish";
+const FUN_WISH_DESC = `Original fun wish ${MUTATION_SUFFIX}`;
 
 test.describe.serial("Admin Wish Management — mutations", () => {
   test.beforeAll(async ({ request: req }) => {
@@ -129,7 +131,7 @@ test.describe.serial("Admin Wish Management — mutations", () => {
     const scenario = await createIsolatedFamilyScenario(api, MUTATION_SUFFIX, {
       personName: MUTATION_PERSON_NAME,
       personWish: "Original wish description",
-      personFunWish: "Original fun wish",
+      personFunWish: FUN_WISH_DESC,
     });
 
     mutationData.referrerId = scenario.referrerId;
@@ -333,6 +335,143 @@ test.describe.serial("Admin Wish Management — mutations", () => {
     await context.close();
   });
 
+  test("marking someone else's wish purchased offers to hand it to the admin", async ({ browser, request }) => {
+    const { familyId, purchaserUserId } = mutationData;
+    if (!familyId || !purchaserUserId) {
+      test.skip();
+      return;
+    }
+
+    // Setup: the fun wish goes to the test purchaser, so the admin's mark is a takeover
+    const api = await loginViaApi(request);
+    const { wishes } = await listWishesViaApi(api, { familyId, purchased: "false" });
+    const funWish = wishes.find((w) => w.description === FUN_WISH_DESC);
+    if (!funWish) throw new Error("Setup: the fun wish is not unpurchased");
+    await batchAssignWishesViaApi(api, [funWish.id], purchaserUserId);
+    await api.dispose();
+
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/wishes");
+    await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+    await page.getByLabel("Filter by Family").fill(MUTATION_SUFFIX);
+
+    const funRow = page.getByRole("row").filter({ hasText: FUN_WISH_DESC });
+    await expect(funRow).toBeVisible({ timeout: 10_000 });
+    await expect(await cellUnder(page, funRow, "Assigned To")).toHaveText(`Purchaser ${MUTATION_SUFFIX}`, { timeout: 10_000 });
+
+    await funRow.getByRole("button", { name: "Mark purchased" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await dialog.getByLabel("Purchased Where").fill("E2E Takeover Store");
+    await dialog.getByRole("button", { name: "Mark purchased" }).click();
+
+    // The takeover offer names the current assignee
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Assign this wish to yourself?", { timeout: 10_000 });
+    await expect(confirm).toContainText(`It's assigned to Purchaser ${MUTATION_SUFFIX}`);
+    await confirm.getByRole("button", { name: "Yes, assign to me" }).click();
+
+    await expect(page.getByText("Wish marked as purchased and assigned to you")).toBeVisible({ timeout: 10_000 });
+
+    // The handover is real: the wish now sits on the admin's own assigned gifts.
+    // Filter to the scenario's own row — the page is global, and leftover rows
+    // (or a page full of admin-assigned wishes) would push ours away.
+    await page.goto("/admin/assigned-gifts");
+    await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+    await page.getByLabel("Filter by Description").fill(FUN_WISH_DESC);
+    await expect(page.getByRole("row").filter({ hasText: FUN_WISH_DESC })).toBeVisible({ timeout: 10_000 });
+
+    await context.close();
+  });
+
+  test("declining the takeover offer leaves the wish with its purchaser", async ({ browser, request }) => {
+    const { familyId, purchaserUserId } = mutationData;
+    if (!familyId || !purchaserUserId) {
+      test.skip();
+      return;
+    }
+
+    const api = await loginViaApi(request);
+    const { wishes } = await listWishesViaApi(api, { familyId, purchased: "false" });
+    // Any unpurchased wish but the fun one — the accept test just took that
+    // one, and the person's practical wish may carry an edited description
+    const target = wishes.find((w) => w.description !== FUN_WISH_DESC);
+    if (!target) throw new Error("Setup: no unpurchased wish left in the family");
+    await batchAssignWishesViaApi(api, [target.id], purchaserUserId);
+    await api.dispose();
+
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/wishes");
+    await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+    await page.getByLabel("Filter by Family").fill(MUTATION_SUFFIX);
+
+    const ourRow = page.getByRole("row").filter({ hasText: target.description });
+    await expect(ourRow).toBeVisible({ timeout: 10_000 });
+
+    await ourRow.getByRole("button", { name: "Mark purchased" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await dialog.getByRole("button", { name: "Mark purchased" }).click();
+
+    // Declining still records the purchase — it only skips the handover
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Assign this wish to yourself?", { timeout: 10_000 });
+    await confirm.getByRole("button", { name: `Leave it with Purchaser ${MUTATION_SUFFIX}` }).click();
+
+    await expect(page.getByText("Wish marked as purchased", { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(await cellUnder(page, ourRow, "Assigned To")).toHaveText(`Purchaser ${MUTATION_SUFFIX}`, { timeout: 10_000 });
+
+    await context.close();
+  });
+
+  test("batch mark-purchased offers to hand someone else's wish to the admin", async ({ browser, request }) => {
+    const { familyId, purchaserUserId } = mutationData;
+    if (!familyId || !purchaserUserId) {
+      test.skip();
+      return;
+    }
+
+    // Setup: the edited practical wish goes to the test purchaser, so the
+    // batch mark is a takeover (the earlier tests may have left it either
+    // purchased or not — re-marking is fine either way)
+    const api = await loginViaApi(request);
+    const { wishes } = await listWishesViaApi(api, { familyId });
+    const target = wishes.find((w) => w.description === MUTATION_WISH_DESC);
+    if (!target) throw new Error("Setup: the edited practical wish is missing");
+    await batchAssignWishesViaApi(api, [target.id], purchaserUserId);
+    await api.dispose();
+
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/wishes");
+    await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+    await page.getByLabel("Filter by Family").fill(MUTATION_SUFFIX);
+
+    const targetRow = page.getByRole("row").filter({ hasText: MUTATION_WISH_DESC });
+    await expect(targetRow).toBeVisible({ timeout: 10_000 });
+
+    await targetRow.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Mark purchased (1)" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await dialog.getByRole("button", { name: "Mark purchased" }).click();
+
+    // The takeover offer counts the wishes the admin doesn't already hold
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Assign these wishes to yourself?", { timeout: 10_000 });
+    await expect(confirm).toContainText("1 of the 1 selected wish is assigned to someone else");
+    await confirm.getByRole("button", { name: "Yes, assign to me" }).click();
+
+    await expect(page.getByText("1 wish marked as purchased, 1 assigned to you")).toBeVisible({ timeout: 10_000 });
+
+    await context.close();
+  });
+
   test("batch assign wishes to a user", async ({ browser }) => {
     if (!mutationData.familyId || !mutationData.purchaserUserId) test.skip();
 
@@ -478,6 +617,51 @@ test.describe.serial("Admin Wish Management — mutations", () => {
 
     // The cell is the real proof the date is gone rather than restamped
     await expect(await cellUnder(page, funRow, "Received At")).toHaveText("—", { timeout: 10_000 });
+
+    await context.close();
+  });
+
+  test("marking an unassigned wish purchased claims it for the admin without asking", async ({ browser, request }) => {
+    const { familyId } = mutationData;
+    if (!familyId) {
+      test.skip();
+      return;
+    }
+
+    // Setup: a fresh person's wish — unassigned and unpurchased by construction,
+    // so this can't disturb the state the earlier tests left behind. Last in
+    // the serial group for the same reason: claiming the wish is this test's
+    // payload, and nothing may depend on the state afterwards.
+    const claimWishDesc = `E2E claim wish ${MUTATION_SUFFIX}`;
+    const api = await loginViaApi(request);
+    await createPersonViaApi(api, familyId, {
+      givenName: `Claim ${MUTATION_SUFFIX}`,
+      role: "son",
+      age: 8,
+      wish: claimWishDesc,
+      size: "8",
+      funWish: `E2E claim fun ${MUTATION_SUFFIX}`,
+    });
+    await api.dispose();
+
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/wishes");
+    await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+    await page.getByLabel("Filter by Family").fill(MUTATION_SUFFIX);
+
+    const row = page.getByRole("row").filter({ hasText: claimWishDesc });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+
+    await row.getByRole("button", { name: "Mark purchased" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await dialog.getByRole("button", { name: "Mark purchased" }).click();
+
+    // Unassigned is claimed outright — no takeover offer, straight through
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.getByText("Wish marked as purchased and assigned to you")).toBeVisible({ timeout: 10_000 });
 
     await context.close();
   });

@@ -156,6 +156,16 @@ const mockUser: UserDropdownItem = {
 
 const createQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
+/** Opens the mark-purchased dialog on Alice's row, fills Purchased Where and submits. */
+async function submitMarkPurchased(user: ReturnType<typeof userEvent.setup>) {
+  const aliceRow = screen.getByText("Alice").closest("tr")!;
+  await user.click(within(aliceRow).getByRole("button", { name: "Mark purchased" }));
+  await screen.findByText(/Mark wish for/);
+  await user.type(screen.getByLabelText("Purchased Where"), "E2E Store");
+  const buttons = screen.getAllByRole("button", { name: "Mark purchased" });
+  await user.click(buttons[buttons.length - 1]!);
+}
+
 const wrap = (ui: React.ReactElement, path = "/admin/wishes") => {
   const queryClient = createQueryClient();
   queryClient.setQueryData(auth, headerUser);
@@ -842,11 +852,39 @@ describe("AdminWishes", () => {
     });
   });
 
-  it("mark-purchased on someone else's wish fires straight through — no confirm gate", async () => {
+  it("mark-purchased on someone else's wish offers the handover, and accepting sends the flag", async () => {
     const user = userEvent.setup();
-    // The row carries the current assignee and the detail reports the wish
-    // assigned to Jane. Marking purchased records the purchase and leaves the
-    // assignee alone, so there is nothing for the admin to confirm.
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: 3, assigned_to_name: "Jane Admin" }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    vi.spyOn(api, "adminGetWish").mockResolvedValue({ ...mockWishDetail, assigned_to_id: 3 });
+    const markSpy = vi.spyOn(api, "adminMarkPurchased").mockResolvedValue({ ...mockWishDetail, assigned_to_id: headerUser.id });
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await submitMarkPurchased(user);
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText(/It's assigned to Jane Admin/)).toBeInTheDocument();
+    await user.click(within(confirm).getByRole("button", { name: "Yes, assign to me" }));
+
+    await waitFor(() => {
+      expect(markSpy).toHaveBeenCalledWith(1, expect.objectContaining({ purchased_where: "E2E Store", assign_to_self: true }));
+    });
+    expect(await screen.findByText("Wish marked as purchased and assigned to you")).toBeInTheDocument();
+  });
+
+  it("declining the handover still marks purchased, without the flag", async () => {
+    const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue({
       wishes: [{ ...mockWish1, assigned_to_id: 3, assigned_to_name: "Jane Admin" }],
       total: 1,
@@ -864,17 +902,10 @@ describe("AdminWishes", () => {
       expect(screen.getByText("Alice")).toBeInTheDocument();
     });
 
-    // Open the mark-purchased dialog, fill a field so the payload is
-    // assertable, and submit
-    const aliceRow = screen.getByText("Alice").closest("tr")!;
-    await user.click(within(aliceRow).getByRole("button", { name: "Mark purchased" }));
-    await screen.findByText(/Mark wish for/);
-    await user.type(screen.getByLabelText("Purchased Where"), "E2E Store");
-    const submit = () => {
-      const buttons = screen.getAllByRole("button", { name: "Mark purchased" });
-      return buttons[buttons.length - 1]!;
-    };
-    await user.click(submit());
+    await submitMarkPurchased(user);
+
+    const confirm = await screen.findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Leave it with Jane Admin" }));
 
     await waitFor(() => {
       expect(markSpy).toHaveBeenCalledWith(1, {
@@ -883,6 +914,280 @@ describe("AdminWishes", () => {
         purchaser_note: "",
         received_at: "",
       });
+    });
+  });
+
+  it("mark-purchased on a wish already assigned to the admin skips the offer", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: headerUser.id, assigned_to_name: headerUser.display_name }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    vi.spyOn(api, "adminGetWish").mockResolvedValue({ ...mockWishDetail, assigned_to_id: headerUser.id });
+    const markSpy = vi.spyOn(api, "adminMarkPurchased").mockResolvedValue(mockWishDetail);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await submitMarkPurchased(user);
+
+    await waitFor(() => {
+      expect(markSpy).toHaveBeenCalledWith(1, expect.objectContaining({ purchased_where: "E2E Store" }));
+    });
+    expect(screen.queryByText("Assign this wish to yourself?")).toBeNull();
+  });
+
+  it("mark-purchased on an unassigned wish claims it without asking", async () => {
+    const user = userEvent.setup();
+    // Unassigned is claimed outright by the backend — no offer, no flag needed
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: null, assigned_to_name: null }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    vi.spyOn(api, "adminGetWish").mockResolvedValue({ ...mockWishDetail, assigned_to_id: null });
+    const markSpy = vi.spyOn(api, "adminMarkPurchased").mockResolvedValue({ ...mockWishDetail, assigned_to_id: headerUser.id });
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await submitMarkPurchased(user);
+
+    await waitFor(() => {
+      expect(markSpy).toHaveBeenCalledWith(1, expect.objectContaining({ purchased_where: "E2E Store" }));
+    });
+    expect(markSpy.mock.calls[0]![1]).not.toHaveProperty("assign_to_self");
+    expect(screen.queryByText("Assign this wish to yourself?")).toBeNull();
+    expect(await screen.findByText("Wish marked as purchased and assigned to you")).toBeInTheDocument();
+  });
+
+  it("Escape dismisses the handover offer without recording anything", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: 3, assigned_to_name: "Jane Admin" }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    vi.spyOn(api, "adminGetWish").mockResolvedValue({ ...mockWishDetail, assigned_to_id: 3 });
+    const markSpy = vi.spyOn(api, "adminMarkPurchased").mockResolvedValue(mockWishDetail);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await submitMarkPurchased(user);
+
+    // Wait for the offer, then dismiss it with Escape
+    await screen.findByRole("alertdialog");
+    await user.keyboard("{Escape}");
+
+    // The offer is gone, the purchase dialog underneath stays open, nothing was sent
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    expect(markSpy).not.toHaveBeenCalled();
+    expect(screen.getByText(/Mark wish for/)).toBeInTheDocument();
+  });
+
+  it("the handover offer decides from the wish detail, not the list row", async () => {
+    const user = userEvent.setup();
+    // The row is a snapshot from the last list fetch; the dialog's detail is fresh
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: null, assigned_to_name: null }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    vi.spyOn(api, "adminGetWish").mockResolvedValue({ ...mockWishDetail, assigned_to_id: 3 });
+    const markSpy = vi.spyOn(api, "adminMarkPurchased").mockResolvedValue(mockWishDetail);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await submitMarkPurchased(user);
+
+    // Offered on the detail's say-so, and worded generically — the row can't name an assignee it doesn't have
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText(/It's assigned to someone else/)).toBeInTheDocument();
+    expect(markSpy).not.toHaveBeenCalled();
+  });
+
+  it("no handover offer when the detail says the wish is already the admin's", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: 3, assigned_to_name: "Jane Admin" }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    vi.spyOn(api, "adminGetWish").mockResolvedValue({ ...mockWishDetail, assigned_to_id: headerUser.id });
+    const markSpy = vi.spyOn(api, "adminMarkPurchased").mockResolvedValue(mockWishDetail);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    await submitMarkPurchased(user);
+
+    await waitFor(() => {
+      expect(markSpy).toHaveBeenCalledWith(1, expect.objectContaining({ purchased_where: "E2E Store" }));
+    });
+    expect(screen.queryByText("Assign this wish to yourself?")).toBeNull();
+  });
+
+  it("batch mark-purchased with someone else's wish offers the handover, and accepting sends the flag", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: 3, assigned_to_name: "Jane Admin" }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    const batchSpy = vi.spyOn(api, "adminBatchMarkPurchased").mockResolvedValue({ marked_count: 1, assigned_count: 1 });
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    const aliceRow = screen.getByText("Alice").closest("tr")!;
+    await user.click(within(aliceRow).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Mark purchased (1)" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Mark purchased" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText(/1 of the 1 selected wish is assigned to someone else/)).toBeInTheDocument();
+    await user.click(within(confirm).getByRole("button", { name: "Yes, assign to me" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith(expect.objectContaining({ wish_ids: [1], assign_to_self: true }));
+    });
+    expect(await screen.findByText("1 wish marked as purchased, 1 assigned to you")).toBeInTheDocument();
+  });
+
+  it("batch mark-purchased declines the handover without the flag", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: 3, assigned_to_name: "Jane Admin" }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    const batchSpy = vi.spyOn(api, "adminBatchMarkPurchased").mockResolvedValue({ marked_count: 1, assigned_count: 0 });
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    const aliceRow = screen.getByText("Alice").closest("tr")!;
+    await user.click(within(aliceRow).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Mark purchased (1)" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Mark purchased" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Leave it with its assignee" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith(expect.objectContaining({ wish_ids: [1] }));
+    });
+    expect(batchSpy.mock.calls[0]![0]).not.toHaveProperty("assign_to_self");
+  });
+
+  it("batch mark-purchased of unassigned wishes goes straight through and claims them", async () => {
+    const user = userEvent.setup();
+    // Unassigned is claimed outright — nobody to ask, so no offer
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: null, assigned_to_name: null }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    const batchSpy = vi.spyOn(api, "adminBatchMarkPurchased").mockResolvedValue({ marked_count: 1, assigned_count: 1 });
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    const aliceRow = screen.getByText("Alice").closest("tr")!;
+    await user.click(within(aliceRow).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Mark purchased (1)" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Mark purchased" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith(expect.objectContaining({ wish_ids: [1] }));
+    });
+    expect(batchSpy.mock.calls[0]![0]).not.toHaveProperty("assign_to_self");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await screen.findByText("1 wish marked as purchased, 1 assigned to you")).toBeInTheDocument();
+  });
+
+  it("batch mark-purchased of wishes already the admin's goes straight through", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue({
+      wishes: [{ ...mockWish1, assigned_to_id: headerUser.id, assigned_to_name: headerUser.display_name }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+    });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    const batchSpy = vi.spyOn(api, "adminBatchMarkPurchased").mockResolvedValue({ marked_count: 1, assigned_count: 0 });
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    const aliceRow = screen.getByText("Alice").closest("tr")!;
+    await user.click(within(aliceRow).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Mark purchased (1)" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Mark purchased" }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith(expect.objectContaining({ wish_ids: [1] }));
     });
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });

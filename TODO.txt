@@ -1,8 +1,6 @@
 Add the warehouse front image to the gift donor email
 
 Add the ability for an admin to change the donor that a sponsorship is attached to
-Automatic delivery grouping suggestions based on area? Maybe a full efficient route?
-Add a "do you want to reassign to yourself?" popup when marking something purchased
 Adjust the sponsorship view so that the text is closer to its label
 
 Add an automatic email for donors who canceled a gift sponsorship
@@ -27,3 +25,4 @@ NEXT SEASON - Staff job (or better name); like admin but with less ability to ac
 NEXT SEASON - "Claimable wishes" queue for fully approved + cash-only but unassigned; admins + purchasers + staff can all grab wishes from there
 NEXT SEASON - Full volunteer management
 NEXT SEASON - Re-evaluate which columns should be shown / hidden by default; been adding things hidden to avoid breaking active admin views
+NEXT SEASON - More structured address input to allow for automatic delivery grouping suggestions based on area / maybe full efficient routing.

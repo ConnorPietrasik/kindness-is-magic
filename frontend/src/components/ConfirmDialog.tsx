@@ -13,6 +13,8 @@ interface ConfirmDialogProps {
   confirmLabel?: ReactNode;
   loadingLabel?: ReactNode;
   confirmVariant?: ButtonVariant;
+  cancelLabel?: ReactNode;
+  onDismiss?: () => void;
 }
 
 /**
@@ -22,6 +24,11 @@ interface ConfirmDialogProps {
  * @param confirmLabel  Label on the confirm button (default: "Yes, delete")
  * @param loadingLabel  Label while the mutation is in-flight (default: "Deleting…")
  * @param confirmVariant  Button variant (default: "danger")
+ * @param cancelLabel  Label on the cancel button (default: "Cancel") — set it when
+ *   declining is a choice rather than an abort (e.g. "Leave it with Jane")
+ * @param onDismiss  "Back out, do nothing" handler (default: onCancel) — the ✕ and
+ *   Escape both call it. Set it when a confirm whose cancel button commits
+ *   something needs a way out that commits nothing.
  */
 export const ConfirmDialog = memo(function ConfirmDialog({
   open,
@@ -33,13 +40,17 @@ export const ConfirmDialog = memo(function ConfirmDialog({
   confirmLabel = "Yes, delete",
   loadingLabel = "Deleting…",
   confirmVariant = "danger",
+  cancelLabel = "Cancel",
+  onDismiss,
 }: ConfirmDialogProps) {
-  // Escape cancels (same as the Cancel button), but only while this dialog
-  // is topmost of the stacked open dialogs (useDialogEscape's shared stack —
-  // see src/hooks/useDialogEscape.ts). It also gives Escape something to hit
-  // when the dialog sits on top of a non-modal drawer (e.g. the email
-  // composer): the drawer yields Escape to any open popup instead of closing.
-  useDialogEscape(open, onCancel);
+  const dismiss = () => (onDismiss ?? onCancel)();
+
+  // Escape and the ✕ both dismiss — never while a mutation is in flight, when
+  // the buttons are the only way to answer. Only the topmost of the stacked
+  // open dialogs answers (useDialogEscape's shared stack).
+  useDialogEscape(open, () => {
+    if (!loading) dismiss();
+  });
 
   if (!open) return null;
 
@@ -47,16 +58,27 @@ export const ConfirmDialog = memo(function ConfirmDialog({
   return (
     <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
       <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-2xl" role="alertdialog" aria-modal="true">
-        <p className="mb-4 text-sm text-gray-700">
-          {title}
-          {description && <span className="block text-xs text-gray-500">{description}</span>}
-        </p>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <p className="text-sm text-gray-700">
+            {title}
+            {description && <span className="block text-xs text-gray-500">{description}</span>}
+          </p>
+          <button
+            type="button"
+            onClick={dismiss}
+            disabled={loading}
+            aria-label="Close"
+            className="rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            ✕
+          </button>
+        </div>
         <div className="flex gap-3">
           <Button variant={confirmVariant} className="flex-1" onClick={onConfirm} loading={loading}>
             {loading ? loadingLabel : confirmLabel}
           </Button>
-          <Button variant="secondary" className="flex-1" onClick={onCancel}>
-            Cancel
+          <Button variant="secondary" className="flex-1" onClick={onCancel} disabled={loading}>
+            {cancelLabel}
           </Button>
         </div>
       </div>
