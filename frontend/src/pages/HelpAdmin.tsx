@@ -232,18 +232,20 @@ export default function HelpAdmin() {
             <>
               <p>
                 Wishes is the full list of every request in the program, one row per wish, across all families. It is the best place to see
-                the shopping workload at a glance. Wishes from sponsored families (an active sponsorship on the family) are hidden from this
-                list by default — the <strong>Sponsorship</strong> filter above the table switches between unsponsored wishes, wishes from
-                sponsored families, one sponsor's families, or sponsored and unsponsored together, and <strong>Sponsorship type</strong>
+                the shopping workload at a glance. Wishes from families where a donor promised to bring the gift (a gift commitment on the
+                family) are hidden from this list by default — the <strong>Sponsorship</strong> filter above the table opens on{" "}
+                <strong>Needs a gift</strong>: every wish with no gift commitment, so unsponsored and cash-sponsored families both stay
+                visible. The other options switch to unsponsored wishes only, wishes from sponsored families, one sponsor's families, or
+                sponsored and unsponsored together, and <strong>Sponsorship type</strong>
                 narrows to gift or cash commitments (naming a type always means sponsored families). The <strong>Sponsored</strong> column
                 (hidden by default) marks each sponsored wish with a linked gift 🎁 or cash 💰 icon that opens the sponsorship.
               </p>
               <p>
                 Can't find a wish? <strong>Show all wishes</strong> in the page header puts every filter back to its default and opens the
                 Sponsorship filter to sponsored and unsponsored families together — usually the reason a wish looked missing, since the list
-                starts out showing unsponsored families only. It leaves your column sort and table settings alone, and it disappears once
-                the list is showing everything. <strong>Clear filters</strong> in the filter box does the same reset but puts Sponsorship
-                back on unsponsored families.
+                starts out showing wishes with no gift commitment. It leaves your column sort and table settings alone, and it disappears
+                once the list is showing everything. <strong>Clear filters</strong> in the filter box does the same reset but puts
+                Sponsorship back on <strong>Needs a gift</strong>.
               </p>
               <HelpImage
                 src={adminWishes}

@@ -912,6 +912,60 @@ class TestOwnerFamilySponsorship:
         assert resp.status_code == 200
         assert resp.json()["total"] == 0
 
+    def test_filter_family_gift_sponsored(self, logged_in_admin, wish_tree, second_family_with_wishes, db):
+        """Gift-sponsorship filter: only a gifts commitment hides the family's wishes.
+
+        A cash commitment is not a gift promise, so cash-sponsored families stay
+        visible under family_gift_sponsored=false alongside unsponsored ones.
+        """
+        self._sponsor(db, wish_tree["family"])
+        self._sponsor(db, second_family_with_wishes["family"], commitment_type=CommitmentType.cash)
+
+        resp = logged_in_admin.get("/api/admin/wishes?family_gift_sponsored=true")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 3
+        assert {w["family_name"] for w in resp.json()["wishes"]} == {"Wish Family"}
+
+        resp = logged_in_admin.get("/api/admin/wishes?family_gift_sponsored=false")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 3
+        assert {w["family_name"] for w in resp.json()["wishes"]} == {"Second Family"}
+
+        # Omitted = no filter
+        resp = logged_in_admin.get("/api/admin/wishes")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 6
+
+    def test_filter_family_gift_sponsored_false_includes_unsponsored(self, logged_in_admin, wish_tree, db):
+        """With only one family, family_gift_sponsored=false still shows its unsponsored wishes."""
+        resp = logged_in_admin.get("/api/admin/wishes?family_gift_sponsored=false")
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 3
+
+        # A gifts commitment removes them; a soft-deleted one does not
+        claim = self._sponsor(db, wish_tree["family"])
+        resp = logged_in_admin.get("/api/admin/wishes?family_gift_sponsored=false")
+        assert resp.json()["total"] == 0
+        claim.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        resp = logged_in_admin.get("/api/admin/wishes?family_gift_sponsored=false")
+        assert resp.json()["total"] == 3
+
+    def test_filter_family_gift_sponsored_combinations_422(self, logged_in_admin, wish_tree, db):
+        """family_gift_sponsored stands alone — pairing it with other sponsorship filters 422s."""
+        claim = self._sponsor(db, wish_tree["family"])
+
+        for qs in (
+            "family_gift_sponsored=true&family_sponsored=true",
+            "family_gift_sponsored=false&family_sponsored=false",
+            f"family_gift_sponsored=true&family_sponsored_by={claim.donor_user_id}",
+            f"family_gift_sponsored=false&family_sponsored_by={claim.donor_user_id}",
+            "family_gift_sponsored=false&family_sponsorship_type=cash",
+            "family_gift_sponsored=true&family_sponsorship_type=gifts",
+        ):
+            resp = logged_in_admin.get(f"/api/admin/wishes?{qs}")
+            assert resp.status_code == 422, f"{qs} combination should 422"
+
     def test_filter_family_sponsored_with_scope_422(self, logged_in_admin, wish_tree, db):
         """family_sponsored + a scope param is contradictory and rejected."""
         claim = self._sponsor(db, wish_tree["family"])

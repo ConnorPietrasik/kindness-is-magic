@@ -100,6 +100,8 @@ export interface AdminWishesListParams extends AdminListParams {
   family_sponsored_by?: number;
   /** The owner family's active claim must have this commitment type (implies sponsored). */
   family_sponsorship_type?: CommitmentType;
+  /** false = no active gifts commitment (unsponsored or cash-sponsored) — the work-queue filter. */
+  family_gift_sponsored?: boolean;
   family_wish_approval_status?: string;
   // Per-column text search
   description?: string;

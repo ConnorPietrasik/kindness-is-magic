@@ -277,9 +277,7 @@ def active_claim_family_ids(*, donor_user_id: int | None = None, commitment_type
 
     At most one active claim exists per family (partial unique index), so
     membership is unambiguous. Optionally scoped to a donor and/or claim
-    commitment type. Used by the wish list's family_sponsored filter and sort
-    field — the scope keywords apply to the filter only; the sort ranks by
-    any active claim.
+    commitment type; the wish list's sponsored sort uses it unscoped.
     """
     stmt = select(FamilyClaim.family_id).where(FamilyClaim.deleted_at.is_(None))
     if donor_user_id is not None:

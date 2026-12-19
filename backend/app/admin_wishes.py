@@ -116,6 +116,7 @@ def list_wishes(
     family_sponsored: bool | None = Query(None),
     family_sponsored_by: int | None = Query(None),
     family_sponsorship_type: CommitmentType | None = Query(None),
+    family_gift_sponsored: bool | None = Query(None),
     family_wish_approval_status: WishApprovalStatus | None = Query(None),
     columns: str | None = Query(None),
     sort: str | None = Query(None),
@@ -273,12 +274,24 @@ def list_wishes(
             status_code=422,
             detail="family_sponsored cannot be combined with family_sponsored_by or family_sponsorship_type",
         )
+    if family_gift_sponsored is not None and (
+        family_sponsored is not None or family_sponsored_by is not None or family_sponsorship_type is not None
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="family_gift_sponsored cannot be combined with family_sponsored, family_sponsored_by, or family_sponsorship_type",
+        )
     if family_sponsored is not None:
         sponsored = owner_family_sponsored()
         query = query.filter(sponsored if family_sponsored else ~sponsored)
     if family_sponsored_by is not None or family_sponsorship_type is not None:
         sponsored = owner_family_sponsored(donor_user_id=family_sponsored_by, commitment_type=family_sponsorship_type)
         query = query.filter(sponsored)
+    if family_gift_sponsored is not None:
+        # A cash commitment counts as no gift promise — at most one active
+        # claim exists per family, so "not gift-sponsored" is unsponsored ∪ cash.
+        gift_sponsored = owner_family_sponsored(commitment_type=CommitmentType.gifts)
+        query = query.filter(gift_sponsored if family_gift_sponsored else ~gift_sponsored)
     if family_wish_approval_status is not None:
         query = query.filter(
             or_(

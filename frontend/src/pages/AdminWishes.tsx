@@ -106,10 +106,15 @@ const SPONSORSHIP_TYPE_FILTERS: FilterSelectOption[] = [
 ];
 
 /** Sponsorship-filter selections that don't name a donor — everything else in the dropdown is a donor's user id. */
-const SPONSORSHIP_FILTER_TOKENS = new Set(["none", "sponsored", "any"]);
+const SPONSORSHIP_FILTER_TOKENS = new Set(["none", "needs_gift", "sponsored", "any"]);
 
 function isDonorIdValue(value: string): boolean {
   return !SPONSORSHIP_FILTER_TOKENS.has(value) && Number.isInteger(Number(value)) && Number(value) > 0;
+}
+
+// The backend rejects a commitment type alongside either token.
+function sponsorshipTypeSelectable(sponsoredBy: string): boolean {
+  return sponsoredBy !== "none" && sponsoredBy !== "needs_gift";
 }
 
 interface AdminWishesView {
@@ -119,7 +124,7 @@ interface AdminWishesView {
   wishType: string;
   cashOnly: string;
   approvalStatus: string;
-  /** "none" (default, unsponsored) | "sponsored" | "any" (sponsored or not) | sponsor user id as string. */
+  /** "needs_gift" (default: unsponsored or cash) | "none" | "sponsored" | "any" | sponsor user id as string. */
   sponsoredBy: string;
   /** "" (any) | "gifts" | "cash". */
   sponsorshipType: string;
@@ -135,7 +140,7 @@ const DEFAULT_VIEW: AdminWishesView = {
   wishType: "",
   cashOnly: "all",
   approvalStatus: "",
-  sponsoredBy: "none",
+  sponsoredBy: "needs_gift",
   sponsorshipType: "",
   sortField: "",
   search: "",
@@ -220,10 +225,10 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
     cashOnly: (CASH_ONLY_VALUES as readonly string[]).includes(r.cashOnly as string) ? (r.cashOnly as string) : undefined,
     approvalStatus: (APPROVAL_VALUES as readonly string[]).includes(r.approvalStatus as string) ? (r.approvalStatus as string) : undefined,
     sponsoredBy,
-    // A commitment type only applies to sponsored families, so sponsoredBy "none" makes the
-    // pair self-contradictory — drop the saved type.
+    // A commitment type only applies when gift-sponsored families are in scope,
+    // so "none"/"needs_gift" makes the pair self-contradictory — drop the saved type.
     sponsorshipType:
-      sponsoredBy !== undefined && sponsoredBy !== "none" && (r.sponsorshipType === "gifts" || r.sponsorshipType === "cash")
+      sponsoredBy !== undefined && sponsorshipTypeSelectable(sponsoredBy) && (r.sponsorshipType === "gifts" || r.sponsorshipType === "cash")
         ? r.sponsorshipType
         : undefined,
     sortField,
@@ -260,6 +265,7 @@ export default function AdminWishes() {
   const sponsoredByOptions = useMemo<FilterSelectOption[]>(() => {
     const sponsors = sponsorsQuery.data?.sponsors ?? [];
     const options: FilterSelectOption[] = [
+      { value: "needs_gift", label: "Needs a gift" },
       { value: "none", label: "Unsponsored" },
       { value: "sponsored", label: "Sponsored" },
       { value: "any", label: "Sponsored or not" },
@@ -279,7 +285,9 @@ export default function AdminWishes() {
     if (sponsorsQuery.isLoading || sponsorsQuery.isError) return;
     const sponsorIds = new Set((sponsorsQuery.data?.sponsors ?? []).map((s) => String(s.user_id)));
     setView((prev) =>
-      isDonorIdValue(prev.sponsoredBy) && !sponsorIds.has(prev.sponsoredBy) ? { ...prev, sponsoredBy: "none", sponsorshipType: "" } : prev
+      isDonorIdValue(prev.sponsoredBy) && !sponsorIds.has(prev.sponsoredBy)
+        ? { ...prev, sponsoredBy: "needs_gift", sponsorshipType: "" }
+        : prev
     );
   }, [sponsorsQuery.data, sponsorsQuery.isLoading, sponsorsQuery.isError, setView]);
 
@@ -333,7 +341,7 @@ export default function AdminWishes() {
     view.wishType !== "" ||
     view.cashOnly !== "all" ||
     view.approvalStatus !== "" ||
-    view.sponsoredBy !== "none" ||
+    view.sponsoredBy !== "needs_gift" ||
     view.sponsorshipType !== "" ||
     view.sortField !== "" ||
     view.search !== "" ||
@@ -386,6 +394,7 @@ export default function AdminWishes() {
     // A commitment type replaces the sponsored flag — the backend rejects that pair
     const type = view.sponsorshipType === "gifts" || view.sponsorshipType === "cash" ? view.sponsorshipType : undefined;
     const unsponsoredOnly = view.sponsoredBy === "none";
+    const needsGiftOnly = view.sponsoredBy === "needs_gift";
     return {
       ...pagination.params,
       ...columnSearchParams,
@@ -395,10 +404,10 @@ export default function AdminWishes() {
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       printed: view.printed !== "all" ? view.printed : undefined,
       family_cash_only: view.cashOnly === "true" ? true : view.cashOnly === "false" ? false : undefined,
-      // The backend rejects the flag+type combination
       family_sponsored: unsponsoredOnly ? false : view.sponsoredBy === "sponsored" && !type ? true : undefined,
       family_sponsored_by: isDonorIdValue(view.sponsoredBy) ? Number(view.sponsoredBy) : undefined,
-      family_sponsorship_type: unsponsoredOnly ? undefined : type,
+      family_gift_sponsored: needsGiftOnly ? false : undefined,
+      family_sponsorship_type: sponsorshipTypeSelectable(view.sponsoredBy) ? type : undefined,
       family_wish_approval_status: view.approvalStatus || undefined,
       search: debouncedSearch || undefined,
       wish_type: view.wishType || undefined,
@@ -735,8 +744,7 @@ export default function AdminWishes() {
                 ariaLabel="Sponsorship filter"
                 value={view.sponsoredBy}
                 onChange={(sponsoredBy) => {
-                  // Unsponsored means no claim — clear the type
-                  setView((v) => ({ ...v, sponsoredBy, sponsorshipType: sponsoredBy === "none" ? "" : v.sponsorshipType }));
+                  setView((v) => ({ ...v, sponsoredBy, sponsorshipType: sponsorshipTypeSelectable(sponsoredBy) ? v.sponsorshipType : "" }));
                   resetPage();
                 }}
                 options={sponsoredByOptions}
@@ -752,8 +760,8 @@ export default function AdminWishes() {
                   resetPage();
                 }}
                 options={SPONSORSHIP_TYPE_FILTERS}
-                disabled={view.sponsoredBy === "none"}
-                disabledTitle={'Unsponsored families have no sponsorship — pick a "Sponsorship" filter first'}
+                disabled={!sponsorshipTypeSelectable(view.sponsoredBy)}
+                disabledTitle={'Pick a "Sponsorship" filter first'}
               />
             </FilterField>
           </TableToolbar>
