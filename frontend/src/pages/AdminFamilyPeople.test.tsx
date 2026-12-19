@@ -44,9 +44,7 @@ const mockFamily: FamilyDetail = {
 const mockPerson: PersonDetail = {
   id: 11,
   family_id: 5,
-  // The family-scoped people endpoint returns the bare person position, not
-  // a flat "2-1-1" ID
-  display_id: "1",
+  display_id: "2-1-1",
   given_name: "Sam",
   role: "son",
   age: 8,
@@ -150,12 +148,12 @@ describe("AdminFamilyPeople", () => {
     expect(screen.getByText("8")).toBeInTheDocument();
     // Note column is hidden by default (adminPeople column visibility)
     expect(screen.queryByText("Likes blue")).not.toBeInTheDocument();
-    // Person display ID: the family-scoped endpoint returns a bare position
-    // ("1"), so DisplayId renders it as plain text without links
+    // Person display ID: the admin list returns the full hierarchy, so the
+    // referrer and family segments link
     const samRow = screen.getByText("Sam").closest("tr");
     expect(samRow).not.toBeNull();
-    expect(within(samRow!).getByRole("cell", { name: "1" })).toBeInTheDocument();
-    expect(within(samRow!).queryAllByRole("link")).toHaveLength(0);
+    expect(within(samRow!).getByRole("cell", { name: "2-1-1" })).toBeInTheDocument();
+    expect(within(samRow!).getAllByRole("link")).toHaveLength(2);
   });
 
   it("shows the Fully approve button for non-admin-locked families", async () => {

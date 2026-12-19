@@ -449,19 +449,23 @@ def build_referrer_detail(
     }
 
 
-def build_person_detail(per: Person, db: Session, *, include_tracking: bool = True) -> dict:
+def build_person_detail(per: Person, db: Session, *, flat_display_id: bool, include_tracking: bool = True) -> dict:
     """Build a dict suitable for PersonDetail, including eager-loaded wishes and display_id.
 
     Only non-deleted wishes are included. Each nested wish's ``display_id``
-    is derived from this person's (family-scoped) display_id.
+    is derived from this person's display_id.
 
     ``include_tracking`` is passed through to :func:`build_wish_summary`
     (referrer/family person views pass ``False`` for content-only wishes).
+    ``flat_display_id`` picks the ID's shape — ``True`` the admin
+    ``{ref}-{family}-{person}`` form, ``False`` the position within the person's
+    family. No default: admin routes never scope and the wrong shape is
+    invisible in a response, so every caller states which one it returns.
     """
     wishes = db.query(Wish).filter(Wish.person_id == per.id, Wish.deleted_at.is_(None)).all()
 
-    # Compute display_id scoped to the person's family
-    display_id_map = compute_display_ids(db, "person", [per], scope=per.family_id)
+    scope = None if flat_display_id else per.family_id
+    display_id_map = compute_display_ids(db, "person", [per], scope=scope)
     display_id = display_id_map.get(per.id, "0")
 
     return {

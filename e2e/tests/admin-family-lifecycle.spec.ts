@@ -188,14 +188,17 @@ test.describe("Admin Family Lifecycle — display IDs", () => {
     await expect(page.getByRole("heading", { name: "Manage Referrers" })).toBeVisible();
 
     const sarahRow = page.getByRole("row").filter({ hasText: "Sarah Chen" });
-    await sarahRow.getByRole("link", { name: "Manage" }).click();
+    const manage = sarahRow.getByRole("link", { name: "Manage" });
+    const referrerId = (await manage.getAttribute("href"))?.match(/\/referrers\/(\d+)/)?.[1];
+    expect(referrerId).toBeDefined();
+    await manage.click();
     await expect(page.getByText("The Williams Family")).toBeVisible({ timeout: 10_000 });
 
     const firstFamilyRow = page.getByRole("row").filter({ hasText: "The Williams Family" });
     const idCell = firstFamilyRow.getByRole("cell").first();
     const idText = (await idCell.textContent())?.trim();
-    expect(idText).toMatch(/^\d+$/);
-    expect(parseInt(idText!, 10)).toBeLessThan(100);
+    // Filtering by referrer narrows the list but keeps the full {referrer}-{position} ID
+    expect(idText).toMatch(new RegExp(`^${referrerId}-\\d+$`));
 
     await context.close();
   });

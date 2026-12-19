@@ -108,8 +108,8 @@ describe("DisplayId", () => {
       expect(screen.getByText("0-F")).toBeInTheDocument();
     });
 
-    it("renders scoped and non-enumerable wish IDs (1-F, 1A, 0A) as plain text", () => {
-      for (const id of ["1-F", "1A", "0A"]) {
+    it("renders non-enumerable person wishes (0A, 0B, 0X) as plain text", () => {
+      for (const id of ["0A", "0B", "0X"]) {
         const rendered = renderDisplayId({ displayId: id, familyId: 10 });
         expect(rendered.container.textContent).toBe(id);
         expect(rendered.container.querySelector("a")).toBeNull();
@@ -118,7 +118,7 @@ describe("DisplayId", () => {
     });
   });
 
-  describe("special / scoped values", () => {
+  describe("special values", () => {
     it("renders PENDING as plain text", () => {
       renderDisplayId({ displayId: "PENDING", familyId: 10 });
       expect(screen.queryByRole("link")).not.toBeInTheDocument();
@@ -137,9 +137,9 @@ describe("DisplayId", () => {
       expect(screen.getByText("DELETED")).toBeInTheDocument();
     });
 
-    it("renders single-segment scoped ID as plain text", () => {
-      const { container } = renderDisplayId({ displayId: "1", familyId: 10 });
-      expect(container.textContent).toBe("1");
+    it("renders a non-enumerated ID (0) as plain text", () => {
+      const { container } = renderDisplayId({ displayId: "0", familyId: 10 });
+      expect(container.textContent).toBe("0");
       expect(screen.queryByRole("link")).not.toBeInTheDocument();
     });
   });

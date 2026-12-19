@@ -15,11 +15,13 @@ import FamilyPeople from "./FamilyPeople";
 // Fixtures
 /* ------------------------------------------------------------------ */
 
+// Self-service views carry the short form: the family's position within its
+// referrer, and each person's position within the family (no referrer prefix).
 const mockFamily: FamilySelfServiceDetail = {
   id: 7,
   referrer_id: 2,
   referrer_name: "Referrer Ray",
-  display_id: "2-3",
+  display_id: "3",
   family_name: "The Johnsons",
   bio: "Board game fans",
   address: "123 Main St",
@@ -52,7 +54,7 @@ function makeWish(overrides: Partial<WishSummary> & Pick<WishSummary, "id" | "ty
 const childPerson: PersonDetail = {
   id: 11,
   family_id: 7,
-  display_id: "2-3-1",
+  display_id: "1",
   given_name: "Sam",
   role: "son",
   age: 8,
@@ -68,7 +70,7 @@ const childPerson: PersonDetail = {
 const adultPerson: PersonDetail = {
   id: 12,
   family_id: 7,
-  display_id: "2-3-2",
+  display_id: "2",
   given_name: "Alice",
   role: "mother",
   age: 38,

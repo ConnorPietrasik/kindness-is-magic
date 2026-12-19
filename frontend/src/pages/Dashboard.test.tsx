@@ -63,7 +63,8 @@ const mockReferrerDetail: ReferrerDetail = {
 
 const mockPendingFamily: PendingFamilySummary = {
   id: 5,
-  display_id: "2-1",
+  // Unverified families are never numbered — the referrer's pending list labels them
+  display_id: "PENDING",
   family_name: "The Johnsons",
   family_wish: "A family evening",
   contact_name: "Alice Johnson",
@@ -72,9 +73,10 @@ const mockPendingFamily: PendingFamilySummary = {
   created_at: "2025-11-01T00:00:00Z",
 };
 
-const mockQueueItem: FamilyReviewQueueItem = {
+const mockReferrerQueueItem: FamilyReviewQueueItem = {
   id: 6,
-  display_id: "2-2",
+  // Referrer's own review queue: the bare position, no referrer prefix
+  display_id: "2",
   family_name: "The Smiths",
   contact_name: "Bob Smith",
   referrer_id: 2,
@@ -83,6 +85,9 @@ const mockQueueItem: FamilyReviewQueueItem = {
   wish_review_requested_at: "2025-11-02T00:00:00Z",
   wish_rejection_reason: null,
 };
+
+// Admin review queue: the flat {referrer}-{position} form
+const mockAdminQueueItem: FamilyReviewQueueItem = { ...mockReferrerQueueItem, display_id: "2-6" };
 
 const claimBase = {
   family: { id: 5, display_id: "2-1", bio: null, person_count: 3, min_age: null, max_age: null, deleted: false },
@@ -137,7 +142,7 @@ describe("Dashboard", () => {
   it("shows queue alert cards for a referrer with pending work", async () => {
     vi.spyOn(api, "getReferrerMe").mockResolvedValue(mockReferrerDetail);
     vi.spyOn(api, "listPendingFamilies").mockResolvedValue([mockPendingFamily, { ...mockPendingFamily, id: 7 }]);
-    vi.spyOn(api, "listReferrerReviewQueue").mockResolvedValue([mockQueueItem]);
+    vi.spyOn(api, "listReferrerReviewQueue").mockResolvedValue([mockReferrerQueueItem]);
     vi.spyOn(api, "listDeadlines").mockResolvedValue({ deadlines: [] });
 
     renderDashboard(referrerUser);
@@ -200,7 +205,7 @@ describe("Dashboard", () => {
   });
 
   it("shows the wish approval alert for admins", async () => {
-    vi.spyOn(api, "listAdminReviewQueue").mockResolvedValue([mockQueueItem, { ...mockQueueItem, id: 8 }]);
+    vi.spyOn(api, "listAdminReviewQueue").mockResolvedValue([mockAdminQueueItem, { ...mockAdminQueueItem, id: 8 }]);
 
     renderDashboard(adminUser);
 
@@ -208,7 +213,7 @@ describe("Dashboard", () => {
   });
 
   it("shows the unmatched-payments alert for admins, stacked above the wish approval alert", async () => {
-    vi.spyOn(api, "listAdminReviewQueue").mockResolvedValue([mockQueueItem]);
+    vi.spyOn(api, "listAdminReviewQueue").mockResolvedValue([mockAdminQueueItem]);
     vi.spyOn(api, "adminListZeffyUnmatchedSummary").mockResolvedValue({
       count: 2,
       oldest_created_at: "2025-12-01T00:00:00Z",

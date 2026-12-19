@@ -30,7 +30,7 @@ function parseReferrerId(displayId: string): number | null {
 
 export function DisplayId({ displayId, familyId, referrerId }: DisplayIdProps) {
   if (displayId == null) return <>—</>;
-  // Special / scoped values — render as-is
+  // Status labels and non-enumerated rows ("0") — no segments to link
   if (SPECIAL_VALUES.has(displayId) || !displayId.includes("-")) {
     return <>{displayId}</>;
   }
@@ -41,8 +41,8 @@ export function DisplayId({ displayId, familyId, referrerId }: DisplayIdProps) {
 
   // Family format: "R-F". The second segment is the family's position, so
   // it is numeric; a non-numeric second segment ("0-F" — non-enumerable
-  // family, "1-F" — scoped view) marks a wish ID with no enumerable family
-  // to link, so it renders as plain text below.
+  // family) marks a wish ID with no enumerable family to link, so it renders
+  // as plain text below.
   const secondSegment = segments[1];
   if (segments.length === 2 && secondSegment != null && /^\d+$/.test(secondSegment)) {
     return (

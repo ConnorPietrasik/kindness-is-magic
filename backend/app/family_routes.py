@@ -178,4 +178,4 @@ def create_person(
         family_id,
     )
     # Families never see purchase- or print-tracking fields on their wishes
-    return PersonDetail(**build_person_detail(per, db, include_tracking=False))
+    return PersonDetail(**build_person_detail(per, db, flat_display_id=False, include_tracking=False))

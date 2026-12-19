@@ -1,13 +1,14 @@
 """Tests for enumerated display_id computation in list endpoints.
 
 Covers:
-- Admin families: flat, scoped, orphan families, deleted endpoint
-- Admin people: flat, scoped, deleted endpoint
+- Admin families: flat, referrer-filtered, orphan families, deleted endpoint
+- Admin people: flat, family-filtered, deleted endpoint
 - Referrer families: sequential enumeration
 - Referrer family people: sequential enumeration
 - Family people: sequential enumeration
 - Pagination continuity across pages
-- Display ID stability: admin scoped view matches referrer's own view
+- Display ID stability: the admin's referrer-filtered view matches the
+  referrer's own view with the referrer prefix in front
 - compute_position_maps: batched multi-scope call matches per-scope calls
 """
 
@@ -312,8 +313,8 @@ class TestAdminFamilyDisplayIdFlat:
         # Rejected family gets a status label, not a numeric ID
         assert rejected[0]["display_id"] == "REJECTED"
 
-    def test_flat_verified_display_id_matches_scoped(self, test_client: TestClient, admin_user, referrer_record, db: Session):
-        """Verified family display_id is consistent between flat and scoped views (minus prefix)."""
+    def test_referrer_filter_keeps_the_flat_format(self, test_client: TestClient, admin_user, referrer_record, db: Session):
+        """A referrer-filtered admin list returns the same IDs as the unfiltered one."""
         from app.models import FamilyVerificationStatus
 
         f1 = make_family(
@@ -338,107 +339,74 @@ class TestAdminFamilyDisplayIdFlat:
         db.commit()
 
         _admin_login(test_client)
-        # Flat view
         flat_resp = test_client.get("/api/admin/families")
+        filtered_resp = test_client.get(f"/api/admin/families?referrer_id={referrer_record.id}")
+
+        assert flat_resp.status_code == 200
+        assert filtered_resp.status_code == 200
         flat_body = flat_resp.json()
-        # Scoped view
-        scoped_resp = test_client.get(f"/api/admin/families?referrer_id={referrer_record.id}")
-        scoped_body = scoped_resp.json()
+        filtered_body = filtered_resp.json()
 
-        # Same families, same core IDs (flat just has referrer prefix)
         assert len(flat_body["families"]) == 2
-        assert len(scoped_body["families"]) == 2
-        for flat_f, scoped_f in zip(flat_body["families"], scoped_body["families"]):
-            assert flat_f["id"] == scoped_f["id"]
-            # Flat: "{ref_id}-{n}", Scoped: "{n}"
-            assert flat_f["display_id"] == f"{referrer_record.id}-{scoped_f['display_id']}"
+        assert len(filtered_body["families"]) == 2
+        for flat_f, filtered_f in zip(flat_body["families"], filtered_body["families"]):
+            assert flat_f["id"] == filtered_f["id"]
+            assert flat_f["display_id"] == filtered_f["display_id"]
+            assert flat_f["display_id"].startswith(f"{referrer_record.id}-")
 
 
-class TestAdminFamilyDisplayIdScoped:
-    """Admin family list scoped to a single referrer."""
+class TestAdminFamilyDisplayIdReferrerFiltered:
+    """Admin family list filtered to a single referrer — same IDs as the flat view."""
 
-    def test_scoped_uses_simple_enumeration(self, test_client: TestClient, admin_user, referrer_with_families):
-        """Scoped list uses simple {n} enumeration (verified only)."""
+    def test_filter_keeps_the_referrer_prefix(self, test_client: TestClient, admin_user, referrer_with_families):
+        """The referrer filter narrows the list without shortening the IDs."""
         _admin_login(test_client)
         ref = referrer_with_families["referrer"]
         resp = test_client.get(f"/api/admin/families?referrer_id={ref.id}")
         assert resp.status_code == 200
         body = resp.json()
         assert len(body["families"]) == 2
-        assert body["families"][0]["display_id"] == "1"
-        assert body["families"][1]["display_id"] == "2"
+        assert body["families"][0]["display_id"] == f"{ref.id}-1"
+        assert body["families"][1]["display_id"] == f"{ref.id}-2"
 
-    def test_scoped_includes_pending_with_label(self, test_client: TestClient, admin_user, referrer_with_families, db: Session):
-        """Scoped admin view includes pending families with 'PENDING' display_id.
-
-        Verified families keep their sequential numbering; pending families
-        are interleaved but don't disrupt the numbering.
-        """
+    @pytest.mark.parametrize("status_value,label", [("pending", "PENDING"), ("rejected", "REJECTED")])
+    def test_unverified_families_keep_their_label(
+        self, test_client: TestClient, admin_user, referrer_with_families, db: Session, status_value, label
+    ):
+        """A filtered list labels unverified families instead of numbering them."""
         from app.models import FamilyVerificationStatus
 
         ref = referrer_with_families["referrer"]
-        # Add a pending family between the two verified ones by ID
-        pending = make_family(
+        unverified = make_family(
             db,
             referrer_id=ref.id,
-            family_name="Pending Family",
+            family_name=f"{label.title()} Family",
             family_wish="Wish",
             contact_name="Contact",
             phone_number="555-000-0099",
-            verification_status=FamilyVerificationStatus.pending,
+            verification_status=FamilyVerificationStatus(status_value),
         )
-        db.add(pending)
+        db.add(unverified)
         db.commit()
 
         _admin_login(test_client)
         resp = test_client.get(f"/api/admin/families?referrer_id={ref.id}")
         assert resp.status_code == 200
         body = resp.json()
-        # All three families appear (2 verified + 1 pending)
+        # All three families appear (2 verified + 1 unverified)
         assert len(body["families"]) == 3
-        # Pending family has PENDING display_id
-        pending_f = next(f for f in body["families"] if f["family_name"] == "Pending Family")
-        assert pending_f["display_id"] == "PENDING"
-        # Verified families still have sequential numbering (1, 2)
+        labeled_f = next(f for f in body["families"] if f["family_name"] == f"{label.title()} Family")
+        assert labeled_f["display_id"] == label
+        # Verified families keep the flat numbering, undisturbed by the label
         verified = [f for f in body["families"] if f["verification_status"] == "verified"]
         assert len(verified) == 2
-        assert verified[0]["display_id"] == "1"
-        assert verified[1]["display_id"] == "2"
+        assert verified[0]["display_id"] == f"{ref.id}-1"
+        assert verified[1]["display_id"] == f"{ref.id}-2"
 
-    def test_scoped_includes_rejected_with_label(self, test_client: TestClient, admin_user, referrer_with_families, db: Session):
-        """Scoped admin view includes rejected families with 'REJECTED' display_id."""
-        from app.models import FamilyVerificationStatus
-
-        ref = referrer_with_families["referrer"]
-        rejected = make_family(
-            db,
-            referrer_id=ref.id,
-            family_name="Rejected Family",
-            family_wish="Wish",
-            contact_name="Contact",
-            phone_number="555-000-0088",
-            verification_status=FamilyVerificationStatus.rejected,
-        )
-        db.add(rejected)
-        db.commit()
-
-        _admin_login(test_client)
-        resp = test_client.get(f"/api/admin/families?referrer_id={ref.id}")
-        assert resp.status_code == 200
-        body = resp.json()
-        # All three families appear (2 verified + 1 rejected)
-        assert len(body["families"]) == 3
-        # Rejected family has REJECTED display_id
-        rejected_f = next(f for f in body["families"] if f["family_name"] == "Rejected Family")
-        assert rejected_f["display_id"] == "REJECTED"
-        # Verified families still have sequential numbering (1, 2)
-        verified = [f for f in body["families"] if f["verification_status"] == "verified"]
-        assert len(verified) == 2
-        assert verified[0]["display_id"] == "1"
-        assert verified[1]["display_id"] == "2"
-
-    def test_scoped_verified_matches_referrer_view(self, test_client: TestClient, admin_user, referrer_with_families, db: Session):
-        """Verified families in admin scoped view have same display_ids as referrer's view."""
+    def test_verified_families_match_the_referrer_view_plus_prefix(
+        self, test_client: TestClient, admin_user, referrer_with_families, db: Session
+    ):
+        """The admin's filtered view is the referrer's own view with the referrer prefix in front."""
         from app.models import FamilyVerificationStatus, User, UserRole
         from app.auth import get_password_hash
 
@@ -458,7 +426,7 @@ class TestAdminFamilyDisplayIdScoped:
 
         # Create a referrer user so we can log in as the referrer
         ref_user = User(
-            email="scoped_referrer@test.com",
+            email="filtered_referrer@test.com",
             hashed_password=get_password_hash("RefPass1234!"),
             role=UserRole.referrer,
             display_name=None,
@@ -468,22 +436,21 @@ class TestAdminFamilyDisplayIdScoped:
         db.commit()
 
         _admin_login(test_client)
-        # Admin scoped view
         admin_resp = test_client.get(f"/api/admin/families?referrer_id={ref.id}")
         assert admin_resp.status_code == 200
         admin_body = admin_resp.json()
 
         # Referrer's own view
-        login_as(test_client, "scoped_referrer@test.com", "RefPass1234!")
+        login_as(test_client, "filtered_referrer@test.com", "RefPass1234!")
         ref_resp = test_client.get("/api/referrer/families")
         assert ref_resp.status_code == 200
         ref_body = ref_resp.json()
 
-        # Admin's verified families match referrer's view (same display_ids)
+        # The referrer sees the bare position; the admin sees it prefixed
         admin_verified = [f for f in admin_body["families"] if f["verification_status"] == "verified"]
         assert len(admin_verified) == len(ref_body["families"])
         for admin_f, ref_f in zip(admin_verified, ref_body["families"]):
-            assert admin_f["display_id"] == ref_f["display_id"]
+            assert admin_f["display_id"] == f"{ref.id}-{ref_f['display_id']}"
             assert admin_f["family_name"] == ref_f["family_name"]
 
 
@@ -835,19 +802,28 @@ class TestAdminPeopleDisplayIdFlat:
         assert body["people"][2]["display_id"] == f"{referrer_record.id}-3-1"  # Charlie (family 3)
 
 
-class TestAdminPeopleDisplayIdScoped:
-    """Admin people list scoped to a single family."""
+class TestAdminPeopleDisplayIdFamilyFiltered:
+    """Admin people list filtered to a single family — same IDs as the flat view."""
 
-    def test_scoped_uses_simple_enumeration(self, test_client: TestClient, admin_user, family_with_people):
-        """Scoped list uses simple {n} enumeration."""
+    def test_filter_keeps_the_full_hierarchy(self, test_client: TestClient, admin_user, family_with_people):
+        """The family filter narrows the list without shortening the IDs."""
         _admin_login(test_client)
         fam = family_with_people["family"]
+
+        flat = test_client.get("/api/admin/people")
+        assert flat.status_code == 200
+        flat_ids = {p["id"]: p["display_id"] for p in flat.json()["people"]}
+
         resp = test_client.get(f"/api/admin/people?family_id={fam.id}")
         assert resp.status_code == 200
         body = resp.json()
         assert len(body["people"]) == 2
-        assert body["people"][0]["display_id"] == "1"
-        assert body["people"][1]["display_id"] == "2"
+        for person in body["people"]:
+            # Orphan family, so the referrer segment is 0 — and the ID is the
+            # same string the unfiltered list gives this person.
+            assert person["display_id"].startswith("0-")
+            assert len(person["display_id"].split("-")) == 3
+            assert person["display_id"] == flat_ids[person["id"]]
 
 
 class TestAdminPeopleDisplayIdDeleted:
@@ -1062,6 +1038,27 @@ class TestReferrerFamilyPeopleDisplayId:
         assert body["people"][1]["display_id"] == "2"
         assert body["people"][2]["display_id"] == "3"
 
+    def test_create_person_keeps_the_scoped_format(self, test_client: TestClient, referrer_with_full_tree):
+        """The create-person response matches the list: bare position, wishes hanging off it."""
+        fam = referrer_with_full_tree["family"]
+
+        _tree_referrer_login(test_client)
+        resp = test_client.post(
+            f"/api/referrer/families/{fam.id}/people",
+            json={
+                "given_name": "New Person",
+                "role": "son",
+                "age": 7,
+                "wishes": [{"type": "practical", "description": "A coat"}, {"type": "fun", "description": "A toy"}],
+            },
+        )
+        assert resp.status_code == 201
+        body = resp.json()
+        assert body["display_id"] == "2"
+        wishes = _wishes_by_type(body["wishes"])
+        assert wishes["practical"]["display_id"] == "2A"
+        assert wishes["fun"]["display_id"] == "2B"
+
 
 # =========================================================================
 # Family — People display_id
@@ -1096,6 +1093,25 @@ class TestFamilyPeopleDisplayId:
         assert body["people"][0]["display_id"] == "1"
         assert body["people"][1]["display_id"] == "2"
         assert body["people"][2]["display_id"] == "3"
+
+    def test_create_person_keeps_the_scoped_format(self, test_client: TestClient, family_user, family_with_people):
+        """The create-person response matches the list: bare position, wishes hanging off it."""
+        _family_login(test_client)
+        resp = test_client.post(
+            "/api/family/people",
+            json={
+                "given_name": "New Child",
+                "role": "son",
+                "age": 6,
+                "wishes": [{"type": "practical", "description": "A coat"}, {"type": "fun", "description": "A toy"}],
+            },
+        )
+        assert resp.status_code == 201
+        body = resp.json()
+        assert body["display_id"] == "3"
+        wishes = _wishes_by_type(body["wishes"])
+        assert wishes["practical"]["display_id"] == "3A"
+        assert wishes["fun"]["display_id"] == "3B"
 
 
 # =========================================================================
@@ -1322,7 +1338,7 @@ class TestPurchaserWishDisplayId:
 
 
 class TestPersonNestedWishDisplayId:
-    """Person detail/list responses: nested wishes use {pos}{A/B/X}."""
+    """Person detail/list responses: nested wishes hang off the owner's display id."""
 
     @pytest.fixture()
     def family_user(self, db: Session, wish_display_tree):
@@ -1355,26 +1371,67 @@ class TestPersonNestedWishDisplayId:
         assert _wishes_by_type(child["wishes"])["fun"]["display_id"] == "1B"
         assert _wishes_by_type(adult["wishes"])["adult"]["display_id"] == "2X"
 
-    def test_admin_person_detail_scoped(self, test_client: TestClient, admin_user, wish_display_tree):
-        """Admin person detail: nested wishes {pos}A/B/X (family-scoped person id)."""
+    def test_admin_person_detail_flat(self, test_client: TestClient, admin_user, wish_display_tree):
+        """Admin person detail: the full hierarchy, with nested wishes hanging off it."""
         _admin_login(test_client)
         tree = wish_display_tree
+        child_id = f"{tree['referrer'].id}-1-1"
         resp = test_client.get(f"/api/admin/people/{tree['child'].id}")
         assert resp.status_code == 200
         body = resp.json()
-        assert body["display_id"] == "1"
-        assert _wishes_by_type(body["wishes"])["practical"]["display_id"] == "1A"
-        assert _wishes_by_type(body["wishes"])["fun"]["display_id"] == "1B"
+        assert body["display_id"] == child_id
+        assert _wishes_by_type(body["wishes"])["practical"]["display_id"] == f"{child_id}A"
+        assert _wishes_by_type(body["wishes"])["fun"]["display_id"] == f"{child_id}B"
 
-    def test_admin_person_wish_list_scoped(self, test_client: TestClient, admin_user, wish_display_tree):
-        """Admin person wish list endpoint: same {pos}A/B/X ids as the person detail."""
+    def test_admin_person_wish_list_flat(self, test_client: TestClient, admin_user, wish_display_tree):
+        """Admin person wish list endpoint: same ids as the person detail."""
         _admin_login(test_client)
         tree = wish_display_tree
+        child_id = f"{tree['referrer'].id}-1-1"
         resp = test_client.get(f"/api/admin/people/{tree['child'].id}/wishes")
         assert resp.status_code == 200
         wishes = _wishes_by_type(resp.json())
-        assert wishes["practical"]["display_id"] == "1A"
-        assert wishes["fun"]["display_id"] == "1B"
+        assert wishes["practical"]["display_id"] == f"{child_id}A"
+        assert wishes["fun"]["display_id"] == f"{child_id}B"
+
+    def test_shared_person_endpoint_follows_the_caller_role(self, test_client: TestClient, admin_user, wish_display_tree, db: Session):
+        """``/api/people/{id}`` serves every role: admins get the flat id, others the scoped one."""
+        from app.auth import get_password_hash
+        from app.models import User, UserRole
+
+        tree = wish_display_tree
+        flat_child = f"{tree['referrer'].id}-1-1"
+
+        _admin_login(test_client)
+        admin_resp = test_client.get(f"/api/people/{tree['child'].id}")
+        assert admin_resp.status_code == 200
+        assert admin_resp.json()["display_id"] == flat_child
+        assert _wishes_by_type(admin_resp.json()["wishes"])["practical"]["display_id"] == f"{flat_child}A"
+
+        referrer_user = User(
+            email="shared_person_referrer@test.com",
+            hashed_password=get_password_hash("RefPass1234!"),
+            role=UserRole.referrer,
+            display_name=None,
+            referrer_id=tree["referrer"].id,
+        )
+        family_user = User(
+            email="shared_person_family@test.com",
+            hashed_password=get_password_hash("FamPass1234!"),
+            role=UserRole.family,
+            display_name=None,
+            family_id=tree["family"].id,
+        )
+        db.add_all([referrer_user, family_user])
+        db.commit()
+
+        for email, password in [("shared_person_referrer@test.com", "RefPass1234!"), ("shared_person_family@test.com", "FamPass1234!")]:
+            login_as(test_client, email, password)
+            resp = test_client.get(f"/api/people/{tree['child'].id}")
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["display_id"] == "1"
+            assert _wishes_by_type(body["wishes"])["practical"]["display_id"] == "1A"
 
 
 class TestPackingSlipWishDisplayId:

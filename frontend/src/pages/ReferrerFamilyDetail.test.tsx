@@ -20,7 +20,8 @@ const mockFamily: FamilyDetail = {
   referrer_name: "Jane Smith",
   delivery_user_id: null,
   delivery_user_name: null,
-  display_id: "2-1",
+  // Self-service view: the bare position, no referrer prefix
+  display_id: "1",
   family_name: "The Smiths",
   bio: "A lovely family",
   address: "123 Main St",

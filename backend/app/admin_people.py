@@ -73,9 +73,8 @@ def list_people(
 ) -> PersonListResponse:
     """List active (non-deleted) people with stable display IDs.
 
-    When scoped to a family, display IDs are simple sequential numbers
-    matching the referrer/family's own view. In the flat view, the format
-    is {referrer_id_or_0}-{family_position}-{person_position}.
+    The display_id is {referrer_id_or_0}-{family_position}-{person_position},
+    whether the list covers every family or a single one.
     """
     # Optional wish join for wish-related search; intentionally does not filter
     # Wish.deleted_at (see apply_person_list_filters).
@@ -120,7 +119,7 @@ def list_people(
     cols = ColumnRequest.parse(columns)
     pos_map: dict[int, str] = {}
     if cols.needs("display_id"):
-        pos_map = compute_display_ids(db, "person", people, scope=family_id)
+        pos_map = compute_display_ids(db, "person", people)
 
     items = [PersonDetail(**build_person_list_item(p, display_id=pos_map.get(p.id), wishes=wish_map.get(p.id, []))) for p in people]
 
@@ -191,7 +190,7 @@ def get_person(
     _admin: User = Depends(require_admin),
 ) -> PersonDetail:
     per = get_active_or_404(db, Person, per_id, "Person not found")
-    return PersonDetail(**build_person_detail(per, db))
+    return PersonDetail(**build_person_detail(per, db, flat_display_id=True))
 
 
 @people_admin_router.post("", status_code=201)
@@ -215,7 +214,7 @@ def create_person(
     db.commit()
     db.refresh(per)
     logger.info("Admin created person '%s' (id=%s) in family %s", per.given_name, per.id, body.family_id)
-    return PersonDetail(**build_person_detail(per, db))
+    return PersonDetail(**build_person_detail(per, db, flat_display_id=True))
 
 
 @people_admin_router.patch("/{per_id}")
@@ -244,7 +243,7 @@ def update_person(
     db.commit()
     db.refresh(per)
     logger.info("Admin updated person (id=%s)", per_id)
-    return PersonDetail(**build_person_detail(per, db))
+    return PersonDetail(**build_person_detail(per, db, flat_display_id=True))
 
 
 @people_admin_router.post("/{per_id}/restore", status_code=200)
@@ -265,7 +264,7 @@ def restore_person(
     db.commit()
     db.refresh(per)
     logger.info("Admin restored person (id=%s)", per_id)
-    return PersonDetail(**build_person_detail(per, db))
+    return PersonDetail(**build_person_detail(per, db, flat_display_id=True))
 
 
 @people_admin_router.delete("/{per_id}", status_code=204)
@@ -293,10 +292,10 @@ def list_person_wishes(
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ) -> list[WishSummary]:
-    """List all active wishes for a person (display ids family-scoped, like the person detail)."""
+    """List all active wishes for a person (display ids match the person detail)."""
     per = get_active_or_404(db, Person, per_id, "Person not found")
     wishes = db.query(Wish).filter(Wish.person_id == per_id, Wish.deleted_at.is_(None)).all()
-    display_id_map = compute_display_ids(db, "person", [per], scope=per.family_id)
+    display_id_map = compute_display_ids(db, "person", [per])
     display_id = display_id_map.get(per.id, "0")
     return [build_wish_summary(w, display_id) for w in wishes]
 

@@ -9,7 +9,7 @@ import { DeliverySlipsView } from "./DeliverySlips";
 
 const makeSlip = (overrides: Partial<DeliverySlipItem> = {}): DeliverySlipItem => ({
   id: 5,
-  display_id: "3",
+  display_id: "3-1",
   family_name: "The Johnsons",
   address: "123 Main St",
   contact_name: "Alice Johnson",
@@ -74,7 +74,7 @@ describe("DeliverySlipsView", () => {
   it("renders display ID, family, address, contact, and phone", () => {
     renderView({ data: [makeSlip()] });
 
-    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(screen.getByText("3-1")).toBeInTheDocument();
     expect(screen.getByText("The Johnsons")).toBeInTheDocument();
     expect(screen.getByText("123 Main St")).toBeInTheDocument();
     expect(screen.getByText("Alice Johnson")).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe("DeliverySlipsView", () => {
         makeSlip(),
         makeSlip({
           id: 6,
-          display_id: "4",
+          display_id: "3-2",
           family_name: "The Smiths",
           address: "456 Oak Ave",
           contact_name: "Bob Smith",

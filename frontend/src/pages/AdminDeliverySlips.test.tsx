@@ -17,7 +17,7 @@ import AdminDeliverySlips from "./AdminDeliverySlips";
 
 const mockSlip: DeliverySlipItem = {
   id: 1,
-  display_id: "3",
+  display_id: "3-1",
   family_name: "The Johnsons",
   address: "123 Main St",
   contact_name: "Alice Johnson",

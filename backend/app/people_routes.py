@@ -45,10 +45,10 @@ def get_person(
     per = owner.person
     if per is None:
         per = get_active_or_404(db, Person, per_id, "Person not found")
-    # Admins see everything; referrer and family responses carry
-    # content-only wishes (purchase- and print-tracking is admin-only).
-    include_tracking = owner.user.role == UserRole.admin
-    return PersonDetail(**build_person_detail(per, db, include_tracking=include_tracking))
+    # Admins see everything and get the full hierarchical ID; referrer and family
+    # responses carry content-only wishes and the within-family position.
+    is_admin = owner.user.role == UserRole.admin
+    return PersonDetail(**build_person_detail(per, db, include_tracking=is_admin, flat_display_id=is_admin))
 
 
 @router.patch("/{per_id}")
@@ -84,10 +84,10 @@ def update_person(
     db.commit()
     db.refresh(per)
     logger.info("Person updated (id=%s)", per_id)
-    # Admins see everything; referrer and family responses carry
-    # content-only wishes (purchase- and print-tracking is admin-only).
-    include_tracking = owner.user.role == UserRole.admin
-    return PersonDetail(**build_person_detail(per, db, include_tracking=include_tracking))
+    # Admins see everything and get the full hierarchical ID; referrer and family
+    # responses carry content-only wishes and the within-family position.
+    is_admin = owner.user.role == UserRole.admin
+    return PersonDetail(**build_person_detail(per, db, include_tracking=is_admin, flat_display_id=is_admin))
 
 
 @router.delete("/{per_id}", status_code=204)

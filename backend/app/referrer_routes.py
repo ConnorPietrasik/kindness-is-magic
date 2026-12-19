@@ -561,7 +561,7 @@ def create_family_person(
     db.refresh(per)
     logger.info("Referrer created person '%s' (id=%s) in family %s", per.given_name, per.id, fid)
     # Referrers never see purchase- or print-tracking fields on a family's wishes
-    return PersonDetail(**build_person_detail(per, db, include_tracking=False))
+    return PersonDetail(**build_person_detail(per, db, flat_display_id=False, include_tracking=False))
 
 
 # Referrer — Send Family Invite Email

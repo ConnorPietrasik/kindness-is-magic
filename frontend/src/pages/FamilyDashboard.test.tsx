@@ -19,7 +19,8 @@ const familyBase: FamilySelfServiceDetail = {
   id: 5,
   referrer_id: 2,
   referrer_name: "Referrer Ray",
-  display_id: "2-1",
+  // Self-service view: the bare position, no referrer prefix
+  display_id: "1",
   family_name: "The Johnsons",
   bio: "We love board games.",
   address: "123 Main St",

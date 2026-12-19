@@ -102,14 +102,13 @@ def list_families(
 ) -> FamilyListResponse:
     """List active (non-deleted) families with stable display IDs.
 
-    Flat view: families are grouped by referrer (ordered by referrer_id, then
-    id). Within each referrer group, families get a sequential position
-    starting at 1. The display_id is ``{referrer_id}-{position}``, or
-    ``0-{position}`` for orphans. Deleting a family causes later ones in the
-    same group to shift up and fill the gap.
+    Families are grouped by referrer (ordered by referrer_id, then id). Within
+    each referrer group, families get a sequential position starting at 1, and
+    the display_id is ``{referrer_id}-{position}``, or ``0-{position}`` for
+    orphans. Deleting a family causes later ones in the same group to shift up
+    and fill the gap. The ``referrer_id`` filter narrows the list, never the
+    ID's format.
 
-    Scoped view (referrer_id set): shows all active families for that referrer.
-    Verified families get sequential numbering matching the referrer's own view.
     Pending/rejected families get display_id "PENDING"/"REJECTED" so they
     don't disrupt the verified numbering.
     """
@@ -143,9 +142,7 @@ def list_families(
     # Conditional lookups — skip queries for columns the client doesn't need
     cols = ColumnRequest.parse(columns)
     # Contact email is an unconditional send-email prefill, not a display column.
-    ctx = load_family_list_context(
-        db, families, cols, scope=referrer_id, include_claim=True, show_status_labels=True, include_contact_email=True
-    )
+    ctx = load_family_list_context(db, families, cols, scope=None, include_claim=True, show_status_labels=True, include_contact_email=True)
 
     items = [FamilyDetail(**build_family_list_item(f, ctx, include_delivery_method=True)) for f in families]
 
@@ -218,7 +215,7 @@ def list_deleted_families(
 
     # Conditional lookups
     cols = ColumnRequest.parse(columns)
-    ctx = load_family_list_context(db, families, cols, scope=referrer_id, include_claim=False, include_deleted_children=True)
+    ctx = load_family_list_context(db, families, cols, scope=None, include_claim=False, include_deleted_children=True)
 
     items = [FamilyDetail(**build_family_list_item(f, ctx, display_id="DELETED", include_delivery_method=True)) for f in families]
 

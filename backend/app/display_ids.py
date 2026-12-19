@@ -68,8 +68,8 @@ def compute_position_maps(
     # Family views scope by referrer_id; person views by family_id — so
     # always resolve page_referrer_ids from the page's families.
     if entity_type == "family" and scope is not None:
-        # Scoped family view (e.g. admin with referrer_id, or referrer's
-        # own view).  Compute over all verified families for that referrer.
+        # Scoped family view (a referrer's own list).  Compute over all verified
+        # families for that referrer.
         fam_filter = [
             Family.deleted_at.is_(None),
             Family.verification_status == FamilyVerificationStatus.verified,
@@ -151,10 +151,11 @@ def compute_display_ids(
     IDs are hierarchical ROW_NUMBER positions over *active* entities (verified,
     non-deleted), ordered by database ``id`` — stable across viewers and
     pagination; a position shifts only when an entity before it changes. Flat
-    (admin) views: ``{ref_or_0}-{pos}`` for families, ``{ref_or_0}-{fam}-{per}``
-    for persons; referrer-scoped views use the bare position. Non-enumerated
-    entities (pending, rejected, deleted) get ``"0"``, or their status label
-    when ``show_status_labels`` is set.
+    views (every admin surface, plus purchaser / donor / public): ``{ref_or_0}-{pos}``
+    for families, ``{ref_or_0}-{fam}-{per}`` for persons; referrer and family
+    self-service views pass a scope and use the bare position instead.
+    Non-enumerated entities (pending, rejected, deleted) get ``"0"``, or their
+    status label when ``show_status_labels`` is set.
 
     Returns ``{entity.id: display_id}`` for each entity in ``page_entities``.
     """

@@ -15,9 +15,11 @@ import AdminPackingSlips from "./AdminPackingSlips";
 /* Fixtures                                                            */
 /* ------------------------------------------------------------------ */
 
+// A slip's family ID is the flat {referrer}-{position} form; the gift IDs under
+// it are bare positions ("1A", "1B", "2X") because the slip belongs to one family.
 const mockFamily: PackingSlipItem = {
   id: 1,
-  display_id: "KFI-001",
+  display_id: "3-1",
   family_wish: "A magical holiday season",
   people: [
     {
@@ -122,7 +124,7 @@ describe("AdminPackingSlips", () => {
     wrap(<AdminPackingSlips />);
 
     await waitFor(() => {
-      expect(screen.getByText("KFI-001")).toBeInTheDocument();
+      expect(screen.getByText("3-1")).toBeInTheDocument();
     });
 
     // Family wish shown inline
@@ -146,7 +148,7 @@ describe("AdminPackingSlips", () => {
     wrap(<AdminPackingSlips />);
 
     await waitFor(() => {
-      expect(screen.getByText("KFI-001")).toBeInTheDocument();
+      expect(screen.getByText("3-1")).toBeInTheDocument();
     });
 
     // Note should NOT be visible
@@ -207,7 +209,7 @@ describe("AdminPackingSlips", () => {
     wrap(<AdminPackingSlips />);
 
     await waitFor(() => {
-      expect(screen.getByText("KFI-001")).toBeInTheDocument();
+      expect(screen.getByText("3-1")).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole("button", { name: "🖨️ Print" }));
@@ -237,7 +239,7 @@ describe("AdminPackingSlips", () => {
   it("hides Fun column when no one has a fun wish", async () => {
     const familyNoFun: PackingSlipItem = {
       id: 5,
-      display_id: "KFI-005",
+      display_id: "3-5",
       family_wish: "Keep it simple",
       people: [
         {
@@ -271,7 +273,7 @@ describe("AdminPackingSlips", () => {
     wrap(<AdminPackingSlips />);
 
     await waitFor(() => {
-      expect(screen.getByText("KFI-005")).toBeInTheDocument();
+      expect(screen.getByText("3-5")).toBeInTheDocument();
     });
 
     // Fun column header should not be present
@@ -281,11 +283,11 @@ describe("AdminPackingSlips", () => {
   it("handles person with no wishes", async () => {
     const familyWithEmptyWishes: PackingSlipItem = {
       id: 2,
-      display_id: "KFI-002",
+      display_id: "3-2",
       family_wish: "Warm wishes",
       people: [
         {
-          display_id: "2-1",
+          display_id: "1",
           given_name: "Jordan",
           role: "son",
           age: 5,
@@ -300,7 +302,7 @@ describe("AdminPackingSlips", () => {
     wrap(<AdminPackingSlips />);
 
     await waitFor(() => {
-      expect(screen.getByText("KFI-002")).toBeInTheDocument();
+      expect(screen.getByText("3-2")).toBeInTheDocument();
     });
 
     expect(screen.getByText("Jordan")).toBeInTheDocument();
@@ -311,7 +313,7 @@ describe("AdminPackingSlips", () => {
   it("handles family with no people", async () => {
     const familyWithNoPeople: PackingSlipItem = {
       id: 3,
-      display_id: "KFI-003",
+      display_id: "3-3",
       family_wish: "Something nice",
       people: [],
     };
@@ -321,7 +323,7 @@ describe("AdminPackingSlips", () => {
     wrap(<AdminPackingSlips />);
 
     await waitFor(() => {
-      expect(screen.getByText("KFI-003")).toBeInTheDocument();
+      expect(screen.getByText("3-3")).toBeInTheDocument();
     });
 
     expect(screen.getByText("No family members.")).toBeInTheDocument();
