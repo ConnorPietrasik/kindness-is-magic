@@ -68,7 +68,8 @@ const STATUS_FILTERS: { value: "" | "active" | "fulfilled" | "cancelled"; label:
 const COLUMN_SORT_FIELD: Record<string, string> = {
   donor_name: "donor_display_name",
   donor_email: "donor_email",
-  family: "family_name",
+  // The Family cell shows the family name over its display ID; sort/filter by the ID.
+  family: "display_id",
   commitment: "commitment_type",
   sponsorship_status: "sponsorship_status",
 };
@@ -81,12 +82,14 @@ interface AdminSponsorshipsView {
   status: "" | "active" | "fulfilled" | "cancelled";
   search: string;
   sortField: string;
+  displayId: string;
 }
 
-const DEFAULT_VIEW: AdminSponsorshipsView = { status: "", search: "", sortField: "" };
+const DEFAULT_VIEW: AdminSponsorshipsView = { status: "", search: "", sortField: "", displayId: "" };
 
-// Mirrors the backend's CLAIM_SORT_FIELDS so a stored sort never reaches the API
-// with a value it would silently ignore.
+// Sorts the API accepts: the backend's CLAIM_SORT_FIELDS plus `display_id`,
+// which the claims route special-cases (the Family column sorts by it).
+// `family_name` stays listed so stored sorts from before that change hydrate.
 const SORT_FIELDS = [
   "donor_display_name",
   "donor_email",
@@ -97,6 +100,7 @@ const SORT_FIELDS = [
   "deleted_at",
   "sponsorship_status",
   "id",
+  "display_id",
 ] as const;
 
 function sanitizeView(raw: unknown): Partial<AdminSponsorshipsView> {
@@ -109,6 +113,7 @@ function sanitizeView(raw: unknown): Partial<AdminSponsorshipsView> {
   return {
     status: r.status === "active" || r.status === "fulfilled" || r.status === "cancelled" ? r.status : undefined,
     search: typeof r.search === "string" ? r.search : undefined,
+    displayId: typeof r.displayId === "string" ? r.displayId : undefined,
     sortField,
   };
 }
@@ -138,6 +143,7 @@ export default function AdminSponsorships() {
   const [fulfillConfirm, setFulfillConfirm] = useState<AdminClaim | null>(null);
 
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
+  const debouncedDisplayId = useDebouncedState(view.displayId, 1000, () => pagination.goToPage(1));
 
   // Sort: clicking a column header cycles asc → desc → clear
   const handleSortClick = (field: string) => {
@@ -154,7 +160,12 @@ export default function AdminSponsorships() {
     pagination.resetPage();
   }
 
-  const isViewNonDefault = view.status !== "" || view.search !== "" || view.sortField !== "" || pagination.page !== pagination.defaultPage;
+  const isViewNonDefault =
+    view.status !== "" ||
+    view.search !== "" ||
+    view.displayId !== "" ||
+    view.sortField !== "" ||
+    pagination.page !== pagination.defaultPage;
 
   const listParams = useMemo<AdminClaimsListParams>(
     () => ({
@@ -163,8 +174,9 @@ export default function AdminSponsorships() {
       status: view.status || undefined,
       search: debouncedSearch || undefined,
       sort: view.sortField || undefined,
+      display_id: debouncedDisplayId || undefined,
     }),
-    [pagination.params, apiColumns, view.status, debouncedSearch, view.sortField]
+    [pagination.params, apiColumns, view.status, debouncedSearch, view.sortField, debouncedDisplayId]
   );
 
   const { data: listData, isLoading } = useQuery({
@@ -286,14 +298,18 @@ export default function AdminSponsorships() {
                   return (
                     <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, sponsorshipLabels[key])}>
                       {sortFieldForColumn ? (
-                        /* No per-column search on this page — only the sort button */
                         <ColumnHeader
                           label={sponsorshipLabels[key] ?? key}
                           field={sortFieldForColumn}
+                          searchKind={sortFieldForColumn === "display_id" ? "text" : undefined}
                           sortField={view.sortField}
-                          columnSearch={{}}
+                          columnSearch={sortFieldForColumn === "display_id" ? { display_id: view.displayId } : {}}
                           onSort={handleSortClick}
-                          onSearchChange={() => {}}
+                          onSearchChange={
+                            sortFieldForColumn === "display_id"
+                              ? (_k, value) => setView((prev) => ({ ...prev, displayId: value }))
+                              : () => {}
+                          }
                         />
                       ) : (
                         sponsorshipLabels[key]

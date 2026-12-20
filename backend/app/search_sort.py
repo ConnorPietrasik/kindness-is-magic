@@ -149,6 +149,47 @@ def wish_display_order(direct_family: AliasedClass, *, descending: bool = False)
     ]
 
 
+def family_display_order(*, descending: bool = False) -> list[ColumnElement]:
+    """Display-ID hierarchy order for family list endpoints.
+
+    Positions are ROW_NUMBERs in DB-``id`` order within the referrer
+    partition, so ordering by (referrer, ``Family.id``) is the same order.
+    Rows whose display id would not be enumerated (pending, rejected, or
+    deleted) sort last in both directions. Use on a query over ``Family``
+    (e.g. the claims list's joined ``Family``).
+    """
+
+    def col(c: ColumnElement) -> ColumnElement:
+        return c.desc() if descending else c.asc()
+
+    enumerated = and_(Family.deleted_at.is_(None), Family.verification_status == FamilyVerificationStatus.verified)
+    return [enumerated.desc(), col(func.coalesce(Family.referrer_id, 0)), col(Family.id)]
+
+
+def person_display_order(*, descending: bool = False) -> list[ColumnElement]:
+    """Display-ID hierarchy order for people list endpoints.
+
+    As :func:`family_display_order`, plus the person position within the
+    family (again ``Person.id`` order). The caller must join ``Family`` on
+    ``Person.family_id``; un-enumerated rows sort last in both directions.
+    """
+
+    def col(c: ColumnElement) -> ColumnElement:
+        return c.desc() if descending else c.asc()
+
+    enumerated = and_(
+        Person.deleted_at.is_(None),
+        Family.deleted_at.is_(None),
+        Family.verification_status == FamilyVerificationStatus.verified,
+    )
+    return [
+        enumerated.desc(),
+        col(func.coalesce(Family.referrer_id, 0)),
+        col(Family.id),
+        col(Person.id),
+    ]
+
+
 # Search-pattern helper
 
 
@@ -370,6 +411,13 @@ def apply_family_list_filters(
     return query
 
 
+def _person_wish_match(pattern: str) -> ColumnElement:
+    """EXISTS over a person's wishes, active or deleted — the /deleted list
+    relies on cascade-soft-deleted wish text matching, so no ``deleted_at``
+    filter here."""
+    return select(Wish.id).where(Wish.person_id == Person.id, Wish.description.ilike(pattern, escape="\\")).correlate(Person).exists()
+
+
 def apply_person_list_filters(
     query: Query,
     *,
@@ -382,9 +430,9 @@ def apply_person_list_filters(
     max_age: int | None,
 ) -> Query:
     """Apply the admin people list's search/age filters to *query* (role matches
-    as a whole value, never a substring). The caller outer-joins Wish when
-    search/wish-search is set and dedupes with ``distinct()``; the join must not
-    filter ``Wish.deleted_at`` (the /deleted list relies on it).
+    as a whole value, never a substring). Wish conditions are EXISTS subqueries
+    (see :func:`_person_wish_match`), so the query needs no Wish join and no
+    row dedup.
     """
     if search is not None:
         pattern = f"%{escape_like(search)}%"
@@ -393,7 +441,7 @@ def apply_person_list_filters(
                 Person.given_name.ilike(pattern, escape="\\"),
                 Person.role.cast(String).ilike(escape_like(search), escape="\\"),
                 Person.note.ilike(pattern, escape="\\"),
-                Wish.description.ilike(pattern, escape="\\"),
+                _person_wish_match(pattern),
             )
         )
     if search_name is not None:
@@ -403,7 +451,7 @@ def apply_person_list_filters(
     if search_note is not None:
         query = query.filter(Person.note.ilike(f"%{escape_like(search_note)}%", escape="\\"))
     if search_wish is not None:
-        query = query.filter(Wish.description.ilike(f"%{escape_like(search_wish)}%", escape="\\"))
+        query = query.filter(_person_wish_match(f"%{escape_like(search_wish)}%"))
     if min_age is not None:
         query = query.filter(Person.age >= min_age)
     if max_age is not None:

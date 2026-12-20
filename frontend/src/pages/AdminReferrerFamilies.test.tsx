@@ -191,6 +191,65 @@ describe("AdminReferrerFamilies", () => {
       expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
     });
 
+    it("hydrates the display-ID sort/filter from storage", async () => {
+      localStorage.setItem(
+        "kim:listView:adminReferrerFamilies:2:filters",
+        JSON.stringify({ displayIdSort: "-display_id", displayIdFilter: "2-1" })
+      );
+
+      renderPage();
+      await screen.findByText("The Johnsons");
+
+      expect(api.adminListReferrerFamilies).toHaveBeenCalledWith(2, expect.objectContaining({ sort: "-display_id", display_id: "2-1" }));
+      expect(screen.getByRole("button", { name: "Sort by ID, descending" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Filter by ID")).toHaveValue("2-1");
+      // Non-default view → the clear affordance is visible
+      expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
+    });
+
+    it("persists display-ID sort/filter changes; Clear filters resets them", async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByText("The Johnsons");
+
+      await user.click(screen.getByRole("button", { name: "Sort by ID" }));
+      await waitFor(() => {
+        expect(JSON.parse(localStorage.getItem("kim:listView:adminReferrerFamilies:2:filters")!)).toEqual({
+          displayIdSort: "display_id",
+          displayIdFilter: "",
+        });
+      });
+      expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
+
+      await user.type(screen.getByLabelText("Filter by ID"), "2-1");
+      await waitFor(() => {
+        expect(JSON.parse(localStorage.getItem("kim:listView:adminReferrerFamilies:2:filters")!)).toEqual({
+          displayIdSort: "display_id",
+          displayIdFilter: "2-1",
+        });
+      });
+
+      await user.click(screen.getByRole("button", { name: "Clear filters" }));
+      expect(JSON.parse(localStorage.getItem("kim:listView:adminReferrerFamilies:2:filters")!)).toEqual({
+        displayIdSort: "",
+        displayIdFilter: "",
+      });
+      expect(screen.getByLabelText("Filter by ID")).toHaveValue("");
+      expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+    });
+
+    it("sanitizes a stored display-ID sort/filter it does not recognize", async () => {
+      localStorage.setItem("kim:listView:adminReferrerFamilies:2:filters", JSON.stringify({ displayIdSort: "age", displayIdFilter: 42 }));
+
+      renderPage();
+      await screen.findByText("The Johnsons");
+
+      const lastParams = (api.adminListReferrerFamilies as ReturnType<typeof vi.spyOn>).mock.calls.at(-1)?.[1];
+      expect(lastParams?.sort).toBeUndefined();
+      expect(lastParams?.display_id).toBeUndefined();
+      expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+    });
+
     it("clamps a stale persisted page to the last page", async () => {
       localStorage.setItem("kim:listView:adminReferrerFamilies:2:page", JSON.stringify({ page: 99, pageSize: 20 }));
       // Mock the list (3 pages of 20) before rendering, so the stale page 99
@@ -274,5 +333,21 @@ describe("AdminReferrerFamilies", () => {
       // …and the navigation did not clobber the saved tab with referrer 2's
       expect(JSON.parse(localStorage.getItem("kim:listView:adminReferrerFamilies:3:tab")!)).toBe("deleted");
     });
+  });
+  it("sorts and filters the families table by display_id", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 });
+    try {
+      renderPage();
+      expect(await screen.findByText("The Johnsons")).toBeInTheDocument();
+      const lastParams = () => (api.adminListReferrerFamilies as ReturnType<typeof vi.spyOn>).mock.calls.at(-1)?.[1];
+      const idButton = () => screen.getByRole("button", { name: /Sort by ID/ });
+      await user.click(idButton());
+      await waitFor(() => expect(lastParams()).toEqual(expect.objectContaining({ sort: "display_id" })));
+      await user.type(screen.getByLabelText("Filter by ID"), "2-1");
+      await waitFor(() => expect(lastParams()).toEqual(expect.objectContaining({ display_id: "2-1" })));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.config import MAX_PAGE_SIZE
 from app.database import get_db
-from app.display_ids import compute_display_ids
+from app.display_ids import apply_person_display_id_filter, compute_display_ids
 from app.models import Family, FamilyVerificationStatus, Person, User, Wish
 from app.permissions import require_admin
 from app.response_builders import (
@@ -41,7 +41,7 @@ from app.schemas import (
     WishUpdate,
     validate_wishes_for_age,
 )
-from app.search_sort import PERSON_SORT_FIELDS, apply_person_list_filters, build_sort_clause
+from app.search_sort import PERSON_SORT_FIELDS, apply_person_list_filters, build_sort_clause, person_display_order
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,8 @@ def list_people(
     min_age: int | None = Query(None, ge=0),
     max_age: int | None = Query(None, ge=0),
     sort: str | None = Query(None),
+    # Not a column: the person's display ID, filtered by a segment-aware prefix.
+    display_id: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ) -> PersonListResponse:
@@ -75,13 +77,11 @@ def list_people(
 
     The display_id is {referrer_id_or_0}-{family_position}-{person_position},
     whether the list covers every family or a single one.
+
+    ``display_id`` filters by a segment-aware prefix on the rendered ID
+    (``sort=display_id`` orders by the hierarchy).
     """
-    # Optional wish join for wish-related search; intentionally does not filter
-    # Wish.deleted_at (see apply_person_list_filters).
-    needs_wish_search = search is not None or search_wish is not None
-    query = (
-        db.query(Person).join(Family).outerjoin(Wish, Wish.person_id == Person.id) if needs_wish_search else db.query(Person).join(Family)
-    )
+    query = db.query(Person).join(Family)
     query = query.filter(
         Person.deleted_at.is_(None),
         Family.deleted_at.is_(None),
@@ -102,16 +102,18 @@ def list_people(
         max_age=max_age,
     )
 
-    # Plain DISTINCT dedupes the wish join; the join only duplicates identical
-    # person rows.
-    if needs_wish_search:
-        query = query.distinct()
+    if display_id is not None:
+        query = apply_person_display_id_filter(query, display_id)
 
     total = query.count()
     offset = (page - 1) * page_size
 
-    sort_clause = build_sort_clause(sort, PERSON_SORT_FIELDS, Person.id.asc())
-    people = query.order_by(sort_clause, Person.id).offset(offset).limit(page_size).all()
+    field = sort[1:] if sort and sort.startswith("-") else sort
+    if field == "display_id":
+        people = query.order_by(*person_display_order(descending=bool(sort and sort.startswith("-")))).offset(offset).limit(page_size).all()
+    else:
+        sort_clause = build_sort_clause(sort, PERSON_SORT_FIELDS, Person.id.asc())
+        people = query.order_by(sort_clause, Person.id).offset(offset).limit(page_size).all()
 
     # Wishes are always loaded (always_include)
     wish_map = batch_load_person_wishes(db, [p.id for p in people])
@@ -151,10 +153,7 @@ def list_deleted_people(
     live list, deleted people are shown regardless of their family's state
     (a family cascade delete removes the family and its people together).
     """
-    # No Wish.deleted_at filter here: the deleted view must stay searchable by
-    # the cascade-soft-deleted wish text.
-    needs_wish_search = search is not None or search_wish is not None
-    query = db.query(Person).outerjoin(Wish, Wish.person_id == Person.id) if needs_wish_search else db.query(Person)
+    query = db.query(Person)
     query = query.filter(Person.deleted_at.isnot(None))
     if family_id is not None:
         query = query.filter(Person.family_id == family_id)
@@ -168,8 +167,6 @@ def list_deleted_people(
         min_age=min_age,
         max_age=max_age,
     )
-    if needs_wish_search:
-        query = query.distinct()
 
     total = query.count()
     offset = (page - 1) * page_size

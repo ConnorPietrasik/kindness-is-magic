@@ -8,7 +8,7 @@ so a wish list can filter by display-ID prefix without loading the rows first.
 
 from typing import Literal
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.orm import Query, Session
 from sqlalchemy.orm.util import AliasedClass
 
@@ -65,6 +65,66 @@ _PERSON_POSITIONS = (
 _WISH_TYPE_SUFFIX_CASE = case(*[(Wish.type == wt, sfx) for wt, sfx in _WISH_TYPE_SUFFIXES.items()])
 
 
+def _apply_display_id_prefix_filter(query: Query, display_id: ColumnElement, term: str) -> Query:
+    """Segment-aware prefix match on a computed display-ID expression.
+
+    A digit only ever continues a position number, so when *term* ends in
+    one, the next ID character must not be a digit either — ``"3-2"`` stops
+    before ``"3-20-F"`` while ``"-"`` and suffix letters continue normally.
+    """
+    query = query.filter(display_id.ilike(f"{escape_like(term)}%", escape="\\"))
+    if term[-1].isdigit():
+        next_char = func.substring(display_id, func.length(term) + 1, 1)
+        query = query.filter(or_(next_char == "", next_char.notin_(tuple("0123456789"))))
+    return query
+
+
+def apply_family_display_id_filter(query: Query, term: str) -> Query:
+    """Narrow *query* to rows whose family's display ID starts with *term*,
+    aligned to segment boundaries. An empty *term* matches everything.
+
+    The SQL twin of :func:`compute_display_ids` for families. The caller
+    must query/join ``Family``. Un-enumerated families (pending, rejected,
+    deleted) have no numeric position, so they never match a non-empty
+    term.
+    """
+    if not term:
+        return query
+    query = query.outerjoin(_FAMILY_POSITIONS, _FAMILY_POSITIONS.c.family_id == Family.id)
+    fam_pos = _FAMILY_POSITIONS.c.pos
+    display_id = case(
+        (fam_pos.isnot(None), func.concat(func.coalesce(Family.referrer_id, 0), "-", fam_pos)),
+        else_=None,
+    )
+    return _apply_display_id_prefix_filter(query, display_id, term)
+
+
+def apply_person_display_id_filter(query: Query, term: str) -> Query:
+    """Narrow *query* to people whose display ID starts with *term*, aligned
+    to segment boundaries. An empty *term* matches everything.
+
+    The SQL twin of :func:`compute_display_ids` for people. The caller must
+    join ``Family`` (on ``Person.family_id``). Un-enumerated people — a
+    deleted person, or one in a pending/deleted family — have no numeric
+    position, so they never match a non-empty term.
+    """
+    if not term:
+        return query
+    query = query.outerjoin(_FAMILY_POSITIONS, _FAMILY_POSITIONS.c.family_id == Family.id).outerjoin(
+        _PERSON_POSITIONS, _PERSON_POSITIONS.c.person_id == Person.id
+    )
+    fam_pos = _FAMILY_POSITIONS.c.pos
+    per_pos = _PERSON_POSITIONS.c.pos
+    display_id = case(
+        (
+            and_(Person.deleted_at.is_(None), fam_pos.isnot(None), per_pos.isnot(None)),
+            func.concat(func.coalesce(Family.referrer_id, 0), "-", fam_pos, "-", per_pos),
+        ),
+        else_=None,
+    )
+    return _apply_display_id_prefix_filter(query, display_id, term)
+
+
 def apply_wish_display_id_filter(query: Query, direct_family: AliasedClass, term: str) -> Query:
     """Narrow *query* to the wishes whose display ID starts with *term*,
     aligned to segment boundaries. An empty *term* matches everything.
@@ -107,15 +167,7 @@ def apply_wish_display_id_filter(query: Query, direct_family: AliasedClass, term
     )
     display_id = func.concat(owner, _WISH_TYPE_SUFFIX_CASE)
 
-    query = query.filter(display_id.ilike(f"{escape_like(term)}%", escape="\\"))
-    # Segment-aware anchor: a digit only ever continues a position number, so
-    # when the term ends in one, the next ID character must not be a digit
-    # either — "3-2" stops before "3-20-F" and "1-1" before "1-10A", while "-"
-    # and suffix letters continue normally ("3-2" reaches "3-2-F" and "3-2-1A").
-    if term[-1].isdigit():
-        next_char = func.substring(display_id, func.length(term) + 1, 1)
-        query = query.filter(or_(next_char == "", next_char.notin_(tuple("0123456789"))))
-    return query
+    return _apply_display_id_prefix_filter(query, display_id, term)
 
 
 def compute_position_maps(

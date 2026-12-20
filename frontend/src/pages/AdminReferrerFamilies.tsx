@@ -6,6 +6,7 @@ import { useParams } from "react-router-dom";
 import { AdminEmailComposer, type EmailRecipientOption } from "../components/AdminEmailComposer";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { ColumnHeader } from "../components/ColumnHeader";
 import { DraggableTh } from "../components/DraggableTh";
 import { defaultFamilyForm, defaultReferrerForm } from "../components/defaults";
 import { FamilyForm } from "../components/FamilyForm";
@@ -16,6 +17,7 @@ import {
   HierarchicalManage,
   type HierarchicalManageChildCallbacks,
   type HierarchicalManageParentRenderProps,
+  type HierarchicalManageRenderContext,
 } from "../components/HierarchicalManage";
 import { InfoRow } from "../components/InfoRow";
 import { MutationErrors } from "../components/MutationErrors";
@@ -185,6 +187,7 @@ function ReferrerFamiliesPage({ refIdNum }: { refIdNum: number }) {
                   rows={rows as FamilyDetail[]}
                   callbacks={callbacks}
                   isDeletedView={ctx.isDeletedView}
+                  displayId={ctx.displayId}
                   displayColumns={displayColumns}
                   onReorder={reorder}
                   onMoveBy={moveBy}
@@ -201,6 +204,7 @@ function ReferrerFamiliesPage({ refIdNum }: { refIdNum: number }) {
               title: "Families",
               createButtonLabel: "+ Add family",
               sortToggle: { label: "Newest first", value: "-created_at" },
+              displayIdControl: true,
               invalidationKeys: [
                 familiesKey,
                 deletedFamiliesKey,
@@ -334,7 +338,7 @@ function ReferrerCard(props: HierarchicalManageParentRenderProps<ReferrerDetail>
 /* Children table render                                               */
 /* ------------------------------------------------------------------ */
 
-/** Header cells per column key (same set as the main families page, minus its filter inputs). */
+/** Plain header labels per column key; FamiliesTable swaps display_id for the sortable/filterable header on the active tab. */
 const familyHeaders: Record<string, React.ReactNode> = {
   display_id: "ID",
   family_name: "Family Name",
@@ -359,6 +363,7 @@ function FamiliesTable({
   rows,
   callbacks,
   isDeletedView,
+  displayId,
   displayColumns,
   onReorder,
   onMoveBy,
@@ -371,6 +376,7 @@ function FamiliesTable({
   rows: FamilyDetail[];
   callbacks: HierarchicalManageChildCallbacks;
   isDeletedView: boolean;
+  displayId?: HierarchicalManageRenderContext["displayId"];
   displayColumns: string[];
   onReorder: (dragged: string[], targetKey: string, position: "before" | "after") => void;
   onMoveBy: (unit: string[], delta: -1 | 1) => void;
@@ -384,6 +390,22 @@ function FamiliesTable({
   const { widthFor, resizeProps, defs } = useColumnWidths("adminReferrerFamilies", STATIC_COLUMN_WIDTHS);
   const { fitColumns } = useTableWidth("adminReferrerFamilies");
   const labels = columnLabels(defs);
+  const headers: Record<string, React.ReactNode> = {
+    ...familyHeaders,
+    display_id: displayId ? (
+      <ColumnHeader
+        label="ID"
+        field="display_id"
+        searchKind="text"
+        sortField={displayId.sortField}
+        columnSearch={{ display_id: displayId.filter }}
+        onSort={displayId.onSort}
+        onSearchChange={(_key, value) => displayId.onFilterChange(value)}
+      />
+    ) : (
+      "ID"
+    ),
+  };
   if (rows.length === 0) {
     return (
       <Card>
@@ -400,7 +422,7 @@ function FamiliesTable({
       <TableHead>
         {displayColumns.map((key) => (
           <DraggableTh key={key} unit={[key]} onReorder={onReorder} onMoveBy={onMoveBy} {...resizeProps(key, labels[key])}>
-            {familyHeaders[key]}
+            {headers[key]}
           </DraggableTh>
         ))}
         <ResizeTh onDropToEnd={onDropToEnd} {...resizeProps("actions", "Actions")}>

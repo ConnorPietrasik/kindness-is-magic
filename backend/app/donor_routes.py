@@ -31,11 +31,12 @@ from app.search_sort import (
     build_sort_clause,
     claim_lifecycle_rank,
     escape_like,
+    family_display_order,
     pacific_today,
 )
 from app.database import get_db, is_active_claim_race
 from app.deadlines import CASH_ONLY_GIFT_BLOCKED_DETAIL, GIFT_CLAIM_BLOCKED_DETAIL, is_type_armed
-from app.display_ids import compute_display_ids
+from app.display_ids import apply_family_display_id_filter, compute_display_ids
 from app.mail import large_order_notice_already_sent, send_claim_cancellation_notice, send_large_cash_claim_notice
 from app.models import (
     ClaimPaymentStatus,
@@ -549,6 +550,8 @@ def list_admin_claims(
     columns: str | None = Query(None),
     search: str | None = Query(None),
     sort: str | None = Query(None),
+    # Not a column: the family's display ID, filtered by a segment-aware prefix.
+    display_id: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ) -> dict:
@@ -557,7 +560,10 @@ def list_admin_claims(
     ``status`` narrows to ``active`` / ``fulfilled`` / ``cancelled`` (mutually
     exclusive, following the Status column's precedence — a sponsorship fulfilled
     then cancelled is only a ``cancelled`` row); ``search`` matches donor name or
-    email or family name; ``sort`` orders by any ``CLAIM_SORT_FIELDS`` field.
+    email or family name; ``sort`` orders by any ``CLAIM_SORT_FIELDS`` field
+    (``display_id`` orders by the family's display-ID hierarchy, un-enumerated
+    families last); ``display_id`` filters by a segment-aware prefix on the
+    family's rendered display ID.
 
     Cancelled sponsorships are invisible to every other surface, so this list is
     also the audit view for cancellations after money was taken — and the lookup
@@ -577,10 +583,22 @@ def list_admin_claims(
             )
         )
 
+    if display_id is not None:
+        query = apply_family_display_id_filter(query, display_id)
+
     total = query.count()
     offset = (page - 1) * page_size
-    sort_clause = build_sort_clause(sort, CLAIM_SORT_FIELDS, FamilyClaim.created_at.desc())
-    claims = query.order_by(sort_clause, FamilyClaim.id.desc()).offset(offset).limit(page_size).all()
+    field = sort[1:] if sort and sort.startswith("-") else sort
+    if field == "display_id":
+        claims = (
+            query.order_by(*family_display_order(descending=bool(sort and sort.startswith("-"))), FamilyClaim.id.desc())
+            .offset(offset)
+            .limit(page_size)
+            .all()
+        )
+    else:
+        sort_clause = build_sort_clause(sort, CLAIM_SORT_FIELDS, FamilyClaim.created_at.desc())
+        claims = query.order_by(sort_clause, FamilyClaim.id.desc()).offset(offset).limit(page_size).all()
 
     donor_ids = {c.donor_user_id for c in claims}
     donors = {u.id: u for u in db.query(User).filter(User.id.in_(donor_ids)).all()} if donor_ids else {}

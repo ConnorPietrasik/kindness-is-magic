@@ -7,12 +7,14 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ComponentType, ReactNode } from "react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { useCrudManager } from "../hooks/useCrudManager";
 import { useCrudTabs } from "../hooks/useCrudTabs";
+import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
-import { formatApiError } from "../lib/utils";
+import { listViewKey } from "../hooks/usePersistentState";
+import { formatApiError, safeGetItem, safeSetItem } from "../lib/utils";
 import type { AdminListParams } from "../types";
 import type { ButtonVariant } from "./Button";
 import { Button } from "./Button";
@@ -52,6 +54,14 @@ export interface HierarchicalManageChildCallbacks {
 export interface HierarchicalManageRenderContext {
   isDeletedView: boolean;
   parentData?: unknown;
+  /** Display-ID sort/filter for the child table's ID header; present only when
+   *  `displayIdControl` is set and this is not the deleted tab. */
+  displayId?: {
+    sortField: string;
+    filter: string;
+    onSort: (field: string) => void;
+    onFilterChange: (value: string) => void;
+  };
 }
 
 export interface HierarchicalManageParentRenderProps<ParentDetail> {
@@ -124,6 +134,11 @@ export interface HierarchicalManageChildConfig<
   isReadonly?: boolean | ((parentData: unknown) => boolean);
   /** Merged into the children list params (and thus the query key); hidden on the deleted tab. */
   sortToggle?: { label: string; value: string };
+  /** Display-ID sort (asc → desc → clear) + segment-aware prefix filter on the
+   *  child table's ID header; active tab only. The sort itself is mutually
+   *  exclusive with sortToggle's (turning one on clears the other); the filter
+   *  is independent. */
+  displayIdControl?: boolean;
 }
 
 /** Optional deleted tab configuration. */
@@ -216,18 +231,45 @@ export function HierarchicalManage<
 
   const handleSortToggle = useCallback(() => {
     setSortOn((v) => !v);
+    setDisplayIdSort("");
     if (usePaginationControls) paginationCtrl.goToPage(1);
   }, [usePaginationControls, paginationCtrl.goToPage]);
+
+  /* ── Display-ID sort/filter (optional, children ID header) ── */
+  // Persisted with the children view when storageKey is set (same
+  // `kim:listView:<storageKey>:filters` slot the flat pages use); in-memory otherwise.
+  const displayIdKey = childConfig.displayIdControl && storageKey != null ? listViewKey(storageKey, "filters") : null;
+  const [displayIdSort, setDisplayIdSort] = useState(() => readStoredDisplayIdView(displayIdKey).sort);
+  const [displayIdFilter, setDisplayIdFilter] = useState(() => readStoredDisplayIdView(displayIdKey).filter);
+  useEffect(() => {
+    if (displayIdKey != null) safeSetItem(displayIdKey, JSON.stringify({ displayIdSort, displayIdFilter }));
+  }, [displayIdKey, displayIdSort, displayIdFilter]);
+  const debouncedDisplayIdFilter = useDebouncedState(displayIdFilter, 1000, () => {
+    if (usePaginationControls) paginationCtrl.goToPage(1);
+  });
+  const handleDisplayIdSort = useCallback(
+    (field: string) => {
+      setDisplayIdSort((prev) => (prev === field ? `-${field}` : prev === `-${field}` ? "" : field));
+      setSortOn(false);
+      if (usePaginationControls) paginationCtrl.goToPage(1);
+    },
+    [usePaginationControls, paginationCtrl.goToPage]
+  );
 
   /* ── Children view persistence (opt-in via storageKey) ──── */
   // The page size is a display preference, so it never counts as a non-default view.
   const childViewNonDefault =
     storageKey != null &&
-    ((hasDeletedTab && isDeletedView) || (usePaginationControls && paginationCtrl.page !== paginationCtrl.defaultPage));
+    ((hasDeletedTab && isDeletedView) ||
+      (usePaginationControls && paginationCtrl.page !== paginationCtrl.defaultPage) ||
+      (Boolean(childConfig.displayIdControl) && (displayIdSort !== "" || displayIdFilter !== "")));
 
   function handleClearChildView() {
     if (hasDeletedTab) handleTabChange("active");
     if (usePaginationControls) paginationCtrl.resetPage();
+    setSortOn(false);
+    setDisplayIdSort("");
+    setDisplayIdFilter("");
   }
 
   /* ── Derived CRUD config based on active tab ───────────── */
@@ -268,12 +310,17 @@ export function HierarchicalManage<
   const [showEditParent, setShowEditParent] = useState(false);
 
   /* ── Children CRUD ─────────────────────────────────────── */
+  const displayIdParams =
+    childConfig.displayIdControl && !isDeletedView
+      ? {
+          ...(displayIdSort ? { sort: displayIdSort } : {}),
+          ...(debouncedDisplayIdFilter ? { display_id: debouncedDisplayIdFilter } : {}),
+        }
+      : {};
   const childListParams = usePaginationControls
-    ? sortValue
-      ? { ...paginationCtrl.params, sort: sortValue }
-      : paginationCtrl.params
-    : sortValue
-      ? { sort: sortValue }
+    ? { ...paginationCtrl.params, ...(sortValue ? { sort: sortValue } : {}), ...displayIdParams }
+    : Object.keys(displayIdParams).length > 0 || sortValue
+      ? { ...(sortValue ? { sort: sortValue } : {}), ...displayIdParams }
       : undefined;
 
   const crud = useCrudManager({
@@ -363,6 +410,16 @@ export function HierarchicalManage<
   const renderContext: HierarchicalManageRenderContext = {
     isDeletedView,
     parentData: parentData,
+    ...(childConfig.displayIdControl && !isDeletedView
+      ? {
+          displayId: {
+            sortField: displayIdSort,
+            filter: displayIdFilter,
+            onSort: handleDisplayIdSort,
+            onFilterChange: setDisplayIdFilter,
+          },
+        }
+      : {}),
   };
 
   /* ── Parent render props ───────────────────────────────── */
@@ -486,6 +543,24 @@ export function HierarchicalManage<
 }
 
 // Helpers
+
+/** Sanitized display-ID view state from storage (defaults when absent or malformed). */
+function readStoredDisplayIdView(key: string | null): { sort: string; filter: string } {
+  if (key == null) return { sort: "", filter: "" };
+  const raw = safeGetItem(key);
+  if (!raw) return { sort: "", filter: "" };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { sort: "", filter: "" };
+    const record = parsed as Record<string, unknown>;
+    return {
+      sort: record.displayIdSort === "display_id" || record.displayIdSort === "-display_id" ? record.displayIdSort : "",
+      filter: typeof record.displayIdFilter === "string" ? record.displayIdFilter : "",
+    };
+  } catch {
+    return { sort: "", filter: "" };
+  }
+}
 
 function defaultNormalise<T, O = unknown>(data: T, _original?: O): T {
   return data;

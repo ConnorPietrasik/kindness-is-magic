@@ -88,6 +88,7 @@ interface AdminPeopleView {
   searchRole: string;
   searchNote: string;
   searchWish: string;
+  searchDisplayId: string;
   minAge: string;
   maxAge: string;
   familyId: number | null;
@@ -101,6 +102,7 @@ const DEFAULT_VIEW: AdminPeopleView = {
   searchRole: "",
   searchNote: "",
   searchWish: "",
+  searchDisplayId: "",
   minAge: "",
   maxAge: "",
   familyId: null,
@@ -108,7 +110,7 @@ const DEFAULT_VIEW: AdminPeopleView = {
   newestFirst: false,
 };
 
-const SORT_FIELDS = ["age", "-age"] as const;
+const SORT_FIELDS = ["age", "-age", "display_id", "-display_id"] as const;
 
 function sanitizeView(raw: unknown): Partial<AdminPeopleView> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -119,6 +121,7 @@ function sanitizeView(raw: unknown): Partial<AdminPeopleView> {
     searchRole: str(r.searchRole),
     searchNote: str(r.searchNote),
     searchWish: str(r.searchWish),
+    searchDisplayId: str(r.searchDisplayId),
     minAge: sanitizeNonNegativeInt(r.minAge),
     maxAge: sanitizeNonNegativeInt(r.maxAge),
     familyId: typeof r.familyId === "number" && Number.isInteger(r.familyId) && r.familyId >= 1 ? r.familyId : null,
@@ -149,14 +152,15 @@ export default function AdminPeople() {
   const debouncedSearchRole = useDebouncedState(view.searchRole, 1000, () => pagination.goToPage(1));
   const debouncedSearchNote = useDebouncedState(view.searchNote, 1000, () => pagination.goToPage(1));
   const debouncedSearchWish = useDebouncedState(view.searchWish, 1000, () => pagination.goToPage(1));
+  const debouncedSearchDisplayId = useDebouncedState(view.searchDisplayId, 1000, () => pagination.goToPage(1));
   const debouncedMinAge = useDebouncedState(view.minAge, 1000, () => pagination.goToPage(1));
   const debouncedMaxAge = useDebouncedState(view.maxAge, 1000, () => pagination.goToPage(1));
 
-  function handleSortToggle() {
+  function handleSortClick(field: string) {
     setView((prev) => {
-      if (prev.sortField === null) return { ...prev, newestFirst: false, sortField: "age" };
-      if (prev.sortField === "age") return { ...prev, newestFirst: false, sortField: "-age" };
-      return { ...prev, newestFirst: false, sortField: null };
+      if (prev.sortField === field) return { ...prev, newestFirst: false, sortField: `-${field}` };
+      if (prev.sortField === `-${field}`) return { ...prev, newestFirst: false, sortField: null };
+      return { ...prev, newestFirst: false, sortField: field };
     });
     pagination.goToPage(1);
   }
@@ -178,6 +182,7 @@ export default function AdminPeople() {
     view.searchRole !== "" ||
     view.searchNote !== "" ||
     view.searchWish !== "" ||
+    view.searchDisplayId !== "" ||
     view.minAge !== "" ||
     view.maxAge !== "" ||
     view.familyId !== null ||
@@ -198,7 +203,12 @@ export default function AdminPeople() {
       search_wish: debouncedSearchWish || undefined,
       min_age: parseNonNegativeInt(debouncedMinAge),
       max_age: parseNonNegativeInt(debouncedMaxAge),
-      sort: view.newestFirst ? "-created_at" : view.sortField || undefined,
+      sort: view.newestFirst
+        ? "-created_at"
+        : isDeletedView && (view.sortField === "display_id" || view.sortField === "-display_id")
+          ? undefined
+          : view.sortField || undefined,
+      display_id: !isDeletedView && debouncedSearchDisplayId ? debouncedSearchDisplayId : undefined,
     }),
     [
       pagination.params,
@@ -213,6 +223,8 @@ export default function AdminPeople() {
       debouncedMaxAge,
       view.sortField,
       view.newestFirst,
+      isDeletedView,
+      debouncedSearchDisplayId,
     ]
   );
 
@@ -339,15 +351,34 @@ export default function AdminPeople() {
 
   const people = listData?.people ?? [];
 
-  const columnSearch = { given_name: view.searchName, wishes: view.searchWish, role: view.searchRole, note: view.searchNote };
+  const columnSearch = {
+    display_id: view.searchDisplayId,
+    given_name: view.searchName,
+    wishes: view.searchWish,
+    role: view.searchRole,
+    note: view.searchNote,
+  };
   const setColumnSearch = (key: string, value: string) => {
-    if (key === "given_name") setView((v) => ({ ...v, searchName: value }));
+    if (key === "display_id") setView((v) => ({ ...v, searchDisplayId: value }));
+    else if (key === "given_name") setView((v) => ({ ...v, searchName: value }));
     else if (key === "wishes") setView((v) => ({ ...v, searchWish: value }));
     else if (key === "role") setView((v) => ({ ...v, searchRole: value }));
     else if (key === "note") setView((v) => ({ ...v, searchNote: value }));
   };
   const peopleHeaders: Record<string, React.ReactNode> = {
-    display_id: "ID",
+    display_id: isDeletedView ? (
+      "ID"
+    ) : (
+      <ColumnHeader
+        label="ID"
+        field="display_id"
+        searchKind="text"
+        sortField={view.sortField ?? ""}
+        columnSearch={columnSearch}
+        onSort={handleSortClick}
+        onSearchChange={setColumnSearch}
+      />
+    ),
     given_name: (
       <ColumnHeader
         label="Name"
@@ -364,7 +395,7 @@ export default function AdminPeople() {
         field="age"
         sortField={view.sortField ?? ""}
         columnSearch={{}}
-        onSort={handleSortToggle}
+        onSort={handleSortClick}
         onSearchChange={() => {}}
       />
     ),

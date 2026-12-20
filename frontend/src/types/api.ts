@@ -44,6 +44,8 @@ export interface AdminReferrersListParams extends AdminListParams {
 
 /** Query params for the admin families list endpoint. */
 export interface AdminFamiliesListParams extends AdminListParams {
+  /** Display-ID prefix filter, matched on segment boundaries. */
+  display_id?: string;
   search?: string;
   search_name?: string;
   search_contact?: string;
@@ -58,6 +60,8 @@ export interface AdminFamiliesListParams extends AdminListParams {
 
 /** Query params for the admin people list endpoint. */
 export interface AdminPeopleListParams extends AdminListParams {
+  /** Display-ID prefix filter, matched on segment boundaries. */
+  display_id?: string;
   family_id?: number;
   search?: string;
   search_name?: string;

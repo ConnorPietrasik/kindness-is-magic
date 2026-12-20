@@ -24,7 +24,7 @@ const STORAGE_ADMIN = "storage/admin.json";
  */
 const FAMILY_HEADERS = [
   "",
-  "ID",
+  "ID⇅",
   "Family Name",
   "Family Wish",
   "Contact",
@@ -36,7 +36,7 @@ const FAMILY_HEADERS = [
 /** Main families page with "Referrer" dragged before "Family Wish". */
 const FAMILY_HEADERS_REORDERED = [
   "",
-  "ID",
+  "ID⇅",
   "Family Name",
   "Referrer",
   "Family Wish",
@@ -51,7 +51,7 @@ const SCOPED_FAMILY_HEADERS_REORDERED = FAMILY_HEADERS_REORDERED.slice(1);
 /** "Referrer" dropped on the fixed Actions column, i.e. moved to the end. */
 const FAMILY_HEADERS_WITH_TRAILER_LAST = [
   "",
-  "ID",
+  "ID⇅",
   "Family Name",
   "Family Wish",
   "Contact",
@@ -339,8 +339,8 @@ test.describe("Admin family people — column order (per-page, independent of th
   // toHaveText matches text content — no space before the glyph. The th's
   // accessible name is composed from the inner sort button's aria-label
   // ("Sort by Age"), so locate the Age header by text, not accessible name.
-  const DEFAULT_PEOPLE_HEADERS = ["ID", "Name", "Age⇅", "Wishes (Practical + Fun)", "Family", "Actions"];
-  const DEFAULT_FAMILY_PEOPLE_HEADERS = ["ID", "Name", "Age", "Practical Wish", "Fun Wish", "Actions"];
+  const DEFAULT_PEOPLE_HEADERS = ["ID⇅", "Name", "Age⇅", "Wishes (Practical + Fun)", "Family", "Actions"];
+  const DEFAULT_FAMILY_PEOPLE_HEADERS = ["ID⇅", "Name", "Age", "Practical Wish", "Fun Wish", "Actions"];
 
   test("keeps its own order independent of the main people page; wish pair moves as a unit, reset restores default", async ({
     browser,
@@ -365,7 +365,7 @@ test.describe("Admin family people — column order (per-page, independent of th
     const age = peopleHeaders.filter({ hasText: /^Age/ });
     const name = page.getByRole("columnheader", { name: "Name", exact: true });
     await age.dragTo(name, { targetPosition: { x: 4, y: 8 } });
-    await expect(peopleHeaders).toHaveText(["ID", "Age⇅", "Name", "Wishes (Practical + Fun)", "Family", "Actions"]);
+    await expect(peopleHeaders).toHaveText(["ID⇅", "Age⇅", "Name", "Wishes (Practical + Fun)", "Family", "Actions"]);
 
     // The family-scoped people table keeps its own (default) order — per-page
     // view (the Family column is omitted there; the wish pair renders as two
@@ -380,7 +380,7 @@ test.describe("Admin family people — column order (per-page, independent of th
     const funWish = page.getByRole("columnheader", { name: "Fun Wish" });
     await funWish.dragTo(name, { targetPosition: { x: 4, y: 8 } });
     await expect(familyPeopleHeaders).toHaveText([
-      "ID",
+      "ID⇅",
       "Practical Wish",
       "Fun Wish",
       "Name",
@@ -391,7 +391,7 @@ test.describe("Admin family people — column order (per-page, independent of th
     // The per-page order persists across reload.
     await page.reload({ waitUntil: "networkidle" });
     await expect(familyPeopleHeaders).toHaveText([
-      "ID",
+      "ID⇅",
       "Practical Wish",
       "Fun Wish",
       "Name",
@@ -406,7 +406,7 @@ test.describe("Admin family people — column order (per-page, independent of th
     // The main people page's custom order is untouched by all of that.
     await page.goto("/admin/people");
     await page.waitForLoadState("networkidle");
-    await expect(peopleHeaders).toHaveText(["ID", "Age⇅", "Name", "Wishes (Practical + Fun)", "Family", "Actions"]);
+    await expect(peopleHeaders).toHaveText(["ID⇅", "Age⇅", "Name", "Wishes (Practical + Fun)", "Family", "Actions"]);
 
     await context.close();
   });

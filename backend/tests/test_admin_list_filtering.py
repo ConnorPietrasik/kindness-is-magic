@@ -685,12 +685,10 @@ class TestPeopleSearch:
         assert resp.json()["total"] == 1
 
     def test_wish_search_with_non_id_sort(self, test_client: TestClient, admin_user, family_record, db: Session):
-        # Regression: dedup via DISTINCT ON (person.id) made any sort whose
-        # leading ORDER BY isn't person.id fail with 500 ("SELECT DISTINCT ON
-        # expressions must match initial ORDER BY expressions").
+        # Two matching wishes still yield one person row, under any sort.
         from app.models import Person, PersonRole, Wish, WishType
 
-        # Alice has two matching wishes so the join really does duplicate rows.
+        # Alice has two matching wishes; the EXISTS match counts her once.
         p1 = Person(family_id=family_record.id, given_name="Alice", age=10, role=PersonRole.son)
         db.add(p1)
         db.flush()
@@ -710,7 +708,7 @@ class TestPeopleSearch:
         assert body["total"] == 1
         assert body["people"][0]["given_name"] == "Alice"
 
-        # The broad `search` param goes through the same join/dedup path.
+        # The broad `search` param goes through the same wish match.
         resp = test_client.get("/api/admin/people", params={"search": "Lego", "sort": "-age"})
         assert resp.status_code == 200, resp.text
         assert resp.json()["total"] == 1
@@ -1397,10 +1395,11 @@ class TestDeletedPeopleFiltering:
         assert body["total"] == 3
 
     def test_wish_search_with_non_id_sort(self, test_client: TestClient, admin_user, family_record, db: Session):
-        """The deleted view uses the same wish join/dedup path as the live list.
+        """The deleted view shares the live list's wish match.
 
         Alice's two matching wishes are cascade soft-deleted with her, so the
-        join must match soft-deleted wish rows for the dedup to matter.
+        EXISTS match must not filter Wish.deleted_at — and she still counts
+        once.
         """
         from app.models import Person, PersonRole, Wish, WishType
 
@@ -1570,3 +1569,255 @@ class TestCombinedFilters:
         body = resp.json()
         assert body["total"] == 1
         assert body["families"][0]["family_name"] == "Smith B"
+
+
+# =========================================================================
+# display_id sort / filter (families and people)
+# =========================================================================
+
+
+def _display_id_tree(db: Session):
+    """A ref2 family created first, two ref1 families, an orphan, and a pending ref1 family."""
+    from app.models import FamilyVerificationStatus
+
+    refs = _make_referrers(db, ["Ref One", "Ref Two"])
+    ref1, ref2 = refs
+
+    def fam(name, referrer_id, status=FamilyVerificationStatus.verified):
+        f = make_family(
+            db,
+            family_wish="A wish",
+            family_name=name,
+            contact_name=f"{name} Contact",
+            phone_number="555-222-0000",
+            referrer_id=referrer_id,
+            verification_status=status,
+        )
+        db.add(f)
+        return f
+
+    f_ref2 = fam("Ref2 First", ref2.id)
+    f_ref1_a = fam("Ref1 A", ref1.id)
+    f_ref1_b = fam("Ref1 B", ref1.id)
+    f_orphan = fam("Orphan", None)
+    f_pending = fam("Pending", ref1.id, FamilyVerificationStatus.pending)
+    db.commit()
+    for f in (f_ref2, f_ref1_a, f_ref1_b, f_orphan, f_pending):
+        db.refresh(f)
+    return {
+        "ref1": ref1,
+        "ref2": ref2,
+        "ref2_first": f_ref2,
+        "ref1_a": f_ref1_a,
+        "ref1_b": f_ref1_b,
+        "orphan": f_orphan,
+        "pending": f_pending,
+    }
+
+
+class TestFamiliesDisplayIdSort:
+    def test_display_id_asc_orders_by_referrer_then_position(self, test_client: TestClient, admin_user, db: Session):
+        tree = _display_id_tree(db)
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"sort": "display_id"})
+        assert resp.status_code == 200
+        got = [(f["display_id"], f["family_name"]) for f in resp.json()["families"]]
+        assert got == [
+            ("0-1", "Orphan"),
+            (f"{tree['ref1'].id}-1", "Ref1 A"),
+            (f"{tree['ref1'].id}-2", "Ref1 B"),
+            (f"{tree['ref2'].id}-1", "Ref2 First"),
+            ("PENDING", "Pending"),
+        ]
+
+    def test_display_id_desc_reverses_enumerated_unenumerated_last(self, test_client: TestClient, admin_user, db: Session):
+        tree = _display_id_tree(db)
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"sort": "-display_id"})
+        assert resp.status_code == 200
+        got = [(f["display_id"], f["family_name"]) for f in resp.json()["families"]]
+        assert got == [
+            (f"{tree['ref2'].id}-1", "Ref2 First"),
+            (f"{tree['ref1'].id}-2", "Ref1 B"),
+            (f"{tree['ref1'].id}-1", "Ref1 A"),
+            ("0-1", "Orphan"),
+            ("PENDING", "Pending"),
+        ]
+
+    def test_display_id_sort_keeps_global_positions_under_referrer_filter(self, test_client: TestClient, admin_user, db: Session):
+        tree = _display_id_tree(db)
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"sort": "display_id", "referrer_id": tree["ref1"].id})
+        assert resp.status_code == 200
+        got = [f["display_id"] for f in resp.json()["families"]]
+        assert got == [f"{tree['ref1'].id}-1", f"{tree['ref1'].id}-2", "PENDING"]
+
+
+class TestFamiliesDisplayIdFilter:
+    def test_prefix_matches_one_family(self, test_client: TestClient, admin_user, db: Session):
+        tree = _display_id_tree(db)
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"display_id": f"{tree['ref1'].id}-2"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Ref1 B"
+
+    def test_referrer_prefix_matches_its_verified_families_only(self, test_client: TestClient, admin_user, db: Session):
+        tree = _display_id_tree(db)
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"display_id": str(tree["ref1"].id)})
+        assert resp.status_code == 200
+        names = sorted(f["family_name"] for f in resp.json()["families"])
+        assert names == ["Ref1 A", "Ref1 B"]  # pending family never matches
+
+    def test_segment_boundary(self, test_client: TestClient, admin_user, db: Session):
+        from app.models import FamilyVerificationStatus
+
+        refs = _make_referrers(db, ["Boundary Ref"])
+        for i in range(10):
+            db.add(
+                make_family(
+                    db,
+                    family_wish="A wish",
+                    family_name=f"Fam {i + 1}",
+                    contact_name="Contact",
+                    phone_number="555-333-0000",
+                    referrer_id=refs[0].id,
+                    verification_status=FamilyVerificationStatus.verified,
+                )
+            )
+        db.commit()
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"display_id": f"{refs[0].id}-1"})
+        assert resp.json()["total"] == 1
+        assert resp.json()["families"][0]["family_name"] == "Fam 1"
+
+    def test_filter_works_without_display_id_column(self, test_client: TestClient, admin_user, db: Session):
+        _display_id_tree(db)
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"display_id": "0-1", "columns": "id,family_name"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 1
+        assert resp.json()["families"][0]["family_name"] == "Orphan"
+
+
+class TestPeopleDisplayIdSort:
+    def _people_tree(self, db: Session):
+        from app.models import FamilyVerificationStatus, Person, PersonRole
+
+        refs = _make_referrers(db, ["P Ref One", "P Ref Two"])
+        ref1, ref2 = refs
+        fam_b = make_family(
+            db,
+            family_wish="B wish",
+            family_name="B Fam",
+            contact_name="B",
+            phone_number="555-444-0001",
+            referrer_id=ref2.id,
+            verification_status=FamilyVerificationStatus.verified,
+        )
+        fam_a = make_family(
+            db,
+            family_wish="A wish",
+            family_name="A Fam",
+            contact_name="A",
+            phone_number="555-444-0002",
+            referrer_id=ref1.id,
+            verification_status=FamilyVerificationStatus.verified,
+        )
+        db.add_all([fam_b, fam_a])
+        db.flush()
+        people = {}
+        for key, fam, name in [
+            ("b1", fam_b, "B One"),
+            ("a1", fam_a, "A One"),
+            ("a2", fam_a, "A Two"),
+            ("b2", fam_b, "B Two"),
+        ]:
+            p = Person(family_id=fam.id, given_name=name, age=9, role=PersonRole.son)
+            db.add(p)
+            people[key] = p
+        db.commit()
+        for p in people.values():
+            db.refresh(p)
+        return {"ref1": ref1, "ref2": ref2, **people}
+
+    def test_display_id_asc_and_desc(self, test_client: TestClient, admin_user, db: Session):
+        tree = self._people_tree(db)
+        _admin_login(test_client)
+
+        asc = test_client.get("/api/admin/people", params={"sort": "display_id"}).json()
+        assert [(p["display_id"], p["given_name"]) for p in asc["people"]] == [
+            (f"{tree['ref1'].id}-1-1", "A One"),
+            (f"{tree['ref1'].id}-1-2", "A Two"),
+            (f"{tree['ref2'].id}-1-1", "B One"),
+            (f"{tree['ref2'].id}-1-2", "B Two"),
+        ]
+        desc = test_client.get("/api/admin/people", params={"sort": "-display_id"}).json()
+        assert [p["given_name"] for p in desc["people"]] == ["B Two", "B One", "A Two", "A One"]
+
+    def test_display_id_filter_prefix_and_segment(self, test_client: TestClient, admin_user, family_record, db: Session):
+        from app.models import Person, PersonRole
+
+        for i in range(10):
+            db.add(Person(family_id=family_record.id, given_name=f"Kid {i + 1}", age=9, role=PersonRole.son))
+        db.commit()
+        _admin_login(test_client)
+
+        one = test_client.get("/api/admin/people", params={"display_id": "0-1-1"}).json()
+        assert one["total"] == 1 and one["people"][0]["given_name"] == "Kid 1"
+        fam = test_client.get("/api/admin/people", params={"display_id": "0-1"}).json()
+        assert fam["total"] == 10
+        scoped = test_client.get("/api/admin/people", params={"display_id": "0-1-2", "family_id": family_record.id}).json()
+        assert scoped["total"] == 1 and scoped["people"][0]["given_name"] == "Kid 2"
+
+    def test_display_id_sort_with_wish_search(self, test_client: TestClient, admin_user, family_record, db: Session):
+        # Regression: the wish-search path used to LEFT JOIN Wish and dedupe with
+        # DISTINCT over person.*, which 500s on any family-column ORDER BY
+        # (sort=display_id). Wish conditions are EXISTS subqueries now.
+        from app.models import Person, PersonRole, Wish, WishType
+
+        p1 = Person(family_id=family_record.id, given_name="Alice", age=10, role=PersonRole.son)
+        db.add(p1)
+        db.flush()
+        # Two matching wishes so a join would really duplicate the row.
+        db.add(Wish(person_id=p1.id, type=WishType.fun, description="Lego set"))
+        db.add(Wish(person_id=p1.id, type=WishType.practical, description="Lego truck"))
+        db.add(Person(family_id=family_record.id, given_name="Bob", age=10, role=PersonRole.son))
+        db.commit()
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/people", params={"search_wish": "Lego", "sort": "display_id"})
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["people"][0]["given_name"] == "Alice"
+
+        # The broad `search` param goes through the same path.
+        resp = test_client.get("/api/admin/people", params={"search": "Lego", "sort": "-display_id"})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["total"] == 1
+
+    def test_wish_search_matches_soft_deleted_wishes(self, test_client: TestClient, admin_user, family_record, db: Session):
+        # The /deleted people list relies on cascade-soft-deleted wish text
+        # matching search_wish, so the wish condition must not filter deleted_at.
+        from app.models import Person, PersonRole, Wish, WishType
+
+        p = Person(family_id=family_record.id, given_name="Alice", age=10, role=PersonRole.son)
+        db.add(p)
+        db.flush()
+        db.add(Wish(person_id=p.id, type=WishType.fun, description="Lego set", deleted_at=datetime.now(timezone.utc)))
+        db.commit()
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/people", params={"search_wish": "Lego"})
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 1

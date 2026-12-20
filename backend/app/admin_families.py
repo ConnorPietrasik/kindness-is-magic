@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.config import MAX_PAGE_SIZE
 from app.database import get_db
-from app.display_ids import compute_display_ids
+from app.display_ids import apply_family_display_id_filter, compute_display_ids
 from app.models import (
     Family,
     FamilyVerificationStatus,
@@ -59,6 +59,7 @@ from app.search_sort import (
     FAMILY_WISH_INCL_DELETED,
     apply_family_list_filters,
     build_sort_clause,
+    family_display_order,
 )
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,8 @@ def list_families(
     max_person_count: int | None = Query(None, ge=0),
     cash_only: bool | None = Query(None),
     sort: str | None = Query(None),
+    # Not a column: the family's display ID, filtered by a segment-aware prefix.
+    display_id: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ) -> FamilyListResponse:
@@ -111,6 +114,9 @@ def list_families(
 
     Pending/rejected families get display_id "PENDING"/"REJECTED" so they
     don't disrupt the verified numbering.
+
+    ``display_id`` filters by a segment-aware prefix on the rendered ID
+    (``sort=display_id`` orders by the hierarchy, un-enumerated last).
     """
     # Build the base query for active families
     query = db.query(Family).filter(Family.deleted_at.is_(None))
@@ -133,11 +139,20 @@ def list_families(
         cash_only=cash_only,
     )
 
+    if display_id is not None:
+        query = apply_family_display_id_filter(query, display_id)
+
     total = query.count()
     offset = (page - 1) * page_size
 
-    sort_clause = build_sort_clause(sort, FAMILY_SORT_FIELDS, func.coalesce(Family.referrer_id, 0).asc())
-    families = query.order_by(sort_clause, Family.id).offset(offset).limit(page_size).all()
+    field = sort[1:] if sort and sort.startswith("-") else sort
+    if field == "display_id":
+        families = (
+            query.order_by(*family_display_order(descending=bool(sort and sort.startswith("-")))).offset(offset).limit(page_size).all()
+        )
+    else:
+        sort_clause = build_sort_clause(sort, FAMILY_SORT_FIELDS, func.coalesce(Family.referrer_id, 0).asc())
+        families = query.order_by(sort_clause, Family.id).offset(offset).limit(page_size).all()
 
     # Conditional lookups — skip queries for columns the client doesn't need
     cols = ColumnRequest.parse(columns)

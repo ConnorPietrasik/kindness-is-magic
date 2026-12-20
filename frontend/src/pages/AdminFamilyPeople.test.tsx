@@ -376,20 +376,20 @@ describe("AdminFamilyPeople", () => {
       renderPage();
       await screen.findByText("Sam");
 
-      expect(headerOrder()).toEqual(["Age", "Name", "Practical Wish", "Fun Wish", "ID", "Actions"]);
+      expect(headerOrder()).toEqual(["Age", "Name", "Practical Wish", "Fun Wish", "ID⇅", "Actions"]);
     });
 
     it("drag reorders the paired wish headers as one unit and persists", async () => {
       renderPage();
       await screen.findByText("Sam");
-      expect(headerOrder()).toEqual(["ID", "Name", "Age", "Practical Wish", "Fun Wish", "Actions"]);
+      expect(headerOrder()).toEqual(["ID⇅", "Name", "Age", "Practical Wish", "Fun Wish", "Actions"]);
 
       // Drag the second wish header — the whole pair lands before Name.
       const funWish = screen.getByRole("columnheader", { name: "Fun Wish" });
       const name = screen.getByRole("columnheader", { name: "Name" });
       dragBefore(funWish, name);
 
-      expect(headerOrder()).toEqual(["ID", "Practical Wish", "Fun Wish", "Name", "Age", "Actions"]);
+      expect(headerOrder()).toEqual(["ID⇅", "Practical Wish", "Fun Wish", "Name", "Age", "Actions"]);
       // Persisted under this page's own key (no family_id in the registry)
       expect(JSON.parse(localStorage.getItem("kim:columnOrder:adminFamilyPeople")!)).toEqual([
         "display_id",
@@ -411,7 +411,7 @@ describe("AdminFamilyPeople", () => {
       const resetBtn = screen.getByRole("button", { name: "Reset order" });
       await user.click(resetBtn);
 
-      expect(headerOrder()).toEqual(["ID", "Name", "Age", "Practical Wish", "Fun Wish", "Actions"]);
+      expect(headerOrder()).toEqual(["ID⇅", "Name", "Age", "Practical Wish", "Fun Wish", "Actions"]);
       expect(screen.queryByRole("button", { name: "Reset order" })).not.toBeInTheDocument();
     });
   });
@@ -511,5 +511,69 @@ describe("AdminFamilyPeople", () => {
       // …and the navigation did not clobber the saved tab with family 5's
       expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilyPeople:7:tab")!)).toBe("deleted");
     });
+  });
+
+  it("sorts and filters the people table by display_id", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 });
+    try {
+      renderPage();
+      expect(await screen.findByText("Sam")).toBeInTheDocument();
+      const lastParams = () => (api.adminListFamilyPeople as ReturnType<typeof vi.spyOn>).mock.calls.at(-1)?.[1];
+      const idButton = () => screen.getByRole("button", { name: /Sort by ID/ });
+      await user.click(idButton());
+      await waitFor(() => expect(lastParams()).toEqual(expect.objectContaining({ sort: "display_id" })));
+      await user.type(screen.getByLabelText("Filter by ID"), "2-1-1");
+      await waitFor(() => expect(lastParams()).toEqual(expect.objectContaining({ display_id: "2-1-1" })));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("hydrates the display-ID sort/filter from storage; Clear filters resets them", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "kim:listView:adminFamilyPeople:5:filters",
+      JSON.stringify({ displayIdSort: "display_id", displayIdFilter: "2-1-1" })
+    );
+
+    renderPage();
+    await screen.findByText("Sam");
+
+    expect(api.adminListFamilyPeople).toHaveBeenCalledWith(5, expect.objectContaining({ sort: "display_id", display_id: "2-1-1" }));
+    expect(screen.getByLabelText("Filter by ID")).toHaveValue("2-1-1");
+    // Non-default view → the clear affordance is visible
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilyPeople:5:filters")!)).toEqual({
+      displayIdSort: "",
+      displayIdFilter: "",
+    });
+    expect(screen.getByLabelText("Filter by ID")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+  });
+
+  it("persists display-ID sort/filter changes", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Sam");
+
+    await user.click(screen.getByRole("button", { name: "Sort by ID" }));
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilyPeople:5:filters")!)).toEqual({
+        displayIdSort: "display_id",
+        displayIdFilter: "",
+      });
+    });
+
+    await user.type(screen.getByLabelText("Filter by ID"), "2-1-1");
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilyPeople:5:filters")!)).toEqual({
+        displayIdSort: "display_id",
+        displayIdFilter: "2-1-1",
+      });
+    });
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
   });
 });

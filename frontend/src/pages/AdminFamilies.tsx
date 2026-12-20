@@ -84,6 +84,7 @@ interface AdminFamiliesView {
   searchContact: string;
   searchPhone: string;
   searchWish: string;
+  searchDisplayId: string;
   minPersonCount: string;
   maxPersonCount: string;
   verificationStatus: string;
@@ -99,6 +100,7 @@ const DEFAULT_VIEW: AdminFamiliesView = {
   searchContact: "",
   searchPhone: "",
   searchWish: "",
+  searchDisplayId: "",
   minPersonCount: "",
   maxPersonCount: "",
   verificationStatus: "",
@@ -131,7 +133,7 @@ const CASH_ONLY_FILTERS: FilterSelectOption[] = [
   { value: "true", label: "Cash only" },
   { value: "false", label: "Not cash only" },
 ];
-const SORT_FIELDS = ["person_count", "-person_count"] as const;
+const SORT_FIELDS = ["person_count", "-person_count", "display_id", "-display_id"] as const;
 
 function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -142,6 +144,7 @@ function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
     searchContact: str(r.searchContact),
     searchPhone: str(r.searchPhone),
     searchWish: str(r.searchWish),
+    searchDisplayId: str(r.searchDisplayId),
     minPersonCount: sanitizeNonNegativeInt(r.minPersonCount),
     maxPersonCount: sanitizeNonNegativeInt(r.maxPersonCount),
     verificationStatus: (VERIFICATION_STATUSES as readonly string[]).includes(r.verificationStatus as string)
@@ -190,14 +193,15 @@ export default function AdminFamilies() {
   const debouncedSearchContact = useDebouncedState(view.searchContact, 1000, () => pagination.goToPage(1));
   const debouncedSearchPhone = useDebouncedState(view.searchPhone, 1000, () => pagination.goToPage(1));
   const debouncedSearchWish = useDebouncedState(view.searchWish, 1000, () => pagination.goToPage(1));
+  const debouncedSearchDisplayId = useDebouncedState(view.searchDisplayId, 1000, () => pagination.goToPage(1));
   const debouncedMinPersonCount = useDebouncedState(view.minPersonCount, 1000, () => pagination.goToPage(1));
   const debouncedMaxPersonCount = useDebouncedState(view.maxPersonCount, 1000, () => pagination.goToPage(1));
 
-  function handleSortToggle() {
+  function handleSortClick(field: string) {
     setView((prev) => {
-      if (prev.sortField === null) return { ...prev, newestFirst: false, sortField: "person_count" };
-      if (prev.sortField === "person_count") return { ...prev, newestFirst: false, sortField: "-person_count" };
-      return { ...prev, newestFirst: false, sortField: null };
+      if (prev.sortField === field) return { ...prev, newestFirst: false, sortField: `-${field}` };
+      if (prev.sortField === `-${field}`) return { ...prev, newestFirst: false, sortField: null };
+      return { ...prev, newestFirst: false, sortField: field };
     });
     pagination.goToPage(1);
   }
@@ -219,6 +223,7 @@ export default function AdminFamilies() {
     view.searchContact !== "" ||
     view.searchPhone !== "" ||
     view.searchWish !== "" ||
+    view.searchDisplayId !== "" ||
     view.minPersonCount !== "" ||
     view.maxPersonCount !== "" ||
     view.verificationStatus !== "" ||
@@ -243,7 +248,12 @@ export default function AdminFamilies() {
       min_person_count: parseNonNegativeInt(debouncedMinPersonCount),
       max_person_count: parseNonNegativeInt(debouncedMaxPersonCount),
       cash_only: view.cashOnly === "" ? undefined : view.cashOnly === "true",
-      sort: view.newestFirst ? "-created_at" : view.sortField || undefined,
+      sort: view.newestFirst
+        ? "-created_at"
+        : isDeletedView && (view.sortField === "display_id" || view.sortField === "-display_id")
+          ? undefined
+          : view.sortField || undefined,
+      display_id: !isDeletedView && debouncedSearchDisplayId ? debouncedSearchDisplayId : undefined,
     }),
     [
       pagination.params,
@@ -260,6 +270,8 @@ export default function AdminFamilies() {
       view.cashOnly,
       view.sortField,
       view.newestFirst,
+      isDeletedView,
+      debouncedSearchDisplayId,
     ]
   );
 
@@ -415,19 +427,33 @@ export default function AdminFamilies() {
   if (listLoading) return <PageSpinner />;
 
   const columnSearch = {
+    display_id: view.searchDisplayId,
     family_name: view.searchName,
     family_wish: view.searchWish,
     contact_name: view.searchContact,
     phone_number: view.searchPhone,
   };
   const setColumnSearch = (key: string, value: string) => {
-    if (key === "family_name") setView((v) => ({ ...v, searchName: value }));
+    if (key === "display_id") setView((v) => ({ ...v, searchDisplayId: value }));
+    else if (key === "family_name") setView((v) => ({ ...v, searchName: value }));
     else if (key === "family_wish") setView((v) => ({ ...v, searchWish: value }));
     else if (key === "contact_name") setView((v) => ({ ...v, searchContact: value }));
     else if (key === "phone_number") setView((v) => ({ ...v, searchPhone: value }));
   };
   const familyHeaders: Record<string, React.ReactNode> = {
-    display_id: "ID",
+    display_id: isDeletedView ? (
+      "ID"
+    ) : (
+      <ColumnHeader
+        label="ID"
+        field="display_id"
+        searchKind="text"
+        sortField={view.sortField ?? ""}
+        columnSearch={columnSearch}
+        onSort={handleSortClick}
+        onSearchChange={setColumnSearch}
+      />
+    ),
     family_name: (
       <ColumnHeader
         label="Family Name"
@@ -481,7 +507,7 @@ export default function AdminFamilies() {
         field="person_count"
         sortField={view.sortField ?? ""}
         columnSearch={{}}
-        onSort={handleSortToggle}
+        onSort={handleSortClick}
         onSearchChange={() => {}}
       />
     ),

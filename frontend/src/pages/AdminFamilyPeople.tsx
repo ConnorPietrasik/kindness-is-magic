@@ -8,6 +8,7 @@ import { AdminEmailComposer, type EmailRecipientOption } from "../components/Adm
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { ClaimBadge } from "../components/ClaimBadge";
+import { ColumnHeader } from "../components/ColumnHeader";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DisplayId } from "../components/DisplayId";
 import { DraggableTh } from "../components/DraggableTh";
@@ -19,6 +20,7 @@ import {
   HierarchicalManage,
   type HierarchicalManageChildCallbacks,
   type HierarchicalManageParentRenderProps,
+  type HierarchicalManageRenderContext,
 } from "../components/HierarchicalManage";
 import { InfoRow } from "../components/InfoRow";
 import { InternalNotesSection } from "../components/InternalNotesSection";
@@ -255,6 +257,7 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
                   rows={rows as PersonDetail[]}
                   callbacks={callbacks}
                   isDeletedView={ctx.isDeletedView}
+                  displayId={ctx.displayId}
                   displayColumns={displayColumns}
                   onReorder={reorder}
                   onMoveBy={moveBy}
@@ -264,6 +267,7 @@ function FamilyPeoplePage({ famIdNum }: { famIdNum: number }) {
               title: "People",
               createButtonLabel: "+ Add person",
               sortToggle: { label: "Newest first", value: "-created_at" },
+              displayIdControl: true,
               invalidationKeys: [
                 peopleKey,
                 deletedPeopleKey,
@@ -513,6 +517,7 @@ function PeopleTable({
   rows,
   callbacks,
   isDeletedView,
+  displayId,
   displayColumns,
   onReorder,
   onMoveBy,
@@ -521,6 +526,7 @@ function PeopleTable({
   rows: PersonDetail[];
   callbacks: HierarchicalManageChildCallbacks;
   isDeletedView: boolean;
+  displayId?: HierarchicalManageRenderContext["displayId"];
   displayColumns: string[];
   onReorder: (dragged: string[], targetKey: string, position: "before" | "after") => void;
   onMoveBy: (unit: string[], delta: -1 | 1) => void;
@@ -530,6 +536,22 @@ function PeopleTable({
   const { widthFor, resizeProps, defs } = useColumnWidths("adminFamilyPeople", STATIC_COLUMN_WIDTHS);
   const { fitColumns } = useTableWidth("adminFamilyPeople");
   const labels = columnLabels(defs);
+  const headers: Record<string, React.ReactNode> = {
+    ...personHeaders,
+    display_id: displayId ? (
+      <ColumnHeader
+        label="ID"
+        field="display_id"
+        searchKind="text"
+        sortField={displayId.sortField}
+        columnSearch={{ display_id: displayId.filter }}
+        onSort={displayId.onSort}
+        onSearchChange={(_key, value) => displayId.onFilterChange(value)}
+      />
+    ) : (
+      "ID"
+    ),
+  };
   return (
     <Table
       className="mb-6"
@@ -564,7 +586,7 @@ function PeopleTable({
                 </React.Fragment>
               ) : (
                 <DraggableTh key={key} unit={[key]} onReorder={onReorder} onMoveBy={onMoveBy} {...resizeProps(key, labels[key])}>
-                  {personHeaders[key]}
+                  {headers[key]}
                 </DraggableTh>
               )
             )}

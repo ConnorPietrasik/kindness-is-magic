@@ -1,7 +1,9 @@
 Add the warehouse front image to the gift donor email
 
+Referrer + purchaser + admin can all be assigned delivery
 Add the ability for an admin to change the donor that a sponsorship is attached to
 Adjust the sponsorship view so that the text is closer to its label
+Filter by received on the wishes pages
 
 Add an automatic email for donors who canceled a gift sponsorship
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page; individual buttons instead of the menu
@@ -17,7 +19,7 @@ NEXT SEASON - Email verification
 NEXT SEASON - Squish Alembic migrations
 NEXT SEASON - Hash reset / session tokens
 NEXT SEASON - A separate pet wish category so they only get one
-NEXT SEASON - Allow users to have multiple roles; for example, a referrer that is also a purchaser (admin-set only)
+NEXT SEASON - Allow users to have multiple roles; for example, a referrer that is also a purchaser (admin-set only). Also delivery stuff
 NEXT SEASON - Change "Given name" to "First name"
 NEXT SEASON - Referrer part of ID changed to a letter instead of a number
 NEXT SEASON - Display IDs should be constant regardless of whether a referrer randomly deletes a family

@@ -1633,6 +1633,97 @@ class TestAdminClaimsList:
         assert [c["id"] for c in body["claims"]] == [claim2, claim1]
 
 
+class TestAdminClaimsDisplayId:
+    """sort/display_id on GET /api/admin/claims sort and filter by the family's display ID."""
+
+    def _seed(self, test_client: TestClient, db: Session):
+        from app.models import (
+            CommitmentType,
+            FamilyClaim,
+            FamilyVerificationStatus,
+            Referrer,
+            ReferrerApprovalStatus,
+            User,
+        )
+
+        _create_donor(test_client)
+        donor = db.query(User).filter_by(email=DONOR_EMAIL).one()
+        ref1 = Referrer(
+            name="Claim Ref 1",
+            family_limit=10,
+            phone_number="555-500-0001",
+            family_invite_code="KFI-C1",
+            approval_status=ReferrerApprovalStatus.approved,
+        )
+        ref2 = Referrer(
+            name="Claim Ref 2",
+            family_limit=10,
+            phone_number="555-500-0002",
+            family_invite_code="KFI-C2",
+            approval_status=ReferrerApprovalStatus.approved,
+        )
+        db.add_all([ref1, ref2])
+        db.flush()
+        fams = {}
+        for key, name, ref, status in [
+            ("ref2_first", "Claim Ref2 First", ref2, FamilyVerificationStatus.verified),
+            ("ref1_a", "Claim Ref1 A", ref1, FamilyVerificationStatus.verified),
+            ("ref1_b", "Claim Ref1 B", ref1, FamilyVerificationStatus.verified),
+            ("orphan", "Claim Orphan", None, FamilyVerificationStatus.verified),
+            ("pending", "Claim Pending", ref1, FamilyVerificationStatus.pending),
+        ]:
+            fam = make_family(
+                db,
+                family_wish="Claim wish",
+                family_name=name,
+                contact_name=name,
+                phone_number="555-500-0000",
+                referrer_id=ref.id if ref else None,
+                verification_status=status,
+            )
+            db.add(fam)
+            fams[key] = fam
+        db.flush()
+        claims = {}
+        for key, fam in fams.items():
+            claim = FamilyClaim(donor_user_id=donor.id, family_id=fam.id, commitment_type=CommitmentType.gifts)
+            db.add(claim)
+            claims[key] = claim
+        db.commit()
+        for fam in fams.values():
+            db.refresh(fam)
+        for claim in claims.values():
+            db.refresh(claim)
+        _admin_login(test_client)
+        return {"ref1": ref1, "ref2": ref2, "fams": fams, "claims": claims}
+
+    def test_display_id_sort_asc_and_desc_unenumerated_last(self, test_client: TestClient, db: Session, admin_user):
+        tree = self._seed(test_client, db)
+        asc = test_client.get("/api/admin/claims", params={"sort": "display_id"}).json()
+        assert [(c["family"]["display_id"], c["family_name"]) for c in asc["claims"]] == [
+            ("0-1", "Claim Orphan"),
+            (f"{tree['ref1'].id}-1", "Claim Ref1 A"),
+            (f"{tree['ref1'].id}-2", "Claim Ref1 B"),
+            (f"{tree['ref2'].id}-1", "Claim Ref2 First"),
+            ("0", "Claim Pending"),
+        ]
+        desc = test_client.get("/api/admin/claims", params={"sort": "-display_id"}).json()
+        assert [c["family_name"] for c in desc["claims"]] == [
+            "Claim Ref2 First",
+            "Claim Ref1 B",
+            "Claim Ref1 A",
+            "Claim Orphan",
+            "Claim Pending",
+        ]
+
+    def test_display_id_filter_prefix_excludes_unenumerated(self, test_client: TestClient, db: Session, admin_user):
+        tree = self._seed(test_client, db)
+        one = test_client.get("/api/admin/claims", params={"display_id": f"{tree['ref1'].id}-2"}).json()
+        assert one["total"] == 1 and one["claims"][0]["family_name"] == "Claim Ref1 B"
+        ref = test_client.get("/api/admin/claims", params={"display_id": str(tree["ref1"].id)}).json()
+        assert sorted(c["family_name"] for c in ref["claims"]) == ["Claim Ref1 A", "Claim Ref1 B"]
+
+
 # =========================================================================
 # Admin — claim sponsors (distinct donors with active claims)
 # =========================================================================

@@ -999,6 +999,7 @@ describe("AdminFamilies — persisted view state", () => {
       searchContact: "",
       searchPhone: "",
       searchWish: "",
+      searchDisplayId: "",
       minPersonCount: "",
       maxPersonCount: "",
       verificationStatus: "",
@@ -1124,6 +1125,51 @@ describe("AdminFamilies — persisted view state", () => {
         const minCount = call[0]?.min_person_count;
         if (minCount !== undefined) expect(minCount).toBeGreaterThanOrEqual(0);
       }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cycles ID column sort display_id asc → desc → cleared on header click", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+    wrap(<AdminFamilies />);
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    const idButton = () => screen.getByRole("button", { name: /Sort by ID/ });
+    const lastSort = () => {
+      const calls = (api.adminListFamilies as ReturnType<typeof vi.spyOn>).mock.calls;
+      return calls[calls.length - 1]?.[0]?.sort;
+    };
+    await user.click(idButton());
+    await waitFor(() => expect(lastSort()).toBe("display_id"));
+    expect(idButton()).toHaveTextContent("↑");
+    await user.click(idButton());
+    await waitFor(() => expect(lastSort()).toBe("-display_id"));
+    expect(idButton()).toHaveTextContent("↓");
+    await user.click(idButton());
+    await waitFor(() => expect(lastSort()).toBeUndefined());
+    expect(idButton()).toHaveTextContent("⇅");
+  });
+
+  it("sends display_id while the ID filter has a value and drops it once cleared", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 });
+    const lastParams = () => {
+      const calls = (api.adminListFamilies as ReturnType<typeof vi.spyOn>).mock.calls;
+      return calls[calls.length - 1]?.[0];
+    };
+    try {
+      mockListApis();
+      wrap(<AdminFamilies />);
+      await waitFor(() => {
+        expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+      });
+      await user.type(screen.getByLabelText("Filter by ID"), "3-2");
+      await waitFor(() => expect(lastParams()?.display_id).toBe("3-2"));
+      await user.clear(await screen.findByLabelText("Filter by ID"));
+      await waitFor(() => expect(lastParams()?.display_id).toBeUndefined());
     } finally {
       vi.useRealTimers();
     }
