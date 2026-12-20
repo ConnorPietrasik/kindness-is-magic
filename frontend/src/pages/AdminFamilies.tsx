@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AdminEmailComposer } from "../components/AdminEmailComposer";
 import { BatchAssignDialog } from "../components/BatchAssignDialog";
+import { BatchDeliveryMethodDialog } from "../components/BatchDeliveryMethodDialog";
 import { BulkActionsBar } from "../components/BulkActionsBar";
 import { Button } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
@@ -40,6 +41,7 @@ import { useTableWidth } from "../hooks/useTableWidth";
 import { useWishLockActions } from "../hooks/useWishLockActions";
 import {
   adminBatchAssignFamilyDelivery,
+  adminBatchSetFamilyDeliveryMethod,
   adminCreateFamily,
   adminDeleteFamily,
   adminGetFamily,
@@ -67,7 +69,15 @@ import {
 } from "../lib/queryKeys";
 import { route } from "../lib/routes";
 import { getApprovalStatusRowClass, normalizeUpdatePayload, parseNonNegativeInt, sanitizeNonNegativeInt } from "../lib/utils";
-import type { AdminFamiliesListParams, FamilyBatchAssignDelivery, FamilyDetail, FamilyPayload, FilterSelectOption } from "../types";
+import type {
+  AdminFamiliesListParams,
+  DeliveryMethod,
+  FamilyBatchAssignDelivery,
+  FamilyBatchSetDeliveryMethod,
+  FamilyDetail,
+  FamilyPayload,
+  FilterSelectOption,
+} from "../types";
 
 /** Default widths for fixed columns outside the toggleable registry. */
 const STATIC_COLUMN_WIDTHS = { actions: 230 };
@@ -175,9 +185,15 @@ export default function AdminFamilies() {
   // Active-tab row selection for the bulk delivery assignment
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchDeliveryOpen, setBatchDeliveryOpen] = useState(false);
+  const [batchDeliveryMethodOpen, setBatchDeliveryMethodOpen] = useState(false);
   // Snapshot of a bulk assignment that would replace/clear an existing driver —
   // the mutation only fires after the admin confirms.
   const [pendingAssign, setPendingAssign] = useState<{ payload: FamilyBatchAssignDelivery; overwriteCount: number } | null>(null);
+  // Same gate for a bulk delivery-method set that would replace/clear an existing method.
+  const [pendingDeliveryMethod, setPendingDeliveryMethod] = useState<{
+    payload: FamilyBatchSetDeliveryMethod;
+    overwriteCount: number;
+  } | null>(null);
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -397,6 +413,12 @@ export default function AdminFamilies() {
     return families.filter((f) => ids.has(f.id) && f.delivery_user_id != null && f.delivery_user_id !== targetId).length;
   };
 
+  /** How many of `familyIds` already carry a delivery method other than `target` — the count the bulk set would overwrite (or clear, for target null). Unset families don't gate, like unassigned ones don't for delivery persons. */
+  const overwritingDeliveryMethods = (familyIds: number[], target: DeliveryMethod | null): number => {
+    const ids = new Set(familyIds);
+    return families.filter((f) => ids.has(f.id) && f.delivery_method != null && f.delivery_method !== target).length;
+  };
+
   // One request for the whole selection (0 unassigns); the slips page refetches with the list.
   const batchDeliveryMut = useMutation({
     mutationFn: (payload: FamilyBatchAssignDelivery) => adminBatchAssignFamilyDelivery(payload),
@@ -414,6 +436,26 @@ export default function AdminFamilies() {
         cleared
           ? `Delivery person cleared for ${count} famil${count > 1 ? "ies" : "y"}`
           : `${count} famil${count > 1 ? "ies" : "y"} assigned`
+      );
+    },
+  });
+
+  // One request for the whole selection (null clears); the slips page refetches with the list.
+  const batchDeliveryMethodMut = useMutation({
+    mutationFn: (payload: FamilyBatchSetDeliveryMethod) => adminBatchSetFamilyDeliveryMethod(payload),
+    onSuccess: (data, payload) => {
+      queryClient.invalidateQueries({ queryKey: adminFamilies });
+      queryClient.invalidateQueries({ queryKey: adminReferrerFamiliesAll });
+      queryClient.invalidateQueries({ queryKey: adminDeliverySlips });
+      setSelectedIds(new Set());
+      setBatchDeliveryMethodOpen(false);
+      setPendingDeliveryMethod(null);
+      const cleared = payload.delivery_method === null;
+      const count = data.updated_count;
+      toast.success(
+        cleared
+          ? `Delivery method cleared for ${count} famil${count > 1 ? "ies" : "y"}`
+          : `Delivery method set for ${count} famil${count > 1 ? "ies" : "y"}`
       );
     },
   });
@@ -666,6 +708,12 @@ export default function AdminFamilies() {
                 <Button onClick={() => setBatchDeliveryOpen(true)} disabled={selectedIds.size === 0 || batchDeliveryMut.isPending}>
                   Assign delivery person ({selectedIds.size})
                 </Button>
+                <Button
+                  onClick={() => setBatchDeliveryMethodOpen(true)}
+                  disabled={selectedIds.size === 0 || batchDeliveryMethodMut.isPending}
+                >
+                  Set delivery method ({selectedIds.size})
+                </Button>
               </BulkActionsBar>
             )}
 
@@ -864,6 +912,51 @@ export default function AdminFamilies() {
               onCancel={() => setPendingAssign(null)}
             />
 
+            {/* Bulk delivery method — one dialog for the whole selection */}
+            <BatchDeliveryMethodDialog
+              open={batchDeliveryMethodOpen}
+              count={selectedIds.size}
+              itemOne="family"
+              itemMany="families"
+              onSubmit={(method) => {
+                const payload: FamilyBatchSetDeliveryMethod = { family_ids: Array.from(selectedIds), delivery_method: method };
+                const overwriteCount = overwritingDeliveryMethods(payload.family_ids, method);
+                if (overwriteCount > 0) {
+                  setPendingDeliveryMethod({ payload, overwriteCount });
+                  return;
+                }
+                batchDeliveryMethodMut.mutate(payload);
+              }}
+              onCancel={() => setBatchDeliveryMethodOpen(false)}
+              loading={batchDeliveryMethodMut.isPending}
+            />
+
+            {/* Overwrite confirm — must render AFTER the dialog above: both
+              are `fixed inset-0 z-50`, so the later sibling wins stacking. */}
+            <ConfirmDialog
+              open={pendingDeliveryMethod != null}
+              title="Some of these families already have a delivery method"
+              description={
+                pendingDeliveryMethod != null
+                  ? `${pendingDeliveryMethod.overwriteCount} of ${pendingDeliveryMethod.payload.family_ids.length} selected famil${
+                      pendingDeliveryMethod.payload.family_ids.length > 1 ? "ies" : "y"
+                    } ${pendingDeliveryMethod.overwriteCount === 1 ? "has" : "have"} ${
+                      pendingDeliveryMethod.payload.delivery_method === null
+                        ? "a delivery method and will be cleared."
+                        : "a different delivery method and will be changed."
+                    }`
+                  : undefined
+              }
+              confirmLabel={pendingDeliveryMethod?.payload.delivery_method === null ? "Yes, clear" : "Yes, set"}
+              loadingLabel={pendingDeliveryMethod?.payload.delivery_method === null ? "Clearing…" : "Setting…"}
+              loading={batchDeliveryMethodMut.isPending}
+              confirmVariant={pendingDeliveryMethod?.payload.delivery_method === null ? "danger" : "warning-soft"}
+              onConfirm={() => {
+                if (pendingDeliveryMethod != null) batchDeliveryMethodMut.mutate(pendingDeliveryMethod.payload);
+              }}
+              onCancel={() => setPendingDeliveryMethod(null)}
+            />
+
             {/* Lock edit confirmation */}
             <ConfirmDialog
               open={lockEditConfirm}
@@ -914,9 +1007,16 @@ export default function AdminFamilies() {
 
           {/* Errors */}
           <MutationErrors
-            mutations={[createMut, updateMut, deleteMut, restoreMut, resetMut, fullyApproveMut, batchDeliveryMut].filter(
-              (m): m is NonNullable<typeof m> => m != null
-            )}
+            mutations={[
+              createMut,
+              updateMut,
+              deleteMut,
+              restoreMut,
+              resetMut,
+              fullyApproveMut,
+              batchDeliveryMut,
+              batchDeliveryMethodMut,
+            ].filter((m): m is NonNullable<typeof m> => m != null)}
           />
         </FitWidthProvider>
       </main>

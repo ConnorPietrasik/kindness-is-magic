@@ -44,6 +44,7 @@ from app.schemas import (
     AdminFamilyUpdate,
     DeliverySlipItem,
     FamilyBatchAssignDelivery,
+    FamilyBatchSetDeliveryMethod,
     FamilyCreate,
     FamilyDetail,
     FamilyDropdownItem,
@@ -169,9 +170,10 @@ def list_families(
         total=total,
         page=page,
         page_size=page_size,
-        # delivery_user_id is always-include: the bulk overwrite confirm counts
-        # assignees off the list rows, so a column-filtered-out row can't skip the gate.
-        always_include={"id", "contact_email", "delivery_user_id"},
+        # delivery_user_id and delivery_method are always-include: the bulk
+        # overwrite confirms count assignees/methods off the list rows, so a
+        # column-filtered-out row can't skip the gate.
+        always_include={"id", "contact_email", "delivery_user_id", "delivery_method"},
     )
 
 
@@ -353,6 +355,59 @@ def batch_assign_delivery(
     return {"assigned_count": len(family_ids)}
 
 
+@family_admin_router.post("/batch-set-delivery-method")
+def batch_set_delivery_method(
+    body: FamilyBatchSetDeliveryMethod,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Set one delivery method on many families at once (``null`` clears it).
+
+    Fail-fast like ``batch-assign-delivery``: every family id is checked
+    before anything is written, so an invalid batch leaves no partial
+    updates. A deleted family is refused, as there.
+    """
+    # Deduplicate so repeated ids don't inflate the count
+    seen: set[int] = set()
+    family_ids = [fid for fid in body.family_ids if not (fid in seen or seen.add(fid))]
+
+    families = db.query(Family).filter(Family.id.in_(family_ids)).all()
+    family_map = {f.id: f for f in families}
+
+    for fid in family_ids:
+        if fid not in family_map:
+            raise HTTPException(status_code=400, detail=f"Family {fid} not found")
+        if family_map[fid].deleted_at is not None:
+            raise HTTPException(status_code=400, detail=f"Family {fid} is deleted")
+
+    previous_method = {fid: family_map[fid].delivery_method for fid in family_ids}
+    for fid in family_ids:
+        family_map[fid].delivery_method = body.delivery_method
+
+    db.commit()
+
+    for fid in family_ids:
+        if previous_method[fid] == body.delivery_method:
+            continue  # no-op — nothing changed, nothing to audit
+        logger.info(
+            "Family delivery method changed",
+            extra={
+                "event": "family_delivery_method_changed",
+                "family_id": fid,
+                "from_delivery_method": previous_method[fid].value if previous_method[fid] is not None else None,
+                "to_delivery_method": body.delivery_method.value if body.delivery_method is not None else None,
+            },
+        )
+
+    logger.info(
+        "Admin %s batch-set delivery method for %d families to %s",
+        admin.id,
+        len(family_ids),
+        "(cleared)" if body.delivery_method is None else body.delivery_method.value,
+    )
+    return {"updated_count": len(family_ids)}
+
+
 # Packing slips and delivery slips (must be defined BEFORE /{fam_id} to
 # avoid path collision)
 
@@ -529,6 +584,7 @@ def update_family(
     if body.delivery_user_id is not None and body.delivery_user_id is not _CLEAR:
         validate_delivery_target(db, body.delivery_user_id)
     previous_delivery_user = fam.delivery_user_id
+    previous_delivery_method = fam.delivery_method
     partial_update(fam, body, exclude={"family_wish"})
     if body.family_wish is not None:
         attach_family_wish(db, fam, body.family_wish)
@@ -544,6 +600,18 @@ def update_family(
                     "family_id": fam_id,
                     "from_delivery_user": previous_delivery_user,
                     "to_delivery_user": new_delivery_user,
+                },
+            )
+    if body.delivery_method is not None:
+        new_delivery_method = None if body.delivery_method is _CLEAR else body.delivery_method
+        if previous_delivery_method != new_delivery_method:
+            logger.info(
+                "Family delivery method changed",
+                extra={
+                    "event": "family_delivery_method_changed",
+                    "family_id": fam_id,
+                    "from_delivery_method": previous_delivery_method.value if previous_delivery_method is not None else None,
+                    "to_delivery_method": new_delivery_method.value if new_delivery_method is not None else None,
                 },
             )
     logger.info("Admin updated family (id=%s)", fam_id)

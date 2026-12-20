@@ -1,12 +1,12 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
 import { route } from "../lib/routes";
-import { deliveryMethodLabel } from "../lib/utils";
 import type { FamilyDetail } from "../types";
 import { ActionsDropdown } from "./ActionsDropdown";
 import { ApprovalBadge } from "./ApprovalBadge";
 import { Button } from "./Button";
 import { ClaimBadge } from "./ClaimBadge";
+import { DeliveryMethodBadge } from "./DeliveryMethodBadge";
 import { DisplayId } from "./DisplayId";
 import { Td } from "./Table";
 import { WishApprovalBadge } from "./WishApprovalBadge";
@@ -115,7 +115,7 @@ export function FamilyTableRow({
       </Td>
     ),
     delivery: <Td>{f.delivery_user_name || (f.delivery_user_id != null ? `ID ${f.delivery_user_id}` : "—")}</Td>,
-    delivery_method: <Td className="text-xs text-gray-500">{f.delivery_method ? deliveryMethodLabel(f.delivery_method) : "—"}</Td>,
+    delivery_method: <Td>{f.delivery_method ? <DeliveryMethodBadge method={f.delivery_method} /> : "—"}</Td>,
     claim: (
       <Td>
         {f.claim_status != null ? (

@@ -502,3 +502,103 @@ test.describe.serial("Admin Family Lifecycle — delivery method", () => {
     await context.close();
   });
 });
+
+// ── Bulk delivery method (families created via API) ─────────────────────────
+
+const BULK_METHOD_SUFFIX = Math.random().toString(36).slice(2, 8);
+// Both names share the searchable prefix below — the list search is a plain
+// substring match, so one term narrows the table to exactly these two rows.
+const BULK_METHOD_FAMILY_A = `E2E Bulk Method ${BULK_METHOD_SUFFIX} A`;
+const BULK_METHOD_FAMILY_B = `E2E Bulk Method ${BULK_METHOD_SUFFIX} B`;
+let bulkMethodFamilyIds: number[] = [];
+
+test.describe.serial("Admin Family Lifecycle — bulk delivery method", () => {
+  test.afterAll(async ({ request }) => {
+    if (bulkMethodFamilyIds.length > 0) {
+      const authed = await loginViaApi(request);
+      for (const id of bulkMethodFamilyIds) await deleteFamilyViaApi(authed, id);
+      await authed.dispose();
+    }
+  });
+
+  test("admin sets one delivery method on several families, then clears it", async ({ browser, request }) => {
+    const api = await loginViaApi(request);
+    const { referrers } = await listReferrersViaApi(api);
+
+    /* A already carries a method (so setting the batch one is an overwrite),
+       B carries none. */
+    const { familyId: familyAId } = await createFamilyViaApi(api, referrers[0]!.id, {
+      familyName: BULK_METHOD_FAMILY_A,
+      familyWish: "Bulk method wish",
+      contactName: "Bulk Method Contact",
+      phoneNumber: "5551234567",
+      address: "none",
+      deliveryMethod: "pickup",
+    });
+    bulkMethodFamilyIds.push(familyAId);
+    const { familyId: familyBId } = await createFamilyViaApi(api, referrers[0]!.id, {
+      familyName: BULK_METHOD_FAMILY_B,
+      familyWish: "Bulk method wish",
+      contactName: "Bulk Method Contact",
+      phoneNumber: "5551234567",
+      address: "none",
+    });
+    bulkMethodFamilyIds.push(familyBId);
+    await api.dispose();
+
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    async function selectBoth() {
+      await page.goto("/admin/families");
+      await page.getByLabel("Search families and people").fill(`E2E Bulk Method ${BULK_METHOD_SUFFIX}`);
+      await expect(page.getByRole("row").filter({ hasText: BULK_METHOD_FAMILY_A }).first()).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole("row").filter({ hasText: BULK_METHOD_FAMILY_B }).first()).toBeVisible({ timeout: 15_000 });
+      await page.getByRole("checkbox", { name: `Select ${BULK_METHOD_FAMILY_A}` }).check();
+      await page.getByRole("checkbox", { name: `Select ${BULK_METHOD_FAMILY_B}` }).check();
+      await page.getByRole("button", { name: "Set delivery method (2)" }).click();
+    }
+
+    /* Set both to Delivery — only A has a method, so the overwrite confirms */
+    await selectBoth();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Set delivery method for 2 families");
+    await dialog.getByLabel("Delivery Method").selectOption("delivery");
+    await dialog.getByRole("button", { name: "Set", exact: true }).click();
+
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("1 of 2 selected families has a different delivery method and will be changed.");
+    await confirm.getByRole("button", { name: "Yes, set" }).click();
+
+    await expect(page.getByText("Delivery method set for 2 families")).toBeVisible({ timeout: 10_000 });
+
+    /* The slips page is the read-back: both families now show the method */
+    await page.goto("/admin/delivery-slips");
+    for (const familyName of [BULK_METHOD_FAMILY_A, BULK_METHOD_FAMILY_B]) {
+      const card = page.locator(".delivery-slip-card").filter({ hasText: familyName });
+      await expect(card).toBeVisible({ timeout: 10_000 });
+      await expect(card).toContainText("Method: Delivery");
+    }
+
+    /* Clearing the selection takes the method off both — the same dialog, "none" */
+    await selectBoth();
+    await dialog.getByLabel("Delivery Method").selectOption("none");
+    await dialog.getByRole("button", { name: "Set", exact: true }).click();
+
+    /* Both families now carry a method, so clearing them is an overwrite — it confirms */
+    await expect(confirm).toContainText("2 of 2 selected families have a delivery method and will be cleared.");
+    await confirm.getByRole("button", { name: "Yes, clear" }).click();
+
+    await expect(page.getByText("Delivery method cleared for 2 families")).toBeVisible({ timeout: 10_000 });
+
+    /* Neither slip shows a method any more */
+    await page.goto("/admin/delivery-slips");
+    for (const familyName of [BULK_METHOD_FAMILY_A, BULK_METHOD_FAMILY_B]) {
+      const card = page.locator(".delivery-slip-card").filter({ hasText: familyName });
+      await expect(card).toBeVisible({ timeout: 10_000 });
+      await expect(card).not.toContainText("Method:");
+    }
+
+    await context.close();
+  });
+});

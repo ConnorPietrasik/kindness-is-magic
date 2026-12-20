@@ -892,6 +892,113 @@ describe("AdminFamilies — bulk delivery assignment", () => {
       expect(batchSpy).toHaveBeenCalledWith({ family_ids: [1], delivery_user_id: 0 });
     });
   });
+
+  it("sets the delivery method on the checked families in one request", async () => {
+    const user = userEvent.setup();
+    const methodSpy = vi.spyOn(api, "adminBatchSetFamilyDeliveryMethod").mockResolvedValue({ updated_count: 2 });
+    await renderWithFamilies();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(rowCheckbox("The Smiths"));
+    expect(screen.getByRole("button", { name: "Set delivery method (2)" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Set delivery method (2)" }));
+    await user.selectOptions(screen.getByLabelText("Delivery Method"), "delivery");
+    await user.click(screen.getByRole("button", { name: "Set" }));
+
+    await waitFor(() => {
+      expect(methodSpy).toHaveBeenCalledWith({ family_ids: [1, 2], delivery_method: "delivery" });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Delivery method set for 2 families")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Nothing selected")).toBeInTheDocument();
+  });
+
+  it("clearing the delivery method sends null", async () => {
+    const user = userEvent.setup();
+    const methodSpy = vi.spyOn(api, "adminBatchSetFamilyDeliveryMethod").mockResolvedValue({ updated_count: 1 });
+    await renderWithFamilies();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Set delivery method (1)" }));
+    await user.selectOptions(screen.getByLabelText("Delivery Method"), "none");
+    await user.click(screen.getByRole("button", { name: "Set" }));
+
+    await waitFor(() => {
+      expect(methodSpy).toHaveBeenCalledWith({ family_ids: [1], delivery_method: null });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Delivery method cleared for 1 family")).toBeInTheDocument();
+    });
+  });
+
+  it("confirms before changing a family that already has a delivery method", async () => {
+    const user = userEvent.setup();
+    const methodSpy = vi.spyOn(api, "adminBatchSetFamilyDeliveryMethod").mockResolvedValue({ updated_count: 1 });
+    vi.spyOn(api, "adminListFamilies").mockResolvedValue({
+      ...mockListResponse,
+      families: [makeFamily({ id: 1, family_name: "The Johnsons", delivery_method: "pickup" })],
+    });
+    vi.spyOn(api, "adminListDeletedFamilies").mockResolvedValue(mockDeletedResponse);
+    vi.spyOn(api, "adminGetReferrersDropdown").mockResolvedValue([mockReferrer]);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockDeliveryUser]);
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Set delivery method (1)" }));
+    await user.selectOptions(screen.getByLabelText("Delivery Method"), "delivery");
+    await user.click(screen.getByRole("button", { name: "Set" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm).toHaveTextContent("1 of 1 selected family has a different delivery method and will be changed.");
+    expect(methodSpy).not.toHaveBeenCalled();
+
+    await user.click(within(confirm).getByRole("button", { name: "Yes, set" }));
+
+    await waitFor(() => {
+      expect(methodSpy).toHaveBeenCalledWith({ family_ids: [1], delivery_method: "delivery" });
+    });
+  });
+
+  it("confirms before clearing a delivery method a family already has", async () => {
+    const user = userEvent.setup();
+    const methodSpy = vi.spyOn(api, "adminBatchSetFamilyDeliveryMethod").mockResolvedValue({ updated_count: 1 });
+    vi.spyOn(api, "adminListFamilies").mockResolvedValue({
+      ...mockListResponse,
+      families: [makeFamily({ id: 1, family_name: "The Johnsons", delivery_method: "pickup" })],
+    });
+    vi.spyOn(api, "adminListDeletedFamilies").mockResolvedValue(mockDeletedResponse);
+    vi.spyOn(api, "adminGetReferrersDropdown").mockResolvedValue([mockReferrer]);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockDeliveryUser]);
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Set delivery method (1)" }));
+    await user.selectOptions(screen.getByLabelText("Delivery Method"), "none");
+    await user.click(screen.getByRole("button", { name: "Set" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm).toHaveTextContent("1 of 1 selected family has a delivery method and will be cleared.");
+    expect(methodSpy).not.toHaveBeenCalled();
+
+    await user.click(within(confirm).getByRole("button", { name: "Yes, clear" }));
+
+    await waitFor(() => {
+      expect(methodSpy).toHaveBeenCalledWith({ family_ids: [1], delivery_method: null });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Delivery method cleared for 1 family")).toBeInTheDocument();
+    });
+  });
 });
 
 /* ------------------------------------------------------------------ */

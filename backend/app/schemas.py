@@ -1077,6 +1077,13 @@ class FamilyBatchAssignDelivery(BaseModel):
     delivery_user_id: int
 
 
+class FamilyBatchSetDeliveryMethod(BaseModel):
+    """Set one delivery method on many families at once (``null`` clears it)."""
+
+    family_ids: list[int] = Field(..., min_length=1)
+    delivery_method: DeliveryMethod | None
+
+
 class FamilyDetail(BaseModel):
     id: int
     referrer_id: int | None

@@ -176,6 +176,12 @@ export interface FamilyBatchAssignDelivery {
   delivery_user_id: number;
 }
 
+export interface FamilyBatchSetDeliveryMethod {
+  family_ids: number[];
+  /** `null` clears the method on every selected family. */
+  delivery_method: DeliveryMethod | null;
+}
+
 /** Family detail returned to family self-service endpoints (no referrer_notes). */
 export interface FamilySelfServiceDetail {
   id: number;
