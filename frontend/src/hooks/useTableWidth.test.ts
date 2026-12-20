@@ -42,7 +42,7 @@ describe("useTableWidth", () => {
     }
   );
 
-  it.each(["adminAssignedGifts", "adminThankYou", "adminFamilies", "adminWishes", "adminInvites", "adminReferrers"])(
+  it.each(["adminAssignedGifts", "adminThankYou", "adminFamilies", "adminWishes", "adminInvites", "adminReferrers", "adminSponsorships"])(
     "defaults to fit for %s (fit default)",
     (resourceKey) => {
       const { result } = renderHook(() => useTableWidth(resourceKey));

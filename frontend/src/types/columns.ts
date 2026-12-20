@@ -375,7 +375,8 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     // Hidden by default — the display name is the primary identifier; the
     // email is one toggle away in Table settings when an operator needs it.
     { key: "donor_email", label: "Email", visible: false },
-    { key: "family", label: "Family", visible: true },
+    { key: "family_id", label: "Family ID", visible: true },
+    { key: "family_name", label: "Family Name", visible: true },
     { key: "commitment", label: "Commitment", visible: true },
     { key: "sponsorship_status", label: "Status", visible: true },
   ],
@@ -407,13 +408,14 @@ export const COLUMN_FIELD_MAP: Record<string, string[]> = {
   redeemed: ["redeemed", "redeemed_by_referrer_name"],
   status: ["status", "failure_reason"],
   // Admin sponsorships — the Donor column also needs the donor's display
-  // name (the column key names the display concept, not the field), the
-  // Family column also shows the display ID under
-  // the name, and Commitment also shows the paid date, and the sponsorship
-  // status is derived from the payment/fulfillment timestamps
-  // ("sponsorship_status" avoids colliding with adminSentEmails' "status").
+  // name (the column key names the display concept, not the field),
+  // Commitment also shows the paid date, and the sponsorship status is
+  // derived from the payment/fulfillment timestamps ("sponsorship_status"
+  // avoids colliding with adminSentEmails' "status"). The Family ID
+  // column reads the nested `family` object, mapped in
+  // useColumnVisibility (this map is global, so a `family_id` entry here
+  // would break resources whose `family_id` is a real backend field).
   donor_name: ["donor_display_name"],
-  family: ["family", "family_name"],
   commitment: ["commitment_type", "paid_at"],
   sponsorship_status: ["payment_status", "deleted_at", "fulfilled_at"],
   // Admin thank-you — the summary cells each combine their side's fields
@@ -424,3 +426,22 @@ export const COLUMN_FIELD_MAP: Record<string, string[]> = {
   latest_activity: ["latest_activity_at"],
   thanked: ["thanked_at", "thanked_by_name"],
 };
+
+/** Renamed/split column keys: legacy stored key → replacement keys (in place). */
+export const LEGACY_COLUMN_ALIASES: Record<string, Record<string, string[]>> = {
+  // The admin Sponsorships "Family" column split into ID + Name.
+  adminSponsorships: { family: ["family_id", "family_name"] },
+};
+
+/** Expand legacy stored column keys to their replacements, preserving position and order. */
+export function expandLegacyColumns(resourceKey: string, keys: string[]): string[] {
+  const aliases = LEGACY_COLUMN_ALIASES[resourceKey];
+  if (!aliases) return keys;
+  const expanded: string[] = [];
+  for (const key of keys) {
+    for (const k of aliases[key] ?? [key]) {
+      if (!expanded.includes(k)) expanded.push(k);
+    }
+  }
+  return expanded;
+}

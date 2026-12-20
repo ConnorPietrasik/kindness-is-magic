@@ -552,6 +552,8 @@ def list_admin_claims(
     sort: str | None = Query(None),
     # Not a column: the family's display ID, filtered by a segment-aware prefix.
     display_id: str | None = Query(None),
+    # Per-column text filter for the Family Name column (substring, ANDed).
+    family_name: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ) -> dict:
@@ -563,7 +565,8 @@ def list_admin_claims(
     email or family name; ``sort`` orders by any ``CLAIM_SORT_FIELDS`` field
     (``display_id`` orders by the family's display-ID hierarchy, un-enumerated
     families last); ``display_id`` filters by a segment-aware prefix on the
-    family's rendered display ID.
+    family's rendered display ID; ``family_name`` filters by a substring on
+    the family's name.
 
     Cancelled sponsorships are invisible to every other surface, so this list is
     also the audit view for cancellations after money was taken — and the lookup
@@ -585,6 +588,9 @@ def list_admin_claims(
 
     if display_id is not None:
         query = apply_family_display_id_filter(query, display_id)
+
+    if family_name is not None:
+        query = query.filter(Family.family_name.ilike(f"%{escape_like(family_name)}%", escape="\\"))
 
     total = query.count()
     offset = (page - 1) * page_size

@@ -68,8 +68,9 @@ const STATUS_FILTERS: { value: "" | "active" | "fulfilled" | "cancelled"; label:
 const COLUMN_SORT_FIELD: Record<string, string> = {
   donor_name: "donor_display_name",
   donor_email: "donor_email",
-  // The Family cell shows the family name over its display ID; sort/filter by the ID.
-  family: "display_id",
+  // Family ID sorts/filters by the family's display ID (hierarchy order, segment-aware prefix).
+  family_id: "display_id",
+  family_name: "family_name",
   commitment: "commitment_type",
   sponsorship_status: "sponsorship_status",
 };
@@ -83,13 +84,13 @@ interface AdminSponsorshipsView {
   search: string;
   sortField: string;
   displayId: string;
+  familyName: string;
 }
 
-const DEFAULT_VIEW: AdminSponsorshipsView = { status: "", search: "", sortField: "", displayId: "" };
+const DEFAULT_VIEW: AdminSponsorshipsView = { status: "", search: "", sortField: "", displayId: "", familyName: "" };
 
 // Sorts the API accepts: the backend's CLAIM_SORT_FIELDS plus `display_id`,
-// which the claims route special-cases (the Family column sorts by it).
-// `family_name` stays listed so stored sorts from before that change hydrate.
+// which the claims route special-cases (the Family ID column sorts by it).
 const SORT_FIELDS = [
   "donor_display_name",
   "donor_email",
@@ -114,6 +115,7 @@ function sanitizeView(raw: unknown): Partial<AdminSponsorshipsView> {
     status: r.status === "active" || r.status === "fulfilled" || r.status === "cancelled" ? r.status : undefined,
     search: typeof r.search === "string" ? r.search : undefined,
     displayId: typeof r.displayId === "string" ? r.displayId : undefined,
+    familyName: typeof r.familyName === "string" ? r.familyName : undefined,
     sortField,
   };
 }
@@ -144,6 +146,7 @@ export default function AdminSponsorships() {
 
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
   const debouncedDisplayId = useDebouncedState(view.displayId, 1000, () => pagination.goToPage(1));
+  const debouncedFamilyName = useDebouncedState(view.familyName, 1000, () => pagination.goToPage(1));
 
   // Sort: clicking a column header cycles asc → desc → clear
   const handleSortClick = (field: string) => {
@@ -164,6 +167,7 @@ export default function AdminSponsorships() {
     view.status !== "" ||
     view.search !== "" ||
     view.displayId !== "" ||
+    view.familyName !== "" ||
     view.sortField !== "" ||
     pagination.page !== pagination.defaultPage;
 
@@ -175,8 +179,9 @@ export default function AdminSponsorships() {
       search: debouncedSearch || undefined,
       sort: view.sortField || undefined,
       display_id: debouncedDisplayId || undefined,
+      family_name: debouncedFamilyName || undefined,
     }),
-    [pagination.params, apiColumns, view.status, debouncedSearch, view.sortField, debouncedDisplayId]
+    [pagination.params, apiColumns, view.status, debouncedSearch, view.sortField, debouncedDisplayId, debouncedFamilyName]
   );
 
   const { data: listData, isLoading } = useQuery({
@@ -295,20 +300,30 @@ export default function AdminSponsorships() {
               <TableHead>
                 {displayColumns.map((key) => {
                   const sortFieldForColumn = COLUMN_SORT_FIELD[key];
+                  const searchValue =
+                    sortFieldForColumn === "display_id"
+                      ? view.displayId
+                      : sortFieldForColumn === "family_name"
+                        ? view.familyName
+                        : undefined;
                   return (
                     <DraggableTh key={key} unit={[key]} onReorder={reorder} onMoveBy={moveBy} {...resizeProps(key, sponsorshipLabels[key])}>
                       {sortFieldForColumn ? (
                         <ColumnHeader
                           label={sponsorshipLabels[key] ?? key}
                           field={sortFieldForColumn}
-                          searchKind={sortFieldForColumn === "display_id" ? "text" : undefined}
+                          searchKind={searchValue !== undefined ? "text" : undefined}
                           sortField={view.sortField}
-                          columnSearch={sortFieldForColumn === "display_id" ? { display_id: view.displayId } : {}}
+                          columnSearch={searchValue !== undefined ? { [sortFieldForColumn]: searchValue } : {}}
                           onSort={handleSortClick}
-                          onSearchChange={
-                            sortFieldForColumn === "display_id"
-                              ? (_k, value) => setView((prev) => ({ ...prev, displayId: value }))
-                              : () => {}
+                          onSearchChange={(_k, value) =>
+                            setView((prev) =>
+                              sortFieldForColumn === "display_id"
+                                ? { ...prev, displayId: value }
+                                : sortFieldForColumn === "family_name"
+                                  ? { ...prev, familyName: value }
+                                  : prev
+                            )
                           }
                         />
                       ) : (
@@ -326,21 +341,19 @@ export default function AdminSponsorships() {
                   const claimCells: Record<string, React.ReactNode> = {
                     donor_name: <Td className="font-medium text-gray-900">{claim.donor_display_name}</Td>,
                     donor_email: <Td className="text-sm text-gray-700">{claim.donor_email}</Td>,
-                    family: (
-                      <Td className="text-sm">
-                        <div className="text-gray-900">{claim.family_name}</div>
+                    family_id: (
+                      <Td className="text-sm text-gray-500">
                         {/* A non-enumerable family (e.g. soft-deleted) has no stable display ID —
                           display IDs are positions among *active* families — so show the raw
                           PK, the only stable identifier left. */}
-                        <div className="mt-0.5 text-[11px] text-gray-500">
-                          {claim.family.display_id === "0" ? (
-                            <span>#{claim.family.id}</span>
-                          ) : (
-                            <DisplayId displayId={claim.family.display_id} familyId={claim.family.id} />
-                          )}
-                        </div>
+                        {claim.family.display_id === "0" ? (
+                          <span>#{claim.family.id}</span>
+                        ) : (
+                          <DisplayId displayId={claim.family.display_id} familyId={claim.family.id} />
+                        )}
                       </Td>
                     ),
+                    family_name: <Td className="text-sm text-gray-900">{claim.family_name}</Td>,
                     commitment: (
                       <Td>
                         <div>

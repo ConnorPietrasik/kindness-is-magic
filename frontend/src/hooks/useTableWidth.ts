@@ -52,6 +52,9 @@ const DEFAULT_WIDTH_MODES: Record<string, TableWidthMode> = {
   // Approve/Reject on pending rows + a ⋮ menu on every active row) around
   // nine toggleable columns.
   adminReferrers: "fit",
+  // Fit: the split Family ID + Family Name columns push the default column
+  // sum past compact's 960px, clipping Actions.
+  adminSponsorships: "fit",
 };
 
 const FALLBACK_WIDTH_MODE: TableWidthMode = "compact";

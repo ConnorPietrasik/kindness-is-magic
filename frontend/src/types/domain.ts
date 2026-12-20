@@ -986,6 +986,8 @@ export interface AdminClaim extends FamilyClaimSummary {
 export interface AdminClaimsListParams extends AdminListParams {
   /** Display-ID prefix filter on the family's display ID, matched on segment boundaries. */
   display_id?: string;
+  /** Substring filter on the family's name. */
+  family_name?: string;
   /** Omitted = all. Mutually exclusive: a fulfilled-then-cancelled claim is "cancelled"; unpaid cash is still "active". */
   status?: "active" | "fulfilled" | "cancelled";
   search?: string;

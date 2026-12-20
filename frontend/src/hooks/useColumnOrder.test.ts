@@ -56,6 +56,21 @@ describe("useColumnOrder", () => {
     ]);
   });
 
+  it("expands the legacy sponsorships 'family' column to Family ID + Family Name in place", () => {
+    localStorage.setItem("kim:columnOrder:adminSponsorships", JSON.stringify(["commitment", "family", "donor_name"]));
+
+    const { result } = renderHook(() => useColumnOrder("adminSponsorships"));
+    expect(result.current.orderedKeys).toEqual([
+      "commitment",
+      "family_id",
+      "family_name",
+      "donor_name",
+      "donor_email",
+      "sponsorship_status",
+    ]);
+    expect(result.current.isDefaultOrder).toBe(false);
+  });
+
   it("falls back to the registry order for malformed stored data", () => {
     localStorage.setItem("kim:columnOrder:adminReferrers", "not valid json");
 

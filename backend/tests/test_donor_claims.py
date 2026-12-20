@@ -1723,6 +1723,32 @@ class TestAdminClaimsDisplayId:
         ref = test_client.get("/api/admin/claims", params={"display_id": str(tree["ref1"].id)}).json()
         assert sorted(c["family_name"] for c in ref["claims"]) == ["Claim Ref1 A", "Claim Ref1 B"]
 
+    def test_family_name_filter_is_case_insensitive_substring(self, test_client: TestClient, db: Session, admin_user):
+        self._seed(test_client, db)
+        body = test_client.get("/api/admin/claims", params={"family_name": "ref1 b"}).json()
+        assert body["total"] == 1 and body["claims"][0]["family_name"] == "Claim Ref1 B"
+        none = test_client.get("/api/admin/claims", params={"family_name": "No Such Family"}).json()
+        assert none["total"] == 0 and none["claims"] == []
+
+    def test_family_name_filter_is_anded_with_display_id(self, test_client: TestClient, db: Session, admin_user):
+        tree = self._seed(test_client, db)
+        # "Ref1" matches two families, but only one sits under ref1's first position.
+        body = test_client.get("/api/admin/claims", params={"family_name": "Ref1", "display_id": f"{tree['ref1'].id}-1"}).json()
+        assert body["total"] == 1 and body["claims"][0]["family_name"] == "Claim Ref1 A"
+
+    def test_family_name_sort_asc_and_desc(self, test_client: TestClient, db: Session, admin_user):
+        self._seed(test_client, db)
+        asc = test_client.get("/api/admin/claims", params={"sort": "family_name"}).json()
+        assert [c["family_name"] for c in asc["claims"]] == [
+            "Claim Orphan",
+            "Claim Pending",
+            "Claim Ref1 A",
+            "Claim Ref1 B",
+            "Claim Ref2 First",
+        ]
+        desc = test_client.get("/api/admin/claims", params={"sort": "-family_name"}).json()
+        assert [c["family_name"] for c in desc["claims"]] == list(reversed([c["family_name"] for c in asc["claims"]]))
+
 
 # =========================================================================
 # Admin — claim sponsors (distinct donors with active claims)

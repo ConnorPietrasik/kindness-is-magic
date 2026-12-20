@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { normalizeKeyOrder, safeGetItem, safeSetItem } from "../lib/utils";
-import { COLUMNS, type ColumnDef } from "../types/columns";
+import { COLUMNS, type ColumnDef, expandLegacyColumns } from "../types/columns";
 
 const STORAGE_PREFIX = "kim:columnOrder:";
 const EVENT_TYPE = "kim:column-order-change";
@@ -84,7 +84,7 @@ export function useColumnOrder(resourceKey: string, visibleKeys?: string[]): Use
     const stored = safeGetItem(storageKey);
     if (stored) {
       try {
-        return normalizeKeyOrder(JSON.parse(stored), defs);
+        return normalizeKeyOrder(expandLegacyColumns(resourceKey, JSON.parse(stored) as string[]), defs);
       } catch {
         // ignore malformed data
       }

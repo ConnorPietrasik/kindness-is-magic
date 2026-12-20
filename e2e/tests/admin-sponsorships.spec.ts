@@ -623,4 +623,86 @@ test.describe.serial("Admin — Sponsorships", () => {
       await context.close();
     }
   });
+
+  test("Family ID and Family Name columns sort and filter independently", async ({ browser, request: req }) => {
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+    try {
+      await page.goto("/admin/sponsorships");
+      await page.getByLabel("Donor name, email or family name").fill(`E2E Family ${SUFFIX}`);
+      const rows = page.getByRole("row").filter({ hasText: `E2E Family ${SUFFIX}` });
+      await expect(rows).toHaveCount(4);
+
+      // Family Name sort: alphabetical, so the base name first, then the
+      // -fulfill / -gift / -own variants in that order. Poll on the rendered
+      // order itself — the row count and the button label settle before the
+      // refetch lands, so neither proves the sorted rows are on screen.
+      await page.getByRole("button", { name: "Sort by Family Name" }).click();
+      await expect(page.getByRole("button", { name: "Sort by Family Name, ascending" })).toBeVisible();
+      await expect
+        .poll(async () => {
+          const texts = await rows.allInnerTexts();
+          return (
+            texts.length === 4 &&
+            !texts[0]!.includes(`${SUFFIX}-`) &&
+            texts[1]!.includes("-fulfill") &&
+            texts[2]!.includes("-gift") &&
+            texts[3]!.includes("-own")
+          );
+        })
+        .toBe(true);
+      const byName = await rows.allInnerTexts();
+      expect(byName[0]).not.toContain("-fulfill");
+      expect(byName[1]).toContain("-fulfill");
+      expect(byName[2]).toContain("-gift");
+      expect(byName[3]).toContain("-own");
+
+      // Family ID sort: the (second) ID cells run in display-ID hierarchy
+      // order, whatever the shared stack's absolute positions are. Read the
+      // cell per row — a chained rows.locator("td").nth(1) would only ever
+      // return the first row's second cell.
+      const familyIdCells = async (): Promise<string[]> =>
+        Promise.all((await rows.all()).map((row) => row.locator("td").nth(1).innerText()));
+      const isAscendingDisplayIds = (ids: string[]): boolean => {
+        if (ids.length !== 4) return false;
+        const parsed = ids.map((text) => text.trim().split("-").map(Number));
+        if (parsed.some((parts) => parts.length !== 2 || parts.some((n) => !Number.isFinite(n)))) return false;
+        for (let i = 1; i < parsed.length; i++) {
+          const prev = parsed[i - 1]!;
+          const curr = parsed[i]!;
+          if (!(curr[0]! > prev[0]! || (curr[0] === prev[0] && curr[1]! > prev[1]!))) return false;
+        }
+        return true;
+      };
+      await page.getByRole("button", { name: "Sort by Family ID" }).click();
+      await expect(page.getByRole("button", { name: "Sort by Family ID, ascending" })).toBeVisible();
+      await expect.poll(async () => isAscendingDisplayIds(await familyIdCells())).toBe(true);
+      const ids = await familyIdCells();
+      const parsed = ids.map((text) => text.trim().split("-").map(Number));
+      for (let i = 1; i < parsed.length; i++) {
+        const prev = parsed[i - 1]!;
+        const curr = parsed[i]!;
+        expect(curr[0]! > prev[0]! || (curr[0] === prev[0] && curr[1]! > prev[1]!)).toBe(true);
+      }
+
+      // Family Name column filter narrows to one row.
+      await page.getByLabel("Filter by Family Name").fill(`${SUFFIX}-gift`);
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText(`E2E Family ${SUFFIX}-gift`);
+
+      // Family ID column filter: the gift family's display ID, fetched as
+      // setup input (the assertion is the UI narrowing, not the ID itself).
+      const api = await loginViaApi(req);
+      const claimsResp = await api.get("/api/admin/claims", { params: { search: `E2E Family ${SUFFIX}-gift` } });
+      const giftClaim = ((await claimsResp.json()).claims as Array<{ family: { display_id: string } }>)[0];
+      await api.dispose();
+      await page.getByLabel("Filter by Family Name").fill("");
+      await expect(rows).toHaveCount(4);
+      await page.getByLabel("Filter by Family ID").fill(giftClaim.family.display_id);
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText(`E2E Family ${SUFFIX}-gift`);
+    } finally {
+      await context.close();
+    }
+  });
 });

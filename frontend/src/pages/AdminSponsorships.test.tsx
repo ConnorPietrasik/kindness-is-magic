@@ -70,7 +70,7 @@ const emptyList: AdminClaimsResponse = { claims: [], total: 0, page: 1, page_siz
 const showAllColumns = () =>
   localStorage.setItem(
     "kim:columns:adminSponsorships",
-    JSON.stringify(["donor_name", "donor_email", "family", "commitment", "sponsorship_status"])
+    JSON.stringify(["donor_name", "donor_email", "family_id", "family_name", "commitment", "sponsorship_status"])
   );
 
 /* ------------------------------------------------------------------ */
@@ -528,6 +528,7 @@ describe("AdminSponsorships — persisted view state", () => {
       status: "",
       search: "",
       displayId: "",
+      familyName: "",
       sortField: "",
     });
     // Page back to 1, picked page size kept (a display preference, not part of the view).
@@ -544,7 +545,7 @@ describe("AdminSponsorships — persisted view state", () => {
     await waitFor(() => {
       expect(api.adminListClaims).toHaveBeenCalledWith(expect.objectContaining({ sort: "-display_id" }));
     });
-    expect(screen.getByRole("button", { name: "Sort by Family, descending" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sort by Family ID, descending" })).toBeInTheDocument();
   });
 
   it("drops a stored sort field the backend does not know", async () => {
@@ -559,19 +560,35 @@ describe("AdminSponsorships — persisted view state", () => {
     });
   });
 
-  it("cycles the Family column sort by display_id and filters by it", async () => {
+  it("cycles the Family ID column sort by display_id and filters by it", async () => {
     const user = userEvent.setup();
     vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 });
     const listSpy = vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim()));
     try {
       wrap();
       expect(await screen.findByText("alice@example.com")).toBeInTheDocument();
-      const familyButton = () => screen.getByRole("button", { name: /Sort by Family/ });
-      await user.click(familyButton());
+      const familyIdButton = () => screen.getByRole("button", { name: /Sort by Family ID/ });
+      await user.click(familyIdButton());
       await waitFor(() => expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "display_id" })));
-      expect(familyButton()).toHaveTextContent("↑");
-      await user.type(screen.getByLabelText("Filter by Family"), "2-1");
+      expect(familyIdButton()).toHaveTextContent("↑");
+      await user.type(screen.getByLabelText("Filter by Family ID"), "2-1");
       await waitFor(() => expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ display_id: "2-1" })));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sorts and filters by Family Name", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 });
+    const listSpy = vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim()));
+    try {
+      wrap();
+      expect(await screen.findByText("alice@example.com")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /Sort by Family Name/ }));
+      await waitFor(() => expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "family_name" })));
+      await user.type(screen.getByLabelText("Filter by Family Name"), "Example");
+      await waitFor(() => expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ family_name: "Example" })));
     } finally {
       vi.useRealTimers();
     }

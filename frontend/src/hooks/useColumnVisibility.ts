@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { safeGetItem, safeSetItem } from "../lib/utils";
-import { COLUMN_FIELD_MAP, COLUMNS, type ColumnDef } from "../types/columns";
+import { COLUMN_FIELD_MAP, COLUMNS, type ColumnDef, expandLegacyColumns } from "../types/columns";
 
 const STORAGE_PREFIX = "kim:columns:";
 const EVENT_TYPE = "kim:column-visibility-change";
@@ -22,7 +22,7 @@ export function useColumnVisibility(resourceKey: string) {
       try {
         const parsed = JSON.parse(stored) as string[];
         const validKeys = new Set(defs.map((d) => d.key));
-        return parsed.filter((k) => validKeys.has(k));
+        return expandLegacyColumns(resourceKey, parsed).filter((k) => validKeys.has(k));
       } catch {
         // ignore malformed data
       }
@@ -64,7 +64,9 @@ export function useColumnVisibility(resourceKey: string) {
   const apiColumns = useMemo(() => {
     const resolved = new Set<string>();
     for (const key of visibleColumns) {
-      const fields = COLUMN_FIELD_MAP[key];
+      // The sponsorships Family ID column reads the nested `family` object —
+      // `family_id` is not a field on AdminClaim, so sending it would 422.
+      const fields = resourceKey === "adminSponsorships" && key === "family_id" ? ["family"] : COLUMN_FIELD_MAP[key];
       if (fields) fields.forEach((f) => resolved.add(f));
       else resolved.add(key);
     }

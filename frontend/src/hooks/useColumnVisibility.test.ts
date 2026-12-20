@@ -122,6 +122,20 @@ describe("useColumnVisibility", () => {
     expect(result.current.apiColumns).toContain("received_at");
   });
 
+  it("sends the nested family object (not family_id) for the sponsorships Family ID column", () => {
+    localStorage.setItem("kim:columns:adminSponsorships", JSON.stringify(["family_id", "family_name"]));
+    const { result } = renderHook(() => useColumnVisibility("adminSponsorships"));
+    expect(result.current.visibleColumns).toEqual(["family_id", "family_name"]);
+    expect(result.current.apiColumns).toContain("family");
+    expect(result.current.apiColumns).not.toContain("family_id");
+  });
+
+  it("expands the legacy sponsorships 'family' column to Family ID + Family Name", () => {
+    localStorage.setItem("kim:columns:adminSponsorships", JSON.stringify(["donor_name", "family", "commitment"]));
+    const { result } = renderHook(() => useColumnVisibility("adminSponsorships"));
+    expect(result.current.visibleColumns).toEqual(["donor_name", "family_id", "family_name", "commitment"]);
+  });
+
   it("keeps the sponsorships action-gating timestamps in apiColumns when their columns are hidden", () => {
     // The Mark fulfilled button is gated on the payment and fulfillment
     // timestamps regardless of which columns the operator can see. The other
