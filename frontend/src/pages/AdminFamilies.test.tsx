@@ -516,6 +516,77 @@ describe("AdminFamilies", () => {
     });
   });
 
+  it("delivery method filter sends the delivery_method param and persists the choice", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    const select = screen.getByLabelText("Delivery method filter") as HTMLSelectElement;
+    await user.selectOptions(select, "pickup");
+
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ delivery_method: "pickup" }));
+    });
+    expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilies:filters")!)).toEqual(
+      expect.objectContaining({ deliveryMethod: "pickup" })
+    );
+
+    // The param change remounts the filter bar — re-query before the next interaction
+    await user.selectOptions(await screen.findByLabelText("Delivery method filter"), "unset");
+
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ delivery_method: "unset" }));
+    });
+
+    await user.selectOptions(await screen.findByLabelText("Delivery method filter"), "");
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.delivery_method).toBeUndefined();
+    });
+  });
+
+  it("delivery method header cycles sort asc → desc → cleared", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    // Delivery Method column is hidden by default — seed column visibility
+    localStorage.setItem(
+      "kim:columns:adminFamilies",
+      JSON.stringify(["display_id", "family_name", "family_wish", "contact_name", "referrer_id", "delivery_method"])
+    );
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    const sortButton = () => screen.getByRole("button", { name: /Delivery Method/ });
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "delivery_method" }));
+    });
+    expect(sortButton()).toHaveTextContent("↑");
+
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-delivery_method" }));
+    });
+    expect(sortButton()).toHaveTextContent("↓");
+
+    await user.click(sortButton());
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.sort).toBeUndefined();
+    });
+    expect(sortButton()).toHaveTextContent("⇅");
+  });
+
   it("person count header cycles sort asc/desc", async () => {
     const user = userEvent.setup();
     mockListApis();
@@ -1040,6 +1111,37 @@ describe("AdminFamilies — persisted view state", () => {
     });
   });
 
+  it("hydrates the delivery method filter and sort from storage", async () => {
+    mockListApis();
+    localStorage.setItem("kim:listView:adminFamilies:filters", JSON.stringify({ deliveryMethod: "unset", sortField: "-delivery_method" }));
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Delivery method filter")).toHaveValue("unset");
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenCalledWith(expect.objectContaining({ delivery_method: "unset", sort: "-delivery_method" }));
+    });
+  });
+
+  it("drops an invalid stored delivery method filter", async () => {
+    mockListApis();
+    localStorage.setItem("kim:listView:adminFamilies:filters", JSON.stringify({ deliveryMethod: "curbside" }));
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Delivery method filter")).toHaveValue("");
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.delivery_method).toBeUndefined();
+    });
+  });
+
   it("hydrates the deleted tab from storage", async () => {
     mockListApis();
     localStorage.setItem("kim:listView:adminFamilies:tab", JSON.stringify("deleted"));
@@ -1112,6 +1214,7 @@ describe("AdminFamilies — persisted view state", () => {
       verificationStatus: "",
       approvalStatus: "",
       cashOnly: "",
+      deliveryMethod: "",
       sortField: null,
       newestFirst: false,
     });

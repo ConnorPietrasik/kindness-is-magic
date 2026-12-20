@@ -1,8 +1,9 @@
 """Tests for the family delivery method (pickup / delivery / other enum).
 
 Covers the admin write path (create / set / change / clear / no-op), the
-admin reads that carry it, the role boundary (referrer and family neither
-write nor read it), and the delivery-person surfaces that do read it.
+admin reads that carry it, the admin list filter / sort by method, the
+role boundary (referrer and family neither write nor read it), and the
+delivery-person surfaces that do read it.
 """
 
 from datetime import datetime, timezone
@@ -172,6 +173,95 @@ class TestAdminReads:
         assert resp.status_code == 200, resp.json()
         item = next(f for f in resp.json()["families"] if f["id"] == family_record.id)
         assert item["delivery_method"] == "pickup"
+
+
+# =========================================================================
+# Admin list filter / sort
+# =========================================================================
+
+
+def _method_filter_family(db: Session, name: str, method: DeliveryMethod | None) -> Family:
+    fam = make_family(
+        db,
+        family_wish="A warm coat",
+        family_name=name,
+        contact_name="Filter Contact",
+        phone_number="555-000-0110",
+        address="5 Method Lane",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_method=method,
+    )
+    db.commit()
+    return fam
+
+
+class TestAdminListFilterByDeliveryMethod:
+    def test_filter_by_each_value(self, test_client: TestClient, db: Session, admin_user):
+        _method_filter_family(db, "Filter Pickup Family", DeliveryMethod.pickup)
+        _method_filter_family(db, "Filter Delivery Family", DeliveryMethod.delivery)
+        _method_filter_family(db, "Filter Other Family", DeliveryMethod.other)
+        _method_filter_family(db, "Filter Unset Family", None)
+
+        _admin_login(test_client)
+        for value in ("pickup", "delivery", "other"):
+            resp = test_client.get("/api/admin/families", params={"search_name": "Filter", "delivery_method": value})
+            assert resp.status_code == 200, resp.json()
+            body = resp.json()
+            assert body["total"] == 1
+            assert body["families"][0]["delivery_method"] == value
+
+    def test_filter_unset(self, test_client: TestClient, db: Session, admin_user):
+        _method_filter_family(db, "Unset Pickup Family", DeliveryMethod.pickup)
+        _method_filter_family(db, "Unset Plain Family", None)
+
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families", params={"search_name": "Unset", "delivery_method": "unset"})
+        assert resp.status_code == 200, resp.json()
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Unset Plain Family"
+        assert body["families"][0]["delivery_method"] is None
+
+    def test_filter_omitted_returns_all(self, test_client: TestClient, db: Session, admin_user):
+        _method_filter_family(db, "Omitted Pickup Family", DeliveryMethod.pickup)
+        _method_filter_family(db, "Omitted Plain Family", None)
+
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families", params={"search_name": "Omitted"})
+        assert resp.status_code == 200, resp.json()
+        assert resp.json()["total"] == 2
+
+    def test_invalid_value_422(self, test_client: TestClient, admin_user):
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families", params={"delivery_method": "curbside"})
+        assert resp.status_code == 422, resp.json()
+
+    def test_deleted_list_supports_filter(self, test_client: TestClient, db: Session, admin_user):
+        pickup = _method_filter_family(db, "Deleted Filter Pickup", DeliveryMethod.pickup)
+        _method_filter_family(db, "Deleted Filter Plain", None)
+        pickup.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families/deleted", params={"search_name": "Deleted Filter", "delivery_method": "pickup"})
+        assert resp.status_code == 200, resp.json()
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["delivery_method"] == "pickup"
+
+    def test_sort_is_alphabetical(self, test_client: TestClient, db: Session, admin_user):
+        _method_filter_family(db, "Sort Pickup Family", DeliveryMethod.pickup)
+        _method_filter_family(db, "Sort Delivery Family", DeliveryMethod.delivery)
+        _method_filter_family(db, "Sort Other Family", DeliveryMethod.other)
+
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families", params={"search_name": "Sort", "sort": "delivery_method"})
+        assert resp.status_code == 200, resp.json()
+        assert [f["delivery_method"] for f in resp.json()["families"]] == ["delivery", "other", "pickup"]
+
+        resp = test_client.get("/api/admin/families", params={"search_name": "Sort", "sort": "-delivery_method"})
+        assert resp.status_code == 200, resp.json()
+        assert [f["delivery_method"] for f in resp.json()["families"]] == ["pickup", "other", "delivery"]
 
 
 # =========================================================================

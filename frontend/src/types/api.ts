@@ -56,6 +56,8 @@ export interface AdminFamiliesListParams extends AdminListParams {
   min_person_count?: number;
   max_person_count?: number;
   cash_only?: boolean;
+  /** Enum value, or "unset" for families with no delivery method. */
+  delivery_method?: string;
 }
 
 /** Query params for the admin people list endpoint. */

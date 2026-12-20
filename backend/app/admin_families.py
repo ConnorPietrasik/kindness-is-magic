@@ -58,6 +58,7 @@ from app.search_sort import (
     FAMILY_SORT_FIELDS,
     FAMILY_SORT_FIELDS_DELETED,
     FAMILY_WISH_INCL_DELETED,
+    DeliveryMethodFilter,
     apply_family_list_filters,
     build_sort_clause,
     family_display_order,
@@ -98,6 +99,7 @@ def list_families(
     min_person_count: int | None = Query(None, ge=0),
     max_person_count: int | None = Query(None, ge=0),
     cash_only: bool | None = Query(None),
+    delivery_method: DeliveryMethodFilter | None = Query(None),
     sort: str | None = Query(None),
     # Not a column: the family's display ID, filtered by a segment-aware prefix.
     display_id: str | None = Query(None),
@@ -138,6 +140,7 @@ def list_families(
         min_person_count=min_person_count,
         max_person_count=max_person_count,
         cash_only=cash_only,
+        delivery_method=delivery_method,
     )
 
     if display_id is not None:
@@ -193,6 +196,7 @@ def list_deleted_families(
     min_person_count: int | None = Query(None, ge=0),
     max_person_count: int | None = Query(None, ge=0),
     cash_only: bool | None = Query(None),
+    delivery_method: DeliveryMethodFilter | None = Query(None),
     sort: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
@@ -221,6 +225,7 @@ def list_deleted_families(
         min_person_count=min_person_count,
         max_person_count=max_person_count,
         cash_only=cash_only,
+        delivery_method=delivery_method,
         wish_expr=FAMILY_WISH_INCL_DELETED,
         person_count_expr=FAMILY_PERSON_COUNT_INCL_DELETED,
     )

@@ -6,6 +6,7 @@ helper, and the correlated aggregate subqueries behind them.
 """
 
 from datetime import date, datetime, timedelta, timezone
+from typing import Literal
 
 from sqlalchemy import ColumnElement, Select, String, and_, case, func, or_, select
 from sqlalchemy.orm import Query, aliased
@@ -14,6 +15,7 @@ from sqlalchemy.orm.util import AliasedClass
 from app.config import PACIFIC_UTC_OFFSET_HOURS
 from app.models import (
     CommitmentType,
+    DeliveryMethod,
     EmailCampaignRecipient,
     EmailPreference,
     Family,
@@ -348,6 +350,11 @@ def owner_family_sponsored(*, donor_user_id: int | None = None, commitment_type:
 # List filter helpers (shared by the live and /deleted admin list endpoints
 # so the two cannot drift apart)
 
+# Admin families `delivery_method` query param: an enum value, or "unset" for
+# families with no method. Shared by both list routes and the filter helper
+# so the accepted values cannot drift apart.
+DeliveryMethodFilter = DeliveryMethod | Literal["unset"]
+
 
 def apply_family_list_filters(
     query: Query,
@@ -362,10 +369,11 @@ def apply_family_list_filters(
     min_person_count: int | None,
     max_person_count: int | None,
     cash_only: bool | None = None,
+    delivery_method: DeliveryMethodFilter | None = None,
     wish_expr: ColumnElement = FAMILY_WISH,
     person_count_expr: ColumnElement = FAMILY_PERSON_COUNT,
 ) -> Query:
-    """Apply the admin family list's search/status/count/cash-only filters to
+    """Apply the admin family list's search/status/count/cash-only/delivery-method filters to
     *query* (provided filters ANDed; ``search`` ORs across name, contact, phone,
     wish, and people). *wish_expr* / *person_count_expr* default to the
     active-only expressions; the /deleted list passes the INCL_DELETED variants.
@@ -408,6 +416,11 @@ def apply_family_list_filters(
         query = query.filter(person_count_expr <= max_person_count)
     if cash_only is not None:
         query = query.filter(Family.cash_only.is_(cash_only))
+    if delivery_method is not None:
+        if delivery_method == "unset":
+            query = query.filter(Family.delivery_method.is_(None))
+        else:
+            query = query.filter(Family.delivery_method == delivery_method)
     return query
 
 
@@ -477,6 +490,8 @@ FAMILY_SORT_FIELDS: dict[str, ColumnElement] = {
     "wish_approval_status": family_approval_status_rank(Family),
     "referrer_id": func.coalesce(Family.referrer_id, 0),
     "person_count": FAMILY_PERSON_COUNT,
+    # Cast to text so the sort is alphabetical; enum order is declaration order.
+    "delivery_method": Family.delivery_method.cast(String),
 }
 
 # /deleted variant: person_count reads the full roster (the cascade delete

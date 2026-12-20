@@ -50,6 +50,7 @@ import {
   adminRestoreFamily,
   adminUpdateFamily,
 } from "../lib/api";
+import { DELIVERY_METHODS } from "../lib/constants";
 import {
   adminDeletedFamilies,
   adminDeletedPeople,
@@ -68,7 +69,13 @@ import {
   adminWishes,
 } from "../lib/queryKeys";
 import { route } from "../lib/routes";
-import { getApprovalStatusRowClass, normalizeUpdatePayload, parseNonNegativeInt, sanitizeNonNegativeInt } from "../lib/utils";
+import {
+  deliveryMethodLabel,
+  getApprovalStatusRowClass,
+  normalizeUpdatePayload,
+  parseNonNegativeInt,
+  sanitizeNonNegativeInt,
+} from "../lib/utils";
 import type {
   AdminFamiliesListParams,
   DeliveryMethod,
@@ -100,6 +107,7 @@ interface AdminFamiliesView {
   verificationStatus: string;
   approvalStatus: string;
   cashOnly: string;
+  deliveryMethod: string;
   sortField: string | null;
   newestFirst: boolean;
 }
@@ -116,6 +124,7 @@ const DEFAULT_VIEW: AdminFamiliesView = {
   verificationStatus: "",
   approvalStatus: "",
   cashOnly: "",
+  deliveryMethod: "",
   sortField: null,
   newestFirst: false,
 };
@@ -143,7 +152,13 @@ const CASH_ONLY_FILTERS: FilterSelectOption[] = [
   { value: "true", label: "Cash only" },
   { value: "false", label: "Not cash only" },
 ];
-const SORT_FIELDS = ["person_count", "-person_count", "display_id", "-display_id"] as const;
+const DELIVERY_METHOD_VALUES = ["", ...DELIVERY_METHODS, "unset"] as const;
+const DELIVERY_METHOD_FILTERS: FilterSelectOption[] = [
+  { value: "", label: "All" },
+  ...DELIVERY_METHODS.map((method) => ({ value: method, label: deliveryMethodLabel(method) })),
+  { value: "unset", label: "Unset" },
+];
+const SORT_FIELDS = ["person_count", "-person_count", "display_id", "-display_id", "delivery_method", "-delivery_method"] as const;
 
 function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -164,6 +179,9 @@ function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
       ? (r.approvalStatus as string)
       : undefined,
     cashOnly: (CASH_ONLY_STATUSES as readonly string[]).includes(r.cashOnly as string) ? (r.cashOnly as string) : undefined,
+    deliveryMethod: (DELIVERY_METHOD_VALUES as readonly string[]).includes(r.deliveryMethod as string)
+      ? (r.deliveryMethod as string)
+      : undefined,
     sortField: (SORT_FIELDS as readonly string[]).includes(r.sortField as string) ? (r.sortField as string) : null,
     newestFirst: r.newestFirst === true,
   };
@@ -245,6 +263,7 @@ export default function AdminFamilies() {
     view.verificationStatus !== "" ||
     view.approvalStatus !== "" ||
     view.cashOnly !== "" ||
+    view.deliveryMethod !== "" ||
     view.sortField !== null ||
     view.newestFirst ||
     isDeletedView ||
@@ -264,6 +283,7 @@ export default function AdminFamilies() {
       min_person_count: parseNonNegativeInt(debouncedMinPersonCount),
       max_person_count: parseNonNegativeInt(debouncedMaxPersonCount),
       cash_only: view.cashOnly === "" ? undefined : view.cashOnly === "true",
+      delivery_method: view.deliveryMethod || undefined,
       sort: view.newestFirst
         ? "-created_at"
         : isDeletedView && (view.sortField === "display_id" || view.sortField === "-display_id")
@@ -284,6 +304,7 @@ export default function AdminFamilies() {
       view.verificationStatus,
       view.approvalStatus,
       view.cashOnly,
+      view.deliveryMethod,
       view.sortField,
       view.newestFirst,
       isDeletedView,
@@ -529,7 +550,16 @@ export default function AdminFamilies() {
     ),
     referrer_id: "Referrer",
     delivery: "Delivery Person",
-    delivery_method: "Delivery Method",
+    delivery_method: (
+      <ColumnHeader
+        label="Delivery Method"
+        field="delivery_method"
+        sortField={view.sortField ?? ""}
+        columnSearch={{}}
+        onSort={handleSortClick}
+        onSearchChange={() => {}}
+      />
+    ),
     claim: "Sponsorship",
     cash_only: "Cash Only",
     referrer_notes: "Referrer Notes",
@@ -649,6 +679,18 @@ export default function AdminFamilies() {
                       pagination.goToPage(1);
                     }}
                     options={CASH_ONLY_FILTERS}
+                  />
+                </FilterField>
+
+                <FilterField label="Delivery method">
+                  <FilterSelect
+                    ariaLabel="Delivery method filter"
+                    value={view.deliveryMethod}
+                    onChange={(deliveryMethod) => {
+                      setView((v) => ({ ...v, deliveryMethod }));
+                      pagination.goToPage(1);
+                    }}
+                    options={DELIVERY_METHOD_FILTERS}
                   />
                 </FilterField>
 
