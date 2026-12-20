@@ -130,8 +130,95 @@ def test_delivery_list_families_excludes_soft_deleted(test_client, delivery_user
     assert "Delivery Family A" not in names
 
 
-def test_delivery_list_families_returns_403_for_non_delivery(test_client, admin_user):
+def test_delivery_list_families_returns_assigned_only_for_purchaser(test_client, db, referrer_record):
+    from app.auth import get_password_hash
+    from app.models import FamilyVerificationStatus, User, UserRole
+
+    purchaser = User(
+        email="purchaser-delivery@test.com",
+        hashed_password=get_password_hash("PurPass1234!"),
+        role=UserRole.purchaser,
+        display_name=None,
+    )
+    db.add(purchaser)
+    db.commit()
+    db.refresh(purchaser)
+
+    assigned = make_family(
+        db,
+        referrer_id=referrer_record.id,
+        family_name="Purchaser Delivery Family",
+        family_wish="A blanket",
+        contact_name="Contact P",
+        phone_number="555-300-0010",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_user_id=purchaser.id,
+    )
+    other = make_family(
+        db,
+        referrer_id=referrer_record.id,
+        family_name="Purchaser Other Family",
+        family_wish="A toy",
+        contact_name="Contact Q",
+        phone_number="555-300-0011",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_user_id=None,
+    )
+    db.add_all([assigned, other])
+    db.commit()
+
+    login_as(test_client, "purchaser-delivery@test.com", "PurPass1234!")
+    resp = test_client.get("/api/delivery/families")
+    assert resp.status_code == 200
+    assert [f["family_name"] for f in resp.json()] == ["Purchaser Delivery Family"]
+
+
+def test_delivery_list_families_returns_assigned_only_for_admin(test_client, admin_user, db, referrer_record):
+    from app.models import FamilyVerificationStatus
+
+    fam = make_family(
+        db,
+        referrer_id=referrer_record.id,
+        family_name="Admin Delivery Family",
+        family_wish="A blanket",
+        contact_name="Contact A",
+        phone_number="555-300-0012",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_user_id=admin_user.id,
+    )
+    db.add(fam)
+    db.commit()
+
     login_as(test_client, "admin@test.com", "AdminPass123!")
+    resp = test_client.get("/api/delivery/families")
+    assert resp.status_code == 200
+    assert [f["family_name"] for f in resp.json()] == ["Admin Delivery Family"]
+
+
+def test_delivery_list_families_returns_403_for_referrer(test_client, referrer_user, db, referrer_record):
+    """Referrers may be assigned as delivery persons but get no delivery self-service."""
+    from app.models import FamilyVerificationStatus
+
+    fam = make_family(
+        db,
+        referrer_id=referrer_record.id,
+        family_name="Referrer Delivery Family",
+        family_wish="A blanket",
+        contact_name="Contact R",
+        phone_number="555-300-0013",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_user_id=referrer_user.id,
+    )
+    db.add(fam)
+    db.commit()
+
+    login_as(test_client, "referrer@test.com", "RefPass1234!")
+    resp = test_client.get("/api/delivery/families")
+    assert resp.status_code == 403
+
+
+def test_delivery_list_families_returns_403_for_family(test_client, family_user):
+    login_as(test_client, "family@test.com", "FamPass1234!")
     resp = test_client.get("/api/delivery/families")
     assert resp.status_code == 403
 

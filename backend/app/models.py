@@ -248,7 +248,7 @@ class Family(Base):
     # Admin-set: shopping has started; blocks new gift claims, cash stays open.
     cash_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
-    # Admin-set handoff method; admin/delivery-visible only. NULL = unset.
+    # Admin-set handoff method; visible to admins and delivery-capable users. NULL = unset.
     delivery_method: Mapped[DeliveryMethod | None] = mapped_column(
         SAEnum(DeliveryMethod, name="delivery_method", create_constraint=True), nullable=True, default=None
     )

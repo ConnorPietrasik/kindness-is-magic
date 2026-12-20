@@ -3,6 +3,7 @@
 import logging
 
 import pytest
+from app.models import UserRole
 from tests.conftest import login_as, make_family
 
 
@@ -25,15 +26,36 @@ def delivery_user(db):
 
 
 @pytest.fixture()
-def non_delivery_user(db):
-    """Create a purchaser user (non-delivery) for 422 tests."""
-    from app.models import User, UserRole
+def assignee_user_factory(db):
+    """Create an active user of any role for assignment tests."""
+    from app.auth import get_password_hash
+    from app.models import User
+
+    def _make(role: UserRole):
+        user = User(
+            email=f"{role.value}@assignee.test.com",
+            hashed_password=get_password_hash("AssPass1234!"),
+            role=role,
+            display_name=None,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user
+
+    return _make
+
+
+@pytest.fixture()
+def ineligible_user(db):
+    """Create a donor user — a role that cannot be a delivery person."""
+    from app.models import User
     from app.auth import get_password_hash
 
     user = User(
-        email="purchaser@test.com",
-        hashed_password=get_password_hash("PurPass1234!"),
-        role=UserRole.purchaser,
+        email="donor@test.com",
+        hashed_password=get_password_hash("DonPass1234!"),
+        role=UserRole.donor,
         display_name=None,
     )
     db.add(user)
@@ -117,11 +139,25 @@ def test_admin_assign_delivery_user_junk_type_422(test_client, admin_user, famil
         assert resp.status_code == 422
 
 
-def test_admin_assign_non_delivery_user_returns_422(test_client, admin_user, family_for_delivery, non_delivery_user):
+@pytest.mark.parametrize("role", [UserRole.admin, UserRole.referrer, UserRole.purchaser, UserRole.delivery])
+def test_admin_assign_via_patch_allows_each_eligible_role(test_client, admin_user, family_for_delivery, assignee_user_factory, role):
+    assignee = assignee_user_factory(role)
     login_as(test_client, "admin@test.com", "AdminPass123!")
     resp = test_client.patch(
         f"/api/admin/families/{family_for_delivery.id}",
-        json={"delivery_user_id": non_delivery_user.id},
+        json={"delivery_user_id": assignee.id},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["delivery_user_id"] == assignee.id
+
+
+@pytest.mark.parametrize("role", [UserRole.family, UserRole.donor])
+def test_admin_assign_ineligible_role_returns_422(test_client, admin_user, family_for_delivery, assignee_user_factory, role):
+    assignee = assignee_user_factory(role)
+    login_as(test_client, "admin@test.com", "AdminPass123!")
+    resp = test_client.patch(
+        f"/api/admin/families/{family_for_delivery.id}",
+        json={"delivery_user_id": assignee.id},
     )
     assert resp.status_code == 422
 
@@ -247,11 +283,23 @@ def test_batch_assign_empty_family_ids_422(test_client, admin_user, delivery_use
     assert resp.status_code == 422
 
 
-def test_batch_assign_non_delivery_user_returns_422(test_client, admin_user, families_for_batch, non_delivery_user):
+@pytest.mark.parametrize("role", [UserRole.admin, UserRole.referrer, UserRole.purchaser, UserRole.delivery])
+def test_batch_assign_allows_each_eligible_role(test_client, admin_user, families_for_batch, assignee_user_factory, role):
+    assignee = assignee_user_factory(role)
     login_as(test_client, "admin@test.com", "AdminPass123!")
     resp = test_client.post(
         "/api/admin/families/batch-assign-delivery",
-        json={"family_ids": [families_for_batch[0].id], "delivery_user_id": non_delivery_user.id},
+        json={"family_ids": [families_for_batch[0].id], "delivery_user_id": assignee.id},
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"assigned_count": 1}
+
+
+def test_batch_assign_ineligible_user_returns_422(test_client, admin_user, families_for_batch, ineligible_user):
+    login_as(test_client, "admin@test.com", "AdminPass123!")
+    resp = test_client.post(
+        "/api/admin/families/batch-assign-delivery",
+        json={"family_ids": [families_for_batch[0].id], "delivery_user_id": ineligible_user.id},
     )
     assert resp.status_code == 422
 
@@ -501,10 +549,10 @@ def test_list_sends_delivery_user_id_regardless_of_columns(test_client, admin_us
     assert "delivery_user_name" not in row
 
 
-# Soft-delete purchaser user unassigns wishes
+# Soft-deleting a user unassigns their wishes
 
 
-def test_soft_delete_purchaser_unassigns_wishes(test_client, admin_user, family_for_delivery, non_delivery_user, db):
+def test_soft_delete_user_unassigns_wishes(test_client, admin_user, family_for_delivery, ineligible_user, db):
     from app.models import Person, PersonRole, Wish, WishType
 
     # Create a person with wishes
@@ -512,15 +560,15 @@ def test_soft_delete_purchaser_unassigns_wishes(test_client, admin_user, family_
     db.add(person)
     db.flush()
 
-    w1 = Wish(person_id=person.id, type=WishType.practical, description="Backpack", assigned_to_id=non_delivery_user.id)
-    w2 = Wish(person_id=person.id, type=WishType.fun, description="Doll", assigned_to_id=non_delivery_user.id)
+    w1 = Wish(person_id=person.id, type=WishType.practical, description="Backpack", assigned_to_id=ineligible_user.id)
+    w2 = Wish(person_id=person.id, type=WishType.fun, description="Doll", assigned_to_id=ineligible_user.id)
     db.add_all([w1, w2])
     db.commit()
     db.refresh(w1)
     db.refresh(w2)
 
     login_as(test_client, "admin@test.com", "AdminPass123!")
-    resp = test_client.delete(f"/api/admin/users/{non_delivery_user.id}")
+    resp = test_client.delete(f"/api/admin/users/{ineligible_user.id}")
     assert resp.status_code == 204
 
     # Verify wishes are unassigned

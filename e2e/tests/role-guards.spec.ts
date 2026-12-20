@@ -8,13 +8,11 @@ import { test, expect } from "@playwright/test";
  * Delivery redirects to /delivery; all others redirect to /dashboard.
  */
 const GUARDS: { role: string; route: string; redirect: RegExp }[] = [
-  // Admin cannot access non-admin routes
+  // Admin cannot access non-admin routes (delivery self-service is open to admins)
   { role: "admin", route: "/referrer/families", redirect: /\/dashboard/ },
   { role: "admin", route: "/family/dashboard", redirect: /\/dashboard/ },
   { role: "admin", route: "/purchaser/assigned-gifts", redirect: /\/dashboard/ },
   { role: "admin", route: "/purchaser/wish-cards", redirect: /\/dashboard/ },
-  { role: "admin", route: "/delivery", redirect: /\/dashboard/ },
-  { role: "admin", route: "/delivery/delivery-slips", redirect: /\/dashboard/ },
 
   // Referrer cannot access admin, family, purchaser, delivery routes
   { role: "referrer", route: "/admin/referrers", redirect: /\/dashboard/ },
@@ -36,14 +34,12 @@ const GUARDS: { role: string; route: string; redirect: RegExp }[] = [
   { role: "family", route: "/delivery", redirect: /\/dashboard/ },
   { role: "family", route: "/delivery/delivery-slips", redirect: /\/dashboard/ },
 
-  // Purchaser cannot access admin, referrer, family, delivery routes
+  // Purchaser cannot access admin, referrer, or family routes (delivery self-service is open to purchasers)
   { role: "purchaser", route: "/admin/wishes", redirect: /\/dashboard/ },
   { role: "purchaser", route: "/admin/wishes/wish-cards", redirect: /\/dashboard/ },
   { role: "purchaser", route: "/admin/assigned-wish-cards", redirect: /\/dashboard/ },
   { role: "purchaser", route: "/referrer/dashboard", redirect: /\/dashboard/ },
   { role: "purchaser", route: "/family/dashboard", redirect: /\/dashboard/ },
-  { role: "purchaser", route: "/delivery", redirect: /\/dashboard/ },
-  { role: "purchaser", route: "/delivery/delivery-slips", redirect: /\/dashboard/ },
 
   // Delivery cannot access admin, referrer, family, purchaser routes
   { role: "delivery", route: "/admin/families", redirect: /\/dashboard/ },

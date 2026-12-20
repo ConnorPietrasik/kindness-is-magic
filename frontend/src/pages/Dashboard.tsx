@@ -189,7 +189,7 @@ export default function Dashboard() {
             </>
           )}
 
-          {user?.role === "delivery" && (
+          {(user?.role === "purchaser" || user?.role === "delivery") && (
             <>
               <NavCard to={ROUTES.DELIVERY_DASHBOARD} icon="🏠" label="My Families" desc="View your assigned families" />
               <NavCard to={ROUTES.DELIVERY_SLIPS} icon="🚚" label="Delivery Slips" desc="Print delivery slips for your route" />

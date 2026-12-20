@@ -36,7 +36,7 @@ describe("useDeliveryUsers", () => {
     vi.clearAllMocks();
   });
 
-  it("fetches delivery users on mount", async () => {
+  it("fetches delivery-assignee users on mount", async () => {
     mockAdminGetUsersDropdown.mockResolvedValue([
       { id: 1, display_name: "Alice" },
       { id: 2, display_name: "Bob" },
@@ -45,7 +45,7 @@ describe("useDeliveryUsers", () => {
     renderHook(() => useDeliveryUsers(), { wrapper: wrap() });
 
     await waitFor(() => {
-      expect(mockAdminGetUsersDropdown).toHaveBeenCalledWith("delivery");
+      expect(mockAdminGetUsersDropdown).toHaveBeenCalledWith("admin,referrer,purchaser,delivery");
     });
   });
 

@@ -1178,7 +1178,7 @@ export function purchaserGetWishCards(wishIds?: number[]): Promise<WishCardFamil
 
 // Delivery — Assigned Families
 
-/** List families assigned to the current delivery person. */
+/** List families assigned to the current user (delivery-capable roles). */
 export function deliveryListFamilies(): Promise<DeliveryFamilySummary[]> {
   return apiGet("/api/delivery/families");
 }

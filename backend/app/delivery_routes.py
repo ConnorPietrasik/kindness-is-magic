@@ -1,6 +1,6 @@
-"""Delivery person self-service routes.
+"""Delivery self-service routes.
 
-All endpoints are guarded with ``require_delivery``.
+All endpoints are guarded with ``require_delivery_capable``.
 """
 
 import logging
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.display_ids import compute_display_ids
 from app.models import Family, FamilyVerificationStatus, User
-from app.permissions import require_delivery
+from app.permissions import require_delivery_capable
 from app.response_builders import batch_load_person_counts
 
 logger = logging.getLogger(__name__)
@@ -26,9 +26,9 @@ delivery_router = APIRouter(
 @delivery_router.get("/families")
 def list_families(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_delivery),
+    current_user: User = Depends(require_delivery_capable),
 ) -> list[dict]:
-    """List families assigned to the current delivery person.
+    """List families assigned to the current user.
 
     Returns summary info: display_id, family_name, address, phone_number,
     contact_name, delivery_method, person_count.  Only verified, non-deleted

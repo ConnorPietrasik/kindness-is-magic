@@ -708,6 +708,27 @@ describe("Dashboard — admin tiles", () => {
     expect(helpCard).toHaveAttribute("href", "/help");
   });
 
+  it.each([
+    ["purchaser", { ...donorUser, role: "purchaser" } as User],
+    ["delivery", { ...donorUser, role: "delivery" } as User],
+  ] as Array<[string, User]>)("shows delivery cards for the %s role", async (_role, user) => {
+    renderDashboard(user);
+    expect(await screen.findByRole("link", { name: /Print delivery slips for your route/ })).toHaveAttribute(
+      "href",
+      "/delivery/delivery-slips"
+    );
+  });
+
+  it("does not show delivery cards for a referrer", async () => {
+    vi.spyOn(api, "getReferrerMe").mockResolvedValue(mockReferrerDetail);
+    vi.spyOn(api, "listPendingFamilies").mockResolvedValue([]);
+    vi.spyOn(api, "listReferrerReviewQueue").mockResolvedValue([]);
+
+    renderDashboard(referrerUser);
+    await screen.findByRole("link", { name: /My Families/ });
+    expect(screen.queryByRole("link", { name: /Print delivery slips for your route/ })).not.toBeInTheDocument();
+  });
+
   it("does not show the tile toggle for non-admin roles", async () => {
     vi.spyOn(api, "getReferrerMe").mockResolvedValue(mockReferrerDetail);
     vi.spyOn(api, "listPendingFamilies").mockResolvedValue([]);

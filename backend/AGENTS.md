@@ -71,7 +71,7 @@ All app code lives under `app/` (flat, no subdirectories):
 | `deadlines.py` | Deadline enforcement (armed checks, batch actions, daily background task) |
 | `payments.py` | Cash-claim payment lifecycle (shared idempotent apply path, hourly expiry sweep) |
 | `email_campaigns.py` | Email campaign delivery (recipient snapshot, paced background worker) |
-| `delivery_routes.py` | Delivery person self-service (assigned families) |
+| `delivery_routes.py` | Delivery-capable self-service (assigned families — admin, purchaser, delivery) |
 | `donor_routes.py` | Donor / claim-capable self-service (family claims — available to admin, referrer, purchaser, donor) |
 | `purchaser_routes.py` | Purchaser self-service (assigned wishes, mark purchased) |
 | `referrer_routes.py` | Referrer-managed families and people |
@@ -95,8 +95,8 @@ Migrations live in `alembic/versions/`. Tests live in `tests/` (root-level, sibl
 ## Authorization Rules
 
 - Never trust role or ownership information from request bodies. Always use the authenticated user from JWT dependencies.
-- Admins access resources via `admin_*_routes.py` modules only. They are explicitly excluded from self-service guards (`require_family`, `require_referrer`) — e.g. `require_family` rejects admins because they have their own routes.
-- Self-service roles are scoped to their assignments — referrers to families, families to themselves, purchasers and delivery people to admin-assigned resources.
+- Admins access most resources via `admin_*_routes.py` modules and are explicitly excluded from ownership guards (`require_family`, `require_referrer`) — e.g. `require_family` rejects admins because they have their own routes. Capability guards (`require_claim_capable`, `require_delivery_capable`) include admins.
+- Self-service roles are scoped to their assignments — referrers to families, families to themselves, purchasers and delivery-capable users to admin-assigned resources.
 
 ## API Conventions
 

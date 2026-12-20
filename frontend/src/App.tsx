@@ -413,7 +413,7 @@ export default function App() {
           <Route
             path={ROUTES.DELIVERY_DASHBOARD}
             element={
-              <ProtectedRoute roles={["delivery"] as UserRole[]}>
+              <ProtectedRoute roles={["admin", "purchaser", "delivery"] as UserRole[]}>
                 <DeliveryDashboard />
               </ProtectedRoute>
             }
@@ -421,7 +421,7 @@ export default function App() {
           <Route
             path={ROUTES.DELIVERY_SLIPS}
             element={
-              <ProtectedRoute roles={["delivery"] as UserRole[]}>
+              <ProtectedRoute roles={["admin", "purchaser", "delivery"] as UserRole[]}>
                 <DeliverySlips />
               </ProtectedRoute>
             }
@@ -497,7 +497,7 @@ export default function App() {
           <Route
             path={ROUTES.HELP_DELIVERY}
             element={
-              <ProtectedRoute roles={["admin", "delivery"] as UserRole[]}>
+              <ProtectedRoute roles={["admin", "purchaser", "delivery"] as UserRole[]}>
                 <HelpDelivery />
               </ProtectedRoute>
             }

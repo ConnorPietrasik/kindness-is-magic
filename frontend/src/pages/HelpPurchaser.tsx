@@ -126,6 +126,23 @@ export default function HelpPurchaser() {
           ),
         },
         {
+          id: "delivery",
+          title: "Delivering assigned families",
+          body: (
+            <>
+              <p>
+                An admin can also assign you as the delivery person for a family. Your dashboard has a <strong>My Families</strong> card and
+                a <strong>Delivery Slips</strong> card: the first lists the families assigned to you (empty until an admin assigns you one)
+                with their address, contact, phone, and any delivery method on file, and the second prints address cards for your route. The{" "}
+                <Link to={ROUTES.HELP_DELIVERY} className="underline">
+                  Delivery Guide
+                </Link>{" "}
+                walks through matching each bag to a family by display ID.
+              </p>
+            </>
+          ),
+        },
+        {
           id: "browse",
           title: "Browse and sponsor families",
           body: (

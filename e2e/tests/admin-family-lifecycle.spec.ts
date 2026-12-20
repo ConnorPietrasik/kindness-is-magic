@@ -1,7 +1,14 @@
 /** Admin family lifecycle — create, edit, soft-delete, restore, cascade-delete via the Deleted tab. */
 import { test, expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-import { createFamilyViaApi, deleteFamilyViaApi, deleteUserViaApi, listReferrersViaApi, loginViaApi } from "../helpers/api";
+import {
+  assignFamiliesToDeliveryViaApi,
+  createFamilyViaApi,
+  deleteFamilyViaApi,
+  deleteUserViaApi,
+  listReferrersViaApi,
+  loginViaApi,
+} from "../helpers/api";
 import { findRowInTable } from "../helpers/assertions";
 
 /** Open the kebab-menu dropdown and click a menu item by label. */
@@ -434,6 +441,67 @@ test.describe.serial("Admin Family Lifecycle — bulk delivery assignment", () =
     await expect(page.locator(".delivery-slip-card").filter({ hasText: BULK_FAMILY_A })).toHaveCount(0, {
       timeout: 10_000,
     });
+
+    await context.close();
+  });
+});
+
+// ── Purchaser delivery self-service ───────────────────────────────────────
+
+const PURCHASER_DELIVERY_SUFFIX = Math.random().toString(36).slice(2, 8);
+const PURCHASER_DELIVERY_FAMILY = `E2E Purchaser Delivery ${PURCHASER_DELIVERY_SUFFIX}`;
+const PURCHASER_DELIVERY_EMAIL = `purchaser-driver-${PURCHASER_DELIVERY_SUFFIX}@example.com`;
+let purchaserDeliveryFamilyId: number | undefined;
+let purchaserDeliveryUserId: number | undefined;
+
+test.describe.serial("Admin Family Lifecycle — purchaser delivery self-service", () => {
+  test.afterAll(async ({ request }) => {
+    if (purchaserDeliveryFamilyId != null || purchaserDeliveryUserId != null) {
+      const authed = await loginViaApi(request);
+      if (purchaserDeliveryFamilyId != null) await deleteFamilyViaApi(authed, purchaserDeliveryFamilyId);
+      if (purchaserDeliveryUserId != null) await deleteUserViaApi(authed, purchaserDeliveryUserId);
+      await authed.dispose();
+    }
+  });
+
+  test("a purchaser assigned as delivery person sees the family on /delivery", async ({ browser, request }) => {
+    const api = await loginViaApi(request);
+    const { referrers } = await listReferrersViaApi(api);
+
+    const userResp = await api.post("/api/admin/users", {
+      data: {
+        email: PURCHASER_DELIVERY_EMAIL,
+        password: PASSWORD,
+        role: "purchaser",
+        display_name: `Purchaser Driver ${PURCHASER_DELIVERY_SUFFIX}`,
+      },
+    });
+    if (!userResp.ok()) {
+      throw new Error(`purchaser user creation failed (${userResp.status()}): ${await userResp.text()}`);
+    }
+    purchaserDeliveryUserId = ((await userResp.json()) as { id: number }).id;
+
+    const { familyId } = await createFamilyViaApi(api, referrers[0]!.id, {
+      familyName: PURCHASER_DELIVERY_FAMILY,
+      familyWish: "Purchaser delivery wish",
+      contactName: "Purchaser Delivery Contact",
+      phoneNumber: "5551234567",
+      address: "none",
+    });
+    purchaserDeliveryFamilyId = familyId;
+    await assignFamiliesToDeliveryViaApi(api, [familyId], purchaserDeliveryUserId);
+    await api.dispose();
+
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(PURCHASER_DELIVERY_EMAIL);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL(/\/dashboard/, { timeout: 10_000 });
+    await page.goto("/delivery");
+    await expect(page.getByText(PURCHASER_DELIVERY_FAMILY)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("link", { name: "🚚 View delivery slips" })).toBeVisible();
 
     await context.close();
   });

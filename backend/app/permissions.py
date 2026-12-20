@@ -60,9 +60,17 @@ def require_purchaser(current_user: User = Depends(_get_user_or_raise)) -> User:
     return current_user
 
 
-def require_delivery(current_user: User = Depends(_get_user_or_raise)) -> User:
-    """Raise 403 unless the user is a delivery person. Admins are excluded because they have their own routes."""
-    if current_user.role != UserRole.delivery:
+def require_delivery_capable(current_user: User = Depends(_get_user_or_raise)) -> User:
+    """Raise 403 unless the user can use delivery self-service.
+
+    Delivery-capable roles: admin, purchaser, delivery. Referrers may be
+    assigned as a delivery person but do not get delivery self-service.
+    """
+    if current_user.role not in (
+        UserRole.admin,
+        UserRole.purchaser,
+        UserRole.delivery,
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Delivery access required",

@@ -293,8 +293,8 @@ def validate_delivery_target(db: Session, delivery_user_id: int) -> None:
     delivery_user = get_or_404(db, User, delivery_user_id, "Delivery user not found")
     if delivery_user.deleted_at is not None:
         raise HTTPException(status_code=422, detail="The assigned delivery person has already been deleted")
-    if delivery_user.role != UserRole.delivery:
-        raise HTTPException(status_code=422, detail="User is not a delivery person")
+    if delivery_user.role not in (UserRole.admin, UserRole.referrer, UserRole.purchaser, UserRole.delivery):
+        raise HTTPException(status_code=422, detail="User cannot be assigned as a delivery person")
 
 
 @family_admin_router.post("/batch-assign-delivery")
