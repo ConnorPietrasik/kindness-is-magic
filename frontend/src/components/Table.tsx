@@ -208,7 +208,7 @@ interface TrProps extends React.HTMLAttributes<HTMLTableRowElement> {
  */
 export const Tr = forwardRef<HTMLTableRowElement, TrProps>(function Tr({ className = "", children, ...props }, ref) {
   return (
-    <tr ref={ref} className={`transition-colors hover:bg-gray-50 ${className}`} {...props}>
+    <tr ref={ref} className={`transition-colors hover:bg-violet-100 ${className}`} {...props}>
       {children}
     </tr>
   );

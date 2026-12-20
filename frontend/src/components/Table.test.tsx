@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FitWidthProvider } from "./FitWidthProvider";
 import { COLUMN_REORDER_MIME, DROP_INDICATORS } from "./ResizeTh";
-import { Table, Th } from "./Table";
+import { Table, Th, Tr } from "./Table";
 
 afterEach(() => {
   cleanup();
@@ -145,6 +145,24 @@ describe("Table", () => {
     expect(container.querySelector("table")?.style.width).toBe("700px");
     expect(container.querySelector("table")?.style.minWidth).toBe("700px");
     expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
+  it("highlights a body row in violet on hover, keeping the caller's status tint", () => {
+    // Violet reads against white rows and the green-50 received rows alike,
+    // where the old gray-50 hover blended into the white.
+    const { container } = render(
+      <table>
+        <tbody>
+          <Tr className="bg-green-50">
+            <td>Received</td>
+          </Tr>
+        </tbody>
+      </table>
+    );
+
+    const row = container.querySelector("tr") as HTMLElement;
+    expect(row.className).toContain("hover:bg-violet-100");
+    expect(row.className).toContain("bg-green-50");
   });
 
   it("a plain header cell accepts a column dropped on it as 'move to the end'", () => {
