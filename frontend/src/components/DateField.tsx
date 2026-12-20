@@ -14,6 +14,8 @@ interface DateFieldProps {
   error?: string | null;
   /** Whether the picker is disabled. */
   disabled?: boolean;
+  /** Class applied to the field wrapper (e.g. a width cap). */
+  className?: string;
 }
 
 /**
@@ -27,13 +29,13 @@ interface DateFieldProps {
  * standalone label, so the "(optional)" qualifier stays part of the input's
  * accessible name (`"Received At (optional)"`).
  */
-export function DateField({ value, onChange, label, isOptional = false, error, disabled }: DateFieldProps) {
+export function DateField({ value, onChange, label, isOptional = false, error, disabled, className = "" }: DateFieldProps) {
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     onChange(e.target.value);
   };
 
   return (
-    <div>
+    <div className={className}>
       <FormField
         type="date"
         label={label}

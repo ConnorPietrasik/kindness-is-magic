@@ -15,6 +15,8 @@ interface DatePickerProps {
   error?: string | null;
   /** Whether the picker is disabled. */
   disabled?: boolean;
+  /** Class applied to the field wrapper (e.g. a width cap). */
+  className?: string;
 }
 
 /**
@@ -27,13 +29,13 @@ interface DatePickerProps {
  * Uses `toDatetimeLocalValue` / `fromDatetimeLocalValue` from utils so the
  * picker always shows the correct local time and stores UTC.
  */
-export function DatePicker({ value, onChange, label, isOptional = false, error, disabled }: DatePickerProps) {
+export function DatePicker({ value, onChange, label, isOptional = false, error, disabled, className = "" }: DatePickerProps) {
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     onChange(fromDatetimeLocalValue(e.target.value));
   };
 
   return (
-    <div>
+    <div className={className}>
       <FormField
         type="datetime-local"
         label={label}

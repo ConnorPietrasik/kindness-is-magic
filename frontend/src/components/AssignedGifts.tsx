@@ -46,9 +46,9 @@ import { DisplayId } from "./DisplayId";
 import { DraggableTh } from "./DraggableTh";
 import { FilterInput } from "./FilterInput";
 import { FilterSelect } from "./FilterSelect";
+import { FormField } from "./FormField";
 import { MarkPurchasedDialog, type MarkPurchasedDialogWish } from "./MarkPurchasedDialog";
 import { MutationErrors } from "./MutationErrors";
-import { OptionalLabel } from "./OptionalLabel";
 import { Pagination } from "./Pagination";
 import { ResizeTh } from "./ResizeTh";
 import { InlineSpinner, Spinner } from "./Spinner";
@@ -1085,20 +1085,28 @@ function AssignedGiftsEditForm({ wish, onSave, onCancel, loading }: AssignedGift
           onSave(form);
         }}
       >
-        <div className="space-y-4">
-          <DateField label="Received At" isOptional value={form.received_at} onChange={(val) => update("received_at", val)} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <DateField
+            className="max-w-[16rem]"
+            label="Received At"
+            isOptional
+            value={form.received_at}
+            onChange={(val) => update("received_at", val)}
+          />
 
-          <div>
-            <OptionalLabel text="Purchaser Note" />
-            <textarea
-              value={form.purchaser_note}
-              onChange={(e) => update("purchaser_note", e.target.value)}
-              maxLength={400}
-              rows={3}
-              autoComplete="off"
-              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            />
-          </div>
+          <FormField
+            label="Purchaser Note"
+            labelSuffix="(optional)"
+            as="textarea"
+            className="sm:col-span-2"
+            fieldProps={{
+              value: form.purchaser_note,
+              onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => update("purchaser_note", e.target.value),
+              maxLength: 400,
+              rows: 3,
+              autoComplete: "off",
+            }}
+          />
         </div>
 
         <div className="mt-4 flex gap-2">

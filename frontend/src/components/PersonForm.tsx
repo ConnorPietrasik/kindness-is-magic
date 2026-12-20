@@ -194,7 +194,7 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
     <Card className="mb-6 border border-gray-200">
       <h3 className="mb-4 text-lg font-semibold text-violet-950">{title}</h3>
       <form onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Family select (admin create only) */}
           {showFamilyArea && familyOptionsLoading && (
             <div className="flex items-center gap-2 text-btn-start">
@@ -229,6 +229,7 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
             <FormField
               label="Family ID"
               type="number"
+              className="max-w-[10rem]"
               error={familyError}
               fieldProps={{
                 value: form.family_id,
@@ -243,32 +244,31 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
             />
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField
-              label="Given Name"
-              fieldProps={{
-                value: form.given_name,
-                onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("given_name", e.target.value),
-                required: true,
-                maxLength: 40,
-                autoComplete: "off",
-              }}
-            />
-            <FormField
-              label="Age"
-              type="number"
-              fieldProps={{
-                value: form.age,
-                onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-                  update("age", e.target.value === "" ? "" : parseInt(e.target.value, 10)),
-                placeholder: "e.g. 8 or 25",
-                required: true,
-                min: 0,
-                max: 200,
-                autoComplete: "off",
-              }}
-            />
-          </div>
+          <FormField
+            label="Given Name"
+            fieldProps={{
+              value: form.given_name,
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("given_name", e.target.value),
+              required: true,
+              maxLength: 40,
+              autoComplete: "off",
+            }}
+          />
+          <FormField
+            label="Age"
+            type="number"
+            className="max-w-[10rem]"
+            fieldProps={{
+              value: form.age,
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+                update("age", e.target.value === "" ? "" : parseInt(e.target.value, 10)),
+              placeholder: "e.g. 8 or 25",
+              required: true,
+              min: 0,
+              max: 200,
+              autoComplete: "off",
+            }}
+          />
 
           <div>
             <FormField
@@ -297,6 +297,7 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
               <FormField
                 label={primaryWishLabel}
                 as="textarea"
+                className="sm:col-span-2"
                 fieldProps={{
                   value: form.wish_description,
                   onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => update("wish_description", e.target.value),
@@ -307,39 +308,44 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
                 }}
               />
 
-              <FormField
-                label="Size"
-                labelSuffix="(if clothing requested)"
-                fieldProps={{
-                  value: form.wish_size,
-                  onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("wish_size", e.target.value),
-                  /* Required on create (families must consciously mark "0" when N/A),
+              <div className="flex flex-col gap-4 sm:col-span-2 sm:flex-row">
+                <FormField
+                  label="Size"
+                  labelSuffix="(if clothing requested)"
+                  className="max-w-xs"
+                  fieldProps={{
+                    value: form.wish_size,
+                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("wish_size", e.target.value),
+                    /* Required on create (families must consciously mark "0" when N/A),
                      optional on update — the N/A decision was already made. */
-                  required: !isEdit,
-                  maxLength: 20,
-                  placeholder: 'e.g. "Toddler 3T", "Girls M", "Mens M", "8", or "0" if it does not apply',
-                  autoComplete: "off",
-                }}
-              />
+                    required: !isEdit,
+                    maxLength: 20,
+                    placeholder: 'e.g. "Toddler 3T", "Girls M", "Mens M", "8", or "0" if it does not apply',
+                    autoComplete: "off",
+                  }}
+                />
 
-              <FormField
-                label="Color"
-                fieldProps={{
-                  value: form.wish_color,
-                  onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("wish_color", e.target.value),
-                  /* Required on create, optional on update — same convention as Size. */
-                  required: !isEdit,
-                  maxLength: 20,
-                  placeholder: 'e.g. "Blue", or "0" if it does not apply',
-                  autoComplete: "off",
-                }}
-              />
+                <FormField
+                  label="Color"
+                  className="max-w-xs"
+                  fieldProps={{
+                    value: form.wish_color,
+                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("wish_color", e.target.value),
+                    /* Required on create, optional on update — same convention as Size. */
+                    required: !isEdit,
+                    maxLength: 20,
+                    placeholder: 'e.g. "Blue", or "0" if it does not apply',
+                    autoComplete: "off",
+                  }}
+                />
+              </div>
 
               {/* Fun wish — children only */}
               {!isAdult && (
                 <FormField
                   label="Fun Wish"
                   as="textarea"
+                  className="sm:col-span-2"
                   fieldProps={{
                     value: form.fun_wish_description,
                     onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => update("fun_wish_description", e.target.value),
@@ -352,10 +358,10 @@ export function PersonForm({ title, initial, isEdit, familyMap, familyOptionsLoa
               )}
             </>
           ) : (
-            <p className="text-sm text-gray-500">Enter the person's age above to see wish fields.</p>
+            <p className="text-sm text-gray-500 sm:col-span-2">Enter the person's age above to see wish fields.</p>
           )}
 
-          <div>
+          <div className="sm:col-span-2">
             <OptionalLabel text="Note" />
             <FormField
               as="textarea"

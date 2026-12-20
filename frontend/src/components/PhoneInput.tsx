@@ -7,6 +7,8 @@ interface PhoneInputProps {
   error?: string | null;
   required?: boolean;
   fieldProps?: Record<string, unknown>;
+  /** Class applied to the field wrapper (e.g. a width cap). */
+  className?: string;
 }
 
 /**
@@ -15,7 +17,7 @@ interface PhoneInputProps {
  * Accepts and returns raw digits only (no dashes).  The formatted display
  * is handled internally so that form state stays clean for API payloads.
  */
-export function PhoneInput({ value, onChange, error, required = true, fieldProps = {} }: PhoneInputProps) {
+export function PhoneInput({ value, onChange, error, required = true, fieldProps = {}, className = "" }: PhoneInputProps) {
   const rawDigits = typeof value === "string" ? value.replace(/\D/g, "") : "";
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -31,7 +33,7 @@ export function PhoneInput({ value, onChange, error, required = true, fieldProps
         : rawDigits;
 
   return (
-    <div>
+    <div className={className}>
       <FormField
         label="Phone Number"
         type="tel"

@@ -101,7 +101,7 @@ export function ReferrerForm({ title, initial, isEdit = false, onSubmit, onCance
     <>
       {title && <h3 className="mb-4 text-lg font-semibold text-violet-950">{title}</h3>}
       <form onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-4 sm:flex-row">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField
             label="Name"
             fieldProps={{
@@ -115,6 +115,7 @@ export function ReferrerForm({ title, initial, isEdit = false, onSubmit, onCance
           <FormField
             label="Family Limit"
             type="number"
+            className="max-w-[10rem]"
             error={limitError}
             fieldProps={{
               value: form.family_limit,
@@ -131,6 +132,7 @@ export function ReferrerForm({ title, initial, isEdit = false, onSubmit, onCance
             }}
           />
           <PhoneInput
+            className="max-w-xs"
             value={form.phone_number ?? ""}
             onChange={(val) => {
               update("phone_number", val);
@@ -138,9 +140,14 @@ export function ReferrerForm({ title, initial, isEdit = false, onSubmit, onCance
             }}
             error={phoneError}
           />
+          <DatePicker
+            className="max-w-[22rem]"
+            label="Pickup Window"
+            isOptional
+            value={form.pickup_window}
+            onChange={(val) => update("pickup_window", val)}
+          />
         </div>
-
-        <DatePicker label="Pickup Window" isOptional value={form.pickup_window} onChange={(val) => update("pickup_window", val)} />
 
         <div className="mt-4 flex gap-2">
           <Button type="submit" loading={loading}>

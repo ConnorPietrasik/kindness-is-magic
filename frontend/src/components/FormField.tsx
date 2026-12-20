@@ -39,14 +39,17 @@ export function FormField({
   const [visible, setVisible] = useState(false);
   const { className: extraClass = "", ...restProps } = fieldProps as Record<string, unknown>;
   const baseInputClass =
-    "w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-base outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20";
+    "w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-base outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500";
+  // `:read-only` also matches every <select>, so grey read-only fields via a
+  // plain class gated on the prop instead of a `read-only:` variant.
+  const isReadOnly = restProps.readOnly === true;
   const toggleable = reveal && Component === "input";
 
   const field = (
     <Component
       id={id}
       type={Component === "input" ? (toggleable && visible ? "text" : type) : undefined}
-      className={`${baseInputClass}${error ? " border-red-400 focus:border-red-400 focus:ring-red-400/20" : ""}${extraClass ? ` ${extraClass}` : ""}${toggleable ? " pr-11" : ""}`}
+      className={`${baseInputClass}${error ? " border-red-400 focus:border-red-400 focus:ring-red-400/20" : ""}${isReadOnly ? " bg-gray-100 text-gray-500" : ""}${extraClass ? ` ${extraClass}` : ""}${toggleable ? " pr-11" : ""}`}
       aria-invalid={error ? "true" : undefined}
       {...restProps}
     >

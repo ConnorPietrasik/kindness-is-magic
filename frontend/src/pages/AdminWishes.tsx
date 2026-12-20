@@ -25,7 +25,6 @@ import { FormField } from "../components/FormField";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { MarkPurchasedDialog } from "../components/MarkPurchasedDialog";
 import { MutationErrors } from "../components/MutationErrors";
-import { OptionalLabel } from "../components/OptionalLabel";
 import { Pagination } from "../components/Pagination";
 import { ResizeTh } from "../components/ResizeTh";
 import { PageSpinner, Spinner } from "../components/Spinner";
@@ -1451,18 +1450,10 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
           onSave(form);
         }}
       >
-        <div className="flex flex-col gap-4 sm:flex-row">
-          <FormField
-            label="Type"
-            fieldProps={{
-              value: form.type,
-              onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("type", e.target.value as WishType),
-              readOnly: true,
-              autoComplete: "off",
-            }}
-          />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <FormField
             label="Description"
+            className="sm:col-span-2 lg:col-span-2"
             fieldProps={{
               value: form.description,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("description", e.target.value),
@@ -1472,7 +1463,17 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
             }}
           />
           <FormField
+            label="Type"
+            className="max-w-[10rem]"
+            fieldProps={{
+              value: form.type,
+              disabled: true,
+              autoComplete: "off",
+            }}
+          />
+          <FormField
             label="Size"
+            className="max-w-xs"
             fieldProps={{
               value: form.size,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("size", e.target.value),
@@ -1482,6 +1483,7 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
           />
           <FormField
             label="Color"
+            className="max-w-xs"
             fieldProps={{
               value: form.color,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("color", e.target.value),
@@ -1489,30 +1491,26 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
               autoComplete: "off",
             }}
           />
-        </div>
-
-        <div className="mt-4 flex flex-col gap-4 sm:flex-row">
-          <div>
-            <label htmlFor={`wish-edit-assigned-${wish.id}`} className="mb-1.5 block text-sm font-medium text-gray-700">
-              Assigned To
-            </label>
-            <select
-              id={`wish-edit-assigned-${wish.id}`}
-              value={form.assigned_to_id ?? ""}
-              onChange={(e) => update("assigned_to_id", e.target.value ? parseInt(e.target.value, 10) : null)}
-              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
-            >
-              <option value="">Unassigned</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.display_name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <FormField
+            label="Assigned To"
+            as="select"
+            fieldProps={{
+              value: form.assigned_to_id ?? "",
+              onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+                update("assigned_to_id", e.target.value ? parseInt(e.target.value, 10) : null),
+            }}
+          >
+            <option value="">Unassigned</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.display_name}
+              </option>
+            ))}
+          </FormField>
 
           <FormField
             label="Purchased Where"
+            className="sm:col-span-2 lg:col-span-2"
             fieldProps={{
               value: form.purchased_where,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("purchased_where", e.target.value),
@@ -1520,21 +1518,26 @@ function WishEditForm({ wish, users, onSave, onCancel, loading }: WishEditFormPr
               autoComplete: "off",
             }}
           />
-        </div>
+          <DateField
+            className="max-w-[16rem]"
+            label="Received At"
+            isOptional
+            value={form.received_at}
+            onChange={(val) => update("received_at", val)}
+          />
 
-        <div className="mt-4">
-          <DateField label="Received At" isOptional value={form.received_at} onChange={(val) => update("received_at", val)} />
-        </div>
-
-        <div className="mt-4">
-          <OptionalLabel text="Purchaser Note" />
-          <textarea
-            value={form.purchaser_note}
-            onChange={(e) => update("purchaser_note", e.target.value)}
-            maxLength={400}
-            rows={3}
-            autoComplete="off"
-            className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
+          <FormField
+            label="Purchaser Note"
+            labelSuffix="(optional)"
+            as="textarea"
+            className="sm:col-span-2 lg:col-span-3"
+            fieldProps={{
+              value: form.purchaser_note,
+              onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => update("purchaser_note", e.target.value),
+              maxLength: 400,
+              rows: 3,
+              autoComplete: "off",
+            }}
           />
         </div>
 

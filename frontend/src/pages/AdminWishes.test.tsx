@@ -799,7 +799,7 @@ describe("AdminWishes", () => {
     });
 
     // Form should have pre-filled values
-    expect(screen.getByDisplayValue("practical")).toBeInTheDocument();
+    expect((screen.getByLabelText("Type") as HTMLInputElement).value).toBe("practical");
     expect(screen.getByDisplayValue("Winter jacket")).toBeInTheDocument();
 
     // Change description and save
@@ -1782,6 +1782,29 @@ describe("AdminWishes", () => {
     const callArgs = (api.adminUpdateWish as ReturnType<typeof vi.spyOn>).mock.calls[0];
     // 0 is the backend sentinel for clearing FK to NULL
     expect(callArgs[1]).toHaveProperty("assigned_to_id", 0);
+  });
+
+  it("edit form shows Type as a disabled text field", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes").mockResolvedValue(mockWishListResponse);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+    vi.spyOn(api, "adminGetWish").mockResolvedValue(mockWishDetail);
+    vi.spyOn(api, "adminUpdateWish").mockResolvedValue(mockWishDetail);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+    await user.click(screen.getAllByText("Edit")[0]!);
+    await waitFor(() => {
+      expect(screen.getByText("Edit Wish")).toBeInTheDocument();
+    });
+
+    const typeField = screen.getByLabelText("Type") as HTMLInputElement;
+    expect(typeField.tagName).toBe("INPUT");
+    expect(typeField.value).toBe("practical");
+    expect(typeField).toBeDisabled();
   });
 
   it("edit-form assignee change to another user confirms with the re-assign title", async () => {

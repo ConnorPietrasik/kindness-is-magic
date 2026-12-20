@@ -185,4 +185,37 @@ describe("FormField", () => {
 
     expect(container.firstChild).toHaveAttribute("class", "wrapper-class");
   });
+
+  /* ── Disabled / read-only styling ───────────────────────── */
+
+  it("greys disabled fields", () => {
+    render(<FormField label="Locked" fieldProps={{ name: "locked", disabled: true }} />);
+
+    const input = screen.getByLabelText("Locked");
+    expect(input).toBeDisabled();
+    expect(input.className).toContain("disabled:bg-gray-100");
+    expect(input.className).toContain("disabled:text-gray-500");
+  });
+
+  it("greys read-only fields", () => {
+    render(<FormField label="Fixed" fieldProps={{ name: "fixed", readOnly: true }} />);
+
+    const input = screen.getByLabelText("Fixed");
+    expect(input.className.split(" ")).toContain("bg-gray-100");
+    expect(input.className.split(" ")).toContain("text-gray-500");
+  });
+
+  it("does not grey an enabled select", () => {
+    render(
+      <FormField label="Choose" as="select" fieldProps={{ name: "choice" }}>
+        <option value="a">A</option>
+      </FormField>
+    );
+
+    const select = screen.getByLabelText("Choose");
+    expect(select).not.toBeDisabled();
+    // The `disabled:` variants in the base class are fine; only an unconditional grey is not.
+    expect(select.className.split(" ")).not.toContain("bg-gray-100");
+    expect(select.className.split(" ")).not.toContain("text-gray-500");
+  });
 });

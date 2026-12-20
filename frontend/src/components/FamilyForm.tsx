@@ -102,7 +102,7 @@ export function FamilyForm({
     <Card className="mb-6 border border-gray-200">
       <h3 className="mb-4 text-lg font-semibold text-violet-950">{title}</h3>
       <form onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Referrer select (create and edit when referrerMap is provided) */}
           {hasReferrerMap && referrerOptionsLoading && (
             <div className="flex items-center gap-2 text-btn-start">
@@ -152,7 +152,17 @@ export function FamilyForm({
             }}
           />
 
-          <div>
+          <PhoneInput
+            className="max-w-xs"
+            value={form.phone_number || ""}
+            onChange={(val) => {
+              update("phone_number", val);
+              setPhoneError(null);
+            }}
+            error={phoneError}
+          />
+
+          <div className="sm:col-span-2">
             <FormField
               label="Family Wish"
               fieldProps={{
@@ -171,7 +181,7 @@ export function FamilyForm({
             </p>
           </div>
 
-          <div>
+          <div className="sm:col-span-2">
             <FormField
               label="Address"
               fieldProps={{
@@ -185,17 +195,8 @@ export function FamilyForm({
             <p className="mt-1 text-xs text-gray-400">If no address, write 'none'</p>
           </div>
 
-          <PhoneInput
-            value={form.phone_number || ""}
-            onChange={(val) => {
-              update("phone_number", val);
-              setPhoneError(null);
-            }}
-            error={phoneError}
-          />
-
           {showOptionalFields && (
-            <div>
+            <div className="sm:col-span-2">
               <OptionalLabel text="Bio" />
               <FormField
                 as="textarea"
@@ -262,7 +263,7 @@ export function FamilyForm({
 
           {/* Cash only — admin only */}
           {showCashOnly && (
-            <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+            <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 sm:col-span-2">
               <label className="flex cursor-pointer items-center gap-3">
                 <Checkbox
                   id="family-cash-only"
@@ -280,7 +281,7 @@ export function FamilyForm({
 
           {/* Referrer Notes — admin only */}
           {showReferrerNotes && (
-            <div>
+            <div className="sm:col-span-2">
               <OptionalLabel text="Referrer Notes" />
               <FormField
                 as="textarea"

@@ -660,7 +660,7 @@ function UserForm({ title, initial, isEdit, referrers, families, onCreate, onUpd
     <Card className="mb-6 border border-gray-200">
       <h3 className="mb-4 text-lg font-semibold text-violet-950">{title}</h3>
       <form onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-4 sm:flex-row">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField
             label="Email"
             type="email"
@@ -684,6 +684,7 @@ function UserForm({ title, initial, isEdit, referrers, families, onCreate, onUpd
           <FormField
             label="Role"
             as="select"
+            className="max-w-[12rem]"
             fieldProps={{
               value: form.role,
               onChange: (e: React.ChangeEvent<HTMLSelectElement>) => update("role", e.target.value as UserRole),
@@ -695,17 +696,17 @@ function UserForm({ title, initial, isEdit, referrers, families, onCreate, onUpd
             <option value="purchaser">Purchaser</option>
             <option value="delivery">Delivery</option>
           </FormField>
-        </div>
-
-        {/* Conditional FK dropdowns */}
-        {isReferrer && (
-          <div className="mt-4">
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">Referrer</label>
-            <select
-              value={form.referrer_id ?? ""}
-              onChange={(e) => update("referrer_id", e.target.value ? parseInt(e.target.value, 10) : null)}
-              required
-              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
+          {/* Conditional FK dropdowns */}
+          {isReferrer && (
+            <FormField
+              label="Referrer"
+              as="select"
+              fieldProps={{
+                value: form.referrer_id ?? "",
+                onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+                  update("referrer_id", e.target.value ? parseInt(e.target.value, 10) : null),
+                required: true,
+              }}
             >
               <option value="">Select a referrer…</option>
               {referrers.map((r) => (
@@ -713,18 +714,19 @@ function UserForm({ title, initial, isEdit, referrers, families, onCreate, onUpd
                   {r.name}
                 </option>
               ))}
-            </select>
-          </div>
-        )}
+            </FormField>
+          )}
 
-        {isFamily && (
-          <div className="mt-4">
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">Family</label>
-            <select
-              value={form.family_id ?? ""}
-              onChange={(e) => update("family_id", e.target.value ? parseInt(e.target.value, 10) : null)}
-              required
-              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-btn-start focus:ring-2 focus:ring-btn-start/20"
+          {isFamily && (
+            <FormField
+              label="Family"
+              as="select"
+              fieldProps={{
+                value: form.family_id ?? "",
+                onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+                  update("family_id", e.target.value ? parseInt(e.target.value, 10) : null),
+                required: true,
+              }}
             >
               <option value="">Select a family…</option>
               {families.map((f) => (
@@ -732,48 +734,48 @@ function UserForm({ title, initial, isEdit, referrers, families, onCreate, onUpd
                   {f.family_name}
                 </option>
               ))}
-            </select>
-          </div>
-        )}
+            </FormField>
+          )}
 
-        {/* Password fields — create only */}
-        {!isEdit && (
-          <div className="mt-4 flex flex-col gap-4 sm:flex-row">
-            <FormField
-              label="Password"
-              type="password"
-              reveal
-              fieldProps={{
-                value: form.password,
-                onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-                  update("password", e.target.value);
-                  if (passwordError) setPasswordError("");
-                },
-                required: true,
-                minLength: 8,
-                maxLength: 72,
-                placeholder: "Min 8 characters",
-                autoComplete: "off",
-              }}
-            />
-            <FormField
-              label="Confirm Password"
-              type="password"
-              reveal
-              fieldProps={{
-                value: form.confirmPassword,
-                onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-                  update("confirmPassword", e.target.value);
-                  if (passwordError) setPasswordError("");
-                },
-                required: true,
-                minLength: 8,
-                maxLength: 72,
-                autoComplete: "off",
-              }}
-            />
-          </div>
-        )}
+          {/* Password fields — create only */}
+          {!isEdit && (
+            <>
+              <FormField
+                label="Password"
+                type="password"
+                reveal
+                fieldProps={{
+                  value: form.password,
+                  onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                    update("password", e.target.value);
+                    if (passwordError) setPasswordError("");
+                  },
+                  required: true,
+                  minLength: 8,
+                  maxLength: 72,
+                  placeholder: "Min 8 characters",
+                  autoComplete: "off",
+                }}
+              />
+              <FormField
+                label="Confirm Password"
+                type="password"
+                reveal
+                fieldProps={{
+                  value: form.confirmPassword,
+                  onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                    update("confirmPassword", e.target.value);
+                    if (passwordError) setPasswordError("");
+                  },
+                  required: true,
+                  minLength: 8,
+                  maxLength: 72,
+                  autoComplete: "off",
+                }}
+              />
+            </>
+          )}
+        </div>
 
         {passwordError && <ErrorBox message={passwordError} className="mt-4" />}
 
