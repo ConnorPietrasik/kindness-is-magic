@@ -206,9 +206,12 @@ class WishApprovalStatus(str, enum.Enum):
     fully_approved = "fully_approved"
 
 
-# Mirrored as a pydantic max_length; the frontend caps input to match
-# (DELIVERY_METHOD_MAX_LENGTH in src/lib/constants.ts).
-DELIVERY_METHOD_MAX_LENGTH = 60
+class DeliveryMethod(str, enum.Enum):
+    """How a family's gifts reach them; admin-set. NULL = unset."""
+
+    pickup = "pickup"
+    delivery = "delivery"
+    other = "other"
 
 
 class Family(Base):
@@ -245,8 +248,10 @@ class Family(Base):
     # Admin-set: shopping has started; blocks new gift claims, cash stays open.
     cash_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
-    # Free-text handoff note; admin/delivery-visible only. NULL = unset.
-    delivery_method: Mapped[str | None] = mapped_column(String(DELIVERY_METHOD_MAX_LENGTH), nullable=True, default=None)
+    # Admin-set handoff method; admin/delivery-visible only. NULL = unset.
+    delivery_method: Mapped[DeliveryMethod | None] = mapped_column(
+        SAEnum(DeliveryMethod, name="delivery_method", create_constraint=True), nullable=True, default=None
+    )
 
     wish_lock_level: Mapped[WishLockLevel] = mapped_column(
         SAEnum(WishLockLevel, name="wish_lock_level", create_constraint=True),

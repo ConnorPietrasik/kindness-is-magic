@@ -108,10 +108,10 @@ describe("DeliverySlipsView", () => {
   });
 
   it("renders the delivery method when set", () => {
-    renderView({ data: [makeSlip({ delivery_method: "Pick-up" })] });
+    renderView({ data: [makeSlip({ delivery_method: "pickup" })] });
 
     expect(screen.getByText("Method:")).toBeInTheDocument();
-    expect(screen.getByText("Pick-up")).toBeInTheDocument();
+    expect(screen.getByText("Pickup")).toBeInTheDocument();
   });
 
   it("omits the method line when delivery_method is null", () => {

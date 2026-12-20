@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { DELIVERY_METHOD_MAX_LENGTH, DELIVERY_METHOD_SUGGESTIONS } from "../lib/constants";
+import { DELIVERY_METHODS } from "../lib/constants";
 import { ROUTES } from "../lib/routes";
+import { deliveryMethodLabel } from "../lib/utils";
 import { validatePhoneNumber } from "../lib/validators";
-import type { FamilyDetail, FamilyPayload } from "../types/domain";
+import type { DeliveryMethod, FamilyDetail, FamilyPayload } from "../types/domain";
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { Checkbox } from "./Checkbox";
@@ -16,7 +17,8 @@ import { Spinner } from "./Spinner";
 
 interface FamilyFormProps {
   title: string;
-  initial?: Partial<FamilyDetail>;
+  /** `FamilyFormState` is accepted too: its `delivery_method` also allows the select's empty (clear) value. */
+  initial?: Partial<FamilyDetail> | FamilyFormState;
   isEdit?: boolean;
   referrerMap?: Record<number, string>;
   referrerOptionsLoading?: boolean;
@@ -28,7 +30,7 @@ interface FamilyFormProps {
   showReferrerNotes?: boolean;
   /** When true, show the cash-only lock checkbox (admin mode) */
   showCashOnly?: boolean;
-  /** When true, show the free-text delivery method field (admin mode) */
+  /** When true, show the delivery method select (admin mode) */
   showDeliveryMethod?: boolean;
   onSubmit: (formData: FamilyPayload) => void;
   onCancel: () => void;
@@ -41,7 +43,7 @@ interface FamilyFormProps {
  * Admin-only features (gated by props):
  * - `referrerMap` — shows a referrer selector on both create and edit.
  * - `deliveryUserMap` — shows a delivery person selector on edit.
- * - `showDeliveryMethod` — shows the free-text delivery method field (create and edit).
+ * - `showDeliveryMethod` — shows the delivery method select (create and edit).
  */
 export function FamilyForm({
   title,
@@ -61,9 +63,6 @@ export function FamilyForm({
 }: FamilyFormProps) {
   const [form, setForm] = useState<FamilyFormState>(() => ({ ...defaultFamilyForm, ...initial }));
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  // The create form and an inline edit row can be open at once, so the
-  // suggestions list needs a per-instance id rather than a fixed one.
-  const deliveryMethodListId = useId();
 
   // Re-populate only when the *family* being edited changes, not on every new
   // `initial` object identity (background refetches of the same detail).
@@ -75,7 +74,7 @@ export function FamilyForm({
     setForm({ ...defaultFamilyForm, ...initial });
   }, [initial, familyId, loadedId]);
 
-  const update = (key: keyof FamilyFormState, val: string | number | null) => setForm((prev) => ({ ...prev, [key]: val }));
+  const update = <K extends keyof FamilyFormState>(key: K, val: FamilyFormState[K]) => setForm((prev) => ({ ...prev, [key]: val }));
 
   // Referrer select options
   const referrerOptions = referrerMap ? Object.entries(referrerMap) : [];
@@ -237,28 +236,25 @@ export function FamilyForm({
             </FormField>
           )}
 
-          {/* Delivery method — admin only. Free text with the two common values as
-           * suggestions, so an admin can type anything else. */}
+          {/* Delivery method — admin only. */}
           {showDeliveryMethod && (
-            <div>
-              <FormField
-                label="Delivery Method"
-                fieldProps={{
-                  value: form.delivery_method || "",
-                  onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("delivery_method", e.target.value),
-                  maxLength: DELIVERY_METHOD_MAX_LENGTH,
-                  list: deliveryMethodListId,
-                  placeholder: "Pick-up or Delivery",
-                  autoComplete: "off",
-                }}
-              />
-              <datalist id={deliveryMethodListId}>
-                {DELIVERY_METHOD_SUGGESTIONS.map((method) => (
-                  <option key={method} value={method} />
-                ))}
-              </datalist>
-              <p className="mt-1 text-xs text-gray-400">How this family gets their gifts. Type your own if neither fits.</p>
-            </div>
+            <FormField
+              label="Delivery Method"
+              as="select"
+              fieldProps={{
+                value: form.delivery_method || "",
+                onChange: (e: React.ChangeEvent<HTMLSelectElement>) => update("delivery_method", e.target.value as DeliveryMethod | ""),
+                required: false,
+                autoComplete: "off",
+              }}
+            >
+              <option value="">No delivery method</option>
+              {DELIVERY_METHODS.map((method) => (
+                <option key={method} value={method}>
+                  {deliveryMethodLabel(method)}
+                </option>
+              ))}
+            </FormField>
           )}
 
           {/* Cash only — admin only */}

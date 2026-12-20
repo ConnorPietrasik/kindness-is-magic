@@ -71,6 +71,7 @@ export type {
   DeadlineType,
   DeadlineUpdate,
   DeliveryFamilySummary,
+  DeliveryMethod,
   DeliverySlipItem,
   DonorCart,
   DonorCartItem,

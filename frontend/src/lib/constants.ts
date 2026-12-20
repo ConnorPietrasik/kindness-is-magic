@@ -16,10 +16,5 @@ export const CASH_CLAIM_PAYMENT_HOURS = 48;
  */
 export const PAYMENT_REASSURANCE_COPY = "If your payment doesn't match automatically, an admin will review it within a day.";
 
-/**
- * Family delivery method — free text on the backend (`Family.delivery_method`),
- * so these are suggestions offered to the admin, not an allowed-value list.
- * Mirrors the backend's 60-character column width.
- */
-export const DELIVERY_METHOD_MAX_LENGTH = 60;
-export const DELIVERY_METHOD_SUGGESTIONS = ["Pick-up", "Delivery"] as const;
+/** Family delivery method — the backend enum (`Family.delivery_method`). */
+export const DELIVERY_METHODS = ["pickup", "delivery", "other"] as const;

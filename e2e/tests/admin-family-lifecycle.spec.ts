@@ -439,7 +439,7 @@ test.describe.serial("Admin Family Lifecycle — bulk delivery assignment", () =
   });
 });
 
-// ── Delivery method (admin-set, free text) ─────────────────────────────────
+// ── Delivery method (admin-set enum) ──────────────────────────────────────
 
 let deliveryMethodFamilyId: number | undefined;
 
@@ -452,16 +452,15 @@ test.describe.serial("Admin Family Lifecycle — delivery method", () => {
     }
   });
 
-  test("admin sets a custom delivery method on a family and it reaches the slip", async ({ browser }) => {
+  test("admin sets a delivery method on a family and it reaches the slip", async ({ browser }) => {
     const suffix = Math.random().toString(36).slice(2, 8);
     const familyName = `E2E Method Family ${suffix}`;
-    // Deliberately not one of the suggested values — the field is free text.
-    const method = `Curbside ${suffix}`;
+    const method = "other";
 
     const context = await browser.newContext({ storageState: "storage/admin.json" });
     const page = await context.newPage();
 
-    /* Create the family with a delivery method typed into the form */
+    /* Create the family with a delivery method selected in the form */
     await page.goto("/admin/families");
     await page.getByRole("button", { name: "+ Add family" }).click();
     await expect(page.getByLabel("Referrer")).toBeVisible({ timeout: 10_000 });
@@ -471,7 +470,7 @@ test.describe.serial("Admin Family Lifecycle — delivery method", () => {
     await page.getByLabel("Family Wish", { exact: true }).fill("Method wish");
     await page.getByLabel("Address", { exact: true }).fill("none");
     await page.getByLabel("Phone Number", { exact: true }).fill("5551234567");
-    await page.getByLabel("Delivery Method", { exact: true }).fill(method);
+    await page.getByLabel("Delivery Method", { exact: true }).selectOption(method);
     await page.getByRole("button", { name: "Create" }).click();
 
     /* Reveal the hidden Delivery Method column and check the cell */
@@ -484,13 +483,13 @@ test.describe.serial("Admin Family Lifecycle — delivery method", () => {
     await page.getByLabel("Delivery Method", { exact: true }).check();
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(page.getByRole("columnheader", { name: "Delivery Method" })).toBeVisible({ timeout: 10_000 });
-    await expect(row as Locator).toContainText(method, { timeout: 10_000 });
+    await expect(row as Locator).toContainText("Other", { timeout: 10_000 });
 
-    /* Edit it to a suggested value — the form pre-fills the current one */
+    /* Edit it to another value — the form pre-fills the current one */
     await (row as Locator).getByRole("button", { name: "Edit" }).click();
-    const methodInput = page.getByLabel("Delivery Method", { exact: true });
-    await expect(methodInput).toHaveValue(method, { timeout: 10_000 });
-    await methodInput.fill("Delivery");
+    const methodSelect = page.getByLabel("Delivery Method", { exact: true });
+    await expect(methodSelect).toHaveValue(method, { timeout: 10_000 });
+    await methodSelect.selectOption("delivery");
     await page.getByRole("button", { name: "Update" }).click();
     await expect(row as Locator).toContainText("Delivery", { timeout: 10_000 });
 

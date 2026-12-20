@@ -1,5 +1,7 @@
 /** Default form shapes — empty / initial state objects for every entity type. Centralised so pages don't drift apart. */
 
+import type { DeliveryMethod } from "../types/domain";
+
 /** Empty create-mode shape for the person form. `family_id` is deliberately absent:
  *  PersonForm models "no family chosen" as `""` in its own state, and a second `0`
  *  sentinel here would just be normalized away. */
@@ -30,6 +32,7 @@ export const defaultFamilyForm: FamilyFormState = {
  * The form renders them as `field || ""` for controlled inputs.
  */
 export interface FamilyFormState {
+  id?: number;
   family_name: string;
   family_wish: string;
   contact_name: string;
@@ -39,8 +42,8 @@ export interface FamilyFormState {
   referrer_notes: string | null;
   // Admin-only cash-only lock ("already shopping")
   cash_only?: boolean;
-  // Admin-only free-text handoff method; "" from the input, null when unset
-  delivery_method?: string | null;
+  // Admin-only handoff method; "" from the select, null when unset
+  delivery_method?: DeliveryMethod | "" | null;
   // Admin-only fields (present when initial data includes them)
   referrer_id?: number | null;
   delivery_user_id?: number | null;

@@ -1,4 +1,4 @@
-"""Tests for the family delivery method (free-text handoff note).
+"""Tests for the family delivery method (pickup / delivery / other enum).
 
 Covers the admin write path (create / set / change / clear / no-op), the
 admin reads that carry it, the role boundary (referrer and family neither
@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.auth import get_password_hash
-from app.models import Family, FamilyVerificationStatus, User, UserRole
+from app.models import DeliveryMethod, Family, FamilyVerificationStatus, User, UserRole
 from tests.conftest import login_as, make_family
 
 ADMIN_EMAIL = "admin@test.com"
@@ -54,14 +54,15 @@ def delivery_user(db: Session) -> User:
 
 
 class TestAdminWritePath:
-    def test_create_with_delivery_method(self, test_client: TestClient, db: Session, admin_user):
+    @pytest.mark.parametrize("value", ["pickup", "delivery", "other"])
+    def test_create_with_each_enum_value(self, test_client: TestClient, db: Session, admin_user, value):
         _admin_login(test_client)
-        resp = test_client.post("/api/admin/families", json={**CREATE_BODY, "delivery_method": "Pick-up"})
+        resp = test_client.post("/api/admin/families", json={**CREATE_BODY, "delivery_method": value})
         assert resp.status_code == 201, resp.json()
-        assert resp.json()["delivery_method"] == "Pick-up"
+        assert resp.json()["delivery_method"] == value
 
         fam = db.query(Family).filter(Family.family_name == "Method Family").first()
-        assert fam.delivery_method == "Pick-up"
+        assert fam.delivery_method == DeliveryMethod(value)
 
     def test_create_without_delivery_method_defaults_to_none(self, test_client: TestClient, db: Session, admin_user):
         _admin_login(test_client)
@@ -69,54 +70,35 @@ class TestAdminWritePath:
         assert resp.status_code == 201, resp.json()
         assert resp.json()["delivery_method"] is None
 
-    def test_admin_accepts_a_custom_value(self, test_client: TestClient, db: Session, admin_user):
-        """Free text is the point — anything short enough is stored as typed."""
+    @pytest.mark.parametrize("value", ["Pick-up", "Pickup", "Curbside at the church lot", "x" * 61])
+    def test_invalid_value_is_rejected_on_create(self, test_client: TestClient, admin_user, value):
         _admin_login(test_client)
-        resp = test_client.post("/api/admin/families", json={**CREATE_BODY, "delivery_method": "Curbside at the church lot"})
-        assert resp.status_code == 201, resp.json()
-        assert resp.json()["delivery_method"] == "Curbside at the church lot"
-
-    def test_over_length_value_is_rejected(self, test_client: TestClient, db: Session, admin_user):
-        _admin_login(test_client)
-        resp = test_client.post("/api/admin/families", json={**CREATE_BODY, "delivery_method": "x" * 61})
+        resp = test_client.post("/api/admin/families", json={**CREATE_BODY, "delivery_method": value})
         assert resp.status_code == 422, resp.json()
 
-    def test_over_length_value_is_rejected_on_patch(self, test_client: TestClient, admin_user, family_record):
-        """The PATCH path caps the length in its own validator (clearable_text),
-        not the create schema's field constraint."""
+    @pytest.mark.parametrize("value", ["Pick-up", "Pickup", "Curbside at the church lot", "x" * 61])
+    def test_invalid_value_is_rejected_on_patch(self, test_client: TestClient, admin_user, family_record, value):
         _admin_login(test_client)
-        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": "x" * 61})
+        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": value})
         assert resp.status_code == 422, resp.json()
 
-    def test_whitespace_only_is_stored_as_null(self, test_client: TestClient, db: Session, admin_user, family_record):
-        """No value means NULL on both write paths — whitespace-only input
-        sanitizes to an empty string and must not land in the column as one."""
+    def test_whitespace_only_is_rejected(self, test_client: TestClient, admin_user, family_record):
         _admin_login(test_client)
-
         resp = test_client.post("/api/admin/families", json={**CREATE_BODY, "delivery_method": "   "})
-        assert resp.status_code == 201, resp.json()
-        assert resp.json()["delivery_method"] is None
-        fam = db.query(Family).filter(Family.family_name == "Method Family").first()
-        assert fam.delivery_method is None
-
-        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": "Pick-up"})
-        assert resp.status_code == 200, resp.json()
+        assert resp.status_code == 422, resp.json()
         resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": "   "})
-        assert resp.status_code == 200, resp.json()
-        assert resp.json()["delivery_method"] is None
-        db.refresh(family_record)
-        assert family_record.delivery_method is None
+        assert resp.status_code == 422, resp.json()
 
     def test_patch_sets_changes_and_clears(self, test_client: TestClient, db: Session, admin_user, family_record):
         _admin_login(test_client)
 
-        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": "Delivery"})
+        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": "delivery"})
         assert resp.status_code == 200, resp.json()
-        assert resp.json()["delivery_method"] == "Delivery"
+        assert resp.json()["delivery_method"] == "delivery"
 
-        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": "Pick-up"})
+        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": "pickup"})
         assert resp.status_code == 200, resp.json()
-        assert resp.json()["delivery_method"] == "Pick-up"
+        assert resp.json()["delivery_method"] == "pickup"
 
         # "" is the clear sentinel for nullable text fields
         resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": ""})
@@ -128,15 +110,15 @@ class TestAdminWritePath:
 
     def test_omitted_delivery_method_is_a_noop(self, test_client: TestClient, db: Session, admin_user, family_record):
         _admin_login(test_client)
-        test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": "Pick-up"})
+        test_client.patch(f"/api/admin/families/{family_record.id}", json={"delivery_method": "pickup"})
         db.refresh(family_record)
-        assert family_record.delivery_method == "Pick-up"
+        assert family_record.delivery_method == DeliveryMethod.pickup
 
         # An unrelated update leaves it untouched
         resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"contact_name": "Renamed Contact"})
         assert resp.status_code == 200, resp.json()
         db.refresh(family_record)
-        assert family_record.delivery_method == "Pick-up"
+        assert family_record.delivery_method == DeliveryMethod.pickup
 
 
 # =========================================================================
@@ -146,40 +128,40 @@ class TestAdminWritePath:
 
 class TestAdminReads:
     def test_detail_carries_delivery_method(self, test_client: TestClient, db: Session, admin_user, family_record):
-        family_record.delivery_method = "Delivery"
+        family_record.delivery_method = DeliveryMethod.delivery
         db.commit()
 
         _admin_login(test_client)
         resp = test_client.get(f"/api/admin/families/{family_record.id}")
         assert resp.status_code == 200, resp.json()
-        assert resp.json()["delivery_method"] == "Delivery"
+        assert resp.json()["delivery_method"] == "delivery"
 
     def test_list_carries_delivery_method(self, test_client: TestClient, db: Session, admin_user, family_record):
-        family_record.delivery_method = "Pick-up"
+        family_record.delivery_method = DeliveryMethod.pickup
         db.commit()
 
         _admin_login(test_client)
         resp = test_client.get("/api/admin/families", params={"search_name": "TestFamily"})
         assert resp.status_code == 200, resp.json()
         item = next(f for f in resp.json()["families"] if f["id"] == family_record.id)
-        assert item["delivery_method"] == "Pick-up"
+        assert item["delivery_method"] == "pickup"
 
     def test_column_filter_can_request_the_field(self, test_client: TestClient, db: Session, admin_user, family_record):
         """The field is a real FamilyDetail column, so `columns=` accepts it
         (an unknown name would 422) and the trimmed row carries it."""
-        family_record.delivery_method = "Delivery"
+        family_record.delivery_method = DeliveryMethod.delivery
         db.commit()
 
         _admin_login(test_client)
         resp = test_client.get("/api/admin/families", params={"columns": "id,delivery_method", "search_name": "TestFamily"})
         assert resp.status_code == 200, resp.json()
         item = next(f for f in resp.json()["families"] if f["id"] == family_record.id)
-        assert item["delivery_method"] == "Delivery"
+        assert item["delivery_method"] == "delivery"
         # Optional columns that weren't requested are trimmed away
         assert "bio" not in item
 
     def test_deleted_list_carries_delivery_method(self, test_client: TestClient, db: Session, admin_user, family_record):
-        family_record.delivery_method = "Pick-up"
+        family_record.delivery_method = DeliveryMethod.pickup
         family_record.deleted_at = datetime.now(timezone.utc)
         db.commit()
 
@@ -187,7 +169,7 @@ class TestAdminReads:
         resp = test_client.get("/api/admin/families/deleted", params={"search_name": "TestFamily"})
         assert resp.status_code == 200, resp.json()
         item = next(f for f in resp.json()["families"] if f["id"] == family_record.id)
-        assert item["delivery_method"] == "Pick-up"
+        assert item["delivery_method"] == "pickup"
 
 
 # =========================================================================
@@ -206,7 +188,7 @@ class TestRoleBoundary:
                 "contact_name": "Ref Method Contact",
                 "address": "2 Method Lane",
                 "phone_number": "555-000-0101",
-                "delivery_method": "Pick-up",
+                "delivery_method": "pickup",
             },
         )
         assert resp.status_code == 201, resp.json()  # extra field is ignored, not 422
@@ -217,7 +199,7 @@ class TestRoleBoundary:
         login_as(test_client, "referrer@test.com", "RefPass1234!")
         fam = referrer_with_families["families"][0]
 
-        resp = test_client.patch(f"/api/referrer/families/{fam.id}", json={"delivery_method": "Pick-up"})
+        resp = test_client.patch(f"/api/referrer/families/{fam.id}", json={"delivery_method": "pickup"})
         assert resp.status_code == 200, resp.json()
         db.refresh(fam)
         assert fam.delivery_method is None
@@ -225,7 +207,7 @@ class TestRoleBoundary:
     def test_family_self_update_ignores_delivery_method(self, test_client: TestClient, db: Session, family_user, family_record):
         login_as(test_client, "family@test.com", "FamPass1234!")
 
-        resp = test_client.patch("/api/family/me", json={"delivery_method": "Pick-up"})
+        resp = test_client.patch("/api/family/me", json={"delivery_method": "pickup"})
         assert resp.status_code == 200, resp.json()
         # The family self-service schema has no such field: not written, not echoed
         assert "delivery_method" not in resp.json()
@@ -236,7 +218,7 @@ class TestRoleBoundary:
         """Referrer routes share FamilyDetail but never opt in — the key is
         present and null, the value never leaves the admin endpoints."""
         fam = referrer_with_families["families"][0]
-        fam.delivery_method = "Pick-up"
+        fam.delivery_method = DeliveryMethod.pickup
         db.commit()
 
         login_as(test_client, "referrer@test.com", "RefPass1234!")
@@ -275,7 +257,7 @@ class TestDeliveryReads:
             address="3 Method Lane",
             verification_status=FamilyVerificationStatus.verified,
             delivery_user_id=delivery_user.id,
-            delivery_method="Pick-up",
+            delivery_method=DeliveryMethod.pickup,
         )
         db.commit()
 
@@ -283,7 +265,7 @@ class TestDeliveryReads:
         resp = test_client.get("/api/delivery/families")
         assert resp.status_code == 200, resp.json()
         item = next(f for f in resp.json() if f["id"] == fam.id)
-        assert item["delivery_method"] == "Pick-up"
+        assert item["delivery_method"] == "pickup"
 
     def test_admin_delivery_slips_carry_delivery_method(self, test_client: TestClient, db: Session, admin_user, delivery_user):
         make_family(
@@ -295,7 +277,7 @@ class TestDeliveryReads:
             address="4 Method Lane",
             verification_status=FamilyVerificationStatus.verified,
             delivery_user_id=delivery_user.id,
-            delivery_method="Delivery",
+            delivery_method=DeliveryMethod.delivery,
         )
         db.commit()
 
@@ -303,4 +285,4 @@ class TestDeliveryReads:
         resp = test_client.get("/api/admin/families/delivery-slips")
         assert resp.status_code == 200, resp.json()
         item = next(f for f in resp.json() if f["family_name"] == "Slip Method Family")
-        assert item["delivery_method"] == "Delivery"
+        assert item["delivery_method"] == "delivery"

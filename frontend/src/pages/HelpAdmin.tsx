@@ -191,10 +191,10 @@ export default function HelpAdmin() {
                   them. One driver can cover many families.
                 </li>
                 <li>
-                  <strong>Delivery Method</strong> tells the driver how the family gets their gifts — type <strong>Pick-up</strong> or{" "}
-                  <strong>Delivery</strong>, or anything else that fits. It shows on the family's delivery slip and on the driver's
-                  dashboard card. Both it and the Delivery Person column are hidden in the table by default; the Table settings menu shows
-                  them. Admins and delivery people are the only roles that see it.
+                  <strong>Delivery Method</strong> tells the driver how the family gets their gifts — choose <strong>Pickup</strong>,{" "}
+                  <strong>Delivery</strong>, or <strong>Other</strong>. It shows on the family's delivery slip and on the driver's dashboard
+                  card. Both it and the Delivery Person column are hidden in the table by default; the Table settings menu shows them.
+                  Admins and delivery people are the only roles that see it.
                 </li>
                 <li>
                   The overflow menu (three dots) holds send email, view the packing and delivery slips, unapprove, fully approve, and

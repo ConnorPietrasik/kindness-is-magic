@@ -1,7 +1,8 @@
 """Pydantic request/response schemas."""
 
 from datetime import date, datetime
-from typing import Annotated, Any, Literal, Optional
+from enum import Enum
+from typing import Annotated, Any, Literal, Optional, TypeVar
 
 from pydantic import (
     AfterValidator,
@@ -22,7 +23,7 @@ from app.models import (
     CONTACT_NAME_MAX_LENGTH,
     DeadlineMode,
     DeadlineType,
-    DELIVERY_METHOD_MAX_LENGTH,
+    DeliveryMethod,
     DISPLAY_NAME_MAX_LENGTH,
     EMAIL_IMAGE_LABEL_MAX_LENGTH,
     EmailCampaignRecipientSource,
@@ -245,6 +246,30 @@ def clearable_fk():
         return v
 
     return Annotated[int | None | object, Field(default=None), BeforeValidator(_validate)]
+
+
+EnumT = TypeVar("EnumT", bound=Enum)
+
+
+def clearable_enum(enum_cls: type[EnumT]):
+    """Omitted/``null`` → no-op; ``""`` → :data:`_CLEAR`; otherwise the value
+    must match an enum member's value (case-sensitive)."""
+
+    def _validate(v: Any, info: ValidationInfo) -> Any:
+        if v is None:
+            return v
+        if isinstance(v, enum_cls):
+            return v
+        if not isinstance(v, str):
+            raise ValueError(f"{info.field_name} must be a string")
+        if v == "":
+            return _CLEAR
+        for member in enum_cls:
+            if member.value == v:
+                return member
+        raise ValueError(f"{info.field_name} must be one of: {', '.join(m.value for m in enum_cls)}")
+
+    return Annotated[enum_cls | None | object, Field(default=None), BeforeValidator(_validate)]
 
 
 class UpdateProfile(BaseModel):
@@ -979,7 +1004,7 @@ class FamilyCreate(BaseModel):
     address: str = Field(..., min_length=1, max_length=ADDRESS_MAX_LENGTH)
     phone_number: str = Field(..., min_length=1, max_length=PHONE_NUMBER_MAX_LENGTH)
     cash_only: Optional[bool] = None
-    delivery_method: Optional[str] = Field(None, max_length=DELIVERY_METHOD_MAX_LENGTH)
+    delivery_method: DeliveryMethod | None = None
 
     @field_validator("family_name", "family_wish", "contact_name", "address", "phone_number")
     @classmethod
@@ -992,13 +1017,6 @@ class FamilyCreate(BaseModel):
         if v is None:
             return v
         return sanitize_plain_text(v)
-
-    @field_validator("delivery_method")
-    @classmethod
-    def clean_delivery_method(cls, v: str | None) -> str | None:
-        if v is None:
-            return v
-        return sanitize_plain_text(v) or None
 
     @field_validator("phone_number")
     @classmethod
@@ -1049,7 +1067,7 @@ class AdminFamilyUpdate(FamilyUpdate):
     referrer_notes: clearable_text(1000)
     delivery_user_id: clearable_fk()
     cash_only: Optional[bool] = None
-    delivery_method: clearable_text(DELIVERY_METHOD_MAX_LENGTH)
+    delivery_method: clearable_enum(DeliveryMethod)
 
 
 class FamilyBatchAssignDelivery(BaseModel):
@@ -1082,8 +1100,8 @@ class FamilyDetail(BaseModel):
     wish_rejection_reason: Optional[str] = None
     cash_only: bool = False
     referrer_notes: str | None = None
-    # Free-text delivery method; populated only by admin endpoints.
-    delivery_method: str | None = None
+    # Delivery method; populated only by admin endpoints.
+    delivery_method: DeliveryMethod | None = None
     # Admin endpoints only (null elsewhere; referrer self-service shares this schema).
     contact_email: str | None = None
     # Claim info for admin families table
@@ -1819,7 +1837,7 @@ class DeliverySlipItem(BaseModel):
     address: str
     contact_name: str
     phone_number: str
-    delivery_method: str | None = None
+    delivery_method: DeliveryMethod | None = None
 
 
 # Self-service schemas (referrer / family — no FK IDs in body)

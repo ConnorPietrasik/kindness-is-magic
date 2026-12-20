@@ -115,6 +115,8 @@ export interface ReferrerInviteRemindResponse extends ReferrerInviteSummary {
 
 export type FamilyVerificationStatus = "pending" | "verified" | "rejected";
 
+export type DeliveryMethod = "pickup" | "delivery" | "other";
+
 /** Derived server-side from the lock + pending review request, in place of the raw lock level. */
 export type WishApprovalStatus = "entering_wishes" | "waiting_referrer" | "waiting_admin" | "fully_approved";
 
@@ -157,8 +159,8 @@ export interface FamilyDetail {
   wish_rejection_reason: string | null;
   cash_only?: boolean;
   referrer_notes: string | null;
-  /** Free-text handoff method ("Pick-up"/"Delivery" are common); admin-set. */
-  delivery_method?: string | null;
+  /** Handoff method; admin-set. */
+  delivery_method?: DeliveryMethod | null;
   /** Populated only by admin endpoints. */
   contact_email: string | null;
   // Claim info for admin families table
@@ -216,8 +218,8 @@ export interface FamilyPayload {
   referrer_notes?: string | null;
   /** Admin-only: lock the family to cash sponsorships ("already shopping"). */
   cash_only?: boolean;
-  /** Admin-only: free-text handoff method. */
-  delivery_method?: string | null;
+  /** Admin-only: handoff method. */
+  delivery_method?: DeliveryMethod | null;
 }
 
 export interface FamilySelfPayload {
@@ -830,7 +832,7 @@ export interface DeliverySlipItem {
   address: string;
   contact_name: string;
   phone_number: string;
-  delivery_method: string | null;
+  delivery_method: DeliveryMethod | null;
 }
 
 export interface DeliveryFamilySummary {
@@ -840,7 +842,7 @@ export interface DeliveryFamilySummary {
   address: string;
   phone_number: string;
   contact_name: string;
-  delivery_method: string | null;
+  delivery_method: DeliveryMethod | null;
   person_count: number;
 }
 

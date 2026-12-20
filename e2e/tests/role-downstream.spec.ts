@@ -24,8 +24,10 @@ const RECEIVED_AT = "2026-04-18";
 /* Shared, non-identifying — safe for all three chains to reuse */
 const TEST_FAMILY_ADDRESS = "456 Downstream Avenue";
 const TEST_FAMILY_PHONE = "555-111-2222";
-/** Delivery method the delivery chain's family is seeded with (free text on the backend). */
-const DELIVERY_METHOD = "Pick-up";
+/** Delivery method the delivery chain's family is seeded with. */
+const DELIVERY_METHOD = "pickup";
+/** Display label for `DELIVERY_METHOD` (stored values are lowercase). */
+const DELIVERY_METHOD_LABEL = "Pickup";
 
 /* Import-time random suffixes — one per group (see file header) */
 const randomSuffix = () => Math.random().toString(36).slice(2, 8);
@@ -90,8 +92,8 @@ async function buildChain(
     createDelivery?: boolean;
     createEarlyFamily?: boolean;
     approveChain?: boolean;
-    /** Free-text handoff method for the family — only the delivery chain sets it. */
-    deliveryMethod?: string;
+    /** Handoff method for the family — only the delivery chain sets it. */
+    deliveryMethod?: "pickup" | "delivery" | "other";
   },
 ): Promise<void> {
   // Create referrer with user
@@ -676,7 +678,7 @@ test.describe.serial("Role Downstream — delivery", () => {
     await expect(page.getByRole("heading", { name: "Assigned Families" })).toBeVisible();
 
     // The family card carries the delivery method the admin set, labelled like the slip's line
-    await expect(page.getByText(`Method: ${DELIVERY_METHOD}`)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(`Method: ${DELIVERY_METHOD_LABEL}`)).toBeVisible({ timeout: 10_000 });
 
     await context.close();
   });
@@ -703,7 +705,7 @@ test.describe.serial("Role Downstream — delivery", () => {
     await expect(card).toContainText(TEST_FAMILY_ADDRESS);
     await expect(card).toContainText(TEST_FAMILY_PHONE);
     // …and the handoff method, so the driver knows whether to drive or wait
-    await expect(card).toContainText(`Method: ${DELIVERY_METHOD}`);
+    await expect(card).toContainText(`Method: ${DELIVERY_METHOD_LABEL}`);
 
     await context.close();
   });
@@ -729,7 +731,7 @@ test.describe.serial("Role Downstream — delivery", () => {
     await expect(card).toBeVisible({ timeout: 10_000 });
     await expect(card).toContainText(TEST_FAMILY_ADDRESS);
     await expect(card).toContainText(TEST_FAMILY_PHONE);
-    await expect(card).toContainText(`Method: ${DELIVERY_METHOD}`);
+    await expect(card).toContainText(`Method: ${DELIVERY_METHOD_LABEL}`);
 
     await context.close();
   });

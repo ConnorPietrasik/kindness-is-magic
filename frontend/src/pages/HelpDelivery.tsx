@@ -61,8 +61,8 @@ export default function HelpDelivery() {
                 <li>Match each bag's label to its delivery card by display ID before you leave.</li>
                 <li>Call the contact on the card to agree on a time, and check the address against the card before you knock.</li>
                 <li>
-                  A <strong>Method</strong> line on a card means the family has a handoff preference on file — pick-up or delivery, or
-                  something an admin typed. Read it before you drive out.
+                  A <strong>Method</strong> line on a card means the family has a handoff preference on file — Pickup, Delivery, or Other.
+                  Read it before you drive out.
                 </li>
               </ul>
             </>

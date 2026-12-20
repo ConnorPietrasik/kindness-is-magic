@@ -1,4 +1,4 @@
-import type { EmailKind, EmailStatus, WishApprovalStatus } from "../types";
+import type { DeliveryMethod, EmailKind, EmailStatus, WishApprovalStatus } from "../types";
 
 /**
  * Safe Web Storage access — never throw. Storage can be blocked or full, and
@@ -139,6 +139,11 @@ export function normalizeUpdatePayload<T, O>(formData: T, original: O | null): P
 export function humanize(str: string | null | undefined): string {
   if (!str) return "";
   return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+/** Display label for a stored (lowercase) delivery method. */
+export function deliveryMethodLabel(method: DeliveryMethod): string {
+  return humanize(method);
 }
 
 /** Soft-deleted rows are never highlighted. */

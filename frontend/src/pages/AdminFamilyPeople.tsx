@@ -73,7 +73,7 @@ import {
   adminWishes,
 } from "../lib/queryKeys";
 import { ROUTES, route } from "../lib/routes";
-import { normalizeUpdatePayload } from "../lib/utils";
+import { deliveryMethodLabel, normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload, PersonDetail, PersonPayload, WishSummary } from "../types";
 import { personRoleLabel } from "../types";
 
@@ -462,7 +462,12 @@ function FamilyCard(
               value={data.delivery_user_name || (data.delivery_user_id != null ? `ID ${data.delivery_user_id}` : null)}
               truncate
             />
-            <InfoRow label="Delivery Method" value={data.delivery_method} isLast truncate />
+            <InfoRow
+              label="Delivery Method"
+              value={data.delivery_method ? deliveryMethodLabel(data.delivery_method) : null}
+              isLast
+              truncate
+            />
           </div>
         )
       )}

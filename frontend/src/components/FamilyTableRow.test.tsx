@@ -282,11 +282,11 @@ describe("FamilyTableRow", () => {
 
   it("shows the delivery method text when present", () => {
     renderRow({
-      family: makeFamily({ delivery_method: "Curbside at the church lot" }),
+      family: makeFamily({ delivery_method: "other" }),
       visibleColumns: ["delivery_method"],
     });
 
-    expect(screen.getByText("Curbside at the church lot")).toBeInTheDocument();
+    expect(screen.getByText("Other")).toBeInTheDocument();
   });
 
   it("shows an em dash in the delivery method cell when there is none", () => {

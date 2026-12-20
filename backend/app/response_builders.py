@@ -1139,7 +1139,7 @@ def build_family_list_item(
     the same as when items were built as ``FamilyDetail`` instances directly.
     Pass ``display_id`` to override the context's computed display IDs
     (e.g. ``"DELETED"`` on the soft-deleted list).
-    Pass ``include_delivery_method=True`` to populate the family's free-text
+    Pass ``include_delivery_method=True`` to populate the family's
     delivery method — admin list views only. Unlike the other fields it has no
     lookup behind it, so the gate is a plain flag: the key stays present and is
     ``None`` when the caller doesn't opt in, keeping the referrer list (which

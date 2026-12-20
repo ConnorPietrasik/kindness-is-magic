@@ -1,7 +1,7 @@
 /** DeliverySlipsView — shared print-optimized delivery slip rendering. */
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { chooseSlipColumns, formatApiError } from "../lib/utils";
+import { chooseSlipColumns, deliveryMethodLabel, formatApiError } from "../lib/utils";
 import type { DeliverySlipItem } from "../types";
 
 /* ------------------------------------------------------------------ */
@@ -135,7 +135,7 @@ function DeliverySlipCard({ family }: DeliverySlipCardProps) {
         </p>
         {family.delivery_method && (
           <p>
-            <span className="font-semibold">Method:</span> {family.delivery_method}
+            <span className="font-semibold">Method:</span> {deliveryMethodLabel(family.delivery_method)}
           </p>
         )}
         <p>

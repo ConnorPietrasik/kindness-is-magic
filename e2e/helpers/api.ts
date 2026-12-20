@@ -387,8 +387,8 @@ export async function createFamilyViaApi(
     phoneNumber: string;
     address: string;
     bio?: string;
-    /** Free-text handoff method shown to the delivery person ("Pick-up"/"Delivery" are the common values). */
-    deliveryMethod?: string;
+    /** Handoff method shown to the delivery person. */
+    deliveryMethod?: "pickup" | "delivery" | "other";
   },
 ): Promise<{ familyId: number }> {
   const resp = await request.post("/api/admin/families", {

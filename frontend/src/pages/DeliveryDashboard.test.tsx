@@ -75,12 +75,12 @@ describe("DeliveryDashboard", () => {
 
   it("shows the delivery method as a labelled badge when set", async () => {
     vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockDeliveryUser);
-    vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([{ ...mockFamily, delivery_method: "Pick-up" }]);
+    vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([{ ...mockFamily, delivery_method: "pickup" }]);
 
     wrap(<DeliveryDashboard />);
 
     expect(await screen.findByText("Method:")).toBeInTheDocument();
-    expect(screen.getByText("Pick-up")).toBeInTheDocument();
+    expect(screen.getByText("Pickup")).toBeInTheDocument();
   });
 
   it("omits the delivery method badge when unset", async () => {
@@ -92,7 +92,7 @@ describe("DeliveryDashboard", () => {
     await waitFor(() => {
       expect(screen.getByText("The Johnsons")).toBeInTheDocument();
     });
-    expect(screen.queryByText("Pick-up")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pickup")).not.toBeInTheDocument();
   });
 
   it("links to the delivery slips page", async () => {
