@@ -33,3 +33,7 @@ Each directory keeps its own AGENTS.md — **read it before doing anything in th
 - `backend/` — FastAPI + SQLAlchemy backend (Python). See `backend/AGENTS.md`.
 - `frontend/` — React + Vite frontend (TypeScript). See `frontend/AGENTS.md`.
 - `e2e/` — Playwright end-to-end tests. See `e2e/AGENTS.md`.
+
+## Definition of Done
+- Backend / frontend tests must pass if you worked in those directories (see relevant AGENTS.md)
+- E2E tests must always pass the full suite (see relevant AGENTS.md).

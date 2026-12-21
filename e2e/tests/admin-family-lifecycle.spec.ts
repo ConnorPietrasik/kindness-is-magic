@@ -403,7 +403,8 @@ test.describe.serial("Admin Family Lifecycle — bulk delivery assignment", () =
     await page.getByRole("button", { name: "Assign delivery person (2)" }).click();
 
     await expect(page.getByRole("dialog")).toContainText("Assign 2 families");
-    await page.getByLabel("Delivery person").selectOption(String(deliveryUserId));
+    // Scoped to the dialog — the filter bar has a "Delivery person filter" select too
+    await page.getByRole("dialog").getByLabel("Delivery person").selectOption(String(deliveryUserId));
     // Scoped to the dialog — the bulk bar's button also starts with "Assign"
     await page.getByRole("dialog").getByRole("button", { name: "Assign", exact: true }).click();
 
@@ -425,7 +426,7 @@ test.describe.serial("Admin Family Lifecycle — bulk delivery assignment", () =
     await page.getByRole("checkbox", { name: `Select ${BULK_FAMILY_A}` }).check();
     await page.getByRole("checkbox", { name: `Select ${BULK_FAMILY_B}` }).check();
     await page.getByRole("button", { name: "Assign delivery person (2)" }).click();
-    await page.getByLabel("Delivery person").selectOption("0");
+    await page.getByRole("dialog").getByLabel("Delivery person").selectOption("0");
     await page.getByRole("dialog").getByRole("button", { name: "Unassign", exact: true }).click();
 
     /* Both families sit on that driver, so clearing them is an overwrite — it confirms */
