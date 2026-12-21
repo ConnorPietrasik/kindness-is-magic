@@ -16,6 +16,7 @@ import { FitWidthProvider } from "../components/FitWidthProvider";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
+import { ReassignDonorDialog } from "../components/ReassignDonorDialog";
 import { ResizeTh } from "../components/ResizeTh";
 import { PageSpinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Tr } from "../components/Table";
@@ -28,13 +29,16 @@ import { useDebouncedState } from "../hooks/useDebouncedState";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
 import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { useTableWidth } from "../hooks/useTableWidth";
-import { adminListClaims, adminRestoreClaim, donorFulfillClaim } from "../lib/api";
+import { adminGetUsersDropdown, adminListClaims, adminReassignClaimDonor, adminRestoreClaim, donorFulfillClaim } from "../lib/api";
 import {
   adminClaimSponsors,
   adminClaims,
   adminPackingSlips,
+  adminUsersDropdownRoles,
   adminWishCards,
   adminWishes,
+  adminZeffyPendingClaims,
+  donorCart,
   donorClaim,
   donorClaims,
   familyWishList,
@@ -46,7 +50,10 @@ import { formatDateTime } from "../lib/utils";
 import { type AdminClaim, type AdminClaimsListParams, fulfillBlockedReason, isFulfillable, isPendingCash } from "../types";
 
 /** Default widths for fixed columns outside the toggleable registry. */
-const STATIC_COLUMN_WIDTHS = { actions: 240 };
+const STATIC_COLUMN_WIDTHS = { actions: 280 };
+
+/** Roles that can hold a sponsorship — the reassign donor picker. */
+const CLAIM_CAPABLE_ROLES = "admin,referrer,purchaser,donor";
 
 // Mirrors the backend's claim lifecycle buckets, which follow the Status
 // column's precedence. "All" is the default and the only view that shows every
@@ -143,6 +150,8 @@ export default function AdminSponsorships() {
   const [restoreConfirm, setRestoreConfirm] = useState<AdminClaim | null>(null);
   // Claim whose fulfillment is awaiting confirmation (null = closed)
   const [fulfillConfirm, setFulfillConfirm] = useState<AdminClaim | null>(null);
+  // Claim whose donor is being changed (null = closed)
+  const [reassignTarget, setReassignTarget] = useState<AdminClaim | null>(null);
 
   const debouncedSearch = useDebouncedState(view.search, 1000, () => pagination.goToPage(1));
   const debouncedDisplayId = useDebouncedState(view.displayId, 1000, () => pagination.goToPage(1));
@@ -210,6 +219,33 @@ export default function AdminSponsorships() {
       queryClient.invalidateQueries({ queryKey: familyWishList(restored.family.id) });
       // Restoring re-activates the sponsorship — the donor is a sponsor again
       queryClient.invalidateQueries({ queryKey: adminClaimSponsors });
+    },
+  });
+
+  const {
+    data: donorOptions,
+    isLoading: donorOptionsLoading,
+    isError: donorOptionsError,
+  } = useQuery({
+    queryKey: adminUsersDropdownRoles(CLAIM_CAPABLE_ROLES),
+    queryFn: () => adminGetUsersDropdown(CLAIM_CAPABLE_ROLES),
+    enabled: reassignTarget !== null,
+  });
+
+  const reassignMut = useMutation({
+    mutationFn: ({ claimId, donorUserId }: { claimId: number; donorUserId: number }) => adminReassignClaimDonor(claimId, donorUserId),
+    onSuccess: (data, variables) => {
+      // The sponsorship follows its new donor everywhere donor-keyed
+      queryClient.invalidateQueries({ queryKey: adminClaims });
+      queryClient.invalidateQueries({ queryKey: adminClaimSponsors });
+      queryClient.invalidateQueries({ queryKey: donorClaims });
+      queryClient.invalidateQueries({ queryKey: donorClaim(variables.claimId) });
+      queryClient.invalidateQueries({ queryKey: donorCart });
+      queryClient.invalidateQueries({ queryKey: publicFamilies });
+      queryClient.invalidateQueries({ queryKey: familyWishList(data.family.id) });
+      queryClient.invalidateQueries({ queryKey: thankYouDonors });
+      queryClient.invalidateQueries({ queryKey: adminWishes });
+      queryClient.invalidateQueries({ queryKey: adminZeffyPendingClaims });
     },
   });
 
@@ -418,6 +454,9 @@ export default function AdminSponsorships() {
                                 Mark fulfilled
                               </Button>
                             )}
+                            <Button variant="secondary" onClick={() => setReassignTarget(claim)}>
+                              Change donor
+                            </Button>
                           </div>
                         )}
                       </Td>
@@ -488,8 +527,29 @@ export default function AdminSponsorships() {
             confirmVariant="success"
           />
 
+          {/* Change donor: pick a donor, then confirm through the warning */}
+          <ReassignDonorDialog
+            open={reassignTarget !== null}
+            claim={reassignTarget}
+            options={(donorOptions ?? []).filter((o) => reassignTarget === null || o.id !== reassignTarget.donor_user_id)}
+            optionsLoading={donorOptionsLoading}
+            optionsError={donorOptionsError}
+            onSubmit={(donorUserId) => {
+              if (reassignTarget !== null) {
+                const newName = donorOptions?.find((o) => o.id === donorUserId)?.display_name ?? "";
+                reassignMut.mutate(
+                  { claimId: reassignTarget.id, donorUserId },
+                  { onSuccess: () => toast.success(`Sponsorship ${reassignTarget.family_name} moved to ${newName}`) }
+                );
+                setReassignTarget(null);
+              }
+            }}
+            onCancel={() => setReassignTarget(null)}
+            loading={reassignMut.isPending}
+          />
+
           {/* Errors */}
-          <MutationErrors mutations={[restoreMut, fulfillMut]} />
+          <MutationErrors mutations={[restoreMut, fulfillMut, reassignMut]} />
         </FitWidthProvider>
       </main>
     </div>

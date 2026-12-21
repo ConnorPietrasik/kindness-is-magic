@@ -6,7 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
-import { adminWishes, auth, donorClaim, donorClaims, familyWishList, thankYouDonors } from "../lib/queryKeys";
+import {
+  adminClaimSponsors,
+  adminWishes,
+  adminZeffyPendingClaims,
+  auth,
+  donorCart,
+  donorClaim,
+  donorClaims,
+  familyWishList,
+  publicFamilies,
+  thankYouDonors,
+} from "../lib/queryKeys";
 import { formatDateTime } from "../lib/utils";
 import { headerUser } from "../test/fixtures";
 import type { AdminClaim, AdminClaimsResponse } from "../types";
@@ -47,6 +58,7 @@ function makeClaim(overrides: Partial<AdminClaim> = {}): AdminClaim {
     payment_expires_at: null,
     zeffy_payment_id: null,
     includes_groceries: false,
+    donor_user_id: 1,
     donor_display_name: "Alice",
     donor_email: "alice@example.com",
     deleted_at: null,
@@ -478,6 +490,121 @@ describe("AdminSponsorships", () => {
     expect(fulfillSpy).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getByText("alice@example.com")).toBeInTheDocument();
+  });
+
+  it("change donor: pick, warning confirm, calls the API and invalidates donor-keyed queries", async () => {
+    const user = userEvent.setup();
+    const queryClient = makeQueryClient();
+    await queryClient.prefetchQuery({ queryKey: adminClaimSponsors, queryFn: async () => ({}), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: adminWishes, queryFn: async () => ({}), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: adminZeffyPendingClaims, queryFn: async () => ({}), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: donorClaims, queryFn: async () => [], staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: donorClaim(1), queryFn: async () => ({ id: 1 }), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: donorClaim(2), queryFn: async () => ({ id: 2 }), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: donorCart, queryFn: async () => ({}), staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: publicFamilies, queryFn: async () => [], staleTime: Infinity });
+    await queryClient.prefetchQuery({ queryKey: familyWishList(5), queryFn: async () => ({}), staleTime: Infinity });
+    vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim({ id: 1 })));
+    const dropdownSpy = vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([
+      { id: 1, display_name: "Alice" },
+      { id: 7, display_name: "Carol" },
+    ]);
+    const reassignSpy = vi.spyOn(api, "adminReassignClaimDonor").mockResolvedValue(makeClaim({ id: 1, donor_user_id: 7 }));
+
+    wrap(queryClient);
+
+    const row = (await screen.findByText("alice@example.com")).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Change donor" }));
+
+    // Picker: current donor excluded, warning shown, confirm disabled until a pick
+    const select = await screen.findByRole("combobox", { name: "New donor" });
+    expect(dropdownSpy).toHaveBeenCalledWith("admin,referrer,purchaser,donor");
+    expect(screen.getByRole("alert")).toHaveTextContent("Warning:");
+    expect(within(select).queryByRole("option", { name: "Alice" })).not.toBeInTheDocument();
+    await user.selectOptions(select, "7");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    // Second step: explicit warning naming both donors
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("from Alice to Carol");
+    expect(dialog).toHaveTextContent("cannot be undone except by moving it again");
+    await user.click(within(dialog).getByRole("button", { name: "Yes, change donor" }));
+
+    expect(reassignSpy).toHaveBeenCalledTimes(1);
+    expect(reassignSpy).toHaveBeenCalledWith(1, 7);
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Sponsorship The Example Family moved to Carol");
+    });
+    expect(queryClient.getQueryState(adminClaimSponsors)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(adminWishes)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(adminZeffyPendingClaims)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(donorClaims)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(donorClaim(1))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(donorClaim(2))?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(donorCart)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(publicFamilies)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(familyWishList(5))?.isInvalidated).toBe(true);
+  });
+
+  it("change donor: a failed reassignment surfaces the error instead of the success toast", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim({ id: 1 })));
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([{ id: 7, display_name: "Carol" }]);
+    vi.spyOn(api, "adminReassignClaimDonor").mockRejectedValue(new Error("Gift sponsorship limit reached"));
+
+    wrap();
+
+    const row = (await screen.findByText("alice@example.com")).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Change donor" }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "New donor" }), "7");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Yes, change donor" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Gift sponsorship limit reached");
+    });
+    expect(screen.queryByText(/moved to Carol/)).not.toBeInTheDocument();
+  });
+
+  it("change donor: a donor-list load failure shows an error and holds the picker", async () => {
+    vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim()));
+    vi.spyOn(api, "adminGetUsersDropdown").mockRejectedValue(new Error("boom"));
+
+    wrap();
+
+    const row = (await screen.findByText("alice@example.com")).closest("tr")!;
+    await userEvent.setup().click(within(row).getByRole("button", { name: "Change donor" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Couldn.t load donors/)).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("combobox", { name: "New donor" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  });
+
+  it("change donor: backing out of the warning returns to the picker without calling the API", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim()));
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([{ id: 7, display_name: "Carol" }]);
+    const reassignSpy = vi.spyOn(api, "adminReassignClaimDonor").mockResolvedValue(makeClaim({}));
+
+    wrap();
+
+    const row = (await screen.findByText("alice@example.com")).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Change donor" }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "New donor" }), "7");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Go back" }));
+
+    expect(screen.getByRole("combobox", { name: "New donor" })).toBeInTheDocument();
+    expect(reassignSpy).not.toHaveBeenCalled();
+  });
+
+  it("change donor: cancelled rows offer no change-donor action", async () => {
+    vi.spyOn(api, "adminListClaims").mockResolvedValue(listWith(makeClaim({ id: 1, deleted_at: "2025-12-01T09:00:00Z" })));
+    wrap();
+    const row = (await screen.findByText("alice@example.com")).closest("tr")!;
+    expect(within(row).queryByRole("button", { name: "Change donor" })).not.toBeInTheDocument();
   });
 });
 

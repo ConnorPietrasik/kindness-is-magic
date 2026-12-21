@@ -2016,6 +2016,7 @@ class AdminClaim(FamilyClaimSummary):
     sponsorships are readable.
     """
 
+    donor_user_id: int
     donor_display_name: str
     donor_email: str
     family_name: str
@@ -2139,6 +2140,12 @@ class CartConfirmResponse(BaseModel):
     expected_usd: int | None = None
     found_usd: int | None = None
     claims: list[FamilyClaimSummary] = []
+
+
+class AdminClaimReassignDonor(BaseModel):
+    """Body for the admin reassign-donor endpoint."""
+
+    donor_user_id: int
 
 
 class AdminClaimMarkPaid(BaseModel):

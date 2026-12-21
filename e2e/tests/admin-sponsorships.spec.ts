@@ -57,6 +57,15 @@ const testData: {
   ownReferrerId?: number;
   ownFamilyId?: number;
   ownClaimId?: number;
+  // scenario 7: a gift claim the admin reassigns from donor A to donor B
+  reassignReferrerId?: number;
+  reassignFamilyId?: number;
+  reassignClaimId?: number;
+  reassignDonorAUserId?: number;
+  reassignDonorBUserId?: number;
+  reassignDonorBName?: string;
+  // Kept out of the `E2E Family ${SUFFIX}` prefix the lifecycle tests count.
+  reassignFamilyName?: string;
   // scenario 3: the PAID cash claim (cancel must not be offered) — PERSISTENT
   // fixture (not cleaned up in afterAll; its ids are not tracked)
   paidFamilyId?: number;
@@ -284,6 +293,33 @@ test.describe.serial("Admin — Sponsorships", () => {
     if (!ownClaim.ok()) throw new Error(`own claim seed failed (${ownClaim.status()})`);
     testData.ownClaimId = (await ownClaim.json()).id;
 
+    // Scenario 7: donor A's gift claim, reassigned to donor B by the admin.
+    // A distinct suffix: the lifecycle tests count rows by the `E2E Family
+    // ${SUFFIX}` prefix, and this claim stays active the whole run.
+    const reassign = await seedFamily(api, `reassign-${Math.random().toString(36).slice(2, 8)}`);
+    testData.reassignReferrerId = reassign.referrerId;
+    testData.reassignFamilyId = reassign.familyId;
+    testData.reassignFamilyName = reassign.familyName;
+    const reassignDonorA = await createDonorWithUser(api, {
+      email: `e2e-donor-reassign-a-${SUFFIX}@example.com`,
+      password: "Password123!",
+      displayName: `Reassign Donor A ${SUFFIX}`,
+    });
+    testData.reassignDonorAUserId = reassignDonorA.userId;
+    const reassignDonorB = await createDonorWithUser(api, {
+      email: `e2e-donor-reassign-b-${SUFFIX}@example.com`,
+      password: "Password123!",
+      displayName: `Reassign Donor B ${SUFFIX}`,
+    });
+    testData.reassignDonorBUserId = reassignDonorB.userId;
+    testData.reassignDonorBName = `Reassign Donor B ${SUFFIX}`;
+    const reassignDonorApi = await playwrightRequest.newContext();
+    await reassignDonorApi.post("/api/auth/login", { data: { email: reassignDonorA.email, password: reassignDonorA.password } });
+    const reassignClaim = await reassignDonorApi.post(`/api/families/${reassign.familyId}/claim`, { data: { commitment_type: "gifts" } });
+    if (!reassignClaim.ok()) throw new Error(`reassign claim seed failed (${reassignClaim.status()})`);
+    testData.reassignClaimId = (await reassignClaim.json()).id;
+    await reassignDonorApi.dispose();
+
     // Scenario 3: the PAID cash claim — persistent fixture (see
     // ensurePaidFixture): created once, reused on every run, never cleaned up.
     const paid = await ensurePaidFixture(api);
@@ -317,6 +353,11 @@ test.describe.serial("Admin — Sponsorships", () => {
     if (testData.ownReferrerId) await deleteReferrerViaApi(authed, testData.ownReferrerId);
     // (The scenario referrers' users were cascade-disabled by
     // deleteReferrerViaApi above — nothing left to delete there.)
+    if (testData.reassignClaimId) await deleteClaimViaApi(authed, testData.reassignClaimId);
+    if (testData.reassignFamilyId) await deleteFamilyViaApi(authed, testData.reassignFamilyId);
+    if (testData.reassignReferrerId) await deleteReferrerViaApi(authed, testData.reassignReferrerId);
+    if (testData.reassignDonorAUserId) await deleteUserViaApi(authed, testData.reassignDonorAUserId);
+    if (testData.reassignDonorBUserId) await deleteUserViaApi(authed, testData.reassignDonorBUserId);
     if (testData.donorUserId) await deleteUserViaApi(authed, testData.donorUserId);
     if (testData.fulfillDonorUserId) await deleteUserViaApi(authed, testData.fulfillDonorUserId);
     await authed.dispose();
@@ -701,6 +742,38 @@ test.describe.serial("Admin — Sponsorships", () => {
       await page.getByLabel("Filter by Family ID").fill(giftClaim.family.display_id);
       await expect(rows).toHaveCount(1);
       await expect(rows.first()).toContainText(`E2E Family ${SUFFIX}-gift`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("admin changes a sponsorship's donor, through the warning", async ({ browser }) => {
+    if (!testData.reassignClaimId || !testData.reassignDonorBName || !testData.reassignFamilyName) {
+      test.skip();
+      return;
+    }
+
+    const context = await browser.newContext({ storageState: STORAGE_ADMIN });
+    const page = await context.newPage();
+    try {
+      await page.goto("/admin/sponsorships");
+      await page.getByLabel("Donor name, email or family name").fill(testData.reassignFamilyName);
+      const row = page.getByRole("row").filter({ hasText: testData.reassignFamilyName });
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText(`Reassign Donor A ${SUFFIX}`);
+
+      await row.getByRole("button", { name: "Change donor" }).click();
+      await expect(page.getByRole("alert")).toContainText("Warning:");
+      await page.getByLabel("New donor").selectOption({ label: testData.reassignDonorBName });
+      await page.getByRole("button", { name: "Continue" }).click();
+
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog).toContainText(`from Reassign Donor A ${SUFFIX} to ${testData.reassignDonorBName}`);
+      await dialog.getByRole("button", { name: "Yes, change donor" }).click();
+
+      await expect(page.getByRole("alert")).toContainText(`moved to ${testData.reassignDonorBName}`);
+      await expect(row).toContainText(testData.reassignDonorBName);
+      await expect(row).not.toContainText(`Reassign Donor A ${SUFFIX}`);
     } finally {
       await context.close();
     }

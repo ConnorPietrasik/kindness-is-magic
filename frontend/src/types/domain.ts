@@ -985,6 +985,7 @@ export interface FamilyClaimDetail {
 }
 
 export interface AdminClaim extends FamilyClaimSummary {
+  donor_user_id: number;
   donor_display_name: string;
   donor_email: string;
   family_name: string;

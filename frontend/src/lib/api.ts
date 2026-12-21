@@ -955,6 +955,11 @@ export function adminRestoreClaim(claimId: number): Promise<FamilyClaimSummary> 
   return apiPost(`/api/donor/claims/${claimId}/restore`);
 }
 
+/** Admin: move a sponsorship to a different donor. */
+export function adminReassignClaimDonor(claimId: number, donorUserId: number): Promise<FamilyClaimSummary> {
+  return apiPost(`/api/admin/claims/${claimId}/reassign-donor`, { donor_user_id: donorUserId });
+}
+
 // Admin — Thank-you emails (fulfilled sponsors + general-donation donors)
 
 /** The donors owed a thank-you: fulfilled sponsors + general-donation buyers, merged per email. */

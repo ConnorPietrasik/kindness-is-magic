@@ -80,6 +80,7 @@ from app.schemas import (
     AdminClaim,
     AdminClaimListResponse,
     AdminClaimMarkPaid,
+    AdminClaimReassignDonor,
     AdminClaimSponsor,
     AdminClaimSponsorListResponse,
     CartCheckoutRequest,
@@ -619,6 +620,7 @@ def list_admin_claims(
             **build_claim_summary(
                 c, family_info_map.get(c.family_id, FamilyInfo(id=c.family_id, display_id="0", bio=None, person_count=0))
             ).model_dump(),
+            donor_user_id=c.donor_user_id,
             donor_display_name=donors[c.donor_user_id].display_name,
             donor_email=donors[c.donor_user_id].email,
             family_name=families[c.family_id].family_name,
@@ -663,6 +665,73 @@ def list_claim_sponsors(
     )
     sponsors = [AdminClaimSponsor(user_id=user_id, display_name=display_name, email=email) for user_id, display_name, email in rows]
     return {"sponsors": sponsors}
+
+
+# POST /api/admin/claims/{claim_id}/reassign-donor (admin only)
+
+
+@claims_admin_router.post("/{claim_id}/reassign-donor")
+def reassign_claim_donor(
+    claim_id: int,
+    data: AdminClaimReassignDonor,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> FamilyClaimSummary:
+    """Admin: move a sponsorship to a different donor.
+
+    Only ``donor_user_id`` changes — payment, fulfillment, and payment-window
+    state are untouched, so a pending cash claim moves between donors' carts
+    with its original window. The target must be an active claim-capable user
+    (admin, referrer, purchaser, donor); gift claims respect the target's
+    gift-claim cap. No email is sent — the ``claim_donor_changed`` audit line
+    is the record. Re-sending the current donor is a no-op.
+    """
+    claim = get_active_or_404(db, FamilyClaim, claim_id, "Claim not found")
+
+    if data.donor_user_id == claim.donor_user_id:
+        fam = get_or_404(db, Family, claim.family_id, "Family not found")
+        return build_claim_summary(claim, build_family_info(fam, db))
+
+    target = db.get(User, data.donor_user_id)
+    if target is None:
+        raise HTTPException(status_code=400, detail="Donor not found")
+    if target.deleted_at is not None:
+        raise HTTPException(status_code=400, detail="The donor has already been deleted")
+    if target.role not in (UserRole.admin, UserRole.referrer, UserRole.purchaser, UserRole.donor):
+        raise HTTPException(status_code=400, detail="User cannot hold a sponsorship")
+
+    if claim.commitment_type == CommitmentType.gifts and claim.fulfilled_at is None:
+        current_gift_count = (
+            db.query(func.count(FamilyClaim.id))
+            .filter(
+                FamilyClaim.donor_user_id == target.id,
+                FamilyClaim.deleted_at.is_(None),
+                FamilyClaim.fulfilled_at.is_(None),
+                FamilyClaim.commitment_type == CommitmentType.gifts,
+            )
+            .scalar()
+        )
+        if current_gift_count >= GIFT_CLAIM_CAP:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Gift sponsorship limit of {GIFT_CLAIM_CAP} reached",
+            )
+
+    from_donor = claim.donor_user_id
+    claim.donor_user_id = target.id
+    db.commit()
+    db.refresh(claim)
+    logger.info(
+        "Admin %s reassigned claim %s from donor %s to donor %s",
+        admin.id,
+        claim_id,
+        from_donor,
+        target.id,
+        extra={"event": "claim_donor_changed", "claim_id": claim_id, "from_donor": from_donor, "to_donor": target.id},
+    )
+
+    fam = get_or_404(db, Family, claim.family_id, "Family not found")
+    return build_claim_summary(claim, build_family_info(fam, db))
 
 
 # GET /api/donor/claims/{claim_id}

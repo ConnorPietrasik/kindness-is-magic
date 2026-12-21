@@ -1164,6 +1164,12 @@ describe("donor claims API functions", () => {
     await apiModule.donorFulfillClaim(5);
     expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/donor/claims/5/fulfill");
   });
+
+  it("adminReassignClaimDonor — POST /api/admin/claims/:id/reassign-donor", async () => {
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: 5 } });
+    await apiModule.adminReassignClaimDonor(5, 7);
+    expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/admin/claims/5/reassign-donor", { donor_user_id: 7 });
+  });
 });
 
 // Donor — Cart (cash sponsorship checkout)

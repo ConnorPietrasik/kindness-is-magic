@@ -1,6 +1,7 @@
 """Tests for donor claims: self-registration, claim CRUD, fulfill."""
 
-from datetime import date, datetime, timezone
+import logging
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 from sqlalchemy import or_
@@ -2015,3 +2016,202 @@ class TestCommitmentLabel:
         from app.models import CommitmentType
 
         assert commitment_label(CommitmentType.gifts, False) == "Gifts"
+
+
+# =========================================================================
+# Reassign donor (admin only)
+# =========================================================================
+
+
+def _make_user(db: Session, email: str, role, **kwargs):
+    from app.auth import get_password_hash
+    from app.models import User
+
+    user = User(email=email, hashed_password=get_password_hash("Passw0rd!abc"), role=role, display_name=None, **kwargs)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _make_claim(db: Session, donor_id: int, family_id: int, commitment_type, **kwargs):
+    from app.models import FamilyClaim
+
+    claim = FamilyClaim(donor_user_id=donor_id, family_id=family_id, commitment_type=commitment_type, **kwargs)
+    db.add(claim)
+    db.commit()
+    db.refresh(claim)
+    return claim
+
+
+class TestReassignDonor:
+    def _setup(self, db, admin_user):
+        from app.models import CommitmentType, UserRole
+
+        donor = _make_user(db, DONOR_EMAIL, UserRole.donor)
+        donor2 = _make_user(db, DONOR2_EMAIL, UserRole.donor)
+        fam = _create_claimed_family(db)["family"]
+        claim = _make_claim(db, donor.id, fam.id, CommitmentType.gifts)
+        return donor, donor2, fam, claim
+
+    def test_admin_reassigns_gift_claim(self, test_client: TestClient, db: Session, admin_user):
+        donor, donor2, fam, claim = self._setup(db, admin_user)
+        _admin_login(test_client)
+        resp = test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": donor2.id})
+        assert resp.status_code == 200, resp.text
+        db.refresh(claim)
+        assert claim.donor_user_id == donor2.id
+        listed = test_client.get("/api/admin/claims").json()["claims"][0]
+        assert listed["donor_user_id"] == donor2.id
+
+    def test_non_admin_forbidden(self, test_client: TestClient, db: Session, admin_user):
+        _, donor2, _, claim = self._setup(db, admin_user)
+        test_client.post(
+            "/api/auth/register-donor",
+            json={"display_name": "Other Donor", "email": "other@test.com", "password": "DonorPass1234!"},
+        )
+        assert test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": donor2.id}).status_code == 403
+
+    def test_unknown_target(self, test_client: TestClient, db: Session, admin_user):
+        _, _, _, claim = self._setup(db, admin_user)
+        _admin_login(test_client)
+        assert test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": 99999}).status_code == 400
+
+    def test_deleted_target(self, test_client: TestClient, db: Session, admin_user):
+        _, donor2, _, claim = self._setup(db, admin_user)
+        donor2.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        _admin_login(test_client)
+        assert test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": donor2.id}).status_code == 400
+
+    def test_ineligible_role(self, test_client: TestClient, db: Session, admin_user):
+        from app.models import UserRole
+
+        _, _, _, claim = self._setup(db, admin_user)
+        family_user = _make_user(db, "family-role@test.com", UserRole.family)
+        _admin_login(test_client)
+        assert test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": family_user.id}).status_code == 400
+
+    def test_cancelled_claim_404(self, test_client: TestClient, db: Session, admin_user):
+        _, donor2, _, claim = self._setup(db, admin_user)
+        claim.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        _admin_login(test_client)
+        assert test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": donor2.id}).status_code == 404
+
+    def test_same_donor_is_noop(self, test_client: TestClient, db: Session, admin_user):
+        donor, _, _, claim = self._setup(db, admin_user)
+        _admin_login(test_client)
+        assert test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": donor.id}).status_code == 200
+        db.refresh(claim)
+        assert claim.donor_user_id == donor.id
+
+    def test_fulfilled_claim_can_be_reassigned(self, test_client: TestClient, db: Session, admin_user):
+        _, donor2, _, claim = self._setup(db, admin_user)
+        claim.fulfilled_at = datetime.now(timezone.utc)
+        db.commit()
+        _admin_login(test_client)
+        assert test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": donor2.id}).status_code == 200
+
+    def test_reassign_logs_claim_donor_changed(self, test_client: TestClient, db: Session, admin_user, caplog):
+        donor, donor2, _, claim = self._setup(db, admin_user)
+        _admin_login(test_client)
+        with caplog.at_level(logging.INFO, logger="app.donor_routes"):
+            resp = test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": donor2.id})
+        assert resp.status_code == 200
+        events = [
+            (record.claim_id, record.from_donor, record.to_donor)
+            for record in caplog.records
+            if getattr(record, "event", None) == "claim_donor_changed"
+        ]
+        assert events == [(claim.id, donor.id, donor2.id)]
+
+    def test_same_donor_noop_logs_nothing(self, test_client: TestClient, db: Session, admin_user, caplog):
+        donor, _, _, claim = self._setup(db, admin_user)
+        _admin_login(test_client)
+        with caplog.at_level(logging.INFO, logger="app.donor_routes"):
+            resp = test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": donor.id})
+        assert resp.status_code == 200
+        assert [r for r in caplog.records if getattr(r, "event", None) == "claim_donor_changed"] == []
+
+    def test_claim_capable_roles_accepted(self, test_client: TestClient, db: Session, admin_user):
+        from app.models import CommitmentType, UserRole
+
+        _admin_login(test_client)
+        for role in (UserRole.admin, UserRole.referrer, UserRole.purchaser):
+            target = _make_user(db, f"capable-{role.value}@test.com", role)
+            claim = _make_claim(db, admin_user.id, _create_claimed_family(db)["family"].id, CommitmentType.gifts)
+            resp = test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": target.id})
+            assert resp.status_code == 200, (role, resp.text)
+            db.refresh(claim)
+            assert claim.donor_user_id == target.id
+
+    def test_delivery_role_rejected(self, test_client: TestClient, db: Session, admin_user):
+        from app.models import UserRole
+
+        _, _, _, claim = self._setup(db, admin_user)
+        delivery_user = _make_user(db, "delivery-role@test.com", UserRole.delivery)
+        _admin_login(test_client)
+        assert test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": delivery_user.id}).status_code == 400
+
+    def test_cash_claim_keeps_payment_window(self, test_client: TestClient, db: Session, admin_user):
+        from app.config import CASH_CLAIM_PAYMENT_HOURS
+        from app.models import ClaimPaymentStatus, CommitmentType
+
+        _, donor2, _, _ = self._setup(db, admin_user)
+        created_at = datetime.now(timezone.utc) - timedelta(hours=1)
+        cash = _make_claim(
+            db,
+            admin_user.id,
+            _create_claimed_family(db)["family"].id,
+            CommitmentType.cash,
+            payment_status=ClaimPaymentStatus.pending,
+            created_at=created_at,
+        )
+        _admin_login(test_client)
+        resp = test_client.post(f"/api/admin/claims/{cash.id}/reassign-donor", json={"donor_user_id": donor2.id})
+        assert resp.status_code == 200, resp.text
+        assert datetime.fromisoformat(resp.json()["payment_expires_at"].replace("Z", "+00:00")) == created_at + timedelta(
+            hours=CASH_CLAIM_PAYMENT_HOURS
+        )
+        db.refresh(cash)
+        assert cash.created_at == created_at
+        assert cash.payment_status == ClaimPaymentStatus.pending
+        assert cash.paid_at is None
+        assert cash.zeffy_payment_id is None
+
+    def test_fulfilled_gift_claim_bypasses_cap(self, test_client: TestClient, db: Session, admin_user):
+        from app.config import GIFT_CLAIM_CAP
+        from app.models import CommitmentType, UserRole
+
+        target = _make_user(db, DONOR2_EMAIL, UserRole.donor)
+        for _ in range(GIFT_CLAIM_CAP):
+            _make_claim(db, target.id, _create_claimed_family(db)["family"].id, CommitmentType.gifts)
+        claim = _make_claim(db, admin_user.id, _create_claimed_family(db)["family"].id, CommitmentType.gifts)
+        claim.fulfilled_at = datetime.now(timezone.utc)
+        db.commit()
+        _admin_login(test_client)
+        assert test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": target.id}).status_code == 200
+
+    def test_gift_cap_applies_to_target(self, test_client: TestClient, db: Session, admin_user):
+        from app.config import GIFT_CLAIM_CAP
+        from app.models import CommitmentType, UserRole
+
+        donor = _make_user(db, DONOR_EMAIL, UserRole.donor)
+        target = _make_user(db, DONOR2_EMAIL, UserRole.donor)
+        for _ in range(GIFT_CLAIM_CAP):
+            _make_claim(db, target.id, _create_claimed_family(db)["family"].id, CommitmentType.gifts)
+        claim = _make_claim(db, donor.id, _create_claimed_family(db)["family"].id, CommitmentType.gifts)
+        _admin_login(test_client)
+        assert test_client.post(f"/api/admin/claims/{claim.id}/reassign-donor", json={"donor_user_id": target.id}).status_code == 400
+        # Cash claims have no cap.
+        from app.models import ClaimPaymentStatus
+
+        cash = _make_claim(
+            db,
+            donor.id,
+            _create_claimed_family(db)["family"].id,
+            CommitmentType.cash,
+            payment_status=ClaimPaymentStatus.pending,
+        )
+        assert test_client.post(f"/api/admin/claims/{cash.id}/reassign-donor", json={"donor_user_id": target.id}).status_code == 200

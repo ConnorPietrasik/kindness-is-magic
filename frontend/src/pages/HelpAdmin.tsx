@@ -450,6 +450,12 @@ export default function HelpAdmin() {
                 sponsorship fulfilled cannot be undone.
               </p>
               <p>
+                If a sponsorship was recorded under the wrong donor, the row's <strong>Change donor</strong> button moves it to another
+                donor — pick the new donor, then confirm the warning. The new donor sees the sponsorship (and, for an unpaid cash one, its
+                payment cart); the previous donor no longer does, and thank-you attribution follows the new donor. Only do this when the
+                sponsorship really belongs to someone else; moving it back is the only undo.
+              </p>
+              <p>
                 When a sponsorship is cancelled, the org address gets a <strong>Sponsorship cancelled</strong> email naming the family and
                 the donor, so an opening is noticed without watching this page. Cancelling your own work sends nothing — you already know.
               </p>
