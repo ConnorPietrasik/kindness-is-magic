@@ -496,6 +496,49 @@ class TestListWishes:
         data = resp.json()
         assert data["total"] == 3
 
+    def test_filter_by_received_true(self, test_client, admin_user, wish_tree, db):
+        """Filter by received=true returns only wishes marked received."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish_tree["wishes"][0].received_at = date.today()
+        db.commit()
+
+        resp = test_client.get("/api/admin/wishes?received=true")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 1
+
+    def test_filter_by_received_false(self, test_client, admin_user, wish_tree, db):
+        """Filter by received=false returns only wishes not yet marked received."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish_tree["wishes"][0].received_at = date.today()
+        db.commit()
+
+        resp = test_client.get("/api/admin/wishes?received=false")
+        assert resp.status_code == 200
+        data = resp.json()
+        # The other person wish + the family wish are unreceived
+        assert data["total"] == 2
+
+    def test_filter_by_received_all(self, test_client, admin_user, wish_tree, db):
+        """Filter by received=all returns all wishes."""
+        test_client.post(
+            "/api/auth/login",
+            json={"email": admin_user.email, "password": "AdminPass123!"},
+        )
+        wish_tree["wishes"][0].received_at = date.today()
+        db.commit()
+
+        resp = test_client.get("/api/admin/wishes?received=all")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 3
+
     def test_filter_search(self, test_client, admin_user, wish_tree, second_family_with_wishes):
         """Search filters by wish description and person/family name."""
         test_client.post(

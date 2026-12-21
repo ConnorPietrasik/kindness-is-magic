@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import { cellUnder, formatDay } from "../helpers/assertions";
 import {
   batchAssignWishesViaApi,
+  batchMarkReceivedViaApi,
   createIsolatedFamilyScenario,
   deleteReferrerViaApi,
   deleteFamilyViaApi,
@@ -77,6 +78,67 @@ test.describe("Admin Wish Management — read-only", () => {
     await statusSelect.selectOption({ label: "All statuses" });
 
     await context.close();
+  });
+
+  test("filter by received status", async ({ browser, request }) => {
+    // Isolated family with exactly one received wish, so each filter value
+    // has a known row set (header + 3 wishes unfiltered) instead of relying
+    // on whatever state the shared seed data happens to be in.
+    const suffix = Math.random().toString(36).slice(2, 8);
+    const receivedDesc = `Received e2e wish ${suffix}`;
+    const funDesc = `Received fun e2e wish ${suffix}`;
+    const familyDesc = `Received family e2e wish ${suffix}`;
+    const created: { referrerId?: number; referrerUserId?: number; familyId?: number } = {};
+
+    // loginViaApi returns the test's own request fixture — never dispose it;
+    // Playwright tears it down at test end.
+    const api = await loginViaApi(request);
+    const scenario = await createIsolatedFamilyScenario(api, suffix, {
+      familyWish: familyDesc,
+      personWish: receivedDesc,
+      personFunWish: funDesc,
+    });
+    created.referrerId = scenario.referrerId;
+    created.referrerUserId = scenario.referrerUserId;
+    created.familyId = scenario.familyId;
+
+    const { wishes } = await listWishesViaApi(api, { familyId: scenario.familyId });
+    const target = wishes.find((w) => w.description === receivedDesc);
+    if (!target) throw new Error("Setup: the practical wish is missing");
+    await batchMarkReceivedViaApi(api, [target.id]);
+
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+    try {
+      await page.goto("/admin/wishes");
+      await expect(page.getByRole("table")).toBeVisible({ timeout: 10_000 });
+
+      // Narrow to the isolated family first (debounced column filter)
+      await page.getByLabel("Filter by Family").fill(suffix);
+      await expect(page.getByRole("row")).toHaveCount(4, { timeout: 10_000 });
+
+      const receivedSelect = page.getByLabel("Received filter");
+
+      await receivedSelect.selectOption({ label: "Received" });
+      await expect(page.getByRole("row")).toHaveCount(2, { timeout: 10_000 });
+      await expect(page.getByRole("table")).toContainText(receivedDesc);
+      await expect(page.getByRole("table")).not.toContainText(funDesc);
+      await expect(page.getByRole("table")).not.toContainText(familyDesc);
+
+      await receivedSelect.selectOption({ label: "Not received" });
+      await expect(page.getByRole("row")).toHaveCount(3, { timeout: 10_000 });
+      await expect(page.getByRole("table")).toContainText(funDesc);
+      await expect(page.getByRole("table")).toContainText(familyDesc);
+      await expect(page.getByRole("table")).not.toContainText(receivedDesc);
+
+      await receivedSelect.selectOption({ label: "All" });
+      await expect(page.getByRole("row")).toHaveCount(4, { timeout: 10_000 });
+    } finally {
+      await context.close();
+      if (created.familyId) await deleteFamilyViaApi(api, created.familyId);
+      if (created.referrerUserId) await deleteUserViaApi(api, created.referrerUserId);
+      if (created.referrerId) await deleteReferrerViaApi(api, created.referrerId);
+    }
   });
 
   test("search filters by description", async ({ browser }) => {

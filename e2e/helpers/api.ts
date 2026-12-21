@@ -281,6 +281,23 @@ export async function batchAssignWishesViaApi(
   }
 }
 
+/**
+ * Batch-mark wishes received (admin API). Setup only — the UI batch-mark
+ * flow is exercised through the browser in the specs that test it.
+ */
+export async function batchMarkReceivedViaApi(
+  request: APIRequestContext,
+  wishIds: number[],
+): Promise<void> {
+  const resp = await request.post("/api/admin/wishes/batch-mark-received", {
+    data: { wish_ids: wishIds },
+  });
+  if (!resp.ok()) {
+    const body = await resp.text();
+    throw new Error(`batchMarkReceivedViaApi failed (${resp.status()}): ${body}`);
+  }
+}
+
 /** Today as "YYYY-MM-DD" on the app's Pacific day (fixed UTC-8, matching the backend's ``pacific_today``). */
 export function pacificToday(): string {
   return new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString().slice(0, 10);

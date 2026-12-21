@@ -109,6 +109,7 @@ def list_wishes(
     page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     purchased: str | None = Query(None),
     printed: str | None = Query(None),
+    received: str | None = Query(None),
     search: str | None = Query(None),
     wish_type: WishType | None = Query(None),
     sort: str | None = Query(None),
@@ -140,8 +141,8 @@ def list_wishes(
     """List wishes assigned to the current purchaser.
 
     Default order matches the admin wish list (grouped by owner family, family
-    wish first, then type). Supports ``purchased`` / ``printed`` / ``all``
-    filters, ``search`` (wish description or person given name — no family PII),
+    wish first, then type). Supports ``purchased`` / ``printed`` / ``received`` /
+    ``all`` filters, ``search`` (wish description or person given name — no family PII),
     ``wish_type``, per-field text and date-range params, and an explicit ``sort``
     naming a ``PURCHASER_WISH_SORT_FIELDS`` column (NULLs last, id tie-breaker);
     unknown values fall back to the grouped default.
@@ -176,6 +177,12 @@ def list_wishes(
             query = query.filter(Wish.printed_at.isnot(None))
         elif printed.lower() == "false":
             query = query.filter(Wish.printed_at.is_(None))
+        # "all" means no filter
+    if received is not None:
+        if received.lower() == "true":
+            query = query.filter(Wish.received_at.isnot(None))
+        elif received.lower() == "false":
+            query = query.filter(Wish.received_at.is_(None))
         # "all" means no filter
     if search is not None:
         pattern = f"%{escape_like(search)}%"

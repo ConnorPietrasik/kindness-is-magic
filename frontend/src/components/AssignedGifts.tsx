@@ -22,6 +22,7 @@ import {
   PRINTED_FILTERS,
   PURCHASED_FILTERS,
   personRoleLabel,
+  RECEIVED_FILTERS,
   WISH_TYPE_FILTERS,
   type WishApprovalStatus,
   type WishBatchMarkPurchased,
@@ -108,6 +109,8 @@ export interface AssignedGiftsListParams {
   purchased?: string;
   /** "true" = printed, "false" = not printed; omitted/"all" = no filter. */
   printed?: string;
+  /** "true" = received, "false" = not received; omitted/"all" = no filter. */
+  received?: string;
   search?: string;
   wish_type?: string;
   sort?: string;
@@ -279,6 +282,7 @@ const ACTIONS_FALLBACK_WIDTH = 300;
 interface AssignedGiftsView {
   purchased: string;
   printed: string;
+  received: string;
   wishType: string;
   search: string;
   sortField: string;
@@ -288,6 +292,7 @@ interface AssignedGiftsView {
 const DEFAULT_VIEW: AssignedGiftsView = {
   purchased: "all",
   printed: "all",
+  received: "all",
   wishType: "",
   search: "",
   sortField: "",
@@ -296,6 +301,7 @@ const DEFAULT_VIEW: AssignedGiftsView = {
 
 const PURCHASED_VALUES = ["all", "true", "false"] as const;
 const PRINTED_VALUES = ["all", "true", "false"] as const;
+const RECEIVED_VALUES = ["all", "true", "false"] as const;
 const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
 
 /** Each mirrors the backend sort whitelist for that instance's list endpoint; stale persisted values are dropped. */
@@ -387,6 +393,7 @@ export function sanitizeAssignedGiftsView(
   return {
     purchased: (PURCHASED_VALUES as readonly string[]).includes(r.purchased as string) ? (r.purchased as string) : undefined,
     printed: (PRINTED_VALUES as readonly string[]).includes(r.printed as string) ? (r.printed as string) : undefined,
+    received: (RECEIVED_VALUES as readonly string[]).includes(r.received as string) ? (r.received as string) : undefined,
     wishType: (WISH_TYPES as readonly string[]).includes(r.wishType as string) ? (r.wishType as string) : undefined,
     search: typeof r.search === "string" ? r.search : undefined,
     sortField,
@@ -462,6 +469,7 @@ export function AssignedGiftsView<
   const isViewNonDefault =
     view.purchased !== "all" ||
     view.printed !== "all" ||
+    view.received !== "all" ||
     view.wishType !== "" ||
     view.search !== "" ||
     view.sortField !== "" ||
@@ -521,6 +529,7 @@ export function AssignedGiftsView<
       columns: columnResourceKey === "adminAssignedGifts" ? apiColumns : undefined,
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       printed: view.printed !== "all" ? view.printed : undefined,
+      received: view.received !== "all" ? view.received : undefined,
       search: debouncedSearch || undefined,
       wish_type: view.wishType || undefined,
       sort: view.sortField || undefined,
@@ -532,6 +541,7 @@ export function AssignedGiftsView<
       apiColumns,
       view.purchased,
       view.printed,
+      view.received,
       debouncedSearch,
       view.wishType,
       view.sortField,
@@ -722,6 +732,18 @@ export function AssignedGiftsView<
               resetPage();
             }}
             options={PRINTED_FILTERS}
+          />
+        </FilterField>
+
+        <FilterField label="Received">
+          <FilterSelect
+            ariaLabel="Received filter"
+            value={view.received}
+            onChange={(received) => {
+              setView((v) => ({ ...v, received }));
+              resetPage();
+            }}
+            options={RECEIVED_FILTERS}
           />
         </FilterField>
 

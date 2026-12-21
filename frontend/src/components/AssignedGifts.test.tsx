@@ -73,6 +73,15 @@ describe("sanitizeAssignedGiftsView", () => {
       ).toBeUndefined();
     });
 
+    it("clamps the received filter to known values", () => {
+      expect(
+        sanitizeAssignedGiftsView({ received: "false" }, ADMIN_ASSIGNED_GIFT_SORT_FIELDS, ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH).received
+      ).toBe("false");
+      expect(
+        sanitizeAssignedGiftsView({ received: "bogus" }, ADMIN_ASSIGNED_GIFT_SORT_FIELDS, ADMIN_ASSIGNED_GIFT_COLUMN_SEARCH).received
+      ).toBeUndefined();
+    });
+
     it("keeps only known column-search keys (text + date _from/_to)", () => {
       const view = sanitizeAssignedGiftsView(
         {

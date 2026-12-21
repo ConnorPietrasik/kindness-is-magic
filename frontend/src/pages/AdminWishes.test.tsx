@@ -603,6 +603,7 @@ describe("AdminWishes", () => {
     // the control rather than the text
     expect(screen.getByRole("combobox", { name: "Purchased filter" })).toHaveDisplayValue("All statuses");
     expect(screen.getByRole("combobox", { name: "Printed filter" })).toHaveDisplayValue("All");
+    expect(screen.getByRole("combobox", { name: "Received filter" })).toHaveDisplayValue("All");
     expect(screen.getByPlaceholderText("Search every column…")).toBeInTheDocument();
   });
 
@@ -741,6 +742,48 @@ describe("AdminWishes", () => {
 
     await waitFor(() => {
       expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ printed: "false" }));
+    });
+  });
+
+  it("sends received=false when the Not received filter is selected", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes")
+      .mockResolvedValueOnce(mockWishListResponse)
+      .mockResolvedValueOnce({ wishes: [], total: 0, page: 1, page_size: 20, total_pages: 0 });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    const receivedSelect = screen.getByLabelText("Received filter");
+    await user.selectOptions(receivedSelect, "false");
+
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ received: "false" }));
+    });
+  });
+
+  it("sends received=true when the Received filter is selected", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListWishes")
+      .mockResolvedValueOnce(mockWishListResponse)
+      .mockResolvedValueOnce({ wishes: [], total: 0, page: 1, page_size: 20, total_pages: 0 });
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockUser]);
+
+    wrap(<AdminWishes />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+    });
+
+    const receivedSelect = screen.getByLabelText("Received filter");
+    await user.selectOptions(receivedSelect, "true");
+
+    await waitFor(() => {
+      expect(api.adminListWishes).toHaveBeenLastCalledWith(expect.objectContaining({ received: "true" }));
     });
   });
 

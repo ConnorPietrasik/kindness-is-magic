@@ -269,6 +269,21 @@ describe("AdminAssignedGifts", () => {
     });
   });
 
+  it("refetches with the received filter when changed", async () => {
+    const user = userEvent.setup();
+    const listSpy = vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish]));
+
+    renderPage();
+
+    await screen.findByText("Coat");
+    const select = screen.getByLabelText("Received filter");
+    await user.selectOptions(select, "true");
+
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ received: "true" }));
+    });
+  });
+
   it("marks a wish as purchased through the dialog", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListWishes").mockResolvedValue(listResponse([personWish]));

@@ -425,6 +425,38 @@ class TestPurchaserListWishes:
         data = resp.json()
         assert data["total"] == 2
 
+    def test_filter_received_true(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """received=true returns only wishes marked received."""
+        purchaser_wish_tree["wishes"][0].received_at = date.today()
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?received=true")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 1
+        assert data["wishes"][0]["received_at"] is not None
+
+    def test_filter_received_false(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """received=false returns only wishes not yet marked received."""
+        purchaser_wish_tree["wishes"][0].received_at = date.today()
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?received=false")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 1
+        assert data["wishes"][0]["received_at"] is None
+
+    def test_filter_received_all(self, logged_in_purchaser, purchaser_wish_tree, db):
+        """received=all returns all wishes regardless of received status."""
+        purchaser_wish_tree["wishes"][0].received_at = date.today()
+        db.commit()
+
+        resp = logged_in_purchaser.get("/api/purchaser/wishes?received=all")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 2
+
     def test_empty_list(self, logged_in_purchaser, purchaser_wish_tree, db):
         """Returns empty list when purchaser has no assigned wishes."""
         for w in purchaser_wish_tree["wishes"]:

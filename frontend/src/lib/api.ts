@@ -1084,6 +1084,8 @@ export interface PurchaserWishesListParams extends PaginationParams {
   purchased?: string;
   /** "true" = printed, "false" = not printed; omitted/"all" = no filter. */
   printed?: string;
+  /** "true" = received, "false" = not received; omitted/"all" = no filter. */
+  received?: string;
   search?: string;
   wish_type?: string;
   sort?: string;

@@ -317,6 +317,20 @@ describe("PurchaserAssignedGifts", () => {
     });
   });
 
+  it("refetches with the received filter when changed", async () => {
+    const user = userEvent.setup();
+    const listSpy = vi.spyOn(api, "purchaserListWishes").mockResolvedValue(listResponse([adminLockedWish]));
+
+    renderPage();
+
+    await screen.findByText("Coat");
+    await user.selectOptions(screen.getByLabelText("Received filter"), "false");
+
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ received: "false" }));
+    });
+  });
+
   it("refetches with the debounced search query", async () => {
     const user = userEvent.setup();
     // Auto-advance time so debounce fires quickly without freezing waitFor/userEvent

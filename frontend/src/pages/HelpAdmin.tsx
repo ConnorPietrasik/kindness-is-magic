@@ -278,7 +278,8 @@ export default function HelpAdmin() {
                 sponsorship), and <strong>Family Approval</strong> (where the family is in the approval flow: entering wishes, waiting on
                 the referrer, waiting on the admin, or fully approved). Toggle them on from the Table settings menu, and use the matching
                 filters above the table to narrow the list. The <strong>Printed</strong> filter narrows the list to cards that were — or
-                were not yet — printed, a quick way to see what's left to print before a card run.
+                were not yet — printed, a quick way to see what's left to print before a card run. The <strong>Received</strong> filter
+                narrows the list to wishes that have — or have not yet — been marked received.
               </p>
               <h3>Batch actions</h3>
               <p>
@@ -340,7 +341,8 @@ export default function HelpAdmin() {
                 instead, use the Manage Wishes page: assign one wish from its row, or check several and use <strong>Batch assign</strong> in
                 the bulk actions bar above the list. As gifts get bought, the Purchased column fills in with the date; the
                 where-it-was-bought detail lives in the Purchased Where column, which is hidden by default. Rows tinted soft green have a
-                received date.
+                received date. The <strong>Received</strong> filter above the table narrows the list to wishes that have — or have not yet —
+                been marked received.
               </p>
               <h3>Wish cards</h3>
               <HelpImage

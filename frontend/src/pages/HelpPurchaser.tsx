@@ -74,7 +74,8 @@ export default function HelpPurchaser() {
                 already passed, or hit <strong>Clear</strong> to empty it, which clears the received date off the checked wishes. It sets
                 the received date and nothing else, so your purchase date and location survive — and a gift that came from somewhere other
                 than your own shopping trip can still be marked received. Use <strong>Edit</strong> on a row to update the received date or
-                your note, and the filters at the top (status, print status, type, search, purchased date range) keep the list manageable.
+                your note, and the filters at the top (status, print status, received status, type, search, purchased date range) keep the
+                list manageable.
               </p>
             </>
           ),

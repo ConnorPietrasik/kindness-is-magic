@@ -70,6 +70,7 @@ import {
   PRINTED_FILTERS,
   PURCHASED_FILTERS,
   personRoleLabel,
+  RECEIVED_FILTERS,
   type UserDropdownItem,
   WISH_TYPE_FILTERS,
   type WishApprovalStatus,
@@ -124,6 +125,7 @@ interface AdminWishesView {
   assignedTo: number | null;
   purchased: string;
   printed: string;
+  received: string;
   wishType: string;
   cashOnly: string;
   approvalStatus: string;
@@ -140,6 +142,7 @@ const DEFAULT_VIEW: AdminWishesView = {
   assignedTo: null,
   purchased: "all",
   printed: "all",
+  received: "all",
   wishType: "",
   cashOnly: "all",
   approvalStatus: "",
@@ -152,6 +155,7 @@ const DEFAULT_VIEW: AdminWishesView = {
 
 const PURCHASED_VALUES = ["all", "true", "false"] as const;
 const PRINTED_VALUES = ["all", "true", "false"] as const;
+const RECEIVED_VALUES = ["all", "true", "false"] as const;
 const CASH_ONLY_VALUES = ["all", "true", "false"] as const;
 const APPROVAL_VALUES = ["", "entering_wishes", "waiting_referrer", "waiting_admin", "fully_approved"] as const;
 const WISH_TYPES = ["", "adult", "practical", "fun", "family"] as const;
@@ -224,6 +228,7 @@ function sanitizeView(raw: unknown): Partial<AdminWishesView> {
     assignedTo: typeof r.assignedTo === "number" && Number.isInteger(r.assignedTo) && r.assignedTo >= 0 ? r.assignedTo : null,
     purchased: (PURCHASED_VALUES as readonly string[]).includes(r.purchased as string) ? (r.purchased as string) : undefined,
     printed: (PRINTED_VALUES as readonly string[]).includes(r.printed as string) ? (r.printed as string) : undefined,
+    received: (RECEIVED_VALUES as readonly string[]).includes(r.received as string) ? (r.received as string) : undefined,
     wishType: (WISH_TYPES as readonly string[]).includes(r.wishType as string) ? (r.wishType as string) : undefined,
     cashOnly: (CASH_ONLY_VALUES as readonly string[]).includes(r.cashOnly as string) ? (r.cashOnly as string) : undefined,
     approvalStatus: (APPROVAL_VALUES as readonly string[]).includes(r.approvalStatus as string) ? (r.approvalStatus as string) : undefined,
@@ -345,6 +350,7 @@ export default function AdminWishes() {
     view.assignedTo !== null ||
     view.purchased !== "all" ||
     view.printed !== "all" ||
+    view.received !== "all" ||
     view.wishType !== "" ||
     view.cashOnly !== "all" ||
     view.approvalStatus !== "" ||
@@ -358,6 +364,7 @@ export default function AdminWishes() {
     view.assignedTo !== null ||
     view.purchased !== "all" ||
     view.printed !== "all" ||
+    view.received !== "all" ||
     view.wishType !== "" ||
     view.cashOnly !== "all" ||
     view.approvalStatus !== "" ||
@@ -423,6 +430,7 @@ export default function AdminWishes() {
       assigned_to_id: view.assignedTo ?? undefined,
       purchased: view.purchased !== "all" ? view.purchased : undefined,
       printed: view.printed !== "all" ? view.printed : undefined,
+      received: view.received !== "all" ? view.received : undefined,
       family_cash_only: view.cashOnly === "true" ? true : view.cashOnly === "false" ? false : undefined,
       family_sponsored: unsponsoredOnly ? false : view.sponsoredBy === "sponsored" && !type ? true : undefined,
       family_sponsored_by: isDonorIdValue(view.sponsoredBy) ? Number(view.sponsoredBy) : undefined,
@@ -440,6 +448,7 @@ export default function AdminWishes() {
     view.assignedTo,
     view.purchased,
     view.printed,
+    view.received,
     view.cashOnly,
     view.sponsoredBy,
     view.sponsorshipType,
@@ -743,6 +752,18 @@ export default function AdminWishes() {
                   resetPage();
                 }}
                 options={PRINTED_FILTERS}
+              />
+            </FilterField>
+
+            <FilterField label="Received">
+              <FilterSelect
+                ariaLabel="Received filter"
+                value={view.received}
+                onChange={(received) => {
+                  setView((v) => ({ ...v, received }));
+                  resetPage();
+                }}
+                options={RECEIVED_FILTERS}
               />
             </FilterField>
 
