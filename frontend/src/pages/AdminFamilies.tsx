@@ -109,6 +109,7 @@ interface AdminFamiliesView {
   approvalStatus: string;
   cashOnly: string;
   deliveryMethod: string;
+  deliveryPerson: string;
   sortField: string | null;
   newestFirst: boolean;
 }
@@ -127,6 +128,7 @@ const DEFAULT_VIEW: AdminFamiliesView = {
   approvalStatus: "",
   cashOnly: "",
   deliveryMethod: "",
+  deliveryPerson: "",
   sortField: null,
   newestFirst: false,
 };
@@ -167,9 +169,16 @@ const SORT_FIELDS = [
   "-display_id",
   "delivery_method",
   "-delivery_method",
+  "delivery_user_name",
+  "-delivery_user_name",
   "address",
   "-address",
 ] as const;
+
+/** Delivery-person filter selections that name a person — everything else is a token ("" / "assigned" / "unassigned"). */
+function isDeliveryPersonIdValue(value: string): boolean {
+  return /^\d+$/.test(value);
+}
 
 function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -194,6 +203,13 @@ function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
     deliveryMethod: (DELIVERY_METHOD_VALUES as readonly string[]).includes(r.deliveryMethod as string)
       ? (r.deliveryMethod as string)
       : undefined,
+    deliveryPerson:
+      r.deliveryPerson === "" ||
+      r.deliveryPerson === "assigned" ||
+      r.deliveryPerson === "unassigned" ||
+      (typeof r.deliveryPerson === "string" && isDeliveryPersonIdValue(r.deliveryPerson))
+        ? (r.deliveryPerson as string)
+        : undefined,
     sortField: (SORT_FIELDS as readonly string[]).includes(r.sortField as string) ? (r.sortField as string) : null,
     newestFirst: r.newestFirst === true,
   };
@@ -278,6 +294,7 @@ export default function AdminFamilies() {
     view.approvalStatus !== "" ||
     view.cashOnly !== "" ||
     view.deliveryMethod !== "" ||
+    view.deliveryPerson !== "" ||
     view.sortField !== null ||
     view.newestFirst ||
     isDeletedView ||
@@ -299,6 +316,7 @@ export default function AdminFamilies() {
       max_person_count: parseNonNegativeInt(debouncedMaxPersonCount),
       cash_only: view.cashOnly === "" ? undefined : view.cashOnly === "true",
       delivery_method: view.deliveryMethod || undefined,
+      delivery_person: view.deliveryPerson || undefined,
       sort: view.newestFirst
         ? "-created_at"
         : isDeletedView && (view.sortField === "display_id" || view.sortField === "-display_id")
@@ -321,6 +339,7 @@ export default function AdminFamilies() {
       view.approvalStatus,
       view.cashOnly,
       view.deliveryMethod,
+      view.deliveryPerson,
       view.sortField,
       view.newestFirst,
       isDeletedView,
@@ -397,7 +416,27 @@ export default function AdminFamilies() {
 
   const { referrerMap, referrersLoading } = useReferrersDropdown();
 
-  const { deliveryUserMap, deliveryUsersLoading } = useDeliveryUsers();
+  const { deliveryUserMap, deliveryUsersLoading, deliveryUsersError } = useDeliveryUsers();
+
+  // Drop a saved person id once the dropdown loads if the person is gone
+  // (a failed fetch is NOT evidence — keep the value; never drop the tokens).
+  useEffect(() => {
+    if (deliveryUsersLoading || deliveryUsersError) return;
+    setView((prev) =>
+      isDeliveryPersonIdValue(prev.deliveryPerson) && !(prev.deliveryPerson in deliveryUserMap) ? { ...prev, deliveryPerson: "" } : prev
+    );
+  }, [deliveryUserMap, deliveryUsersLoading, deliveryUsersError, setView]);
+
+  const deliveryPersonFilters: FilterSelectOption[] = [
+    { value: "", label: "All" },
+    { value: "assigned", label: "Has a delivery person" },
+    { value: "unassigned", label: "No delivery person" },
+    ...Object.entries(deliveryUserMap).map(([id, name]) => ({ value: id, label: name })),
+  ];
+  // A failed fetch can't confirm a saved person id — render it explicitly so the select isn't blank.
+  if (deliveryUsersError && isDeliveryPersonIdValue(view.deliveryPerson) && !(view.deliveryPerson in deliveryUserMap)) {
+    deliveryPersonFilters.push({ value: view.deliveryPerson, label: "Delivery people unavailable" });
+  }
 
   const { resetMut, fullyApproveMut, onResetLock, onFullyApprove, confirmDialogs } = useWishLockActions();
 
@@ -567,7 +606,16 @@ export default function AdminFamilies() {
       />
     ),
     referrer_id: "Referrer",
-    delivery: "Delivery Person",
+    delivery: (
+      <ColumnHeader
+        label="Delivery Person"
+        field="delivery_user_name"
+        sortField={view.sortField ?? ""}
+        columnSearch={{}}
+        onSort={handleSortClick}
+        onSearchChange={() => {}}
+      />
+    ),
     delivery_method: (
       <ColumnHeader
         label="Delivery Method"
@@ -720,6 +768,18 @@ export default function AdminFamilies() {
                       pagination.goToPage(1);
                     }}
                     options={DELIVERY_METHOD_FILTERS}
+                  />
+                </FilterField>
+
+                <FilterField label="Delivery person">
+                  <FilterSelect
+                    ariaLabel="Delivery person filter"
+                    value={view.deliveryPerson}
+                    onChange={(deliveryPerson) => {
+                      setView((v) => ({ ...v, deliveryPerson }));
+                      pagination.goToPage(1);
+                    }}
+                    options={deliveryPersonFilters}
                   />
                 </FilterField>
 

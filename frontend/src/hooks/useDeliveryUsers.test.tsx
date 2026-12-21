@@ -88,6 +88,18 @@ describe("useDeliveryUsers", () => {
     expect(result.current.deliveryUserMap).toEqual({});
   });
 
+  it("reports an error when the dropdown fetch fails", async () => {
+    mockAdminGetUsersDropdown.mockRejectedValue(new Error("boom"));
+
+    const { result } = renderHook(() => useDeliveryUsers(), { wrapper: wrap() });
+
+    await waitFor(() => {
+      expect(result.current.deliveryUsersError).toBe(true);
+    });
+    expect(result.current.deliveryUsersLoading).toBe(false);
+    expect(result.current.deliveryUserMap).toEqual({});
+  });
+
   it("does not refetch on re-renders (uses React Query cache)", async () => {
     mockAdminGetUsersDropdown.mockResolvedValue([{ id: 1, display_name: "Alice" }]);
 

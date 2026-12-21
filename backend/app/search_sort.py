@@ -314,6 +314,12 @@ FAMILY_WISH_INCL_DELETED = (
     select(Wish.description).where(Wish.family_id == Family.id, Wish.type == WishType.family).correlate(Family).scalar_subquery()
 )
 
+# Delivery person's display name; a deleted user sorts as unassigned (NULL),
+# matching the list's name lookup.
+DELIVERY_USER_NAME = (
+    select(User.display_name).where(User.id == Family.delivery_user_id, User.deleted_at.is_(None)).correlate(Family).scalar_subquery()
+)
+
 
 def active_claim_family_ids(*, donor_user_id: int | None = None, commitment_type: CommitmentType | None = None) -> Select[tuple[int]]:
     """Family ids with an active (non-deleted) claim — i.e. sponsored families.
@@ -355,6 +361,11 @@ def owner_family_sponsored(*, donor_user_id: int | None = None, commitment_type:
 # so the accepted values cannot drift apart.
 DeliveryMethodFilter = DeliveryMethod | Literal["unset"]
 
+# Admin families `delivery_person` query param: a user id, or "assigned" /
+# "unassigned" for any / no delivery person. Shared by both list routes and
+# the filter helper so the accepted values cannot drift apart.
+DeliveryPersonFilter = int | Literal["assigned", "unassigned"]
+
 
 def apply_family_list_filters(
     query: Query,
@@ -371,10 +382,11 @@ def apply_family_list_filters(
     max_person_count: int | None,
     cash_only: bool | None = None,
     delivery_method: DeliveryMethodFilter | None = None,
+    delivery_person: DeliveryPersonFilter | None = None,
     wish_expr: ColumnElement = FAMILY_WISH,
     person_count_expr: ColumnElement = FAMILY_PERSON_COUNT,
 ) -> Query:
-    """Apply the admin family list's search/status/count/cash-only/delivery-method filters to
+    """Apply the admin family list's search/status/count/cash-only/delivery-method/delivery-person filters to
     *query* (provided filters ANDed; ``search`` ORs across name, contact, phone,
     address, wish, and people). *wish_expr* / *person_count_expr* default to the
     active-only expressions; the /deleted list passes the INCL_DELETED variants.
@@ -425,6 +437,13 @@ def apply_family_list_filters(
             query = query.filter(Family.delivery_method.is_(None))
         else:
             query = query.filter(Family.delivery_method == delivery_method)
+    if delivery_person is not None:
+        if delivery_person == "assigned":
+            query = query.filter(Family.delivery_user_id.isnot(None))
+        elif delivery_person == "unassigned":
+            query = query.filter(Family.delivery_user_id.is_(None))
+        else:
+            query = query.filter(Family.delivery_user_id == delivery_person)
     return query
 
 
@@ -497,6 +516,7 @@ FAMILY_SORT_FIELDS: dict[str, ColumnElement] = {
     "person_count": FAMILY_PERSON_COUNT,
     # Cast to text so the sort is alphabetical; enum order is declaration order.
     "delivery_method": Family.delivery_method.cast(String),
+    "delivery_user_name": DELIVERY_USER_NAME,
 }
 
 # /deleted variant: person_count reads the full roster (the cascade delete

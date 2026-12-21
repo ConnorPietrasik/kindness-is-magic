@@ -552,6 +552,81 @@ describe("AdminFamilies", () => {
     });
   });
 
+  it("delivery person filter sends the delivery_person param and persists the choice", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    const select = (await screen.findByLabelText("Delivery person filter")) as HTMLSelectElement;
+    await user.selectOptions(select, "7");
+
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ delivery_person: "7" }));
+    });
+    expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilies:filters")!)).toEqual(
+      expect.objectContaining({ deliveryPerson: "7" })
+    );
+
+    // The param change remounts the filter bar — re-query before the next interaction
+    await user.selectOptions(await screen.findByLabelText("Delivery person filter"), "assigned");
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ delivery_person: "assigned" }));
+    });
+
+    await user.selectOptions(await screen.findByLabelText("Delivery person filter"), "unassigned");
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ delivery_person: "unassigned" }));
+    });
+
+    await user.selectOptions(await screen.findByLabelText("Delivery person filter"), "");
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.delivery_person).toBeUndefined();
+    });
+  });
+
+  it("delivery person header cycles sort asc → desc → cleared", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    // Delivery Person column is hidden by default — seed column visibility
+    localStorage.setItem(
+      "kim:columns:adminFamilies",
+      JSON.stringify(["display_id", "family_name", "family_wish", "contact_name", "referrer_id", "delivery"])
+    );
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    const sortButton = () => screen.getByRole("button", { name: /Delivery Person/ });
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "delivery_user_name" }));
+    });
+    expect(sortButton()).toHaveTextContent("↑");
+
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-delivery_user_name" }));
+    });
+    expect(sortButton()).toHaveTextContent("↓");
+
+    await user.click(sortButton());
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.sort).toBeUndefined();
+    });
+    expect(sortButton()).toHaveTextContent("⇅");
+  });
+
   it("delivery method header cycles sort asc → desc → cleared", async () => {
     const user = userEvent.setup();
     mockListApis();
@@ -1211,6 +1286,101 @@ describe("AdminFamilies — persisted view state", () => {
     });
   });
 
+  it("hydrates the delivery person filter and sort from storage", async () => {
+    mockListApis();
+    localStorage.setItem(
+      "kim:listView:adminFamilies:filters",
+      JSON.stringify({ deliveryPerson: "assigned", sortField: "-delivery_user_name" })
+    );
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Delivery person filter")).toHaveValue("assigned");
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenCalledWith(
+        expect.objectContaining({ delivery_person: "assigned", sort: "-delivery_user_name" })
+      );
+    });
+  });
+
+  it("drops an invalid stored delivery person filter", async () => {
+    mockListApis();
+    localStorage.setItem("kim:listView:adminFamilies:filters", JSON.stringify({ deliveryPerson: "someone" }));
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Delivery person filter")).toHaveValue("");
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.delivery_person).toBeUndefined();
+    });
+  });
+
+  it("drops a stale delivery person id once the delivery users dropdown loads", async () => {
+    mockListApis(); // only delivery user id 7 exists — 4242 is gone (soft-deleted)
+    localStorage.setItem("kim:listView:adminFamilies:filters", JSON.stringify({ deliveryPerson: "4242" }));
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    // The stale id is dropped instead of sitting blank with an invisible active filter
+    await waitFor(() => {
+      expect(screen.getByLabelText("Delivery person filter")).toHaveValue("");
+    });
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.delivery_person).toBeUndefined();
+    });
+  });
+
+  it("keeps a valid saved delivery person id", async () => {
+    mockListApis();
+    localStorage.setItem("kim:listView:adminFamilies:filters", JSON.stringify({ deliveryPerson: "7" }));
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Delivery person filter")).toHaveValue("7");
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ delivery_person: "7" }));
+    });
+  });
+
+  it("keeps a saved delivery person id when the delivery users fetch fails", async () => {
+    vi.spyOn(api, "adminListFamilies").mockResolvedValue(mockListResponse);
+    vi.spyOn(api, "adminListDeletedFamilies").mockResolvedValue(mockDeletedResponse);
+    vi.spyOn(api, "adminGetReferrersDropdown").mockResolvedValue([mockReferrer]);
+    vi.spyOn(api, "adminGetUsersDropdown").mockRejectedValue(new Error("boom"));
+    localStorage.setItem("kim:listView:adminFamilies:filters", JSON.stringify({ deliveryPerson: "7" }));
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    // An error is not evidence the person is gone: the filter survives and
+    // renders as an explicit option instead of sitting blank
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ delivery_person: "7" }));
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText("Delivery person filter")).toHaveValue("7");
+    });
+    expect(
+      within(screen.getByLabelText("Delivery person filter") as HTMLElement).getByRole("option", { name: "Delivery people unavailable" })
+    ).toBeInTheDocument();
+  });
+
   it("drops an invalid stored delivery method filter", async () => {
     mockListApis();
     localStorage.setItem("kim:listView:adminFamilies:filters", JSON.stringify({ deliveryMethod: "curbside" }));
@@ -1238,6 +1408,45 @@ describe("AdminFamilies — persisted view state", () => {
       expect(api.adminListDeletedFamilies).toHaveBeenCalled();
     });
     expect(api.adminListFamilies).not.toHaveBeenCalled();
+  });
+
+  it("sends the delivery person filter and sort to the deleted list", async () => {
+    mockListApis();
+    localStorage.setItem("kim:listView:adminFamilies:tab", JSON.stringify("deleted"));
+    localStorage.setItem("kim:listView:adminFamilies:filters", JSON.stringify({ deliveryPerson: "7", sortField: "-delivery_user_name" }));
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(api.adminListDeletedFamilies).toHaveBeenCalledWith(
+        expect.objectContaining({ delivery_person: "7", sort: "-delivery_user_name" })
+      );
+    });
+    expect(api.adminListFamilies).not.toHaveBeenCalled();
+  });
+
+  it("delivery person header sorts the deleted list", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+    localStorage.setItem("kim:listView:adminFamilies:tab", JSON.stringify("deleted"));
+    // Delivery Person column is hidden by default — seed column visibility
+    localStorage.setItem(
+      "kim:columns:adminFamilies",
+      JSON.stringify(["display_id", "family_name", "family_wish", "contact_name", "referrer_id", "delivery"])
+    );
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Gones")).toBeInTheDocument();
+    });
+
+    const sortButton = () => screen.getByRole("button", { name: /Delivery Person/ });
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListDeletedFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "delivery_user_name" }));
+    });
+    expect(sortButton()).toHaveTextContent("↑");
   });
 
   it("persists filter edits to storage", async () => {
@@ -1301,6 +1510,7 @@ describe("AdminFamilies — persisted view state", () => {
       approvalStatus: "",
       cashOnly: "",
       deliveryMethod: "",
+      deliveryPerson: "",
       sortField: null,
       newestFirst: false,
     });

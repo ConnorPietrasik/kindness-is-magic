@@ -576,3 +576,205 @@ def test_soft_delete_user_unassigns_wishes(test_client, admin_user, family_for_d
     w2_fresh = db.query(Wish).filter(Wish.id == w2.id).first()
     assert w1_fresh.assigned_to_id is None
     assert w2_fresh.assigned_to_id is None
+
+
+# Admin list filter / sort by delivery person
+
+
+def _delivery_person(db, email, display_name):
+    from app.auth import get_password_hash
+    from app.models import User, UserRole
+
+    user = User(
+        email=email,
+        hashed_password=get_password_hash("DelPass1234!"),
+        role=UserRole.delivery,
+        display_name=display_name,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _person_filter_family(db, name, delivery_user_id):
+    from app.models import FamilyVerificationStatus
+
+    fam = make_family(
+        db,
+        family_wish="A blanket",
+        family_name=name,
+        contact_name="Filter Contact",
+        phone_number="555-400-3001",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_user_id=delivery_user_id,
+    )
+    db.add(fam)
+    db.commit()
+    db.refresh(fam)
+    return fam
+
+
+def test_list_filter_assigned_and_unassigned(test_client, admin_user, db):
+    amy = _delivery_person(db, "amy.driver@test.com", "Amy Driver")
+    zoe = _delivery_person(db, "zoe.driver@test.com", "Zoe Driver")
+    _person_filter_family(db, "PersonFilter Amy Family", amy.id)
+    _person_filter_family(db, "PersonFilter Zoe Family", zoe.id)
+    _person_filter_family(db, "PersonFilter Plain Family", None)
+
+    login_as(test_client, "admin@test.com", "AdminPass123!")
+    resp = test_client.get("/api/admin/families", params={"search_name": "PersonFilter", "delivery_person": "assigned"})
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["total"] == 2
+
+    resp = test_client.get("/api/admin/families", params={"search_name": "PersonFilter", "delivery_person": "unassigned"})
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["total"] == 1
+    assert resp.json()["families"][0]["family_name"] == "PersonFilter Plain Family"
+
+    resp = test_client.get("/api/admin/families", params={"search_name": "PersonFilter"})
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["total"] == 3
+
+
+def test_list_filter_by_specific_person(test_client, admin_user, db):
+    amy = _delivery_person(db, "specific.amy@test.com", "Specific Amy")
+    zoe = _delivery_person(db, "specific.zoe@test.com", "Specific Zoe")
+    _person_filter_family(db, "SpecificFilter Amy Family", amy.id)
+    _person_filter_family(db, "SpecificFilter Zoe Family", zoe.id)
+
+    login_as(test_client, "admin@test.com", "AdminPass123!")
+    for person, name in ((amy, "SpecificFilter Amy Family"), (zoe, "SpecificFilter Zoe Family")):
+        resp = test_client.get("/api/admin/families", params={"search_name": "SpecificFilter", "delivery_person": person.id})
+        assert resp.status_code == 200, resp.json()
+        assert resp.json()["total"] == 1
+        assert resp.json()["families"][0]["family_name"] == name
+
+    resp = test_client.get("/api/admin/families", params={"search_name": "SpecificFilter", "delivery_person": 999_999})
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["total"] == 0
+
+
+@pytest.mark.parametrize("value", ["curbside", "7x", "ASSIGNED"])
+def test_list_filter_invalid_delivery_person_422(test_client, admin_user, value):
+    login_as(test_client, "admin@test.com", "AdminPass123!")
+    resp = test_client.get("/api/admin/families", params={"delivery_person": value})
+    assert resp.status_code == 422, resp.json()
+
+
+def test_deleted_list_supports_delivery_person_filter(test_client, admin_user, db):
+    from datetime import datetime, timezone
+
+    amy = _delivery_person(db, "deleted.amy@test.com", "Deleted Amy")
+    assigned = _person_filter_family(db, "DeletedPerson Assigned Family", amy.id)
+    plain = _person_filter_family(db, "DeletedPerson Plain Family", None)
+    for fam in (assigned, plain):
+        fam.deleted_at = datetime.now(timezone.utc)
+    db.commit()
+
+    login_as(test_client, "admin@test.com", "AdminPass123!")
+    resp = test_client.get("/api/admin/families/deleted", params={"search_name": "DeletedPerson", "delivery_person": "assigned"})
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["total"] == 1
+    assert resp.json()["families"][0]["family_name"] == "DeletedPerson Assigned Family"
+
+    resp = test_client.get("/api/admin/families/deleted", params={"search_name": "DeletedPerson", "delivery_person": "unassigned"})
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["total"] == 1
+    assert resp.json()["families"][0]["family_name"] == "DeletedPerson Plain Family"
+
+
+def test_deleted_list_filter_by_specific_person(test_client, admin_user, db):
+    from datetime import datetime, timezone
+
+    amy = _delivery_person(db, "deleted.specific.amy@test.com", "Deleted Specific Amy")
+    zoe = _delivery_person(db, "deleted.specific.zoe@test.com", "Deleted Specific Zoe")
+    amy_fam = _person_filter_family(db, "DeletedSpecific Amy Family", amy.id)
+    zoe_fam = _person_filter_family(db, "DeletedSpecific Zoe Family", zoe.id)
+    for fam in (amy_fam, zoe_fam):
+        fam.deleted_at = datetime.now(timezone.utc)
+    db.commit()
+
+    login_as(test_client, "admin@test.com", "AdminPass123!")
+    for person, name in ((amy, "DeletedSpecific Amy Family"), (zoe, "DeletedSpecific Zoe Family")):
+        resp = test_client.get("/api/admin/families/deleted", params={"search_name": "DeletedSpecific", "delivery_person": person.id})
+        assert resp.status_code == 200, resp.json()
+        assert resp.json()["total"] == 1
+        assert resp.json()["families"][0]["family_name"] == name
+
+    resp = test_client.get("/api/admin/families/deleted", params={"search_name": "DeletedSpecific", "delivery_person": 999_999})
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["total"] == 0
+
+
+def test_deleted_list_sort_by_delivery_user_name(test_client, admin_user, db):
+    from datetime import datetime, timezone
+
+    amy = _delivery_person(db, "deleted.sort.amy@test.com", "Amy Driver")
+    zoe = _delivery_person(db, "deleted.sort.zoe@test.com", "Zoe Driver")
+    families = [
+        _person_filter_family(db, "DeletedSort Zoe Family", zoe.id),
+        _person_filter_family(db, "DeletedSort Amy Family", amy.id),
+        _person_filter_family(db, "DeletedSort Plain Family", None),
+    ]
+    for fam in families:
+        fam.deleted_at = datetime.now(timezone.utc)
+    db.commit()
+
+    login_as(test_client, "admin@test.com", "AdminPass123!")
+    resp = test_client.get("/api/admin/families/deleted", params={"search_name": "DeletedSort", "sort": "delivery_user_name"})
+    assert resp.status_code == 200, resp.json()
+    assert [f["family_name"] for f in resp.json()["families"]] == [
+        "DeletedSort Amy Family",
+        "DeletedSort Zoe Family",
+        "DeletedSort Plain Family",
+    ]
+
+    resp = test_client.get("/api/admin/families/deleted", params={"search_name": "DeletedSort", "sort": "-delivery_user_name"})
+    assert resp.status_code == 200, resp.json()
+    assert [f["family_name"] for f in resp.json()["families"]] == [
+        "DeletedSort Plain Family",
+        "DeletedSort Zoe Family",
+        "DeletedSort Amy Family",
+    ]
+
+
+def test_list_sort_by_delivery_user_name(test_client, admin_user, db):
+    amy = _delivery_person(db, "sort.amy@test.com", "Amy Driver")
+    zoe = _delivery_person(db, "sort.zoe@test.com", "Zoe Driver")
+    _person_filter_family(db, "SortPerson Zoe Family", zoe.id)
+    _person_filter_family(db, "SortPerson Amy Family", amy.id)
+    _person_filter_family(db, "SortPerson Plain Family", None)
+
+    login_as(test_client, "admin@test.com", "AdminPass123!")
+    resp = test_client.get("/api/admin/families", params={"search_name": "SortPerson", "sort": "delivery_user_name"})
+    assert resp.status_code == 200, resp.json()
+    assert [f["family_name"] for f in resp.json()["families"]] == [
+        "SortPerson Amy Family",
+        "SortPerson Zoe Family",
+        "SortPerson Plain Family",
+    ]
+
+    resp = test_client.get("/api/admin/families", params={"search_name": "SortPerson", "sort": "-delivery_user_name"})
+    assert resp.status_code == 200, resp.json()
+    assert [f["family_name"] for f in resp.json()["families"]] == [
+        "SortPerson Plain Family",
+        "SortPerson Zoe Family",
+        "SortPerson Amy Family",
+    ]
+
+
+def test_list_sort_deleted_delivery_user_as_unassigned(test_client, admin_user, db):
+    from datetime import datetime, timezone
+
+    amy = _delivery_person(db, "sortdeleted.amy@test.com", "Amy Driver")
+    zoe = _delivery_person(db, "sortdeleted.zoe@test.com", "Zoe Driver")
+    _person_filter_family(db, "SortDeleted Amy Family", amy.id)
+    _person_filter_family(db, "SortDeleted Zoe Family", zoe.id)
+    amy.deleted_at = datetime.now(timezone.utc)
+    db.commit()
+
+    login_as(test_client, "admin@test.com", "AdminPass123!")
+    resp = test_client.get("/api/admin/families", params={"search_name": "SortDeleted", "sort": "delivery_user_name"})
+    assert resp.status_code == 200, resp.json()
+    assert [f["family_name"] for f in resp.json()["families"]] == ["SortDeleted Zoe Family", "SortDeleted Amy Family"]
