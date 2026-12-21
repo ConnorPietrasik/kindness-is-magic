@@ -18,6 +18,7 @@ const ALL_COLUMNS = [
   "cash_only",
   "referrer_notes",
   "phone_number",
+  "address",
   "person_count",
   "verification_status",
   "wish_approval_status",
@@ -104,6 +105,7 @@ describe("FamilyTableRow", () => {
     expect(screen.getByText("The Johnsons")).toBeInTheDocument();
     expect(screen.getByText("A new bed")).toBeInTheDocument();
     expect(screen.getByText("Jane Johnson")).toBeInTheDocument();
+    expect(screen.getByText("123 Main St")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
   });
 
@@ -240,6 +242,12 @@ describe("FamilyTableRow", () => {
     const bio = screen.getByText("Loving grandparents with a big backyard");
     expect(bio).toBeInTheDocument();
     expect(bio).toHaveAttribute("title", "Loving grandparents with a big backyard");
+  });
+
+  it("shows an em dash in the address cell when there is no address", () => {
+    renderRow({ family: makeFamily({ address: "" }), visibleColumns: ["address"] });
+
+    expect(screen.getByText("—")).toBeInTheDocument();
   });
 
   it("shows an em dash in the bio cell when there is no bio", () => {

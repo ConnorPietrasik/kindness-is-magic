@@ -111,6 +111,16 @@ describe("AdminReferrerFamilies", () => {
     expect(await screen.findByText("The Johnsons")).toBeInTheDocument();
   });
 
+  it("address column renders when enabled in column settings", async () => {
+    // Address is hidden by default — seed column visibility
+    localStorage.setItem("kim:columns:adminReferrerFamilies", JSON.stringify(["display_id", "family_name", "address"]));
+
+    renderPage();
+
+    expect(await screen.findByText("123 Main St")).toBeInTheDocument();
+    expect(screen.getByText("Address")).toBeInTheDocument();
+  });
+
   it("header Send email opens the composer prefilled with the referrer email", async () => {
     const user = userEvent.setup();
     renderPage();

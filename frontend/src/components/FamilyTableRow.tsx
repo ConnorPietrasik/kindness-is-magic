@@ -145,6 +145,7 @@ export function FamilyTableRow({
       <Td className="text-xs text-gray-500">{f.referrer_notes ? <span title={f.referrer_notes}>{f.referrer_notes}</span> : "—"}</Td>
     ),
     phone_number: <Td>{f.phone_number || "—"}</Td>,
+    address: <Td>{f.address || "—"}</Td>,
     person_count: <Td>{f.person_count ?? 0}</Td>,
     verification_status: (
       <Td>

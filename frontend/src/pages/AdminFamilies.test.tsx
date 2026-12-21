@@ -57,6 +57,7 @@ const mockFamily1 = makeFamily({
   contact_email: "jane@example.com",
   family_wish: "A new bed",
   phone_number: "5551234567",
+  address: "1 Johnson Way",
 });
 
 // Admin-locked: "Fully approve" hidden, "Unapprove" shown, edit requires confirmation
@@ -67,6 +68,7 @@ const mockFamily2 = makeFamily({
   contact_name: "Sam Smith",
   family_wish: "A tent",
   phone_number: "5557654321",
+  address: "2 Smith Lane",
   wish_approval_status: "fully_approved",
 });
 
@@ -615,6 +617,89 @@ describe("AdminFamilies", () => {
     await waitFor(() => {
       expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-person_count" }));
     });
+  });
+
+  it("address column renders addresses and cycles sort asc → desc → cleared", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    // Address column is hidden by default — seed column visibility
+    localStorage.setItem(
+      "kim:columns:adminFamilies",
+      JSON.stringify(["display_id", "family_name", "family_wish", "contact_name", "referrer_id", "address"])
+    );
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    expect(screen.getByText("1 Johnson Way")).toBeInTheDocument();
+    expect(screen.getByText("2 Smith Lane")).toBeInTheDocument();
+
+    const sortButton = () => screen.getByRole("button", { name: /Address/ });
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "address" }));
+    });
+    expect(sortButton()).toHaveTextContent("↑");
+
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-address" }));
+    });
+    expect(sortButton()).toHaveTextContent("↓");
+
+    await user.click(sortButton());
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.sort).toBeUndefined();
+    });
+    expect(sortButton()).toHaveTextContent("⇅");
+  });
+
+  it("address header filter sends search_address and drops it once cleared", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 });
+    const lastParams = () => {
+      const calls = (api.adminListFamilies as ReturnType<typeof vi.spyOn>).mock.calls;
+      return calls[calls.length - 1]?.[0];
+    };
+    try {
+      mockListApis();
+      localStorage.setItem(
+        "kim:columns:adminFamilies",
+        JSON.stringify(["display_id", "family_name", "family_wish", "contact_name", "referrer_id", "address"])
+      );
+      wrap(<AdminFamilies />);
+      await waitFor(() => {
+        expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+      });
+      await user.type(screen.getByLabelText("Filter by Address"), "Johnson Way");
+      await waitFor(() => expect(lastParams()?.search_address).toBe("Johnson Way"));
+      await user.clear(await screen.findByLabelText("Filter by Address"));
+      await waitFor(() => expect(lastParams()?.search_address).toBeUndefined());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("hydrates the address filter and sort from storage", async () => {
+    mockListApis();
+    localStorage.setItem("kim:listView:adminFamilies:filters", JSON.stringify({ searchAddress: "Oak", sortField: "-address" }));
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    // search_address is debounced (1000 ms), so allow extra time
+    await waitFor(
+      () => {
+        expect(api.adminListFamilies).toHaveBeenCalledWith(expect.objectContaining({ search_address: "Oak", sort: "-address" }));
+      },
+      { timeout: 3000 }
+    );
   });
 
   it("newest first toggle sends sort=-created_at and clears it when toggled off", async () => {
@@ -1207,6 +1292,7 @@ describe("AdminFamilies — persisted view state", () => {
       searchName: "",
       searchContact: "",
       searchPhone: "",
+      searchAddress: "",
       searchWish: "",
       searchDisplayId: "",
       minPersonCount: "",

@@ -39,8 +39,14 @@ def _make_referrers(db: Session, names: list[str], statuses: list[str] | None = 
     return [db.refresh(r) or r for r in referrers]
 
 
-def _make_families(db: Session, names: list[str], statuses: list[str] | None = None, lock_levels: list[str] | None = None):
-    """Create multiple families with given names and optional statuses."""
+def _make_families(
+    db: Session,
+    names: list[str],
+    statuses: list[str] | None = None,
+    lock_levels: list[str] | None = None,
+    addresses: list[str] | None = None,
+):
+    """Create multiple families with given names and optional statuses/addresses."""
     from app.models import FamilyVerificationStatus, WishLockLevel
 
     families = []
@@ -53,6 +59,7 @@ def _make_families(db: Session, names: list[str], statuses: list[str] | None = N
             phone_number=f"555-111-{i:04d}",
             verification_status=statuses[i] if statuses else FamilyVerificationStatus.verified,
             wish_lock_level=lock_levels[i] if lock_levels else WishLockLevel.family,
+            **({"address": addresses[i]} if addresses else {}),
         )
         db.add(f)
         families.append(f)
@@ -273,6 +280,36 @@ class TestFamiliesSearch:
         resp = test_client.get("/api/admin/families", params={"search_phone": "111-0001"})
         assert resp.status_code == 200
         assert resp.json()["total"] == 1
+
+    def test_search_address(self, test_client: TestClient, admin_user, db: Session):
+        _make_families(db, ["Smith Family", "Jones Family"], addresses=["10 Oak Street", "22 Pine Avenue"])
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"search_address": "pine ave"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Jones Family"
+
+    def test_search_matches_address(self, test_client: TestClient, admin_user, db: Session):
+        _make_families(db, ["Smith Family", "Jones Family"], addresses=["10 Oak Street", "22 Pine Avenue"])
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"search": "Oak Street"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Smith Family"
+
+    def test_search_address_wildcards_match_literally(self, test_client: TestClient, admin_user, db: Session):
+        _make_families(db, ["Smith Family", "Jones Family"], addresses=["50% Off Lane", "50 Off Lane"])
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"search_address": "50%"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Smith Family"
 
     def test_search_by_wish(self, test_client: TestClient, admin_user, db: Session):
         from app.models import FamilyVerificationStatus, WishLockLevel
@@ -527,6 +564,24 @@ class TestFamiliesSort:
         _admin_login(test_client)
 
         resp = test_client.get("/api/admin/families", params={"sort": "-family_name"})
+        assert resp.status_code == 200
+        names = [f["family_name"] for f in resp.json()["families"]]
+        assert names == ["Charlie", "Bob", "Alice"]
+
+    def test_sort_address_asc(self, test_client: TestClient, admin_user, db: Session):
+        _make_families(db, ["Charlie", "Alice", "Bob"], addresses=["30 Cherry Road", "10 Apple Street", "20 Birch Lane"])
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"sort": "address"})
+        assert resp.status_code == 200
+        names = [f["family_name"] for f in resp.json()["families"]]
+        assert names == ["Alice", "Bob", "Charlie"]
+
+    def test_sort_address_desc(self, test_client: TestClient, admin_user, db: Session):
+        _make_families(db, ["Charlie", "Alice", "Bob"], addresses=["30 Cherry Road", "10 Apple Street", "20 Birch Lane"])
+        _admin_login(test_client)
+
+        resp = test_client.get("/api/admin/families", params={"sort": "-address"})
         assert resp.status_code == 200
         names = [f["family_name"] for f in resp.json()["families"]]
         assert names == ["Charlie", "Bob", "Alice"]
@@ -1133,6 +1188,15 @@ class TestDeletedFamiliesFiltering:
         resp = test_client.get("/api/admin/families/deleted", params={"search_phone": "111-0001"})
         assert resp.status_code == 200
         assert resp.json()["total"] == 1
+
+    def test_search_address(self, test_client: TestClient, admin_user, db: Session):
+        self._make_deleted_families(test_client, db, ["Smith Family", "Jones Family"], addresses=["10 Oak Street", "22 Pine Avenue"])
+
+        resp = test_client.get("/api/admin/families/deleted", params={"search_address": "Pine"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["families"][0]["family_name"] == "Jones Family"
 
     def test_search_wish(self, test_client: TestClient, admin_user, db: Session):
         """Wish search matches the family wish even though the cascade soft-deleted it."""

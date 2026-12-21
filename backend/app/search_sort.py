@@ -363,6 +363,7 @@ def apply_family_list_filters(
     search_name: str | None,
     search_contact: str | None,
     search_phone: str | None,
+    search_address: str | None,
     search_wish: str | None,
     verification_status: FamilyVerificationStatus | None,
     wish_approval_status: WishApprovalStatus | None,
@@ -375,7 +376,7 @@ def apply_family_list_filters(
 ) -> Query:
     """Apply the admin family list's search/status/count/cash-only/delivery-method filters to
     *query* (provided filters ANDed; ``search`` ORs across name, contact, phone,
-    wish, and people). *wish_expr* / *person_count_expr* default to the
+    address, wish, and people). *wish_expr* / *person_count_expr* default to the
     active-only expressions; the /deleted list passes the INCL_DELETED variants.
     """
     if search is not None:
@@ -394,6 +395,7 @@ def apply_family_list_filters(
                 Family.family_name.ilike(pattern, escape="\\"),
                 Family.contact_name.ilike(pattern, escape="\\"),
                 Family.phone_number.ilike(pattern, escape="\\"),
+                Family.address.ilike(pattern, escape="\\"),
                 wish_expr.ilike(pattern, escape="\\"),
                 person_match,
             )
@@ -404,6 +406,8 @@ def apply_family_list_filters(
         query = query.filter(Family.contact_name.ilike(f"%{escape_like(search_contact)}%", escape="\\"))
     if search_phone is not None:
         query = query.filter(Family.phone_number.ilike(f"%{escape_like(search_phone)}%", escape="\\"))
+    if search_address is not None:
+        query = query.filter(Family.address.ilike(f"%{escape_like(search_address)}%", escape="\\"))
     if search_wish is not None:
         query = query.filter(wish_expr.ilike(f"%{escape_like(search_wish)}%", escape="\\"))
     if verification_status is not None:
@@ -489,6 +493,7 @@ FAMILY_SORT_FIELDS: dict[str, ColumnElement] = {
     "verification_status": Family.verification_status,
     "wish_approval_status": family_approval_status_rank(Family),
     "referrer_id": func.coalesce(Family.referrer_id, 0),
+    "address": Family.address,
     "person_count": FAMILY_PERSON_COUNT,
     # Cast to text so the sort is alphabetical; enum order is declaration order.
     "delivery_method": Family.delivery_method.cast(String),

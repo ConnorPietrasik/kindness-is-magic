@@ -50,6 +50,7 @@ export interface AdminFamiliesListParams extends AdminListParams {
   search_name?: string;
   search_contact?: string;
   search_phone?: string;
+  search_address?: string;
   search_wish?: string;
   verification_status?: string;
   wish_approval_status?: string;

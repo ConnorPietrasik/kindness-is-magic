@@ -75,6 +75,7 @@ export const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {
   donor_name: 160,
   buyer_email: 200,
   phone_number: 132,
+  address: 200,
   family_phone_number: 132,
   referrer_phone_number: 132,
   // Dates
@@ -149,6 +150,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "cash_only", label: "Cash Only", visible: true },
     { key: "referrer_notes", label: "Referrer Notes", visible: true },
     { key: "phone_number", label: "Phone", visible: false },
+    { key: "address", label: "Address", visible: false },
     { key: "person_count", label: "Person Count", visible: false },
     { key: "verification_status", label: "Verification", visible: false },
     { key: "wish_approval_status", label: "Wish Approval", visible: false },
@@ -169,6 +171,7 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "cash_only", label: "Cash Only", visible: true },
     { key: "referrer_notes", label: "Referrer Notes", visible: true },
     { key: "phone_number", label: "Phone", visible: false },
+    { key: "address", label: "Address", visible: false },
     { key: "person_count", label: "Person Count", visible: false },
     { key: "verification_status", label: "Verification", visible: false },
     { key: "wish_approval_status", label: "Wish Approval", visible: false },
