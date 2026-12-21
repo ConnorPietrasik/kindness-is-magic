@@ -127,8 +127,9 @@ export default function DonorClaimDetail() {
         {/* Claim info card */}
         <Card className="mb-6">
           <h3 className="mb-3 text-base font-semibold text-gray-900">Sponsorship Details</h3>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-x-8 sm:grid-cols-2">
             <InfoRow
+              adjacent
               label="Status"
               value={
                 isPendingCash(data) ? (
@@ -140,24 +141,33 @@ export default function DonorClaimDetail() {
                 )
               }
             />
-            <InfoRow label="Commitment" value={<CommitmentBadge type={data.commitment_type} />} />
-            <InfoRow label="Created" value={formatDateTime(data.created_at)} />
-            <InfoRow label="Fulfilled" value={data.fulfilled_at ? formatDateTime(data.fulfilled_at) : "—"} />
+            <InfoRow adjacent label="Commitment" value={<CommitmentBadge type={data.commitment_type} />} />
+            <InfoRow adjacent label="Created" value={formatDateTime(data.created_at)} />
+            <InfoRow adjacent label="Fulfilled" value={data.fulfilled_at ? formatDateTime(data.fulfilled_at) : "—"} />
             {isPendingCash(data) && data.payment_expires_at != null && (
               <InfoRow
+                adjacent
                 label="Payment expires"
                 value={`${formatDateTime(data.payment_expires_at)}${new Date(data.payment_expires_at).getTime() < Date.now() ? " (window closed)" : ""}`}
               />
             )}
             {data.commitment_type === "cash" && data.paid_at != null && (
-              <InfoRow label="Paid" value={`${formatDateTime(data.paid_at)}${data.includes_groceries ? " · incl. groceries" : ""}`} />
+              <InfoRow
+                adjacent
+                label="Paid"
+                value={`${formatDateTime(data.paid_at)}${data.includes_groceries ? " · incl. groceries" : ""}`}
+              />
             )}
             {data.commitment_type === "cash" && data.paid_at == null && data.includes_groceries && (
-              <InfoRow label="Groceries" value="Included" />
+              <InfoRow adjacent label="Groceries" value="Included" />
             )}
-            {data.notes && <InfoRow label="Notes" value={data.notes} />}
+            {data.notes && (
+              <div className="sm:col-span-2">
+                <InfoRow adjacent label="Notes" value={data.notes} />
+              </div>
+            )}
             {/* Shown to admins even on their own sponsorship. */}
-            {(isAdmin || !isOwner) && <InfoRow label="Donor" value={data.donor_display_name} />}
+            {(isAdmin || !isOwner) && <InfoRow adjacent label="Donor" value={data.donor_display_name} />}
           </div>
         </Card>
 

@@ -44,6 +44,13 @@ describe("InfoRow", () => {
     expect(screen.getByText("A").parentElement).not.toHaveClass("border-b");
   });
 
+  it("pins the value next to a fixed-width label when adjacent", () => {
+    render(<InfoRow label="Payment expires" value="Dec 18, 2025" adjacent />);
+    const row = screen.getByText("Payment expires").parentElement;
+    expect(row).toHaveClass("grid", "grid-cols-[8rem_minmax(0,1fr)]");
+    expect(screen.getByText("Dec 18, 2025")).not.toHaveClass("text-right");
+  });
+
   it("accepts ReactNode values (e.g. badges)", () => {
     render(
       <InfoRow

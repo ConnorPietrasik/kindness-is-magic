@@ -1,7 +1,4 @@
-Add the warehouse front image to the gift donor email
-
 Add the ability for an admin to change the donor that a sponsorship is attached to
-Adjust the sponsorship view so that the text is closer to its label
 Filter by received on the wishes pages
 
 Add an automatic email for donors who canceled a gift sponsorship
@@ -29,3 +26,4 @@ NEXT SEASON - Full volunteer management
 NEXT SEASON - Re-evaluate which columns should be shown / hidden by default; been adding things hidden to avoid breaking active admin views
 NEXT SEASON - More structured address input to allow for automatic delivery grouping suggestions based on area / maybe full efficient routing.
 NEXT SEASON - Purchase location: change the UI so that it is a searchable list of options (containing all existing ones) with an "add new location" option (or similar wording) to add new ones. This is to help avoid typos and standardize spelling / capitalization.
+AFTER NEXT SEASON START - Add image of the North Pole front to the gift donor email
