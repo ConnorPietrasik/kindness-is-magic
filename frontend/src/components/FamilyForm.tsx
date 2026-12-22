@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { DELIVERY_METHODS } from "../lib/constants";
+import { DELIVERY_METHODS, DELIVERY_TIMES } from "../lib/constants";
 import { ROUTES } from "../lib/routes";
-import { deliveryMethodLabel } from "../lib/utils";
+import { deliveryMethodLabel, deliveryTimeLabel } from "../lib/utils";
 import { validatePhoneNumber } from "../lib/validators";
-import type { DeliveryMethod, FamilyDetail, FamilyPayload } from "../types/domain";
+import type { DeliveryMethod, DeliveryTime, FamilyDetail, FamilyPayload } from "../types/domain";
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { Checkbox } from "./Checkbox";
@@ -32,6 +32,8 @@ interface FamilyFormProps {
   showCashOnly?: boolean;
   /** When true, show the delivery method select (admin mode) */
   showDeliveryMethod?: boolean;
+  /** When true, show the delivery date / time controls (admin mode) */
+  showDeliverySchedule?: boolean;
   onSubmit: (formData: FamilyPayload) => void;
   onCancel: () => void;
   loading?: boolean;
@@ -44,6 +46,7 @@ interface FamilyFormProps {
  * - `referrerMap` — shows a referrer selector on both create and edit.
  * - `deliveryUserMap` — shows a delivery person selector on edit.
  * - `showDeliveryMethod` — shows the delivery method select (create and edit).
+ * - `showDeliverySchedule` — shows the delivery date / time controls (create and edit).
  */
 export function FamilyForm({
   title,
@@ -57,6 +60,7 @@ export function FamilyForm({
   showReferrerNotes,
   showCashOnly,
   showDeliveryMethod,
+  showDeliverySchedule,
   onSubmit,
   onCancel,
   loading,
@@ -83,6 +87,9 @@ export function FamilyForm({
   // Delivery user select options (edit only)
   const deliveryUserOptions = deliveryUserMap ? Object.entries(deliveryUserMap) : [];
   const hasDeliveryUserMap = !!deliveryUserMap;
+  const showDeliveryPerson = hasDeliveryUserMap && !deliveryUsersLoading && deliveryUserOptions.length > 0 && isEdit;
+  const hasDeliveryControls =
+    showDeliveryPerson || (hasDeliveryUserMap && deliveryUsersLoading) || showDeliveryMethod || showDeliverySchedule;
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
@@ -209,52 +216,86 @@ export function FamilyForm({
             </div>
           )}
 
-          {/* Delivery person select (edit only, admin mode) */}
-          {hasDeliveryUserMap && deliveryUsersLoading && (
-            <div className="flex items-center gap-2 text-btn-start">
-              <Spinner size="sm" />
-              <span className="text-sm">Loading delivery users…</span>
+          {/* Delivery — admin only. One row at lg (person, method, date, time),
+              2×2 at sm, stacked below; the sub-grid spans the parent's two columns. */}
+          {hasDeliveryControls && (
+            <div className="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2 lg:grid-cols-4">
+              {hasDeliveryUserMap && deliveryUsersLoading && (
+                <div className="flex items-center gap-2 text-btn-start">
+                  <Spinner size="sm" />
+                  <span className="text-sm">Loading delivery users…</span>
+                </div>
+              )}
+              {showDeliveryPerson && (
+                <FormField
+                  label="Delivery Person"
+                  as="select"
+                  fieldProps={{
+                    value: String(form.delivery_user_id ?? 0),
+                    onChange: (e: React.ChangeEvent<HTMLSelectElement>) => update("delivery_user_id", parseInt(e.target.value, 10)),
+                    required: false,
+                    autoComplete: "off",
+                  }}
+                >
+                  <option value="0">No delivery person assigned</option>
+                  {deliveryUserOptions.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name} (ID {id})
+                    </option>
+                  ))}
+                </FormField>
+              )}
+              {showDeliveryMethod && (
+                <FormField
+                  label="Delivery Method"
+                  as="select"
+                  fieldProps={{
+                    value: form.delivery_method || "",
+                    onChange: (e: React.ChangeEvent<HTMLSelectElement>) => update("delivery_method", e.target.value as DeliveryMethod | ""),
+                    required: false,
+                    autoComplete: "off",
+                  }}
+                >
+                  <option value="">No delivery method</option>
+                  {DELIVERY_METHODS.map((method) => (
+                    <option key={method} value={method}>
+                      {deliveryMethodLabel(method)}
+                    </option>
+                  ))}
+                </FormField>
+              )}
+              {showDeliverySchedule && (
+                <>
+                  <FormField
+                    label="Delivery Date"
+                    type="date"
+                    fieldProps={{
+                      value: form.delivery_date || "",
+                      onChange: (e: React.ChangeEvent<HTMLInputElement>) => update("delivery_date", e.target.value),
+                      required: false,
+                      autoComplete: "off",
+                    }}
+                  />
+                  <FormField
+                    label="Delivery Time"
+                    as="select"
+                    fieldProps={{
+                      value: form.delivery_time || "",
+                      onChange: (e: React.ChangeEvent<HTMLSelectElement>) => update("delivery_time", e.target.value as DeliveryTime | ""),
+                      required: false,
+                      autoComplete: "off",
+                    }}
+                  >
+                    <option value="">No delivery time</option>
+                    {DELIVERY_TIMES.map((time) => (
+                      <option key={time} value={time}>
+                        {deliveryTimeLabel(time)}
+                      </option>
+                    ))}
+                  </FormField>
+                </>
+              )}
             </div>
-          )}
-          {hasDeliveryUserMap && !deliveryUsersLoading && deliveryUserOptions.length > 0 && isEdit && (
-            <FormField
-              label="Delivery Person"
-              as="select"
-              fieldProps={{
-                value: String(form.delivery_user_id ?? 0),
-                onChange: (e: React.ChangeEvent<HTMLSelectElement>) => update("delivery_user_id", parseInt(e.target.value, 10)),
-                required: false,
-                autoComplete: "off",
-              }}
-            >
-              <option value="0">No delivery person assigned</option>
-              {deliveryUserOptions.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name} (ID {id})
-                </option>
-              ))}
-            </FormField>
-          )}
-
-          {/* Delivery method — admin only. */}
-          {showDeliveryMethod && (
-            <FormField
-              label="Delivery Method"
-              as="select"
-              fieldProps={{
-                value: form.delivery_method || "",
-                onChange: (e: React.ChangeEvent<HTMLSelectElement>) => update("delivery_method", e.target.value as DeliveryMethod | ""),
-                required: false,
-                autoComplete: "off",
-              }}
-            >
-              <option value="">No delivery method</option>
-              {DELIVERY_METHODS.map((method) => (
-                <option key={method} value={method}>
-                  {deliveryMethodLabel(method)}
-                </option>
-              ))}
-            </FormField>
           )}
 
           {/* Cash only — admin only */}

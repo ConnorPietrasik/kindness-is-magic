@@ -406,6 +406,9 @@ export async function createFamilyViaApi(
     bio?: string;
     /** Handoff method shown to the delivery person. */
     deliveryMethod?: "pickup" | "delivery" | "other";
+    /** Admin-set delivery schedule shown to the delivery person. */
+    deliveryDate?: string;
+    deliveryTime?: "morning" | "afternoon" | "evening";
   },
 ): Promise<{ familyId: number }> {
   const resp = await request.post("/api/admin/families", {
@@ -418,6 +421,8 @@ export async function createFamilyViaApi(
       bio: data.bio,
       address: data.address,
       delivery_method: data.deliveryMethod,
+      delivery_date: data.deliveryDate,
+      delivery_time: data.deliveryTime,
     },
   });
   if (!resp.ok()) {

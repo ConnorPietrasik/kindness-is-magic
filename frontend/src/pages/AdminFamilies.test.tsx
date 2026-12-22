@@ -552,6 +552,112 @@ describe("AdminFamilies", () => {
     });
   });
 
+  it("delivery time filter sends the delivery_time param and persists the choice", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    const select = screen.getByLabelText("Delivery time filter") as HTMLSelectElement;
+    await user.selectOptions(select, "morning");
+
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ delivery_time: "morning" }));
+    });
+    expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilies:filters")!)).toEqual(
+      expect.objectContaining({ deliveryTime: "morning" })
+    );
+
+    await user.selectOptions(await screen.findByLabelText("Delivery time filter"), "unset");
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ delivery_time: "unset" }));
+    });
+
+    await user.selectOptions(await screen.findByLabelText("Delivery time filter"), "");
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.delivery_time).toBeUndefined();
+    });
+  });
+
+  it("delivery date header cycles sort and its date boxes send the from/to params", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    localStorage.setItem(
+      "kim:columns:adminFamilies",
+      JSON.stringify(["display_id", "family_name", "family_wish", "contact_name", "referrer_id", "delivery_date"])
+    );
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    const sortButton = () => screen.getByRole("button", { name: /Delivery Date/ });
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "delivery_date" }));
+    });
+    expect(sortButton()).toHaveTextContent("↑");
+
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-delivery_date" }));
+    });
+
+    await user.type(screen.getByLabelText("Delivery Date from"), "2026-12-15");
+    await user.type(screen.getByLabelText("Delivery Date to"), "2026-12-16");
+    // The date boxes debounce (1000ms) after the last keystroke, so allow
+    // more than the default waitFor window for the refetch.
+    await waitFor(
+      () => {
+        expect(api.adminListFamilies).toHaveBeenLastCalledWith(
+          expect.objectContaining({ delivery_date_from: "2026-12-15", delivery_date_to: "2026-12-16" })
+        );
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it("delivery time header cycles sort asc → desc → cleared", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    localStorage.setItem(
+      "kim:columns:adminFamilies",
+      JSON.stringify(["display_id", "family_name", "family_wish", "contact_name", "referrer_id", "delivery_time"])
+    );
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    const sortButton = () => screen.getByRole("button", { name: /Delivery Time/ });
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "delivery_time" }));
+    });
+
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-delivery_time" }));
+    });
+
+    await user.click(sortButton());
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.sort).toBeUndefined();
+    });
+  });
+
   it("delivery person filter sends the delivery_person param and persists the choice", async () => {
     const user = userEvent.setup();
     mockListApis();
@@ -1230,6 +1336,79 @@ describe("AdminFamilies — bulk delivery assignment", () => {
       expect(screen.getByText("Delivery method cleared for 1 family")).toBeInTheDocument();
     });
   });
+
+  it("sets the delivery schedule on the checked families in one request", async () => {
+    const user = userEvent.setup();
+    const scheduleSpy = vi.spyOn(api, "adminBatchSetFamilyDeliverySchedule").mockResolvedValue({ updated_count: 2 });
+    await renderWithFamilies();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(rowCheckbox("The Smiths"));
+    expect(screen.getByRole("button", { name: "Set delivery schedule (2)" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Set delivery schedule (2)" }));
+    await user.type(screen.getByLabelText("Delivery Date"), "2026-12-15");
+    await user.selectOptions(screen.getByLabelText("Delivery Time"), "morning");
+    await user.click(screen.getByRole("button", { name: "Set" }));
+
+    await waitFor(() => {
+      expect(scheduleSpy).toHaveBeenCalledWith({ family_ids: [1, 2], delivery_date: "2026-12-15", delivery_time: "morning" });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Delivery schedule set for 2 families")).toBeInTheDocument();
+    });
+  });
+
+  it("clearing the delivery schedule sends nulls", async () => {
+    const user = userEvent.setup();
+    const scheduleSpy = vi.spyOn(api, "adminBatchSetFamilyDeliverySchedule").mockResolvedValue({ updated_count: 1 });
+    await renderWithFamilies();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Set delivery schedule (1)" }));
+    await user.selectOptions(screen.getByLabelText("Delivery Time"), "none");
+    await user.click(screen.getByRole("button", { name: "Set" }));
+
+    await waitFor(() => {
+      expect(scheduleSpy).toHaveBeenCalledWith({ family_ids: [1], delivery_date: null, delivery_time: null });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Delivery schedule cleared for 1 family")).toBeInTheDocument();
+    });
+  });
+
+  it("confirms before changing a family that already has a delivery schedule", async () => {
+    const user = userEvent.setup();
+    const scheduleSpy = vi.spyOn(api, "adminBatchSetFamilyDeliverySchedule").mockResolvedValue({ updated_count: 1 });
+    vi.spyOn(api, "adminListFamilies").mockResolvedValue({
+      ...mockListResponse,
+      families: [makeFamily({ id: 1, family_name: "The Johnsons", delivery_date: "2026-12-14", delivery_time: "morning" })],
+    });
+    vi.spyOn(api, "adminListDeletedFamilies").mockResolvedValue(mockDeletedResponse);
+    vi.spyOn(api, "adminGetReferrersDropdown").mockResolvedValue([mockReferrer]);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockDeliveryUser]);
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Set delivery schedule (1)" }));
+    await user.type(screen.getByLabelText("Delivery Date"), "2026-12-15");
+    await user.selectOptions(screen.getByLabelText("Delivery Time"), "evening");
+    await user.click(screen.getByRole("button", { name: "Set" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm).toHaveTextContent("1 of 1 selected family has a different delivery schedule and will be changed.");
+    expect(scheduleSpy).not.toHaveBeenCalled();
+
+    await user.click(within(confirm).getByRole("button", { name: "Yes, set" }));
+
+    await waitFor(() => {
+      expect(scheduleSpy).toHaveBeenCalledWith({ family_ids: [1], delivery_date: "2026-12-15", delivery_time: "evening" });
+    });
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -1319,6 +1498,38 @@ describe("AdminFamilies — persisted view state", () => {
     await waitFor(() => {
       const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
       expect(lastCall?.delivery_person).toBeUndefined();
+    });
+  });
+
+  it("hydrates valid stored delivery date bounds and drops invalid ones", async () => {
+    mockListApis();
+    localStorage.setItem(
+      "kim:listView:adminFamilies:filters",
+      JSON.stringify({ deliveryDateFrom: "2026-12-15", deliveryDateTo: "2026-02-30" })
+    );
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.delivery_date_from).toBe("2026-12-15");
+      expect(lastCall?.delivery_date_to).toBeUndefined();
+    });
+
+    cleanup();
+    localStorage.setItem("kim:listView:adminFamilies:filters", JSON.stringify({ deliveryDateFrom: "bogus", deliveryDateTo: "15/12/2026" }));
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.delivery_date_from).toBeUndefined();
+      expect(lastCall?.delivery_date_to).toBeUndefined();
     });
   });
 
@@ -1511,6 +1722,9 @@ describe("AdminFamilies — persisted view state", () => {
       cashOnly: "",
       deliveryMethod: "",
       deliveryPerson: "",
+      deliveryDateFrom: "",
+      deliveryDateTo: "",
+      deliveryTime: "",
       sortField: null,
       newestFirst: false,
     });

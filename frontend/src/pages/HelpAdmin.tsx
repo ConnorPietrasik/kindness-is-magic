@@ -186,7 +186,7 @@ export default function HelpAdmin() {
                 </li>
                 <li>
                   <strong>Edit</strong> updates the family profile (name, contact, address, phone, bio, family wish) and its{" "}
-                  <strong>Delivery Person</strong> select and <strong>Delivery Method</strong>.
+                  <strong>Delivery Person</strong> select, <strong>Delivery Method</strong>, and delivery date and time.
                 </li>
                 <li>
                   Check several rows and use <strong>Assign delivery person</strong> in the bulk actions bar to hand a whole selection to
@@ -203,6 +203,13 @@ export default function HelpAdmin() {
                   <strong>Delivery</strong>, or <strong>Other</strong>. It shows on the family's delivery slip and on the driver's dashboard
                   card. Both it and the Delivery Person column are hidden in the table by default; the Table settings menu shows them.
                   Admins, purchasers, and delivery people see it on their delivery dashboard; referrers do not.
+                </li>
+                <li>
+                  <strong>Delivery Date</strong> and <strong>Delivery Time</strong> (morning, afternoon, or evening) set when the family
+                  receives their gifts. Families and referrers never see them — they appear on the delivery slip and the driver's dashboard
+                  card, and as hidden-by-default table columns. Leave either blank to clear it. The table headers sort by date and time (the
+                  date header also filters by a date range), the filter bar narrows by delivery time, and the bulk actions bar sets one
+                  schedule on a whole selection at once.
                 </li>
                 <li>
                   The overflow menu (three dots) holds send email, view the packing and delivery slips, unapprove, fully approve, and
@@ -400,9 +407,9 @@ export default function HelpAdmin() {
               />
               <p>
                 Delivery slips are print-ready cards with each family's display ID, family name, address, contact, phone, and — when an
-                admin has set one — the delivery method. The scope bar at the top picks who the slips are for: everyone, all assigned
-                families, one specific delivery person, or the unassigned families. Assigning the families to that person happens on Manage
-                Families — see Families above.
+                admin has set one — the delivery method and delivery date and time. The scope bar at the top picks who the slips are for:
+                everyone, all assigned families, one specific delivery person, or the unassigned families. Assigning the families to that
+                person happens on Manage Families — see Families above.
               </p>
             </>
           ),

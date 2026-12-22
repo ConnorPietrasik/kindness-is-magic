@@ -392,4 +392,99 @@ describe("FamilyForm", () => {
 
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ delivery_method: "" }));
   });
+
+  it("hides the delivery schedule controls unless showDeliverySchedule is set", () => {
+    render(wrap(<FamilyForm {...defaultProps} title="Edit Family" isEdit={true} initial={mockFamilyDetail} />));
+
+    expect(screen.queryByLabelText("Delivery Date")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Delivery Time")).not.toBeInTheDocument();
+  });
+
+  it("sends the delivery schedule when set", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    render(
+      wrap(
+        <FamilyForm
+          {...defaultProps}
+          title="Edit Family"
+          isEdit={true}
+          initial={mockFamilyDetail}
+          showDeliverySchedule
+          onSubmit={onSubmit}
+        />
+      )
+    );
+
+    await user.type(screen.getByLabelText("Delivery Date"), "2026-12-15");
+    await user.selectOptions(screen.getByLabelText("Delivery Time"), "morning");
+    await user.click(screen.getByText("Update"));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ delivery_date: "2026-12-15", delivery_time: "morning" }));
+  });
+
+  it("pre-fills the delivery schedule from initial data", () => {
+    render(
+      wrap(
+        <FamilyForm
+          {...defaultProps}
+          title="Edit Family"
+          isEdit={true}
+          initial={{ ...mockFamilyDetail, delivery_date: "2026-12-15", delivery_time: "evening" }}
+          showDeliverySchedule
+        />
+      )
+    );
+
+    expect(screen.getByLabelText("Delivery Date")).toHaveValue("2026-12-15");
+    expect(screen.getByLabelText("Delivery Time")).toHaveValue("evening");
+  });
+
+  it("sends empty-string delivery fields so the backend clears them", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    render(
+      wrap(
+        <FamilyForm
+          {...defaultProps}
+          title="Edit Family"
+          isEdit={true}
+          initial={{ ...mockFamilyDetail, delivery_date: "2026-12-15", delivery_time: "morning" }}
+          showDeliverySchedule
+          onSubmit={onSubmit}
+        />
+      )
+    );
+
+    await user.clear(screen.getByLabelText("Delivery Date"));
+    await user.selectOptions(screen.getByLabelText("Delivery Time"), "");
+    await user.click(screen.getByText("Update"));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ delivery_date: "", delivery_time: "" }));
+  });
+
+  it("groups the delivery controls in one row on wide screens", () => {
+    render(
+      wrap(
+        <FamilyForm
+          {...defaultProps}
+          title="Edit Family"
+          isEdit={true}
+          initial={mockFamilyDetail}
+          deliveryUserMap={{ 7: "Dan Delivery" }}
+          showDeliveryMethod
+          showDeliverySchedule
+        />
+      )
+    );
+
+    // Person, method, date, and time share the sub-grid that goes 4-across at lg.
+    const row = screen.getByLabelText("Delivery Person").closest(".lg\\:grid-cols-4");
+    expect(row).not.toBeNull();
+    for (const label of ["Delivery Person", "Delivery Method", "Delivery Date", "Delivery Time"]) {
+      expect(row).toContainElement(screen.getByLabelText(label));
+    }
+  });
 });

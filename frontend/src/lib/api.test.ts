@@ -334,6 +334,14 @@ describe("admin family API functions", () => {
     expect(result).toEqual({ updated_count: 3 });
   });
 
+  it("adminBatchSetFamilyDeliverySchedule — POST /api/admin/families/batch-set-delivery-schedule", async () => {
+    const body = { family_ids: [1, 2, 3], delivery_date: "2026-12-15", delivery_time: "morning" as const };
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: { updated_count: 3 } });
+    const result = await apiModule.adminBatchSetFamilyDeliverySchedule(body);
+    expect(mockAxiosInstance.post).toHaveBeenCalledWith("/api/admin/families/batch-set-delivery-schedule", body);
+    expect(result).toEqual({ updated_count: 3 });
+  });
+
   it("adminGetFamiliesDropdown — GET /api/admin/families/dropdown", async () => {
     mockAxiosInstance.get.mockResolvedValueOnce({ data: [{ id: 1, family_name: "The Smiths" }] });
     const result = await apiModule.adminGetFamiliesDropdown();

@@ -22,6 +22,7 @@ from app.models import (
     FamilyClaim,
     FamilyVerificationStatus,
     Person,
+    DeliveryTime,
     Referrer,
     ReferrerApprovalStatus,
     ReferrerInviteToken,
@@ -366,6 +367,11 @@ DeliveryMethodFilter = DeliveryMethod | Literal["unset"]
 # the filter helper so the accepted values cannot drift apart.
 DeliveryPersonFilter = int | Literal["assigned", "unassigned"]
 
+# Admin families `delivery_time` query param: an enum value, or "unset" for
+# families with no delivery time. Shared by both list routes and the filter
+# helper so the accepted values cannot drift apart.
+DeliveryTimeFilter = DeliveryTime | Literal["unset"]
+
 
 def apply_family_list_filters(
     query: Query,
@@ -383,6 +389,9 @@ def apply_family_list_filters(
     cash_only: bool | None = None,
     delivery_method: DeliveryMethodFilter | None = None,
     delivery_person: DeliveryPersonFilter | None = None,
+    delivery_date_from: date | None = None,
+    delivery_date_to: date | None = None,
+    delivery_time: DeliveryTimeFilter | None = None,
     wish_expr: ColumnElement = FAMILY_WISH,
     person_count_expr: ColumnElement = FAMILY_PERSON_COUNT,
 ) -> Query:
@@ -444,6 +453,15 @@ def apply_family_list_filters(
             query = query.filter(Family.delivery_user_id.is_(None))
         else:
             query = query.filter(Family.delivery_user_id == delivery_person)
+    if delivery_date_from is not None:
+        query = query.filter(Family.delivery_date >= delivery_date_from)
+    if delivery_date_to is not None:
+        query = query.filter(Family.delivery_date <= delivery_date_to)
+    if delivery_time is not None:
+        if delivery_time == "unset":
+            query = query.filter(Family.delivery_time.is_(None))
+        else:
+            query = query.filter(Family.delivery_time == delivery_time)
     return query
 
 
@@ -505,6 +523,21 @@ def apply_referrer_list_filters(query: Query, *, search: str | None, approval_st
     return query
 
 
+def delivery_time_rank() -> ColumnElement:
+    """CASE rank (0-2) for a family's delivery time, in day order.
+
+    Sorts morning, then afternoon, then evening — not the enum's
+    alphabetical order. Unset ranks last (3) so ascending keeps unset
+    families after set ones.
+    """
+    return case(
+        (Family.delivery_time == DeliveryTime.morning, 0),
+        (Family.delivery_time == DeliveryTime.afternoon, 1),
+        (Family.delivery_time == DeliveryTime.evening, 2),
+        else_=3,
+    )
+
+
 FAMILY_SORT_FIELDS: dict[str, ColumnElement] = {
     "family_name": Family.family_name,
     "id": Family.id,
@@ -517,6 +550,9 @@ FAMILY_SORT_FIELDS: dict[str, ColumnElement] = {
     # Cast to text so the sort is alphabetical; enum order is declaration order.
     "delivery_method": Family.delivery_method.cast(String),
     "delivery_user_name": DELIVERY_USER_NAME,
+    "delivery_date": Family.delivery_date,
+    # Chronological, not alphabetical — see delivery_time_rank().
+    "delivery_time": delivery_time_rank(),
 }
 
 # /deleted variant: person_count reads the full roster (the cascade delete

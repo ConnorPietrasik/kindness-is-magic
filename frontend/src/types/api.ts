@@ -59,6 +59,11 @@ export interface AdminFamiliesListParams extends AdminListParams {
   cash_only?: boolean;
   /** Enum value, or "unset" for families with no delivery method. */
   delivery_method?: string;
+  /** Inclusive delivery-date range bounds. */
+  delivery_date_from?: string;
+  delivery_date_to?: string;
+  /** Enum value, or "unset" for families with no delivery time. */
+  delivery_time?: string;
   /** User id, or "assigned" / "unassigned" for any / no delivery person. */
   delivery_person?: string;
 }

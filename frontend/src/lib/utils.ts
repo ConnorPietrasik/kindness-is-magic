@@ -1,4 +1,4 @@
-import type { DeliveryMethod, EmailKind, EmailStatus, WishApprovalStatus } from "../types";
+import type { DeliveryMethod, DeliveryTime, EmailKind, EmailStatus, WishApprovalStatus } from "../types";
 
 /**
  * Safe Web Storage access — never throw. Storage can be blocked or full, and
@@ -74,7 +74,16 @@ export function normalizeKeyOrder(stored: unknown, defs: Array<{ key: string }>)
 }
 
 /** Fields the backend stores as NULL when empty; `normalizePayload` converts "" → null on create. */
-const NULLABLE_FIELDS = new Set(["bio", "note", "pickup_window", "referrer_notes", "delivery_method", "due_date"]);
+const NULLABLE_FIELDS = new Set([
+  "bio",
+  "note",
+  "pickup_window",
+  "referrer_notes",
+  "delivery_method",
+  "delivery_date",
+  "delivery_time",
+  "due_date",
+]);
 
 /** Datetime fields that need canonical comparison in `normalizeUpdatePayload`. */
 const DATETIME_FIELDS = new Set(["pickup_window", "scheduled_for"]);
@@ -144,6 +153,11 @@ export function humanize(str: string | null | undefined): string {
 /** Display label for a stored (lowercase) delivery method. */
 export function deliveryMethodLabel(method: DeliveryMethod): string {
   return humanize(method);
+}
+
+/** Display label for a stored (lowercase) delivery time. */
+export function deliveryTimeLabel(time: DeliveryTime): string {
+  return humanize(time);
 }
 
 /** Soft-deleted rows are never highlighted. */

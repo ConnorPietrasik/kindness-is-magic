@@ -31,7 +31,8 @@ def list_families(
     """List families assigned to the current user.
 
     Returns summary info: display_id, family_name, address, phone_number,
-    contact_name, delivery_method, person_count.  Only verified, non-deleted
+    contact_name, delivery_method, delivery_date, delivery_time, person_count.
+    Only verified, non-deleted
     families are included, grouped by referrer (families with no referrer
     first), then family id — the order the delivery slips print in.
     """
@@ -63,6 +64,8 @@ def list_families(
                 "phone_number": f.phone_number,
                 "contact_name": f.contact_name,
                 "delivery_method": f.delivery_method,
+                "delivery_date": f.delivery_date,
+                "delivery_time": f.delivery_time,
                 "person_count": count_map.get(f.id, 0),
             }
         )

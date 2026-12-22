@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { AdminEmailComposer } from "../components/AdminEmailComposer";
 import { BatchAssignDialog } from "../components/BatchAssignDialog";
 import { BatchDeliveryMethodDialog } from "../components/BatchDeliveryMethodDialog";
+import { BatchDeliveryScheduleDialog } from "../components/BatchDeliveryScheduleDialog";
 import { BulkActionsBar } from "../components/BulkActionsBar";
 import { Button } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
@@ -42,6 +43,7 @@ import { useWishLockActions } from "../hooks/useWishLockActions";
 import {
   adminBatchAssignFamilyDelivery,
   adminBatchSetFamilyDeliveryMethod,
+  adminBatchSetFamilyDeliverySchedule,
   adminCreateFamily,
   adminDeleteFamily,
   adminGetFamily,
@@ -50,7 +52,7 @@ import {
   adminRestoreFamily,
   adminUpdateFamily,
 } from "../lib/api";
-import { DELIVERY_METHODS } from "../lib/constants";
+import { DELIVERY_METHODS, DELIVERY_TIMES } from "../lib/constants";
 import {
   adminDeletedFamilies,
   adminDeletedPeople,
@@ -71,6 +73,7 @@ import {
 import { route } from "../lib/routes";
 import {
   deliveryMethodLabel,
+  deliveryTimeLabel,
   getApprovalStatusRowClass,
   normalizeUpdatePayload,
   parseNonNegativeInt,
@@ -81,6 +84,7 @@ import type {
   DeliveryMethod,
   FamilyBatchAssignDelivery,
   FamilyBatchSetDeliveryMethod,
+  FamilyBatchSetDeliverySchedule,
   FamilyDetail,
   FamilyPayload,
   FilterSelectOption,
@@ -110,6 +114,9 @@ interface AdminFamiliesView {
   cashOnly: string;
   deliveryMethod: string;
   deliveryPerson: string;
+  deliveryDateFrom: string;
+  deliveryDateTo: string;
+  deliveryTime: string;
   sortField: string | null;
   newestFirst: boolean;
 }
@@ -129,6 +136,9 @@ const DEFAULT_VIEW: AdminFamiliesView = {
   cashOnly: "",
   deliveryMethod: "",
   deliveryPerson: "",
+  deliveryDateFrom: "",
+  deliveryDateTo: "",
+  deliveryTime: "",
   sortField: null,
   newestFirst: false,
 };
@@ -162,6 +172,12 @@ const DELIVERY_METHOD_FILTERS: FilterSelectOption[] = [
   ...DELIVERY_METHODS.map((method) => ({ value: method, label: deliveryMethodLabel(method) })),
   { value: "unset", label: "Unset" },
 ];
+const DELIVERY_TIME_VALUES = ["", ...DELIVERY_TIMES, "unset"] as const;
+const DELIVERY_TIME_FILTERS: FilterSelectOption[] = [
+  { value: "", label: "All" },
+  ...DELIVERY_TIMES.map((time) => ({ value: time, label: deliveryTimeLabel(time) })),
+  { value: "unset", label: "Unset" },
+];
 const SORT_FIELDS = [
   "person_count",
   "-person_count",
@@ -171,6 +187,10 @@ const SORT_FIELDS = [
   "-delivery_method",
   "delivery_user_name",
   "-delivery_user_name",
+  "delivery_date",
+  "-delivery_date",
+  "delivery_time",
+  "-delivery_time",
   "address",
   "-address",
 ] as const;
@@ -178,6 +198,19 @@ const SORT_FIELDS = [
 /** Delivery-person filter selections that name a person — everything else is a token ("" / "assigned" / "unassigned"). */
 function isDeliveryPersonIdValue(value: string): boolean {
   return /^\d+$/.test(value);
+}
+
+/** Real calendar date in YYYY-MM-DD form — shape alone would let "2026-02-30" through to a 422. */
+function isDateString(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const parsed = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return (
+    parsed.getUTCFullYear() === Number(match[1]) &&
+    parsed.getUTCMonth() === Number(match[2]) - 1 &&
+    parsed.getUTCDate() === Number(match[3])
+  );
 }
 
 function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
@@ -210,6 +243,9 @@ function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
       (typeof r.deliveryPerson === "string" && isDeliveryPersonIdValue(r.deliveryPerson))
         ? (r.deliveryPerson as string)
         : undefined,
+    deliveryDateFrom: isDateString(r.deliveryDateFrom) ? r.deliveryDateFrom : undefined,
+    deliveryDateTo: isDateString(r.deliveryDateTo) ? r.deliveryDateTo : undefined,
+    deliveryTime: (DELIVERY_TIME_VALUES as readonly string[]).includes(r.deliveryTime as string) ? (r.deliveryTime as string) : undefined,
     sortField: (SORT_FIELDS as readonly string[]).includes(r.sortField as string) ? (r.sortField as string) : null,
     newestFirst: r.newestFirst === true,
   };
@@ -232,12 +268,18 @@ export default function AdminFamilies() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchDeliveryOpen, setBatchDeliveryOpen] = useState(false);
   const [batchDeliveryMethodOpen, setBatchDeliveryMethodOpen] = useState(false);
+  const [batchDeliveryScheduleOpen, setBatchDeliveryScheduleOpen] = useState(false);
   // Snapshot of a bulk assignment that would replace/clear an existing driver —
   // the mutation only fires after the admin confirms.
   const [pendingAssign, setPendingAssign] = useState<{ payload: FamilyBatchAssignDelivery; overwriteCount: number } | null>(null);
   // Same gate for a bulk delivery-method set that would replace/clear an existing method.
   const [pendingDeliveryMethod, setPendingDeliveryMethod] = useState<{
     payload: FamilyBatchSetDeliveryMethod;
+    overwriteCount: number;
+  } | null>(null);
+  // Same gate for a bulk delivery-schedule set that would replace/clear an existing schedule.
+  const [pendingDeliverySchedule, setPendingDeliverySchedule] = useState<{
+    payload: FamilyBatchSetDeliverySchedule;
     overwriteCount: number;
   } | null>(null);
   const queryClient = useQueryClient();
@@ -259,6 +301,8 @@ export default function AdminFamilies() {
   const debouncedSearchDisplayId = useDebouncedState(view.searchDisplayId, 1000, () => pagination.goToPage(1));
   const debouncedMinPersonCount = useDebouncedState(view.minPersonCount, 1000, () => pagination.goToPage(1));
   const debouncedMaxPersonCount = useDebouncedState(view.maxPersonCount, 1000, () => pagination.goToPage(1));
+  const debouncedDeliveryDateFrom = useDebouncedState(view.deliveryDateFrom, 1000, () => pagination.goToPage(1));
+  const debouncedDeliveryDateTo = useDebouncedState(view.deliveryDateTo, 1000, () => pagination.goToPage(1));
 
   function handleSortClick(field: string) {
     setView((prev) => {
@@ -295,6 +339,9 @@ export default function AdminFamilies() {
     view.cashOnly !== "" ||
     view.deliveryMethod !== "" ||
     view.deliveryPerson !== "" ||
+    view.deliveryDateFrom !== "" ||
+    view.deliveryDateTo !== "" ||
+    view.deliveryTime !== "" ||
     view.sortField !== null ||
     view.newestFirst ||
     isDeletedView ||
@@ -317,6 +364,9 @@ export default function AdminFamilies() {
       cash_only: view.cashOnly === "" ? undefined : view.cashOnly === "true",
       delivery_method: view.deliveryMethod || undefined,
       delivery_person: view.deliveryPerson || undefined,
+      delivery_date_from: debouncedDeliveryDateFrom || undefined,
+      delivery_date_to: debouncedDeliveryDateTo || undefined,
+      delivery_time: view.deliveryTime || undefined,
       sort: view.newestFirst
         ? "-created_at"
         : isDeletedView && (view.sortField === "display_id" || view.sortField === "-display_id")
@@ -340,6 +390,9 @@ export default function AdminFamilies() {
       view.cashOnly,
       view.deliveryMethod,
       view.deliveryPerson,
+      debouncedDeliveryDateFrom,
+      debouncedDeliveryDateTo,
+      view.deliveryTime,
       view.sortField,
       view.newestFirst,
       isDeletedView,
@@ -495,6 +548,17 @@ export default function AdminFamilies() {
     return families.filter((f) => ids.has(f.id) && f.delivery_method != null && f.delivery_method !== target).length;
   };
 
+  /** How many of `familyIds` already carry a delivery schedule other than `target` — the count the bulk set would overwrite (or clear, for both-null target). Families with no schedule don't gate. */
+  const overwritingDeliverySchedules = (familyIds: number[], target: FamilyBatchSetDeliverySchedule): number => {
+    const ids = new Set(familyIds);
+    return families.filter(
+      (f) =>
+        ids.has(f.id) &&
+        (f.delivery_date != null || f.delivery_time != null) &&
+        (f.delivery_date !== target.delivery_date || f.delivery_time !== target.delivery_time)
+    ).length;
+  };
+
   // One request for the whole selection (0 unassigns); the slips page refetches with the list.
   const batchDeliveryMut = useMutation({
     mutationFn: (payload: FamilyBatchAssignDelivery) => adminBatchAssignFamilyDelivery(payload),
@@ -512,6 +576,26 @@ export default function AdminFamilies() {
         cleared
           ? `Delivery person cleared for ${count} famil${count > 1 ? "ies" : "y"}`
           : `${count} famil${count > 1 ? "ies" : "y"} assigned`
+      );
+    },
+  });
+
+  // One request for the whole selection (nulls clear each field); the slips page refetches with the list.
+  const batchDeliveryScheduleMut = useMutation({
+    mutationFn: (payload: FamilyBatchSetDeliverySchedule) => adminBatchSetFamilyDeliverySchedule(payload),
+    onSuccess: (data, payload) => {
+      queryClient.invalidateQueries({ queryKey: adminFamilies });
+      queryClient.invalidateQueries({ queryKey: adminReferrerFamiliesAll });
+      queryClient.invalidateQueries({ queryKey: adminDeliverySlips });
+      setSelectedIds(new Set());
+      setBatchDeliveryScheduleOpen(false);
+      setPendingDeliverySchedule(null);
+      const cleared = payload.delivery_date === null && payload.delivery_time === null;
+      const count = data.updated_count;
+      toast.success(
+        cleared
+          ? `Delivery schedule cleared for ${count} famil${count > 1 ? "ies" : "y"}`
+          : `Delivery schedule set for ${count} famil${count > 1 ? "ies" : "y"}`
       );
     },
   });
@@ -551,6 +635,8 @@ export default function AdminFamilies() {
     contact_name: view.searchContact,
     phone_number: view.searchPhone,
     address: view.searchAddress,
+    delivery_date_from: view.deliveryDateFrom,
+    delivery_date_to: view.deliveryDateTo,
   };
   const setColumnSearch = (key: string, value: string) => {
     if (key === "display_id") setView((v) => ({ ...v, searchDisplayId: value }));
@@ -559,6 +645,8 @@ export default function AdminFamilies() {
     else if (key === "contact_name") setView((v) => ({ ...v, searchContact: value }));
     else if (key === "phone_number") setView((v) => ({ ...v, searchPhone: value }));
     else if (key === "address") setView((v) => ({ ...v, searchAddress: value }));
+    else if (key === "delivery_date_from") setView((v) => ({ ...v, deliveryDateFrom: value }));
+    else if (key === "delivery_date_to") setView((v) => ({ ...v, deliveryDateTo: value }));
   };
   const familyHeaders: Record<string, React.ReactNode> = {
     display_id: isDeletedView ? (
@@ -620,6 +708,27 @@ export default function AdminFamilies() {
       <ColumnHeader
         label="Delivery Method"
         field="delivery_method"
+        sortField={view.sortField ?? ""}
+        columnSearch={{}}
+        onSort={handleSortClick}
+        onSearchChange={() => {}}
+      />
+    ),
+    delivery_date: (
+      <ColumnHeader
+        label="Delivery Date"
+        field="delivery_date"
+        searchKind="date"
+        sortField={view.sortField ?? ""}
+        columnSearch={columnSearch}
+        onSort={handleSortClick}
+        onSearchChange={setColumnSearch}
+      />
+    ),
+    delivery_time: (
+      <ColumnHeader
+        label="Delivery Time"
+        field="delivery_time"
         sortField={view.sortField ?? ""}
         columnSearch={{}}
         onSort={handleSortClick}
@@ -783,6 +892,18 @@ export default function AdminFamilies() {
                   />
                 </FilterField>
 
+                <FilterField label="Delivery time">
+                  <FilterSelect
+                    ariaLabel="Delivery time filter"
+                    value={view.deliveryTime}
+                    onChange={(deliveryTime) => {
+                      setView((v) => ({ ...v, deliveryTime }));
+                      pagination.goToPage(1);
+                    }}
+                    options={DELIVERY_TIME_FILTERS}
+                  />
+                </FilterField>
+
                 <FilterField label="People" hint="min — max">
                   <FilterGroup>
                     <FilterInput
@@ -827,6 +948,7 @@ export default function AdminFamilies() {
                 showReferrerNotes
                 showCashOnly
                 showDeliveryMethod
+                showDeliverySchedule
                 onSubmit={handleCreate}
                 onCancel={cancelForm}
                 loading={!!createMut?.isPending}
@@ -844,6 +966,12 @@ export default function AdminFamilies() {
                   disabled={selectedIds.size === 0 || batchDeliveryMethodMut.isPending}
                 >
                   Set delivery method ({selectedIds.size})
+                </Button>
+                <Button
+                  onClick={() => setBatchDeliveryScheduleOpen(true)}
+                  disabled={selectedIds.size === 0 || batchDeliveryScheduleMut.isPending}
+                >
+                  Set delivery schedule ({selectedIds.size})
                 </Button>
               </BulkActionsBar>
             )}
@@ -938,6 +1066,7 @@ export default function AdminFamilies() {
                                   showReferrerNotes
                                   showCashOnly
                                   showDeliveryMethod
+                                  showDeliverySchedule
                                   onSubmit={handleUpdate}
                                   onCancel={cancelForm}
                                   loading={!!updateMut?.isPending}
@@ -1088,6 +1217,63 @@ export default function AdminFamilies() {
               onCancel={() => setPendingDeliveryMethod(null)}
             />
 
+            {/* Bulk delivery schedule — one dialog for the whole selection */}
+            <BatchDeliveryScheduleDialog
+              open={batchDeliveryScheduleOpen}
+              count={selectedIds.size}
+              itemOne="family"
+              itemMany="families"
+              onSubmit={(schedule) => {
+                const payload: FamilyBatchSetDeliverySchedule = { family_ids: Array.from(selectedIds), ...schedule };
+                const overwriteCount = overwritingDeliverySchedules(payload.family_ids, payload);
+                if (overwriteCount > 0) {
+                  setPendingDeliverySchedule({ payload, overwriteCount });
+                  return;
+                }
+                batchDeliveryScheduleMut.mutate(payload);
+              }}
+              onCancel={() => setBatchDeliveryScheduleOpen(false)}
+              loading={batchDeliveryScheduleMut.isPending}
+            />
+
+            {/* Overwrite confirm — must render AFTER the dialog above: both
+              are `fixed inset-0 z-50`, so the later sibling wins stacking. */}
+            <ConfirmDialog
+              open={pendingDeliverySchedule != null}
+              title="Some of these families already have a delivery schedule"
+              description={
+                pendingDeliverySchedule != null
+                  ? `${pendingDeliverySchedule.overwriteCount} of ${pendingDeliverySchedule.payload.family_ids.length} selected famil${
+                      pendingDeliverySchedule.payload.family_ids.length > 1 ? "ies" : "y"
+                    } ${pendingDeliverySchedule.overwriteCount === 1 ? "has" : "have"} ${
+                      pendingDeliverySchedule.payload.delivery_date === null && pendingDeliverySchedule.payload.delivery_time === null
+                        ? "a delivery schedule and will be cleared."
+                        : "a different delivery schedule and will be changed."
+                    }`
+                  : undefined
+              }
+              confirmLabel={
+                pendingDeliverySchedule?.payload.delivery_date === null && pendingDeliverySchedule?.payload.delivery_time === null
+                  ? "Yes, clear"
+                  : "Yes, set"
+              }
+              loadingLabel={
+                pendingDeliverySchedule?.payload.delivery_date === null && pendingDeliverySchedule?.payload.delivery_time === null
+                  ? "Clearing…"
+                  : "Setting…"
+              }
+              loading={batchDeliveryScheduleMut.isPending}
+              confirmVariant={
+                pendingDeliverySchedule?.payload.delivery_date === null && pendingDeliverySchedule?.payload.delivery_time === null
+                  ? "danger"
+                  : "warning-soft"
+              }
+              onConfirm={() => {
+                if (pendingDeliverySchedule != null) batchDeliveryScheduleMut.mutate(pendingDeliverySchedule.payload);
+              }}
+              onCancel={() => setPendingDeliverySchedule(null)}
+            />
+
             {/* Lock edit confirmation */}
             <ConfirmDialog
               open={lockEditConfirm}
@@ -1147,6 +1333,7 @@ export default function AdminFamilies() {
               fullyApproveMut,
               batchDeliveryMut,
               batchDeliveryMethodMut,
+              batchDeliveryScheduleMut,
             ].filter((m): m is NonNullable<typeof m> => m != null)}
           />
         </FitWidthProvider>

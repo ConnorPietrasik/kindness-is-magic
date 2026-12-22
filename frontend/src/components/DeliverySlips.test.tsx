@@ -15,6 +15,8 @@ const makeSlip = (overrides: Partial<DeliverySlipItem> = {}): DeliverySlipItem =
   contact_name: "Alice Johnson",
   phone_number: "555-0100",
   delivery_method: null,
+  delivery_date: null,
+  delivery_time: null,
   ...overrides,
 });
 
@@ -119,6 +121,20 @@ describe("DeliverySlipsView", () => {
 
     expect(screen.getByText("The Johnsons")).toBeInTheDocument();
     expect(screen.queryByText("Method:")).not.toBeInTheDocument();
+  });
+
+  it("renders the delivery schedule when set", () => {
+    renderView({ data: [makeSlip({ delivery_date: "2026-12-15", delivery_time: "morning" })] });
+
+    expect(screen.getByText("Delivery:")).toBeInTheDocument();
+    expect(screen.getByText(/Dec 15, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Morning/)).toBeInTheDocument();
+  });
+
+  it("omits the delivery line when the schedule is unset", () => {
+    renderView({ data: [makeSlip()] });
+
+    expect(screen.queryByText("Delivery:")).not.toBeInTheDocument();
   });
 
   it("shows the empty state with the provided message", () => {

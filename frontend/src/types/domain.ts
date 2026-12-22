@@ -117,6 +117,8 @@ export type FamilyVerificationStatus = "pending" | "verified" | "rejected";
 
 export type DeliveryMethod = "pickup" | "delivery" | "other";
 
+export type DeliveryTime = "morning" | "afternoon" | "evening";
+
 /** Derived server-side from the lock + pending review request, in place of the raw lock level. */
 export type WishApprovalStatus = "entering_wishes" | "waiting_referrer" | "waiting_admin" | "fully_approved";
 
@@ -161,6 +163,9 @@ export interface FamilyDetail {
   referrer_notes: string | null;
   /** Handoff method; admin-set. */
   delivery_method?: DeliveryMethod | null;
+  /** Delivery schedule; admin-set, populated only by admin endpoints. */
+  delivery_date?: string | null;
+  delivery_time?: DeliveryTime | null;
   /** Populated only by admin endpoints. */
   contact_email: string | null;
   // Claim info for admin families table
@@ -180,6 +185,14 @@ export interface FamilyBatchSetDeliveryMethod {
   family_ids: number[];
   /** `null` clears the method on every selected family. */
   delivery_method: DeliveryMethod | null;
+}
+
+export interface FamilyBatchSetDeliverySchedule {
+  family_ids: number[];
+  /** `null` clears the date on every selected family. */
+  delivery_date: string | null;
+  /** `null` clears the time on every selected family. */
+  delivery_time: DeliveryTime | null;
 }
 
 /** Family detail returned to family self-service endpoints (no referrer_notes). */
@@ -226,6 +239,9 @@ export interface FamilyPayload {
   cash_only?: boolean;
   /** Admin-only: handoff method. */
   delivery_method?: DeliveryMethod | null;
+  /** Admin-only: delivery schedule. */
+  delivery_date?: string | null;
+  delivery_time?: DeliveryTime | null;
 }
 
 export interface FamilySelfPayload {
@@ -839,6 +855,8 @@ export interface DeliverySlipItem {
   contact_name: string;
   phone_number: string;
   delivery_method: DeliveryMethod | null;
+  delivery_date: string | null;
+  delivery_time: DeliveryTime | null;
 }
 
 export interface DeliveryFamilySummary {
@@ -849,6 +867,8 @@ export interface DeliveryFamilySummary {
   phone_number: string;
   contact_name: string;
   delivery_method: DeliveryMethod | null;
+  delivery_date: string | null;
+  delivery_time: DeliveryTime | null;
   person_count: number;
 }
 

@@ -30,6 +30,8 @@ const mockFamily: DeliveryFamilySummary = {
   phone_number: "555-0100",
   contact_name: "Alice Johnson",
   delivery_method: null,
+  delivery_date: null,
+  delivery_time: null,
   person_count: 3,
 };
 
@@ -71,6 +73,29 @@ describe("DeliveryDashboard", () => {
     expect(screen.getByText("The Johnsons")).toBeInTheDocument();
     expect(screen.getByText("Alice Johnson")).toBeInTheDocument();
     expect(screen.getByText("3 people")).toBeInTheDocument();
+  });
+
+  it("shows the delivery schedule when set", async () => {
+    vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockDeliveryUser);
+    vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([{ ...mockFamily, delivery_date: "2026-12-15", delivery_time: "afternoon" }]);
+
+    wrap(<DeliveryDashboard />);
+
+    expect(await screen.findByText("Delivery:")).toBeInTheDocument();
+    expect(screen.getByText(/Dec 15, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Afternoon/)).toBeInTheDocument();
+  });
+
+  it("omits the delivery line when the schedule is unset", async () => {
+    vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockDeliveryUser);
+    vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([mockFamily]);
+
+    wrap(<DeliveryDashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Delivery:")).not.toBeInTheDocument();
   });
 
   it("shows the delivery method as a labelled badge when set", async () => {

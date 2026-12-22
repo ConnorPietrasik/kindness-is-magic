@@ -74,6 +74,8 @@ const d: {
   purchaserWishIds: number[];
   adminWishIds: number[];
   deliveryFamilyIds: number[];
+  /** Families given a delivery schedule for the captures (cleared in afterAll). */
+  deliveryScheduleFamilyIds: number[];
   deadlineIds: number[];
   donorGiftClaimId?: number;
   donorCashClaimId?: number;
@@ -93,6 +95,7 @@ const d: {
   purchaserWishIds: [],
   adminWishIds: [],
   deliveryFamilyIds: [],
+  deliveryScheduleFamilyIds: [],
   deadlineIds: [],
   demoImageIds: [],
   inviteTokenIds: [],
@@ -171,7 +174,7 @@ test.describe.serial("help page screenshots", () => {
     if (staleAdmin.wishes.length > 0) await batchAssignWishesViaApi(api, staleAdmin.wishes.map((w) => w.id), 0);
     for (const f of families.families) {
       if (f.delivery_user_id === d.deliveryUserId) {
-        await api.patch(`/api/admin/families/${f.id}`, { data: { delivery_user_id: 0 } });
+        await api.patch(`/api/admin/families/${f.id}`, { data: { delivery_user_id: 0, delivery_date: "", delivery_time: "" } });
       }
     }
 
@@ -187,8 +190,28 @@ test.describe.serial("help page screenshots", () => {
     d.adminWishIds = washingtonWishes.wishes.slice(0, 2).map((w) => w.id);
     await batchAssignWishesViaApi(api, d.adminWishIds, d.adminUserId);
 
+    /* Delivery schedules for the captures: the first families on the admin
+       list (so admin-families / admin-delivery-slips show Delivery values in
+       the top rows) and the delivery-assigned pair (dashboard + slips).
+       Cleared again in afterAll. */
+    const deliveryDate = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const firstSchedules: Array<readonly ["morning" | "afternoon" | "evening", number]> = [
+      ["morning", 12],
+      ["afternoon", 13],
+      ["evening", 14],
+    ];
+    for (const [index, family] of families.families.slice(0, 3).entries()) {
+      const [time, days] = firstSchedules[index];
+      await setDeliveryScheduleFor(family.id, deliveryDate(days), time);
+      d.deliveryScheduleFamilyIds.push(family.id);
+    }
     d.deliveryFamilyIds = [williams.id, thompson.id];
     await assignFamiliesToDeliveryViaApi(api, d.deliveryFamilyIds, d.deliveryUserId);
+    await setDeliveryScheduleFor(williams.id, deliveryDate(12), "morning");
+    await setDeliveryScheduleFor(thompson.id, deliveryDate(15), "evening");
+    for (const id of d.deliveryFamilyIds) {
+      if (!d.deliveryScheduleFamilyIds.includes(id)) d.deliveryScheduleFamilyIds.push(id);
+    }
 
     /* ── Deadlines: two display-mode rows (banners only, never armed) ── */
     const in30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -396,7 +419,15 @@ test.describe.serial("help page screenshots", () => {
           d.inviteCodes,
         );
       } }],
-      ["admin-families", "/admin/families", { heading: "Manage Families" }],
+      ["admin-families", "/admin/families", { heading: "Manage Families", onSettled: async (p) => {
+        /* Delivery Date/Time are hidden by default; show them so the shot
+           shows the values setup set on the first families */
+        await p.getByRole("button", { name: "Table settings" }).click();
+        await p.getByLabel("Delivery Date", { exact: true }).check();
+        await p.getByLabel("Delivery Time", { exact: true }).check();
+        await p.getByRole("button", { name: "Apply", exact: true }).click();
+        await p.getByRole("columnheader", { name: "Delivery Date" }).waitFor({ state: "visible", timeout: 10_000 });
+      } }],
       ["admin-people", "/admin/people", { heading: "Manage People" }],
       ["admin-csv-upload", "/admin/csv-upload", { heading: "CSV Import" }],
       ["admin-deadlines", "/admin/deadlines", { heading: "Event Deadlines" }],
@@ -642,6 +673,10 @@ test.describe.serial("help page screenshots", () => {
       for (const familyId of d.deliveryFamilyIds) {
         await api.patch(`/api/admin/families/${familyId}`, { data: { delivery_user_id: 0 } });
       }
+      /* Delivery schedules set for the captures */
+      for (const familyId of d.deliveryScheduleFamilyIds) {
+        await api.patch(`/api/admin/families/${familyId}`, { data: { delivery_date: "", delivery_time: "" } });
+      }
       /* Deadlines (hard delete) */
       for (const id of d.deadlineIds) await deleteDeadlineViaApi(api, id);
       /* Demo campaign — activated campaigns can't be deleted; cancel is
@@ -798,6 +833,12 @@ async function createInviteCodeFor(data: { familyLimit: number; email?: string }
   const row = rows.find((r) => r.code === created.code);
   if (!row) throw new Error(`invite ${created.code} not found in the list after create`);
   return { id: row.id, code: created.code };
+}
+
+async function setDeliveryScheduleFor(familyId: number, deliveryDate: string, deliveryTime: "morning" | "afternoon" | "evening"): Promise<void> {
+  const api = requireAdminApi();
+  const resp = await api.patch(`/api/admin/families/${familyId}`, { data: { delivery_date: deliveryDate, delivery_time: deliveryTime } });
+  if (!resp.ok()) throw new Error(`setDeliveryScheduleFor(${familyId}) failed (${resp.status()}): ${await resp.text()}`);
 }
 
 async function createDeadlineFor(type: string, label: string, dueDate: string): Promise<number> {

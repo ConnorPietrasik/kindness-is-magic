@@ -451,6 +451,8 @@ class TestDeliverySlipsResponseShape:
                 "contact_name",
                 "phone_number",
                 "delivery_method",
+                "delivery_date",
+                "delivery_time",
             }
 
     def test_fields_rendered_as_is(self, test_client: TestClient, admin_user, referrer_record, db: Session):

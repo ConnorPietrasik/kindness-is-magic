@@ -10,7 +10,7 @@ import { useAuth } from "../context/AuthContext";
 import { deliveryListFamilies } from "../lib/api";
 import { deliveryFamilies } from "../lib/queryKeys";
 import { ROUTES } from "../lib/routes";
-import { deliveryMethodLabel, formatApiError } from "../lib/utils";
+import { deliveryMethodLabel, deliveryTimeLabel, formatApiError, formatDay } from "../lib/utils";
 import type { DeliveryFamilySummary } from "../types";
 
 /* ------------------------------------------------------------------ */
@@ -100,6 +100,17 @@ function FamilyCard({ family }: FamilyCardProps) {
               </span>
             )}
           </div>
+          {(family.delivery_date || family.delivery_time) && (
+            <p className="mt-1 text-sm text-gray-500">
+              <span className="font-normal text-slate-500">Delivery:</span>{" "}
+              {[
+                family.delivery_date ? formatDay(family.delivery_date) : null,
+                family.delivery_time ? deliveryTimeLabel(family.delivery_time) : null,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            </p>
+          )}
           <div className="mt-1 space-y-0.5 text-sm text-gray-500">
             <p className="truncate">{family.address}</p>
             <div className="flex flex-wrap gap-x-4 gap-y-1">

@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
 import { route } from "../lib/routes";
+import { deliveryTimeLabel, formatDay } from "../lib/utils";
 import type { FamilyDetail } from "../types";
 import { ActionsDropdown } from "./ActionsDropdown";
 import { ApprovalBadge } from "./ApprovalBadge";
@@ -116,6 +117,8 @@ export function FamilyTableRow({
     ),
     delivery: <Td>{f.delivery_user_name || (f.delivery_user_id != null ? `ID ${f.delivery_user_id}` : "—")}</Td>,
     delivery_method: <Td>{f.delivery_method ? <DeliveryMethodBadge method={f.delivery_method} /> : "—"}</Td>,
+    delivery_date: <Td>{f.delivery_date ? formatDay(f.delivery_date) : "—"}</Td>,
+    delivery_time: <Td>{f.delivery_time ? deliveryTimeLabel(f.delivery_time) : "—"}</Td>,
     claim: (
       <Td>
         {f.claim_status != null ? (

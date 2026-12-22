@@ -4,7 +4,7 @@ All endpoints are guarded with ``require_admin``.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func
@@ -45,6 +45,7 @@ from app.schemas import (
     DeliverySlipItem,
     FamilyBatchAssignDelivery,
     FamilyBatchSetDeliveryMethod,
+    FamilyBatchSetDeliverySchedule,
     FamilyCreate,
     FamilyDetail,
     FamilyDropdownItem,
@@ -60,6 +61,7 @@ from app.search_sort import (
     FAMILY_WISH_INCL_DELETED,
     DeliveryMethodFilter,
     DeliveryPersonFilter,
+    DeliveryTimeFilter,
     apply_family_list_filters,
     build_sort_clause,
     family_display_order,
@@ -103,6 +105,9 @@ def list_families(
     cash_only: bool | None = Query(None),
     delivery_method: DeliveryMethodFilter | None = Query(None),
     delivery_person: DeliveryPersonFilter | None = Query(None),
+    delivery_date_from: date | None = Query(None),
+    delivery_date_to: date | None = Query(None),
+    delivery_time: DeliveryTimeFilter | None = Query(None),
     sort: str | None = Query(None),
     # Not a column: the family's display ID, filtered by a segment-aware prefix.
     display_id: str | None = Query(None),
@@ -146,6 +151,9 @@ def list_families(
         cash_only=cash_only,
         delivery_method=delivery_method,
         delivery_person=delivery_person,
+        delivery_date_from=delivery_date_from,
+        delivery_date_to=delivery_date_to,
+        delivery_time=delivery_time,
     )
 
     if display_id is not None:
@@ -168,7 +176,7 @@ def list_families(
     # Contact email is an unconditional send-email prefill, not a display column.
     ctx = load_family_list_context(db, families, cols, scope=None, include_claim=True, show_status_labels=True, include_contact_email=True)
 
-    items = [FamilyDetail(**build_family_list_item(f, ctx, include_delivery_method=True)) for f in families]
+    items = [FamilyDetail(**build_family_list_item(f, ctx, include_delivery_method=True, include_delivery_schedule=True)) for f in families]
 
     return column_filtered_page(
         items,
@@ -178,10 +186,11 @@ def list_families(
         total=total,
         page=page,
         page_size=page_size,
-        # delivery_user_id and delivery_method are always-include: the bulk
-        # overwrite confirms count assignees/methods off the list rows, so a
-        # column-filtered-out row can't skip the gate.
-        always_include={"id", "contact_email", "delivery_user_id", "delivery_method"},
+        # delivery_user_id, delivery_method, and the delivery schedule are
+        # always-include: the bulk overwrite confirms count assignees/methods/
+        # schedules off the list rows, so a column-filtered-out row can't
+        # skip the gate.
+        always_include={"id", "contact_email", "delivery_user_id", "delivery_method", "delivery_date", "delivery_time"},
     )
 
 
@@ -204,6 +213,9 @@ def list_deleted_families(
     cash_only: bool | None = Query(None),
     delivery_method: DeliveryMethodFilter | None = Query(None),
     delivery_person: DeliveryPersonFilter | None = Query(None),
+    delivery_date_from: date | None = Query(None),
+    delivery_date_to: date | None = Query(None),
+    delivery_time: DeliveryTimeFilter | None = Query(None),
     sort: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
@@ -235,6 +247,9 @@ def list_deleted_families(
         cash_only=cash_only,
         delivery_method=delivery_method,
         delivery_person=delivery_person,
+        delivery_date_from=delivery_date_from,
+        delivery_date_to=delivery_date_to,
+        delivery_time=delivery_time,
         wish_expr=FAMILY_WISH_INCL_DELETED,
         person_count_expr=FAMILY_PERSON_COUNT_INCL_DELETED,
     )
@@ -248,7 +263,10 @@ def list_deleted_families(
     cols = ColumnRequest.parse(columns)
     ctx = load_family_list_context(db, families, cols, scope=None, include_claim=False, include_deleted_children=True)
 
-    items = [FamilyDetail(**build_family_list_item(f, ctx, display_id="DELETED", include_delivery_method=True)) for f in families]
+    items = [
+        FamilyDetail(**build_family_list_item(f, ctx, display_id="DELETED", include_delivery_method=True, include_delivery_schedule=True))
+        for f in families
+    ]
 
     return column_filtered_page(
         items, columns, model=FamilyDetail, key="families", total=total, page=page, page_size=page_size, always_include={"id"}
@@ -422,6 +440,64 @@ def batch_set_delivery_method(
     return {"updated_count": len(family_ids)}
 
 
+@family_admin_router.post("/batch-set-delivery-schedule")
+def batch_set_delivery_schedule(
+    body: FamilyBatchSetDeliverySchedule,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Set one delivery schedule (date and time) on many families at once.
+
+    ``null`` clears each field, so both ``null`` clears the whole schedule.
+    Fail-fast like ``batch-set-delivery-method``: every family id is checked
+    before anything is written, so an invalid batch leaves no partial
+    updates. A deleted family is refused, as there.
+    """
+    # Deduplicate so repeated ids don't inflate the count
+    seen: set[int] = set()
+    family_ids = [fid for fid in body.family_ids if not (fid in seen or seen.add(fid))]
+
+    families = db.query(Family).filter(Family.id.in_(family_ids)).all()
+    family_map = {f.id: f for f in families}
+
+    for fid in family_ids:
+        if fid not in family_map:
+            raise HTTPException(status_code=400, detail=f"Family {fid} not found")
+        if family_map[fid].deleted_at is not None:
+            raise HTTPException(status_code=400, detail=f"Family {fid} is deleted")
+
+    previous_schedule = {fid: (family_map[fid].delivery_date, family_map[fid].delivery_time) for fid in family_ids}
+    for fid in family_ids:
+        family_map[fid].delivery_date = body.delivery_date
+        family_map[fid].delivery_time = body.delivery_time
+
+    db.commit()
+
+    for fid in family_ids:
+        if previous_schedule[fid] == (body.delivery_date, body.delivery_time):
+            continue  # no-op — nothing changed, nothing to audit
+        logger.info(
+            "Family delivery schedule changed",
+            extra={
+                "event": "family_delivery_schedule_changed",
+                "family_id": fid,
+                "from_delivery_date": previous_schedule[fid][0].isoformat() if previous_schedule[fid][0] is not None else None,
+                "to_delivery_date": body.delivery_date.isoformat() if body.delivery_date is not None else None,
+                "from_delivery_time": previous_schedule[fid][1].value if previous_schedule[fid][1] is not None else None,
+                "to_delivery_time": body.delivery_time.value if body.delivery_time is not None else None,
+            },
+        )
+
+    logger.info(
+        "Admin %s batch-set delivery schedule for %d families to %s %s",
+        admin.id,
+        len(family_ids),
+        body.delivery_date.isoformat() if body.delivery_date is not None else "(no date)",
+        body.delivery_time.value if body.delivery_time is not None else "(no time)",
+    )
+    return {"updated_count": len(family_ids)}
+
+
 # Packing slips and delivery slips (must be defined BEFORE /{fam_id} to
 # avoid path collision)
 
@@ -546,7 +622,13 @@ def get_family(
     fam = get_active_or_404(db, Family, fam_id, "Family not found")
     return FamilyDetail(
         **build_family_detail(
-            fam, db, include_referrer_notes=True, include_contact_email=True, include_delivery_method=True, flat_display_id=True
+            fam,
+            db,
+            include_referrer_notes=True,
+            include_contact_email=True,
+            include_delivery_method=True,
+            include_delivery_schedule=True,
+            flat_display_id=True,
         )
     )
 
@@ -570,6 +652,8 @@ def create_family(
         phone_number=body.phone_number,
         cash_only=body.cash_only,
         delivery_method=body.delivery_method,
+        delivery_date=body.delivery_date,
+        delivery_time=body.delivery_time,
         verification_status=FamilyVerificationStatus.verified,
     )
     db.add(fam)
@@ -578,7 +662,11 @@ def create_family(
     db.commit()
     db.refresh(fam)
     logger.info("Admin created family '%s' (id=%s)", fam.family_name, fam.id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, include_delivery_method=True, flat_display_id=True))
+    return FamilyDetail(
+        **build_family_detail(
+            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+        )
+    )
 
 
 @family_admin_router.patch("/{fam_id}")
@@ -599,6 +687,8 @@ def update_family(
         validate_delivery_target(db, body.delivery_user_id)
     previous_delivery_user = fam.delivery_user_id
     previous_delivery_method = fam.delivery_method
+    previous_delivery_date = fam.delivery_date
+    previous_delivery_time = fam.delivery_time
     partial_update(fam, body, exclude={"family_wish"})
     if body.family_wish is not None:
         attach_family_wish(db, fam, body.family_wish)
@@ -628,8 +718,32 @@ def update_family(
                     "to_delivery_method": new_delivery_method.value if new_delivery_method is not None else None,
                 },
             )
+    if body.delivery_date is not None or body.delivery_time is not None:
+        new_delivery_date = None if body.delivery_date is _CLEAR else body.delivery_date
+        new_delivery_time = None if body.delivery_time is _CLEAR else body.delivery_time
+        # An unset field keeps its previous value; only an explicit send changes it.
+        if body.delivery_date is None:
+            new_delivery_date = previous_delivery_date
+        if body.delivery_time is None:
+            new_delivery_time = previous_delivery_time
+        if (previous_delivery_date, previous_delivery_time) != (new_delivery_date, new_delivery_time):
+            logger.info(
+                "Family delivery schedule changed",
+                extra={
+                    "event": "family_delivery_schedule_changed",
+                    "family_id": fam_id,
+                    "from_delivery_date": previous_delivery_date.isoformat() if previous_delivery_date is not None else None,
+                    "to_delivery_date": new_delivery_date.isoformat() if new_delivery_date is not None else None,
+                    "from_delivery_time": previous_delivery_time.value if previous_delivery_time is not None else None,
+                    "to_delivery_time": new_delivery_time.value if new_delivery_time is not None else None,
+                },
+            )
     logger.info("Admin updated family (id=%s)", fam_id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, include_delivery_method=True, flat_display_id=True))
+    return FamilyDetail(
+        **build_family_detail(
+            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+        )
+    )
 
 
 @family_admin_router.post("/{fam_id}/restore", status_code=200)
@@ -648,7 +762,11 @@ def restore_family(
     db.commit()
     db.refresh(fam)
     logger.info("Admin restored family '%s' (id=%s)", fam.family_name, fam_id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, include_delivery_method=True, flat_display_id=True))
+    return FamilyDetail(
+        **build_family_detail(
+            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+        )
+    )
 
 
 @family_admin_router.delete("/{fam_id}", status_code=204)
@@ -698,7 +816,11 @@ def admin_approve_wishes(
     db.commit()
     db.refresh(fam)
     logger.info("Admin fully approved wishes for family '%s' (id=%s)", fam.family_name, fam_id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, include_delivery_method=True, flat_display_id=True))
+    return FamilyDetail(
+        **build_family_detail(
+            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+        )
+    )
 
 
 @family_admin_router.post("/{fam_id}/reject-wishes")
@@ -734,7 +856,11 @@ def admin_reject_wishes(
     db.commit()
     db.refresh(fam)
     logger.info("Admin rejected wishes for family '%s' (id=%s)", fam.family_name, fam_id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, include_delivery_method=True, flat_display_id=True))
+    return FamilyDetail(
+        **build_family_detail(
+            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+        )
+    )
 
 
 @family_admin_router.post("/{fam_id}/reset-wish-state")
@@ -757,4 +883,8 @@ def admin_reset_wish_state(
     db.commit()
     db.refresh(fam)
     logger.info("Admin reset wish state for family '%s' (id=%s)", fam.family_name, fam_id)
-    return FamilyDetail(**build_family_detail(fam, db, include_referrer_notes=True, include_delivery_method=True, flat_display_id=True))
+    return FamilyDetail(
+        **build_family_detail(
+            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+        )
+    )

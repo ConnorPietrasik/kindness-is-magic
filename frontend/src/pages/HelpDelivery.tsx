@@ -35,7 +35,7 @@ export default function HelpDelivery() {
               <p>
                 Each card shows the family's display ID, address, contact name, phone, and how many people are in the home. The display ID
                 (like 1-1) is how you match a packed bag to a family. When an admin has set a delivery method, the card shows it beside the
-                display ID.
+                display ID. When an admin has set a delivery date or time, the card shows them too.
               </p>
             </>
           ),
@@ -53,8 +53,9 @@ export default function HelpDelivery() {
               />
               <p>
                 Each card carries the family's display ID, family name, address, contact, phone, and — when an admin has set one — a Method
-                line. Print them from the <strong>Print</strong> button in the top right, and clip them to the bags: the display ID on a
-                card matches the label on the bag, so a bag always goes to the right address.
+                line and a Delivery line (date and morning, afternoon, or evening). Print them from the <strong>Print</strong> button in the
+                top right, and clip them to the bags: the display ID on a card matches the label on the bag, so a bag always goes to the
+                right address.
               </p>
               <h3>Day of delivery</h3>
               <ul>
@@ -63,6 +64,10 @@ export default function HelpDelivery() {
                 <li>
                   A <strong>Method</strong> line on a card means the family has a handoff preference on file — Pickup, Delivery, or Other.
                   Read it before you drive out.
+                </li>
+                <li>
+                  A <strong>Delivery</strong> line gives the date and part of the day the family expects delivery — plan your route around
+                  it.
                 </li>
               </ul>
             </>

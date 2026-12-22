@@ -214,6 +214,14 @@ class DeliveryMethod(str, enum.Enum):
     other = "other"
 
 
+class DeliveryTime(str, enum.Enum):
+    """Part of the day gifts are delivered; admin-set. NULL = unset."""
+
+    morning = "morning"
+    afternoon = "afternoon"
+    evening = "evening"
+
+
 class Family(Base):
     __tablename__ = "family"
     __table_args__ = (
@@ -251,6 +259,12 @@ class Family(Base):
     # Admin-set handoff method; visible to admins and delivery-capable users. NULL = unset.
     delivery_method: Mapped[DeliveryMethod | None] = mapped_column(
         SAEnum(DeliveryMethod, name="delivery_method", create_constraint=True), nullable=True, default=None
+    )
+
+    # Admin-set delivery schedule; visible to admins and delivery-capable users. NULL = unset.
+    delivery_date: Mapped[date | None] = mapped_column(Date, nullable=True, default=None)
+    delivery_time: Mapped[DeliveryTime | None] = mapped_column(
+        SAEnum(DeliveryTime, name="delivery_time", create_constraint=True), nullable=True, default=None
     )
 
     wish_lock_level: Mapped[WishLockLevel] = mapped_column(

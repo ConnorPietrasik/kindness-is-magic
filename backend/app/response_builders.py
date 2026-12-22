@@ -921,6 +921,7 @@ def build_family_detail(
     include_referrer_notes: bool = False,
     include_contact_email: bool = False,
     include_delivery_method: bool = False,
+    include_delivery_schedule: bool = False,
     include_delivery: bool = True,
     include_claim: bool = True,
     claim_map: dict[int, FamilyClaim] | None = None,
@@ -932,7 +933,8 @@ def build_family_detail(
     Optional kwargs either skip lookups the caller already satisfied
     (``person_count``, ``display_id``, ``claim_map`` / ``donor_map``,
     ``family_wish``) or opt admin-only fields in (``include_referrer_notes``,
-    ``include_contact_email``, ``include_delivery_method``, ``flat_display_id``).
+    ``include_contact_email``, ``include_delivery_method``,
+    ``include_delivery_schedule``, ``flat_display_id``).
     Opt-in keys are always present as None when not opted in, so referrer/family
     responses sharing this schema never carry the values. ``include_delivery=False``
     / ``include_claim=False`` skip those lookups for self-service views.
@@ -1019,6 +1021,8 @@ def build_family_detail(
         "wish_rejection_reason": fam.wish_rejection_reason,
         "cash_only": fam.cash_only,
         "delivery_method": fam.delivery_method if include_delivery_method else None,
+        "delivery_date": fam.delivery_date if include_delivery_schedule else None,
+        "delivery_time": fam.delivery_time if include_delivery_schedule else None,
         "claim_status": claim_status,
         "claim_commitment_type": claim_commitment_type,
         "claim_donor_name": claim_donor_name,
@@ -1129,7 +1133,12 @@ def load_family_list_context(
 
 
 def build_family_list_item(
-    fam: Family, ctx: FamilyListContext, *, display_id: str | None = None, include_delivery_method: bool = False
+    fam: Family,
+    ctx: FamilyListContext,
+    *,
+    display_id: str | None = None,
+    include_delivery_method: bool = False,
+    include_delivery_schedule: bool = False,
 ) -> dict:
     """Build a dict suitable for ``FamilyDetail`` (list views).
 
@@ -1139,11 +1148,11 @@ def build_family_list_item(
     the same as when items were built as ``FamilyDetail`` instances directly.
     Pass ``display_id`` to override the context's computed display IDs
     (e.g. ``"DELETED"`` on the soft-deleted list).
-    Pass ``include_delivery_method=True`` to populate the family's
-    delivery method — admin list views only. Unlike the other fields it has no
-    lookup behind it, so the gate is a plain flag: the key stays present and is
-    ``None`` when the caller doesn't opt in, keeping the referrer list (which
-    shares this builder) from carrying the value.
+    Pass ``include_delivery_method=True`` / ``include_delivery_schedule=True``
+    to populate the family's delivery method / delivery schedule — admin list
+    views only. Neither has a lookup behind it, so the gates are plain flags:
+    the keys stay present and are ``None`` when the caller doesn't opt in,
+    keeping the referrer list (which shares this builder) from carrying them.
     """
     claim = ctx.claim_map.get(fam.id)
     return {
@@ -1169,6 +1178,8 @@ def build_family_list_item(
         "cash_only": fam.cash_only,
         "referrer_notes": fam.referrer_notes,
         "delivery_method": fam.delivery_method if include_delivery_method else None,
+        "delivery_date": fam.delivery_date if include_delivery_schedule else None,
+        "delivery_time": fam.delivery_time if include_delivery_schedule else None,
         "claim_status": claim_status_for(claim) if claim is not None else None,
         "claim_commitment_type": claim.commitment_type.value if claim is not None else None,
         "claim_donor_name": ctx.donor_map.get(claim.donor_user_id) if claim is not None else None,
@@ -1463,6 +1474,8 @@ def build_delivery_slips(db: Session, families: list[Family]) -> list[DeliverySl
             contact_name=fam.contact_name,
             phone_number=fam.phone_number,
             delivery_method=fam.delivery_method,
+            delivery_date=fam.delivery_date,
+            delivery_time=fam.delivery_time,
         )
         for fam in ordered_families
     ]

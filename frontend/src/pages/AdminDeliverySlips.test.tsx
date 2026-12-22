@@ -23,6 +23,8 @@ const mockSlip: DeliverySlipItem = {
   contact_name: "Alice Johnson",
   phone_number: "555-0100",
   delivery_method: null,
+  delivery_date: null,
+  delivery_time: null,
 };
 
 const mockDeliveryUser = { id: 7, display_name: "Dan Delivery" };

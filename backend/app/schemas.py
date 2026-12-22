@@ -38,6 +38,7 @@ from app.models import (
     PERSON_NOTE_MAX_LENGTH,
     PHONE_NUMBER_MAX_LENGTH,
     PersonRole,
+    DeliveryTime,
     REFERRER_NAME_MAX_LENGTH,
     RecipientSegment,
     ReferrerApprovalStatus,
@@ -1005,6 +1006,8 @@ class FamilyCreate(BaseModel):
     phone_number: str = Field(..., min_length=1, max_length=PHONE_NUMBER_MAX_LENGTH)
     cash_only: Optional[bool] = None
     delivery_method: DeliveryMethod | None = None
+    delivery_date: date | None = None
+    delivery_time: DeliveryTime | None = None
 
     @field_validator("family_name", "family_wish", "contact_name", "address", "phone_number")
     @classmethod
@@ -1059,8 +1062,8 @@ class ReferrerFamilyUpdate(FamilyUpdate):
 
 class AdminFamilyUpdate(FamilyUpdate):
     """``0`` unassigns an FK. ``cash_only`` locks the family to cash
-    sponsorships; both cash_only and delivery_method are admin-write only —
-    deliberately NOT on the ``FamilyUpdate`` base.
+    sponsorships; cash_only, delivery_method, and the delivery schedule are
+    admin-write only — deliberately NOT on the ``FamilyUpdate`` base.
     """
 
     referrer_id: clearable_fk()
@@ -1068,6 +1071,8 @@ class AdminFamilyUpdate(FamilyUpdate):
     delivery_user_id: clearable_fk()
     cash_only: Optional[bool] = None
     delivery_method: clearable_enum(DeliveryMethod)
+    delivery_date: clearable_date()
+    delivery_time: clearable_enum(DeliveryTime)
 
 
 class FamilyBatchAssignDelivery(BaseModel):
@@ -1082,6 +1087,14 @@ class FamilyBatchSetDeliveryMethod(BaseModel):
 
     family_ids: list[int] = Field(..., min_length=1)
     delivery_method: DeliveryMethod | None
+
+
+class FamilyBatchSetDeliverySchedule(BaseModel):
+    """Set one delivery schedule on many families at once (``null`` clears each field)."""
+
+    family_ids: list[int] = Field(..., min_length=1)
+    delivery_date: date | None
+    delivery_time: DeliveryTime | None
 
 
 class FamilyDetail(BaseModel):
@@ -1109,6 +1122,9 @@ class FamilyDetail(BaseModel):
     referrer_notes: str | None = None
     # Delivery method; populated only by admin endpoints.
     delivery_method: DeliveryMethod | None = None
+    # Delivery schedule; populated only by admin endpoints.
+    delivery_date: date | None = None
+    delivery_time: DeliveryTime | None = None
     # Admin endpoints only (null elsewhere; referrer self-service shares this schema).
     contact_email: str | None = None
     # Claim info for admin families table
@@ -1845,6 +1861,8 @@ class DeliverySlipItem(BaseModel):
     contact_name: str
     phone_number: str
     delivery_method: DeliveryMethod | None = None
+    delivery_date: date | None = None
+    delivery_time: DeliveryTime | None = None
 
 
 # Self-service schemas (referrer / family — no FK IDs in body)

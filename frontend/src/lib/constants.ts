@@ -18,3 +18,6 @@ export const PAYMENT_REASSURANCE_COPY = "If your payment doesn't match automatic
 
 /** Family delivery method — the backend enum (`Family.delivery_method`). */
 export const DELIVERY_METHODS = ["pickup", "delivery", "other"] as const;
+
+/** Family delivery time — the backend enum (`Family.delivery_time`). */
+export const DELIVERY_TIMES = ["morning", "afternoon", "evening"] as const;

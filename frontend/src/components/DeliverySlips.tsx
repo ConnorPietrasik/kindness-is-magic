@@ -1,7 +1,7 @@
 /** DeliverySlipsView — shared print-optimized delivery slip rendering. */
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { chooseSlipColumns, deliveryMethodLabel, formatApiError } from "../lib/utils";
+import { chooseSlipColumns, deliveryMethodLabel, deliveryTimeLabel, formatApiError, formatDay } from "../lib/utils";
 import type { DeliverySlipItem } from "../types";
 
 /* ------------------------------------------------------------------ */
@@ -136,6 +136,17 @@ function DeliverySlipCard({ family }: DeliverySlipCardProps) {
         {family.delivery_method && (
           <p>
             <span className="font-semibold">Method:</span> {deliveryMethodLabel(family.delivery_method)}
+          </p>
+        )}
+        {(family.delivery_date || family.delivery_time) && (
+          <p>
+            <span className="font-semibold">Delivery:</span>{" "}
+            {[
+              family.delivery_date ? formatDay(family.delivery_date) : null,
+              family.delivery_time ? deliveryTimeLabel(family.delivery_time) : null,
+            ]
+              .filter(Boolean)
+              .join(" ")}
           </p>
         )}
         <p>

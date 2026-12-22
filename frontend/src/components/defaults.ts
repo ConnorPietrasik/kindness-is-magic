@@ -1,6 +1,6 @@
 /** Default form shapes — empty / initial state objects for every entity type. Centralised so pages don't drift apart. */
 
-import type { DeliveryMethod } from "../types/domain";
+import type { DeliveryMethod, DeliveryTime } from "../types/domain";
 
 /** Empty create-mode shape for the person form. `family_id` is deliberately absent:
  *  PersonForm models "no family chosen" as `""` in its own state, and a second `0`
@@ -24,6 +24,8 @@ export const defaultFamilyForm: FamilyFormState = {
   phone_number: "",
   referrer_notes: null,
   delivery_method: null,
+  delivery_date: null,
+  delivery_time: null,
 };
 
 /** Shape of the form state used by FamilyForm.
@@ -44,6 +46,9 @@ export interface FamilyFormState {
   cash_only?: boolean;
   // Admin-only handoff method; "" from the select, null when unset
   delivery_method?: DeliveryMethod | "" | null;
+  // Admin-only delivery schedule; "" from the date/time controls, null when unset
+  delivery_date?: string | "" | null;
+  delivery_time?: DeliveryTime | "" | null;
   // Admin-only fields (present when initial data includes them)
   referrer_id?: number | null;
   delivery_user_id?: number | null;

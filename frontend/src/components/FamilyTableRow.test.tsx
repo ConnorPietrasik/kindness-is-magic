@@ -303,6 +303,22 @@ describe("FamilyTableRow", () => {
     expect(screen.getByText("—")).toBeInTheDocument();
   });
 
+  it("shows the delivery date and time when set", () => {
+    renderRow({
+      family: makeFamily({ delivery_date: "2026-12-15", delivery_time: "morning" }),
+      visibleColumns: ["delivery_date", "delivery_time"],
+    });
+
+    expect(screen.getByText(/Dec 15, 2026/)).toBeInTheDocument();
+    expect(screen.getByText("Morning")).toBeInTheDocument();
+  });
+
+  it("shows em dashes in the delivery cells when the schedule is unset", () => {
+    renderRow({ visibleColumns: ["delivery_date", "delivery_time"] });
+
+    expect(screen.getAllByText("—")).toHaveLength(2);
+  });
+
   it("falls back to the referrer map when referrer_name is missing", () => {
     renderRow({
       family: makeFamily({ referrer_name: null }),
