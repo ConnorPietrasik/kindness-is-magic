@@ -704,6 +704,8 @@ test.describe.serial("Role Downstream — delivery", () => {
     await expect(card).toHaveCount(1, { timeout: 10_000 });
     await expect(card).toContainText(TEST_FAMILY_ADDRESS);
     await expect(card).toContainText(TEST_FAMILY_PHONE);
+    // …and the total gift count (one child: practical + fun, plus the family wish)
+    await expect(card).toContainText("Gifts: 3");
     // …and the handoff method, so the driver knows whether to drive or wait
     await expect(card).toContainText(`Method: ${DELIVERY_METHOD_LABEL}`);
 
@@ -773,6 +775,7 @@ test.describe.serial("Role Downstream — delivery", () => {
     await expect(card).toBeVisible({ timeout: 10_000 });
     await expect(card).toContainText(TEST_FAMILY_ADDRESS);
     await expect(card).toContainText(TEST_FAMILY_PHONE);
+    await expect(card).toContainText("Gifts: 3");
     await expect(card).toContainText(`Method: ${DELIVERY_METHOD_LABEL}`);
 
     await context.close();

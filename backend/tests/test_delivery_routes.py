@@ -231,10 +231,24 @@ def test_delivery_list_families_includes_person_count(test_client, delivery_user
     for fam in data:
         assert "person_count" in fam
         assert isinstance(fam["person_count"], int)
+        assert "gift_count" in fam
+        assert isinstance(fam["gift_count"], int)
         assert "display_id" in fam
         assert "address" in fam
         assert "phone_number" in fam
         assert "contact_name" in fam
+
+
+def test_delivery_list_families_includes_gift_count(test_client, delivery_user, delivery_assigned_families):
+    login_as(test_client, "delivery@test.com", "DelPass1234!")
+    resp = test_client.get("/api/delivery/families")
+    assert resp.status_code == 200
+    data = resp.json()
+    # Each fixture family: one person with 2 wishes + the family wish.
+    assert {fam["id"]: fam["gift_count"] for fam in data} == {
+        delivery_assigned_families["fam1"].id: 3,
+        delivery_assigned_families["fam2"].id: 3,
+    }
 
 
 def test_delivery_list_families_grouped_by_referrer(test_client, delivery_user, delivery_assigned_families, db):

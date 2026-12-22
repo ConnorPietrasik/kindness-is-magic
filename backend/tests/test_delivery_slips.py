@@ -453,6 +453,7 @@ class TestDeliverySlipsResponseShape:
                 "delivery_method",
                 "delivery_date",
                 "delivery_time",
+                "gift_count",
             }
 
     def test_fields_rendered_as_is(self, test_client: TestClient, admin_user, referrer_record, db: Session):
@@ -479,6 +480,78 @@ class TestDeliverySlipsResponseShape:
         assert item["address"] == "none"
         assert item["phone_number"] == ""
         assert item["contact_name"] == "Contact"
+
+
+class TestDeliverySlipsGiftCount:
+    """gift_count counts active person wishes plus the family wish."""
+
+    def test_counts_person_wishes_and_family_wish(self, test_client: TestClient, admin_user, delivery_slip_families, db: Session):
+        from datetime import date
+
+        from app.models import Person, PersonRole, Wish, WishType
+
+        fam1 = delivery_slip_families["fam1"]
+        p1 = Person(family_id=fam1.id, given_name="Kid One", age=8, role=PersonRole.son)
+        db.add(p1)
+        db.flush()
+        db.add_all(
+            [
+                Wish(person_id=p1.id, type=WishType.practical, description="Backpack"),
+                Wish(person_id=p1.id, type=WishType.fun, description="Doll", purchased_at=date(2026, 1, 15)),
+            ]
+        )
+        fam2 = delivery_slip_families["fam2"]
+        p2 = Person(family_id=fam2.id, given_name="Adult Two", age=35, role=PersonRole.daughter)
+        db.add(p2)
+        db.flush()
+        db.add(Wish(person_id=p2.id, type=WishType.adult, description="Coffee maker"))
+        db.commit()
+
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families/delivery-slips")
+        assert resp.status_code == 200
+        by_id = {item["id"]: item for item in resp.json()}
+        assert by_id[fam1.id]["gift_count"] == 3  # 2 person wishes (purchased still counts) + family wish
+        assert by_id[fam2.id]["gift_count"] == 2  # 1 person wish + family wish
+        assert by_id[delivery_slip_families["fam3"].id]["gift_count"] == 1  # family wish only
+
+    def test_soft_deleted_wish_does_not_count(self, test_client: TestClient, admin_user, delivery_slip_families, db: Session):
+        from datetime import datetime, timezone
+
+        from app.models import Person, PersonRole, Wish, WishType
+
+        fam1 = delivery_slip_families["fam1"]
+        p1 = Person(family_id=fam1.id, given_name="Kid One", age=8, role=PersonRole.son)
+        db.add(p1)
+        db.flush()
+        kept = Wish(person_id=p1.id, type=WishType.practical, description="Backpack")
+        gone = Wish(person_id=p1.id, type=WishType.fun, description="Doll", deleted_at=datetime.now(timezone.utc))
+        db.add_all([kept, gone])
+        db.commit()
+
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families/delivery-slips")
+        assert resp.status_code == 200
+        item = next(i for i in resp.json() if i["id"] == fam1.id)
+        assert item["gift_count"] == 2
+
+    def test_soft_deleted_person_does_not_count(self, test_client: TestClient, admin_user, delivery_slip_families, db: Session):
+        from datetime import datetime, timezone
+
+        from app.models import Person, PersonRole, Wish, WishType
+
+        fam1 = delivery_slip_families["fam1"]
+        p1 = Person(family_id=fam1.id, given_name="Gone Kid", age=8, role=PersonRole.son, deleted_at=datetime.now(timezone.utc))
+        db.add(p1)
+        db.flush()
+        db.add(Wish(person_id=p1.id, type=WishType.practical, description="Backpack"))
+        db.commit()
+
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families/delivery-slips")
+        assert resp.status_code == 200
+        item = next(i for i in resp.json() if i["id"] == fam1.id)
+        assert item["gift_count"] == 1
 
 
 # =========================================================================

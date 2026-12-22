@@ -857,6 +857,7 @@ export interface DeliverySlipItem {
   delivery_method: DeliveryMethod | null;
   delivery_date: string | null;
   delivery_time: DeliveryTime | null;
+  gift_count: number;
 }
 
 export interface DeliveryFamilySummary {
@@ -870,6 +871,7 @@ export interface DeliveryFamilySummary {
   delivery_date: string | null;
   delivery_time: DeliveryTime | null;
   person_count: number;
+  gift_count: number;
 }
 
 // Purchaser

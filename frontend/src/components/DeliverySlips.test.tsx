@@ -17,6 +17,7 @@ const makeSlip = (overrides: Partial<DeliverySlipItem> = {}): DeliverySlipItem =
   delivery_method: null,
   delivery_date: null,
   delivery_time: null,
+  gift_count: 3,
   ...overrides,
 });
 
@@ -79,9 +80,9 @@ describe("DeliverySlipsView", () => {
     expect(container.querySelector(".delivery-slip-list")).toHaveClass("delivery-slip-list--full");
     const card = container.querySelector(".delivery-slip-card");
     expect(card).toHaveClass("flex", "min-h-[80vh]", "flex-col");
-    expect(container.querySelector(".delivery-slip-family-id")).toHaveClass("text-6xl");
+    expect(container.querySelector(".delivery-slip-family-id")).toHaveClass("text-8xl");
     const fields = container.querySelector(".delivery-slip-fields");
-    expect(fields).toHaveClass("flex-1", "justify-between", "text-2xl");
+    expect(fields).toHaveClass("flex-1", "justify-between", "text-4xl");
     // Print CSS stretches the card to (just under) a full printable page
     expect(document.querySelector("style")?.textContent).toContain("min-height: 10.3in");
     expect(document.querySelector(".delivery-slip-measure")).not.toBeInTheDocument();
@@ -114,6 +115,19 @@ describe("DeliverySlipsView", () => {
     expect(screen.getByText("123 Main St")).toBeInTheDocument();
     expect(screen.getByText("Alice Johnson")).toBeInTheDocument();
     expect(screen.getByText("555-0100")).toBeInTheDocument();
+  });
+
+  it("renders the gift count, including zero", () => {
+    const { rerender } = renderView({ data: [makeSlip({ gift_count: 3 })] });
+
+    expect(screen.getByText("Gifts:")).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
+
+    rerender(
+      <DeliverySlipsView data={[makeSlip({ gift_count: 0 })]} isError={false} error={null} emptyMessage="No verified families yet." />
+    );
+    expect(screen.getByText("Gifts:")).toBeInTheDocument();
+    expect(screen.getByText("0")).toBeInTheDocument();
   });
 
   it("renders multiple slips", () => {

@@ -13,7 +13,7 @@ from app.database import get_db
 from app.display_ids import compute_display_ids
 from app.models import Family, FamilyVerificationStatus, User
 from app.permissions import require_delivery_capable
-from app.response_builders import batch_load_person_counts
+from app.response_builders import batch_load_gift_counts, batch_load_person_counts
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,8 @@ def list_families(
     """List families assigned to the current user.
 
     Returns summary info: display_id, family_name, address, phone_number,
-    contact_name, delivery_method, delivery_date, delivery_time, person_count.
+    contact_name, delivery_method, delivery_date, delivery_time, person_count,
+    gift_count.
     Only verified, non-deleted
     families are included, grouped by referrer (families with no referrer
     first), then family id — the order the delivery slips print in.
@@ -47,8 +48,9 @@ def list_families(
         .all()
     )
 
-    # Batch person counts (scoped to the assigned families)
+    # Batch person and gift counts (scoped to the assigned families)
     count_map = batch_load_person_counts(db, [f.id for f in families])
+    gift_count_map = batch_load_gift_counts(db, [f.id for f in families])
 
     # Compute display IDs (flat view)
     pos_map = compute_display_ids(db, "family", families, scope=None)
@@ -67,6 +69,7 @@ def list_families(
                 "delivery_date": f.delivery_date,
                 "delivery_time": f.delivery_time,
                 "person_count": count_map.get(f.id, 0),
+                "gift_count": gift_count_map.get(f.id, 0),
             }
         )
 

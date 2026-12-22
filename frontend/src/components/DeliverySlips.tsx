@@ -143,12 +143,12 @@ export function DeliverySlipsView({ data, isError, error, emptyMessage, size = "
             page-break-after: auto;
           }
           .delivery-slip-list--full .delivery-slip-family-id {
-            font-size: 72px !important;
-            line-height: 1.05;
+            font-size: 104px !important;
+            line-height: 1;
           }
           .delivery-slip-list--full .delivery-slip-fields {
-            font-size: 32px !important;
-            line-height: 1.35;
+            font-size: 44px !important;
+            line-height: 1.45;
           }
           /* Tighter print density — smaller family ID (compact only) */
           .delivery-slip-list--compact .delivery-slip-family-id {
@@ -184,18 +184,22 @@ function DeliverySlipCard({ family, size = "compact" }: DeliverySlipCardProps) {
   return (
     <div className={full ? "delivery-slip-card flex min-h-[80vh] flex-col" : "delivery-slip-card"}>
       {/* Display ID must match the box/packing-slip labels */}
-      <h2 className={`delivery-slip-family-id font-bold text-gray-900 ${full ? "text-6xl" : "text-2xl"}`}>{family.display_id}</h2>
-      {/* Full: fields spread across the card's height (print CSS sets the
-          page-height min-height; the screen min-height above previews it) */}
+      <h2 className={`delivery-slip-family-id font-bold text-gray-900 ${full ? "text-8xl" : "text-2xl"}`}>{family.display_id}</h2>
+      {/* Full: big type spread across the card's height (print CSS sets the
+          page-height min-height and matching font sizes; the screen
+          min-height above previews it) */}
       <div
         className={
           full
-            ? "delivery-slip-fields mt-6 flex flex-1 flex-col justify-between gap-8 text-2xl leading-snug text-gray-700"
+            ? "delivery-slip-fields mt-8 flex flex-1 flex-col justify-between gap-10 text-4xl leading-snug text-gray-700"
             : "delivery-slip-fields mt-1 space-y-0.5 text-sm text-gray-700"
         }
       >
         <p>
           <span className="font-semibold">Family:</span> {family.family_name}
+        </p>
+        <p>
+          <span className="font-semibold">Gifts:</span> {family.gift_count}
         </p>
         {family.delivery_method && (
           <p>

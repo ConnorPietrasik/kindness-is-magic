@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Type, TypeVar
 
 from fastapi import HTTPException, status
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import DeclarativeBase, Session, joinedload
 
 from datetime import datetime, timedelta, timezone
@@ -654,6 +654,31 @@ def batch_load_person_counts(db: Session, family_ids: list[int], *, include_dele
         filters.append(Person.deleted_at.is_(None))
     rows = db.query(Person.family_id, func.count(Person.id)).filter(*filters).group_by(Person.family_id).all()
     return {fid: cnt for fid, cnt in rows}
+
+
+def batch_load_gift_counts(db: Session, family_ids: list[int]) -> dict[int, int]:
+    """Load the total gift count for a batch of family IDs.
+
+    Counts active wishes only: person wishes for active persons, plus the
+    family wish (one per family). Matches the lines on a packing slip.
+    Returns ``{family_id: count}`` (families with no matching wishes are
+    omitted; use ``.get(fid, 0)``).
+    """
+    if not family_ids:
+        return {}
+    owner = func.coalesce(Wish.family_id, Person.family_id)
+    rows = (
+        db.query(owner, func.count(Wish.id))
+        .outerjoin(Person, Person.id == Wish.person_id)
+        .filter(
+            owner.in_(family_ids),
+            Wish.deleted_at.is_(None),
+            or_(Person.id.is_(None), Person.deleted_at.is_(None)),
+        )
+        .group_by(owner)
+        .all()
+    )
+    return {fid: cnt for fid, cnt in rows if fid is not None}
 
 
 def batch_load_person_wishes(db: Session, person_ids: list[int]) -> dict[int, list[Wish]]:
@@ -1464,6 +1489,7 @@ def build_delivery_slips(db: Session, families: list[Family]) -> list[DeliverySl
     ordered_families = sorted(families, key=lambda f: (f.referrer_id or 0, f.id))
 
     fam_display_map = compute_display_ids(db, "family", ordered_families, scope=None)
+    gift_count_map = batch_load_gift_counts(db, [f.id for f in ordered_families])
 
     return [
         DeliverySlipItem(
@@ -1476,6 +1502,7 @@ def build_delivery_slips(db: Session, families: list[Family]) -> list[DeliverySl
             delivery_method=fam.delivery_method,
             delivery_date=fam.delivery_date,
             delivery_time=fam.delivery_time,
+            gift_count=gift_count_map.get(fam.id, 0),
         )
         for fam in ordered_families
     ]

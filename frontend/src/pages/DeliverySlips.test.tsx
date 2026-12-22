@@ -26,6 +26,7 @@ const mockFamily: DeliveryFamilySummary = {
   delivery_date: null,
   delivery_time: null,
   person_count: 3,
+  gift_count: 3,
 };
 
 const createQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });

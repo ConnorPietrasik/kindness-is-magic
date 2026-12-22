@@ -1863,6 +1863,7 @@ class DeliverySlipItem(BaseModel):
     delivery_method: DeliveryMethod | None = None
     delivery_date: date | None = None
     delivery_time: DeliveryTime | None = None
+    gift_count: int = 0
 
 
 # Self-service schemas (referrer / family — no FK IDs in body)

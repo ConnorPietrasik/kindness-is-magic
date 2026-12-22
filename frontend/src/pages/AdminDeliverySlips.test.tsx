@@ -25,6 +25,7 @@ const mockSlip: DeliverySlipItem = {
   delivery_method: null,
   delivery_date: null,
   delivery_time: null,
+  gift_count: 3,
 };
 
 const mockDeliveryUser = { id: 7, display_name: "Dan Delivery" };
