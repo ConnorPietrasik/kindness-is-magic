@@ -65,6 +65,39 @@ describe("DeliverySlipsView", () => {
     expect(gridStyle(container)).toContain("repeat(1, minmax(0, max-content))");
   });
 
+  it("defaults to the compact size", () => {
+    const { container } = renderView({ data: [makeSlip()] });
+
+    expect(container.querySelector(".delivery-slip-list")).toHaveClass("delivery-slip-list--compact");
+  });
+
+  it("full size fills the page: one full-width column, tall card, large spread-out type, without the width probe", () => {
+    mockMeasuredWidth(100);
+    const { container } = renderView({ data: [makeSlip()], size: "full" });
+
+    expect(gridStyle(container)).toContain("minmax(0, 1fr)");
+    expect(container.querySelector(".delivery-slip-list")).toHaveClass("delivery-slip-list--full");
+    const card = container.querySelector(".delivery-slip-card");
+    expect(card).toHaveClass("flex", "min-h-[80vh]", "flex-col");
+    expect(container.querySelector(".delivery-slip-family-id")).toHaveClass("text-6xl");
+    const fields = container.querySelector(".delivery-slip-fields");
+    expect(fields).toHaveClass("flex-1", "justify-between", "text-2xl");
+    // Print CSS stretches the card to (just under) a full printable page
+    expect(document.querySelector("style")?.textContent).toContain("min-height: 10.3in");
+    expect(document.querySelector(".delivery-slip-measure")).not.toBeInTheDocument();
+    expect(screen.getAllByText("The Johnsons")).toHaveLength(1);
+  });
+
+  it("full size renders every slip once", () => {
+    renderView({
+      data: [makeSlip(), makeSlip({ id: 6, display_id: "3-2", family_name: "The Smiths" })],
+      size: "full",
+    });
+
+    expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    expect(screen.getByText("The Smiths")).toBeInTheDocument();
+  });
+
   it("removes the width probe after measuring (no duplicated text in the DOM)", () => {
     mockMeasuredWidth(100);
     renderView({ data: [makeSlip()] });

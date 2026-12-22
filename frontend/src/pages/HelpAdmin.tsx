@@ -409,7 +409,8 @@ export default function HelpAdmin() {
                 Delivery slips are print-ready cards with each family's display ID, family name, address, contact, phone, and — when an
                 admin has set one — the delivery method and delivery date and time. The scope bar at the top picks who the slips are for:
                 everyone, all assigned families, one specific delivery person, or the unassigned families. Assigning the families to that
-                person happens on Manage Families — see Families above.
+                person happens on Manage Families — see Families above. The <strong>Slip size</strong> dropdown chooses Compact (several
+                slips per page) or Full (one family per page, filling the page).
               </p>
             </>
           ),

@@ -710,6 +710,48 @@ test.describe.serial("Role Downstream — delivery", () => {
     await context.close();
   });
 
+  test("delivery slip size defaults to compact and full fills the page", async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(DELIVERY.deliveryEmail);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
+    await page.goto("/delivery/delivery-slips");
+
+    const card = page.locator(".delivery-slip-card").filter({ hasText: DELIVERY.familyName });
+    await expect(card).toHaveCount(1, { timeout: 10_000 });
+
+    const sizeSelect = page.getByLabel("Slip size");
+    await expect(sizeSelect).toHaveValue("compact");
+    await expect(page.locator(".delivery-slip-list")).toHaveClass(/delivery-slip-list--compact/);
+
+    await sizeSelect.selectOption("full");
+
+    await expect(page.locator(".delivery-slip-list")).toHaveClass(/delivery-slip-list--full/);
+    // One column, stretched to the full width, even though the single card
+    // would fit in a multi-column row
+    expect(
+      await page.locator(".delivery-slip-list").evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length),
+    ).toBe(1);
+    expect(
+      await card.evaluate((el) => el.getBoundingClientRect().width / el.parentElement!.getBoundingClientRect().width),
+    ).toBeCloseTo(1, 2);
+    expect(await card.locator(".delivery-slip-family-id").evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(48);
+    await expect(card).toHaveCount(1);
+
+    // Print: the card stretches to (just under) a full page height, and the
+    // sole card — also the last — must not force a blank trailing page
+    await page.emulateMedia({ media: "print" });
+    expect(await card.evaluate((el) => getComputedStyle(el).breakAfter)).toBe("auto");
+    expect(await card.evaluate((el) => parseFloat(getComputedStyle(el).minHeight))).toBeGreaterThanOrEqual(980);
+
+    await context.close();
+  });
+
   test("admin opens the delivery slip from a family row action", async ({ browser }) => {
     const context = await browser.newContext({ storageState: "storage/admin.json" });
     const page = await context.newPage();
@@ -764,6 +806,41 @@ test.describe.serial("Role Downstream — delivery", () => {
     // Unassigned — our family has a delivery person, so it disappears
     await scopeSelect.selectOption("unassigned");
     await expect(ourCard).toHaveCount(0, { timeout: 10_000 });
+
+    await context.close();
+  });
+
+  test("admin slip size full fills every page and breaks after every card but the last", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/delivery-slips");
+
+    const ourCard = page.locator(".delivery-slip-card").filter({ hasText: DELIVERY.familyName });
+    await expect(ourCard.first()).toBeVisible({ timeout: 10_000 });
+
+    const sizeSelect = page.getByLabel("Slip size");
+    await expect(sizeSelect).toHaveValue("compact");
+
+    await sizeSelect.selectOption("full");
+
+    await expect(page.locator(".delivery-slip-list")).toHaveClass(/delivery-slip-list--full/);
+    await expect(ourCard.first()).toBeVisible();
+    // Full-width cards, not narrow max-content columns
+    expect(
+      await ourCard.first().evaluate((el) => el.getBoundingClientRect().width / el.parentElement!.getBoundingClientRect().width),
+    ).toBeCloseTo(1, 2);
+
+    // Print media: one family per page, filling it — every card but the last
+    // breaks after itself, and the last does not force a blank trailing page
+    await page.emulateMedia({ media: "print" });
+    const cards = page.locator(".delivery-slip-card");
+    const count = await cards.count();
+    expect(count).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < count; i++) {
+      expect(await cards.nth(i).evaluate((el) => getComputedStyle(el).breakAfter)).toBe(i < count - 1 ? "page" : "auto");
+      expect(await cards.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).minHeight))).toBeGreaterThanOrEqual(980);
+    }
 
     await context.close();
   });

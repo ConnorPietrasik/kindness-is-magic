@@ -204,6 +204,25 @@ describe("AdminDeliverySlips", () => {
     });
   });
 
+  it("defaults slip size to compact and switches to full", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminGetDeliverySlips").mockResolvedValue([mockSlip]);
+
+    const { container } = wrap(<AdminDeliverySlips />);
+
+    await screen.findByText("The Johnsons"); // loading done, scope bar rendered
+
+    const sizeSelect = screen.getByRole("combobox", { name: "Slip size" });
+    expect(sizeSelect).toHaveValue("compact");
+    expect(container.querySelector(".delivery-slip-list")).toHaveClass("delivery-slip-list--compact");
+
+    await user.selectOptions(sizeSelect, "full");
+
+    expect(sizeSelect).toHaveValue("full");
+    expect(container.querySelector(".delivery-slip-list")).toHaveClass("delivery-slip-list--full");
+    expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+  });
+
   it("offers everyone / assigned (to anyone) / assigned (to specific person) / unassigned", async () => {
     vi.spyOn(api, "adminGetDeliverySlips").mockResolvedValue([mockSlip]);
 

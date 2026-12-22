@@ -1,9 +1,10 @@
 /** Admin — Delivery Slips */
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "../components/Button";
-import { DeliverySlipsView } from "../components/DeliverySlips";
+import { type DeliverySlipSize, DeliverySlipSizeSelect, DeliverySlipsView } from "../components/DeliverySlips";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { PageSpinner } from "../components/Spinner";
 import { useDeliveryUsers } from "../hooks/useDeliveryUsers";
@@ -33,6 +34,8 @@ function emptyMessageFor(hasFamilyIds: boolean, scopeChoice: ScopeChoice, person
 export default function AdminDeliverySlips() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { deliveryUserMap } = useDeliveryUsers();
+  // Print density — local UI state, not persisted or URL-encoded
+  const [size, setSize] = useState<DeliverySlipSize>("compact");
 
   // --- Parse URL params --------------------------------------------------
   // family_ids (row-action filter) — takes precedence over scope
@@ -146,6 +149,7 @@ export default function AdminDeliverySlips() {
               ))}
             </select>
           )}
+          <DeliverySlipSizeSelect value={size} onChange={setSize} />
         </div>
       </div>
 
@@ -154,6 +158,7 @@ export default function AdminDeliverySlips() {
         isError={isError}
         error={error}
         emptyMessage={emptyMessageFor(hasFamilyIds, scopeChoice, personId)}
+        size={size}
       />
     </div>
   );

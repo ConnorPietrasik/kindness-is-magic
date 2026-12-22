@@ -53,9 +53,10 @@ export default function HelpDelivery() {
               />
               <p>
                 Each card carries the family's display ID, family name, address, contact, phone, and — when an admin has set one — a Method
-                line and a Delivery line (date and morning, afternoon, or evening). Print them from the <strong>Print</strong> button in the
-                top right, and clip them to the bags: the display ID on a card matches the label on the bag, so a bag always goes to the
-                right address.
+                line and a Delivery line (date and morning, afternoon, or evening). The <strong>Slip size</strong> dropdown next to the
+                Print button chooses Compact (several slips per page) or Full (one family per page, filling the page). Print them from the{" "}
+                <strong>Print</strong> button in the top right, and clip them to the bags: the display ID on a card matches the label on the
+                bag, so a bag always goes to the right address.
               </p>
               <h3>Day of delivery</h3>
               <ul>
