@@ -216,6 +216,27 @@ describe("AdminPackingSlips", () => {
     expect(mockPrint).toHaveBeenCalledTimes(1);
   });
 
+  it("defaults slip size to compact and switches to full", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminGetPackingSlips").mockResolvedValue([mockFamily]);
+
+    const { container } = wrap(<AdminPackingSlips />);
+
+    await waitFor(() => {
+      expect(screen.getByText("3-1")).toBeInTheDocument();
+    });
+
+    const sizeSelect = screen.getByRole("combobox", { name: "Slip size" });
+    expect(sizeSelect).toHaveValue("compact");
+    expect(container.querySelector(".packing-slip-list")).toHaveClass("packing-slip-list--compact");
+
+    await user.selectOptions(sizeSelect, "full");
+
+    expect(sizeSelect).toHaveValue("full");
+    expect(container.querySelector(".packing-slip-list")).toHaveClass("packing-slip-list--full");
+    expect(screen.getByText("3-1")).toBeInTheDocument();
+  });
+
   it("passes family_ids to API when URL has query params", async () => {
     const spy = vi.spyOn(api, "adminGetPackingSlips").mockResolvedValue([mockFamily]);
 

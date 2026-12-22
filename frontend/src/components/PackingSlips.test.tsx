@@ -72,13 +72,20 @@ const mockFamilyNoFun: PackingSlipItem = {
   ],
 };
 
-function renderView(props: { data?: PackingSlipItem[] | undefined; isError?: boolean; error?: unknown; emptyMessage?: string }) {
+function renderView(props: {
+  data?: PackingSlipItem[] | undefined;
+  isError?: boolean;
+  error?: unknown;
+  emptyMessage?: string;
+  size?: "compact" | "full";
+}) {
   return render(
     <PackingSlipsView
       data={"data" in props ? props.data : []}
       isError={props.isError ?? false}
       error={props.error ?? null}
       emptyMessage={props.emptyMessage ?? "No families are fully approved yet."}
+      size={props.size}
     />
   );
 }
@@ -275,9 +282,14 @@ describe("PackingSlipsView", () => {
     const css = styleEl ? (styleEl.textContent ?? "") : "";
     // Each family's slip stays unsplit across pages...
     expect(css).toContain("break-inside: avoid");
-    // ...but cards no longer force a page break after each family
-    expect(css).not.toContain("break-after: page");
-    expect(css).not.toContain("page-break-after: always");
+    // ...but compact cards never force a page break after each family
+    // (the full-size rules do, under their own selector)
+    const compactCard = css.slice(
+      css.indexOf(".packing-slip-list--compact .packing-slip-card"),
+      css.indexOf(".packing-slip-list--compact .packing-slip-card:first-child")
+    );
+    expect(compactCard).not.toContain("break-after: page");
+    expect(compactCard).not.toContain("page-break-after: always");
     // ...and the gap between slips is wide enough to cut in
     expect(css).toContain("margin-top: 24px !important");
     expect(css).toContain("border: 1px solid #000 !important");
@@ -285,5 +297,74 @@ describe("PackingSlipsView", () => {
     // sheet reads as a list rather than a spreadsheet
     expect(css).toContain(".packing-slip-td { border: none !important; }");
     expect(css).not.toContain(".packing-slip-th, .packing-slip-td { border: 1px solid #000 !important; }");
+  });
+
+  it("defaults to the compact size", () => {
+    const { container } = renderView({ data: [mockFamily] });
+
+    expect(container.querySelector(".packing-slip-list")).toHaveClass("packing-slip-list--compact");
+  });
+
+  it("full size renders the same slips once, in larger type, one per page", () => {
+    const { container } = renderView({ data: [mockFamily, mockFamilyNoFun], size: "full" });
+
+    expect(container.querySelector(".packing-slip-list")).toHaveClass("packing-slip-list--full");
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "2-1", level: 2 })).toHaveClass("text-4xl");
+    // Content is identical to compact: per family, family wish + one row per gift
+    expect(slipRows()).toHaveLength(8);
+    expect(tickBoxes(container)).toHaveLength(6);
+    expect(rowAt(2)).toHaveTextContent("Coat (S, Blue)");
+    // Print CSS gives each card a full landscape page, except the last
+    const css = container.querySelector("style")?.textContent ?? "";
+    const fullCard = css.slice(
+      css.indexOf(".packing-slip-list--full .packing-slip-card"),
+      css.indexOf(".packing-slip-list--full .packing-slip-card:last-child")
+    );
+    expect(fullCard).toContain("min-height: 7.6in");
+    // The card is a flex column so its table stretches to fill the page
+    expect(fullCard).toContain("display: flex");
+    expect(fullCard).toContain("flex-direction: column");
+    const printCss = css.slice(css.indexOf("@media print"));
+    const fullTable = printCss.slice(
+      printCss.indexOf(".packing-slip-list--full .packing-slip-table"),
+      printCss.indexOf(".packing-slip-list--full .packing-slip-th")
+    );
+    expect(fullTable).toContain("flex: 1");
+    // Headers and gift-type tags scale with the 22px body in print
+    const fullTh = printCss.slice(
+      printCss.indexOf(".packing-slip-list--full .packing-slip-th"),
+      printCss.indexOf(".packing-slip-list--full .packing-slip-td")
+    );
+    expect(fullTh).toContain("font-size: 16px");
+    const fullGiftType = printCss.slice(
+      printCss.indexOf(".packing-slip-list--full .packing-slip-gift-type"),
+      printCss.indexOf(".packing-slip-list--full .packing-slip-th-check")
+    );
+    expect(fullGiftType).toContain("font-size: 16px");
+    // The tick column widens with the 26px box, keeping its gutter from the IDs
+    const fullCheckColumn = printCss.slice(
+      printCss.indexOf(".packing-slip-list--full .packing-slip-th-check"),
+      printCss.indexOf(".packing-slip-list--full .packing-slip-check")
+    );
+    expect(fullCheckColumn).toContain("width: 40px");
+    // ...and with the 16px body on screen
+    const screenCss = css.slice(0, css.indexOf("@media print"));
+    const screenTh = screenCss.slice(
+      screenCss.indexOf(".packing-slip-list--full .packing-slip-th"),
+      screenCss.indexOf(".packing-slip-list--full .packing-slip-gift-type")
+    );
+    expect(screenTh).toContain("font-size: 12px");
+    const screenGiftType = screenCss.slice(screenCss.indexOf(".packing-slip-list--full .packing-slip-gift-type"));
+    expect(screenGiftType).toContain("font-size: 12px");
+    expect(fullCard).toContain("break-after: page");
+    expect(fullCard).toContain("page-break-after: always");
+    expect(css).toContain(".packing-slip-list--full .packing-slip-card:last-child");
+    const lastChild = css.slice(css.indexOf(".packing-slip-list--full .packing-slip-card:last-child"));
+    expect(lastChild).toContain("break-after: auto");
+    expect(lastChild).toContain("page-break-after: auto");
+    // Larger print type than compact
+    expect(css).toContain(".packing-slip-list--full .packing-slip-family-id");
+    expect(css).toContain("font-size: 36px !important");
   });
 });

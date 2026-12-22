@@ -134,6 +134,30 @@ test.describe.serial("Admin Packing Slips", () => {
     await context.close();
   });
 
+  test("slip size defaults to compact and switches to full", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/packing-slips");
+
+    const card = page.locator(".packing-slip-card").filter({ hasText: FAMILY_WISH });
+    await expect(card).toBeVisible({ timeout: 10_000 });
+
+    const sizeSelect = page.getByRole("combobox", { name: "Slip size" });
+    await expect(sizeSelect).toHaveValue("compact");
+    await expect(page.locator(".packing-slip-list--compact")).toHaveCount(1);
+
+    await sizeSelect.selectOption("full");
+
+    await expect(sizeSelect).toHaveValue("full");
+    await expect(page.locator(".packing-slip-list--full")).toHaveCount(1);
+    await expect(card).toBeVisible();
+    await expect(card).toContainText(PERSON_WISH);
+    await expect(page.getByRole("button", { name: /Print/ })).toBeVisible();
+
+    await context.close();
+  });
+
   test("filtering to a pending-verification family shows the empty state", async ({ browser }) => {
     const context = await browser.newContext({ storageState: "storage/admin.json" });
     const page = await context.newPage();

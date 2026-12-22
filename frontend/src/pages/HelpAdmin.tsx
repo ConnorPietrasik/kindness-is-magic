@@ -395,9 +395,10 @@ export default function HelpAdmin() {
                 Packing slips are print-ready checklists with one per approved family: the family's display ID, then the family wish as the
                 first line and a line for every gift, each with a box on the left to tick as it goes in the bag. Every line is labelled with
                 the gift's ID — the family wish is <strong>F</strong>, and a person's wishes are their position plus a letter (A practical,
-                B fun, X adult), the same IDs the wish cards use. The family's name and address stay off the paper. Use the Print button in
-                the top right; the print fits as many families as fit on each landscape page, never splits a family's slip across pages, and
-                leaves a gap between slips so they cut apart cleanly.
+                B fun, X adult), the same IDs the wish cards use. The family's name and address stay off the paper. The{" "}
+                <strong>Slip size</strong> dropdown chooses Compact (as many families as fit on each landscape page, with a gap between
+                slips so they cut apart cleanly) or Full (one family per page, in larger type). Use the Print button in the top right; print
+                never splits a family's slip across pages.
               </p>
               <h3>Delivery slips</h3>
               <HelpImage
