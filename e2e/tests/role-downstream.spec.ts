@@ -653,6 +653,16 @@ test.describe.serial("Role Downstream — delivery", () => {
       createDelivery: true,
       deliveryMethod: DELIVERY_METHOD,
     });
+    /* Second verified family under the same referrer — for the batch
+       delivery-slip print test (teardownChain deletes secondFamilyId) */
+    const second = await createFamilyViaApi(api, DELIVERY_DATA.referrerId!, {
+      familyName: `${DELIVERY.familyName} (Second)`,
+      familyWish: "A warm blanket for everyone",
+      contactName: "Second Contact",
+      phoneNumber: "555-222-3333",
+      address: "789 Second Avenue",
+    });
+    DELIVERY_DATA.secondFamilyId = second.familyId;
     await api.dispose();
   });
 
@@ -777,6 +787,37 @@ test.describe.serial("Role Downstream — delivery", () => {
     await expect(card).toContainText(TEST_FAMILY_PHONE);
     await expect(card).toContainText("Gifts: 3");
     await expect(card).toContainText(`Method: ${DELIVERY_METHOD_LABEL}`);
+
+    await context.close();
+  });
+
+  test("admin bulk action opens delivery slips filtered to the checked families", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+
+    await page.goto("/admin/families");
+    await expect(page.getByRole("heading", { name: "Manage Families" })).toBeVisible({ timeout: 10_000 });
+
+    /* The family list accumulates data from every test in the suite — narrow
+       it to ours with the page's search box (1s debounce). Both families'
+       names start with DELIVERY.familyName. */
+    await page.getByLabel("Search families and people").fill(DELIVERY.familyName);
+    await page.getByRole("checkbox", { name: `Select ${DELIVERY.familyName}`, exact: true }).check({ timeout: 15_000 });
+    await page.getByRole("checkbox", { name: `Select ${DELIVERY.familyName} (Second)`, exact: true }).check();
+    await page.getByRole("button", { name: "Print delivery slips (2)" }).click();
+
+    await page.waitForURL(
+      new RegExp(`/admin/delivery-slips\\?family_ids=${DELIVERY_DATA.familyId},${DELIVERY_DATA.secondFamilyId}`),
+      { timeout: 10_000 },
+    );
+
+    /* Exactly the two selected families' slips */
+    const firstCard = page.locator(".delivery-slip-card").filter({ hasText: DELIVERY.familyName });
+    await expect(firstCard).toHaveCount(2, { timeout: 10_000 });
+    await expect(firstCard.first()).toContainText(TEST_FAMILY_ADDRESS);
+    await expect(firstCard.last()).toContainText("789 Second Avenue");
+    await expect(page.locator(".delivery-slip-card")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: /Print/ })).toBeVisible();
 
     await context.close();
   });

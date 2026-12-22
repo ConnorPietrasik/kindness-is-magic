@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
@@ -107,6 +107,33 @@ const wrap = (ui: React.ReactElement) => {
       <QueryClientProvider client={queryClient}>
         <ToastContainer>
           <AuthProvider>{ui}</AuthProvider>
+        </ToastContainer>
+      </QueryClientProvider>
+    </MemoryRouter>
+  );
+};
+
+/** Renders Manage Families plus probe routes for the slip pages, so batch
+    print navigation is asserted on the resulting URL. */
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname + location.search}</div>;
+}
+
+const wrapWithSlipRoutes = () => {
+  const queryClient = createQueryClient();
+  queryClient.setQueryData(auth, headerUser);
+  return render(
+    <MemoryRouter initialEntries={["/admin/families"]}>
+      <QueryClientProvider client={queryClient}>
+        <ToastContainer>
+          <AuthProvider>
+            <Routes>
+              <Route path="/admin/families" element={<AdminFamilies />} />
+              <Route path="/admin/packing-slips" element={<LocationProbe />} />
+              <Route path="/admin/delivery-slips" element={<LocationProbe />} />
+            </Routes>
+          </AuthProvider>
         </ToastContainer>
       </QueryClientProvider>
     </MemoryRouter>
@@ -1893,5 +1920,35 @@ describe("AdminFamilies — persisted view state", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("print delivery slips navigates to the delivery slips filtered to the selection", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+    wrapWithSlipRoutes();
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("button", { name: "Print delivery slips (0)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print packing slips (0)" })).toBeDisabled();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select all families on this page" }));
+    await user.click(screen.getByRole("button", { name: "Print delivery slips (2)" }));
+    expect(screen.getByTestId("location")).toHaveTextContent("/admin/delivery-slips?family_ids=1,2");
+  });
+
+  it("print packing slips navigates to the packing slips filtered to the selection", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+    wrapWithSlipRoutes();
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("checkbox", { name: "Select The Johnsons" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select The Smiths" }));
+    await user.click(screen.getByRole("button", { name: "Print packing slips (2)" }));
+    expect(screen.getByTestId("location")).toHaveTextContent("/admin/packing-slips?family_ids=1,2");
   });
 });

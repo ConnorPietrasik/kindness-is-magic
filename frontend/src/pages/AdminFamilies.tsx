@@ -973,6 +973,12 @@ export default function AdminFamilies() {
                 >
                   Set delivery schedule ({selectedIds.size})
                 </Button>
+                <Button onClick={() => navigate(route.adminDeliverySlips(Array.from(selectedIds)))} disabled={selectedIds.size === 0}>
+                  Print delivery slips ({selectedIds.size})
+                </Button>
+                <Button onClick={() => navigate(route.adminPackingSlips(Array.from(selectedIds)))} disabled={selectedIds.size === 0}>
+                  Print packing slips ({selectedIds.size})
+                </Button>
               </BulkActionsBar>
             )}
 

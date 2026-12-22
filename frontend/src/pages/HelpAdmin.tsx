@@ -199,6 +199,11 @@ export default function HelpAdmin() {
                   method in a single step — pick <strong>No delivery method</strong> there to take the method back off all of them.
                 </li>
                 <li>
+                  Check several rows and use <strong>Print delivery slips</strong> or <strong>Print packing slips</strong> in the bulk
+                  actions bar to open the slip pages for just that selection, ready to print. Unverified families are left off the slips, as
+                  with the single-family actions.
+                </li>
+                <li>
                   <strong>Delivery Method</strong> tells the driver how the family gets their gifts — choose <strong>Pickup</strong>,{" "}
                   <strong>Delivery</strong>, or <strong>Other</strong>. It shows on the family's delivery slip and on the driver's dashboard
                   card. Both it and the Delivery Person column are hidden in the table by default; the Table settings menu shows them.
