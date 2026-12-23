@@ -553,6 +553,7 @@ FAMILY_SORT_FIELDS: dict[str, ColumnElement] = {
     "delivery_date": Family.delivery_date,
     # Chronological, not alphabetical — see delivery_time_rank().
     "delivery_time": delivery_time_rank(),
+    "handed_off_at": Family.handed_off_at,
 }
 
 # /deleted variant: person_count reads the full roster (the cascade delete

@@ -1,0 +1,279 @@
+"""Tests for the family hand-off timestamp (``handed_off_at``).
+
+Covers the admin write path (create / set / change / clear / no-op), admin
+reads, the role boundary (referrer and family neither write nor read it),
+and the delivery-capable write path (now default, backdate, clear, scoping).
+"""
+
+import logging
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.auth import get_password_hash
+from app.models import Family, FamilyVerificationStatus, User, UserRole
+from tests.conftest import login_as, make_family
+
+ADMIN_EMAIL = "admin@test.com"
+ADMIN_PASSWORD = "AdminPass123!"
+DELIVERY_EMAIL = "delivery@test.com"
+DELIVERY_PASSWORD = "DelPass1234!"
+
+CREATE_BODY = {
+    "family_name": "Handed Off Family",
+    "family_wish": "A warm coat",
+    "contact_name": "Handed Off Contact",
+    "address": "1 Handed Off Lane",
+    "phone_number": "555-000-0300",
+}
+HANDOFF = "2026-12-15T14:30:00Z"
+HANDOFF_ISO = "2026-12-15T14:30:00+00:00"  # audit logs use datetime.isoformat()
+
+
+def _admin_login(client: TestClient) -> None:
+    login_as(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+
+
+@pytest.fixture()
+def delivery_user(db: Session) -> User:
+    user = User(
+        email=DELIVERY_EMAIL,
+        hashed_password=get_password_hash(DELIVERY_PASSWORD),
+        role=UserRole.delivery,
+        display_name=None,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@pytest.fixture()
+def assigned_family(db: Session, delivery_user: User, referrer_record) -> Family:
+    fam = make_family(
+        db,
+        referrer_id=referrer_record.id,
+        family_name="Assigned Handed Off Family",
+        family_wish="A warm coat",
+        contact_name="Assigned Contact",
+        phone_number="555-000-0301",
+        address="2 Handed Off Lane",
+        verification_status=FamilyVerificationStatus.verified,
+        delivery_user_id=delivery_user.id,
+    )
+    db.commit()
+    db.refresh(fam)
+    return fam
+
+
+def _handoff_events(caplog):
+    return [
+        (record.family_id, record.from_handed_off_at, record.to_handed_off_at)
+        for record in caplog.records
+        if getattr(record, "event", None) == "family_handed_off_changed"
+    ]
+
+
+class TestAdminWritePath:
+    def test_create_with_handed_off_at(self, test_client: TestClient, db: Session, admin_user):
+        _admin_login(test_client)
+        resp = test_client.post("/api/admin/families", json={**CREATE_BODY, "handed_off_at": HANDOFF})
+        assert resp.status_code == 201, resp.json()
+        assert resp.json()["handed_off_at"] == HANDOFF
+        fam = db.query(Family).filter(Family.family_name == "Handed Off Family").first()
+        assert fam.handed_off_at == datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
+
+    def test_create_without_handed_off_at_defaults_to_none(self, test_client: TestClient, admin_user):
+        _admin_login(test_client)
+        resp = test_client.post("/api/admin/families", json=CREATE_BODY)
+        assert resp.status_code == 201, resp.json()
+        assert resp.json()["handed_off_at"] is None
+
+    def test_invalid_handed_off_at_is_rejected(self, test_client: TestClient, admin_user, family_record):
+        _admin_login(test_client)
+        assert test_client.post("/api/admin/families", json={**CREATE_BODY, "handed_off_at": "2026-13-15T14:30:00Z"}).status_code == 422
+        assert test_client.patch(f"/api/admin/families/{family_record.id}", json={"handed_off_at": "tomorrow"}).status_code == 422
+
+    def test_patch_sets_changes_and_clears(self, test_client: TestClient, db: Session, admin_user, family_record):
+        _admin_login(test_client)
+        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"handed_off_at": HANDOFF})
+        assert resp.status_code == 200, resp.json()
+        assert resp.json()["handed_off_at"] == HANDOFF
+
+        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"handed_off_at": "2026-12-16T09:00:00Z"})
+        assert resp.status_code == 200, resp.json()
+        assert resp.json()["handed_off_at"] == "2026-12-16T09:00:00Z"
+
+        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"handed_off_at": ""})
+        assert resp.status_code == 200, resp.json()
+        assert resp.json()["handed_off_at"] is None
+        db.refresh(family_record)
+        assert family_record.handed_off_at is None
+
+    def test_omitted_handed_off_at_is_a_noop(self, test_client: TestClient, db: Session, admin_user, family_record):
+        family_record.handed_off_at = datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
+        db.commit()
+        _admin_login(test_client)
+        resp = test_client.patch(f"/api/admin/families/{family_record.id}", json={"contact_name": "Renamed Contact"})
+        assert resp.status_code == 200, resp.json()
+        db.refresh(family_record)
+        assert family_record.handed_off_at == datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
+
+
+class TestAdminReads:
+    def test_detail_and_list_carry_handed_off_at(self, test_client: TestClient, db: Session, admin_user, family_record):
+        family_record.handed_off_at = datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
+        db.commit()
+        _admin_login(test_client)
+        resp = test_client.get(f"/api/admin/families/{family_record.id}")
+        assert resp.status_code == 200, resp.json()
+        assert resp.json()["handed_off_at"] == HANDOFF
+
+        resp = test_client.get("/api/admin/families", params={"search_name": "TestFamily"})
+        item = next(f for f in resp.json()["families"] if f["id"] == family_record.id)
+        assert item["handed_off_at"] == HANDOFF
+
+    def test_list_returns_handed_off_at_even_when_column_not_requested(
+        self, test_client: TestClient, db: Session, admin_user, family_record
+    ):
+        family_record.handed_off_at = datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
+        db.commit()
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families", params={"search_name": "TestFamily", "columns": "display_id,family_name"})
+        assert resp.status_code == 200, resp.json()
+        item = next(f for f in resp.json()["families"] if f["id"] == family_record.id)
+        assert item["handed_off_at"] == HANDOFF
+
+    def test_sort_by_handed_off_at(self, test_client: TestClient, db: Session, admin_user):
+        late = make_family(
+            db,
+            family_name="Sort Late Handed Off",
+            family_wish="A coat",
+            contact_name="C",
+            phone_number="555-000-0310",
+            verification_status=FamilyVerificationStatus.verified,
+            handed_off_at=datetime(2026, 12, 17, tzinfo=timezone.utc),
+        )
+        early = make_family(
+            db,
+            family_name="Sort Early Handed Off",
+            family_wish="A coat",
+            contact_name="C",
+            phone_number="555-000-0311",
+            verification_status=FamilyVerificationStatus.verified,
+            handed_off_at=datetime(2026, 12, 14, tzinfo=timezone.utc),
+        )
+        db.commit()
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families", params={"search_name": "Sort", "sort": "handed_off_at"})
+        assert [f["id"] for f in resp.json()["families"]] == [early.id, late.id]
+        resp = test_client.get("/api/admin/families", params={"search_name": "Sort", "sort": "-handed_off_at"})
+        assert [f["id"] for f in resp.json()["families"]] == [late.id, early.id]
+
+
+class TestRoleBoundary:
+    def test_referrer_never_sees_the_value(self, test_client: TestClient, db: Session, referrer_user, referrer_with_families):
+        fam = referrer_with_families["families"][0]
+        fam.handed_off_at = datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
+        db.commit()
+        login_as(test_client, "referrer@test.com", "RefPass1234!")
+        resp = test_client.get(f"/api/referrer/families/{fam.id}")
+        assert resp.status_code == 200, resp.json()
+        assert resp.json()["handed_off_at"] is None
+        resp = test_client.patch(f"/api/referrer/families/{fam.id}", json={"handed_off_at": "2026-12-16T09:00:00Z"})
+        assert resp.status_code == 200, resp.json()
+        db.refresh(fam)
+        assert fam.handed_off_at == datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
+
+    def test_family_self_service_has_no_handed_off_key(self, test_client: TestClient, family_user):
+        login_as(test_client, "family@test.com", "FamPass1234!")
+        resp = test_client.get("/api/family/me")
+        assert resp.status_code == 200, resp.json()
+        assert "handed_off_at" not in resp.json()
+
+
+class TestDeliveryWritePath:
+    def test_list_carries_handed_off_at(self, test_client: TestClient, db: Session, delivery_user, assigned_family):
+        assigned_family.handed_off_at = datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
+        db.commit()
+        login_as(test_client, DELIVERY_EMAIL, DELIVERY_PASSWORD)
+        resp = test_client.get("/api/delivery/families")
+        assert resp.status_code == 200, resp.json()
+        item = next(f for f in resp.json() if f["id"] == assigned_family.id)
+        assert item["handed_off_at"] == HANDOFF
+
+    def test_omitted_value_stamps_now(self, test_client: TestClient, db: Session, delivery_user, assigned_family):
+        before = datetime.now(timezone.utc) - timedelta(seconds=5)
+        login_as(test_client, DELIVERY_EMAIL, DELIVERY_PASSWORD)
+        resp = test_client.patch(f"/api/delivery/families/{assigned_family.id}", json={})
+        assert resp.status_code == 200, resp.json()
+        stamped = datetime.fromisoformat(resp.json()["handed_off_at"].replace("Z", "+00:00"))
+        assert before <= stamped <= datetime.now(timezone.utc) + timedelta(seconds=5)
+        db.refresh(assigned_family)
+        assert assigned_family.handed_off_at is not None
+
+    def test_explicit_value_backdates(self, test_client: TestClient, db: Session, delivery_user, assigned_family):
+        login_as(test_client, DELIVERY_EMAIL, DELIVERY_PASSWORD)
+        resp = test_client.patch(f"/api/delivery/families/{assigned_family.id}", json={"handed_off_at": HANDOFF})
+        assert resp.status_code == 200, resp.json()
+        assert resp.json()["handed_off_at"] == HANDOFF
+        db.refresh(assigned_family)
+        assert assigned_family.handed_off_at == datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
+
+    def test_empty_string_clears(self, test_client: TestClient, db: Session, delivery_user, assigned_family):
+        assigned_family.handed_off_at = datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
+        db.commit()
+        login_as(test_client, DELIVERY_EMAIL, DELIVERY_PASSWORD)
+        resp = test_client.patch(f"/api/delivery/families/{assigned_family.id}", json={"handed_off_at": ""})
+        assert resp.status_code == 200, resp.json()
+        assert resp.json()["handed_off_at"] is None
+        db.refresh(assigned_family)
+        assert assigned_family.handed_off_at is None
+
+    def test_unassigned_family_is_404(self, test_client: TestClient, db: Session, delivery_user, referrer_record):
+        other = make_family(
+            db,
+            referrer_id=referrer_record.id,
+            family_name="Unassigned Handed Off",
+            family_wish="A coat",
+            contact_name="C",
+            phone_number="555-000-0320",
+            verification_status=FamilyVerificationStatus.verified,
+        )
+        db.commit()
+        login_as(test_client, DELIVERY_EMAIL, DELIVERY_PASSWORD)
+        assert test_client.patch(f"/api/delivery/families/{other.id}", json={}).status_code == 404
+
+    def test_deleted_family_is_404(self, test_client: TestClient, db: Session, delivery_user, assigned_family):
+        assigned_family.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        login_as(test_client, DELIVERY_EMAIL, DELIVERY_PASSWORD)
+        assert test_client.patch(f"/api/delivery/families/{assigned_family.id}", json={}).status_code == 404
+
+    def test_referrer_and_family_get_403(self, test_client: TestClient, referrer_user, family_user, assigned_family):
+        login_as(test_client, "referrer@test.com", "RefPass1234!")
+        assert test_client.patch(f"/api/delivery/families/{assigned_family.id}", json={}).status_code == 403
+        login_as(test_client, "family@test.com", "FamPass1234!")
+        assert test_client.patch(f"/api/delivery/families/{assigned_family.id}", json={}).status_code == 403
+
+    def test_invalid_value_is_422(self, test_client: TestClient, delivery_user, assigned_family):
+        login_as(test_client, DELIVERY_EMAIL, DELIVERY_PASSWORD)
+        assert test_client.patch(f"/api/delivery/families/{assigned_family.id}", json={"handed_off_at": "tomorrow"}).status_code == 422
+
+
+class TestAuditLog:
+    def test_admin_patch_logs_transitions_only(self, test_client: TestClient, admin_user, family_record, caplog):
+        _admin_login(test_client)
+        with caplog.at_level(logging.INFO, logger="app.admin_families"):
+            test_client.patch(f"/api/admin/families/{family_record.id}", json={"handed_off_at": HANDOFF})
+            test_client.patch(f"/api/admin/families/{family_record.id}", json={"handed_off_at": HANDOFF})
+            test_client.patch(f"/api/admin/families/{family_record.id}", json={"handed_off_at": ""})
+        assert _handoff_events(caplog) == [(family_record.id, None, HANDOFF_ISO), (family_record.id, HANDOFF_ISO, None)]
+
+    def test_delivery_patch_logs_transition(self, test_client: TestClient, delivery_user, assigned_family, caplog):
+        login_as(test_client, DELIVERY_EMAIL, DELIVERY_PASSWORD)
+        with caplog.at_level(logging.INFO, logger="app.delivery_routes"):
+            test_client.patch(f"/api/delivery/families/{assigned_family.id}", json={"handed_off_at": HANDOFF})
+        assert _handoff_events(caplog) == [(assigned_family.id, None, HANDOFF_ISO)]

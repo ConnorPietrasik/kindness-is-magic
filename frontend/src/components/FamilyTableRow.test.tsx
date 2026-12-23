@@ -168,6 +168,33 @@ describe("FamilyTableRow", () => {
     expect(callbacks.onViewDeliverySlip).toHaveBeenCalledWith(1);
   });
 
+  it("shows Mark handed off and calls the callback when enabled", async () => {
+    const onHandedOff = vi.fn();
+    const { user } = renderRow({ showHandedOffAction: true, onHandedOff });
+
+    const menu = await openMenu(user);
+    await user.click(within(menu).getByRole("menuitem", { name: "Mark handed off" }));
+
+    expect(onHandedOff).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
+
+  it("labels the handed-off action Change when already handed off", async () => {
+    const { user } = renderRow({
+      family: makeFamily({ handed_off_at: "2026-12-15T14:30:00Z" }),
+      showHandedOffAction: true,
+      onHandedOff: vi.fn(),
+    });
+    const menu = await openMenu(user);
+    expect(within(menu).getByRole("menuitem", { name: "Change handed-off time" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "Mark handed off" })).not.toBeInTheDocument();
+  });
+
+  it("hides the handed-off action by default", async () => {
+    const { user } = renderRow();
+    const menu = await openMenu(user);
+    expect(within(menu).queryByRole("menuitem", { name: /handed off/ })).not.toBeInTheDocument();
+  });
+
   it("shows Send email and calls the callback when onSendEmail is provided", async () => {
     const onSendEmail = vi.fn();
     const { user } = renderRow({ onSendEmail });
@@ -317,6 +344,14 @@ describe("FamilyTableRow", () => {
     renderRow({ visibleColumns: ["delivery_date", "delivery_time"] });
 
     expect(screen.getAllByText("—")).toHaveLength(2);
+  });
+
+  it("shows the handed-off datetime when set, an em dash when not", () => {
+    renderRow({
+      family: makeFamily({ handed_off_at: "2026-12-15T14:30:00Z" }),
+      visibleColumns: ["handed_off_at"],
+    });
+    expect(screen.getByText(/Dec 15, 2026/)).toBeInTheDocument();
   });
 
   it("falls back to the referrer map when referrer_name is missing", () => {

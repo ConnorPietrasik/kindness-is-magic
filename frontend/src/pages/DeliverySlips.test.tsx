@@ -25,6 +25,7 @@ const mockFamily: DeliveryFamilySummary = {
   delivery_method: null,
   delivery_date: null,
   delivery_time: null,
+  handed_off_at: null,
   person_count: 3,
   gift_count: 3,
 };

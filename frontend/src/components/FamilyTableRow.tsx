@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
 import { route } from "../lib/routes";
-import { deliveryTimeLabel, formatDay } from "../lib/utils";
+import { deliveryTimeLabel, formatDateTime, formatDay } from "../lib/utils";
 import type { FamilyDetail } from "../types";
 import { ActionsDropdown } from "./ActionsDropdown";
 import { ApprovalBadge } from "./ApprovalBadge";
@@ -28,6 +28,8 @@ export interface FamilyTableRowProps {
   showPackingSlipAction?: boolean;
   /** Show "View delivery slip" in the actions menu (admin families page). */
   showDeliverySlipAction?: boolean;
+  /** Show the handed-off action in the actions menu (admin families page). */
+  showHandedOffAction?: boolean;
   /** Show "Send email" in the actions menu (opens the page's composer). */
   onSendEmail?: (id: number) => void;
   /** Toggles the row's inline edit form (open if closed, close if open). */
@@ -40,6 +42,8 @@ export interface FamilyTableRowProps {
   onViewPackingSlip?: (id: number) => void;
   /** Required when `showDeliverySlipAction` is set. */
   onViewDeliverySlip?: (id: number) => void;
+  /** Opens the handed-off dialog for the family (required when `showHandedOffAction` is set). */
+  onHandedOff?: (family: FamilyDetail) => void;
   isDeleting: boolean;
   isRestoring: boolean;
   /** True while an unapprove / fully-approve mutation is in-flight (disables the menu). */
@@ -65,6 +69,8 @@ export function FamilyTableRow({
   fromReferrer = false,
   showPackingSlipAction = false,
   showDeliverySlipAction = false,
+  showHandedOffAction = false,
+  onHandedOff,
   onSendEmail,
   onEdit,
   onDelete,
@@ -119,6 +125,7 @@ export function FamilyTableRow({
     delivery_method: <Td>{f.delivery_method ? <DeliveryMethodBadge method={f.delivery_method} /> : "—"}</Td>,
     delivery_date: <Td>{f.delivery_date ? formatDay(f.delivery_date) : "—"}</Td>,
     delivery_time: <Td>{f.delivery_time ? deliveryTimeLabel(f.delivery_time) : "—"}</Td>,
+    handed_off_at: <Td>{f.handed_off_at ? formatDateTime(f.handed_off_at) : "—"}</Td>,
     claim: (
       <Td>
         {f.claim_status != null ? (
@@ -228,6 +235,14 @@ export function FamilyTableRow({
                         {
                           label: "Fully approve",
                           onClick: () => onFullyApprove(f.id, f.family_name),
+                        },
+                      ]
+                    : []),
+                  ...(showHandedOffAction && onHandedOff
+                    ? [
+                        {
+                          label: f.handed_off_at ? "Change handed-off time" : "Mark handed off",
+                          onClick: () => onHandedOff(f),
                         },
                       ]
                     : []),

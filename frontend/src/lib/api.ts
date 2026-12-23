@@ -1196,4 +1196,9 @@ export function deliveryListFamilies(): Promise<DeliveryFamilySummary[]> {
   return apiGet("/api/delivery/families");
 }
 
+/** Stamp, change, or clear ``handed_off_at`` on an assigned family. Omitted stamps now; "" clears. */
+export function deliveryUpdateHandedOff(familyId: number, payload: { handed_off_at?: string | null }): Promise<DeliveryFamilySummary> {
+  return apiPatch(`/api/delivery/families/${familyId}`, payload);
+}
+
 export default api;

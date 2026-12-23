@@ -1077,6 +1077,13 @@ describe("delivery API functions", () => {
     expect(mockAxiosInstance.get).toHaveBeenCalledWith("/api/delivery/families");
     expect(result).toEqual([{ id: 1, family_name: "Smiths" }]);
   });
+
+  it("deliveryUpdateHandedOff — PATCH /api/delivery/families/:id", async () => {
+    mockAxiosInstance.patch.mockResolvedValueOnce({ data: { id: 1, handed_off_at: "2026-12-15T14:30:00Z" } });
+    const result = await apiModule.deliveryUpdateHandedOff(1, { handed_off_at: "2026-12-15T14:30:00Z" });
+    expect(mockAxiosInstance.patch).toHaveBeenCalledWith("/api/delivery/families/1", { handed_off_at: "2026-12-15T14:30:00Z" });
+    expect(result).toEqual({ id: 1, handed_off_at: "2026-12-15T14:30:00Z" });
+  });
 });
 
 // Auth — setAuthQueryData / _registerSetAuthQueryData

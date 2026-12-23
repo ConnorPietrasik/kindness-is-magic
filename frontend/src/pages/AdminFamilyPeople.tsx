@@ -73,7 +73,7 @@ import {
   adminWishes,
 } from "../lib/queryKeys";
 import { ROUTES, route } from "../lib/routes";
-import { deliveryMethodLabel, deliveryTimeLabel, formatDay, normalizeUpdatePayload } from "../lib/utils";
+import { deliveryMethodLabel, deliveryTimeLabel, formatDateTime, formatDay, normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload, PersonDetail, PersonPayload, WishSummary } from "../types";
 import { personRoleLabel } from "../types";
 
@@ -445,6 +445,7 @@ function FamilyCard(
           showCashOnly
           showDeliveryMethod
           showDeliverySchedule
+          showHandedOff
           onSubmit={onSave}
           onCancel={() => onToggleEdit()}
           loading={isSaving}
@@ -465,7 +466,8 @@ function FamilyCard(
             />
             <InfoRow label="Delivery Method" value={data.delivery_method ? deliveryMethodLabel(data.delivery_method) : null} truncate />
             <InfoRow label="Delivery Date" value={data.delivery_date ? formatDay(data.delivery_date) : null} truncate />
-            <InfoRow label="Delivery Time" value={data.delivery_time ? deliveryTimeLabel(data.delivery_time) : null} isLast truncate />
+            <InfoRow label="Delivery Time" value={data.delivery_time ? deliveryTimeLabel(data.delivery_time) : null} truncate />
+            <InfoRow label="Handed Off" value={data.handed_off_at ? formatDateTime(data.handed_off_at) : null} isLast truncate />
           </div>
         )
       )}

@@ -176,7 +176,12 @@ def list_families(
     # Contact email is an unconditional send-email prefill, not a display column.
     ctx = load_family_list_context(db, families, cols, scope=None, include_claim=True, show_status_labels=True, include_contact_email=True)
 
-    items = [FamilyDetail(**build_family_list_item(f, ctx, include_delivery_method=True, include_delivery_schedule=True)) for f in families]
+    items = [
+        FamilyDetail(
+            **build_family_list_item(f, ctx, include_delivery_method=True, include_delivery_schedule=True, include_handed_off=True)
+        )
+        for f in families
+    ]
 
     return column_filtered_page(
         items,
@@ -189,8 +194,17 @@ def list_families(
         # delivery_user_id, delivery_method, and the delivery schedule are
         # always-include: the bulk overwrite confirms count assignees/methods/
         # schedules off the list rows, so a column-filtered-out row can't
-        # skip the gate.
-        always_include={"id", "contact_email", "delivery_user_id", "delivery_method", "delivery_date", "delivery_time"},
+        # skip the gate. handed_off_at likewise drives the row's handed-off
+        # action label and dialog prefill even when its column is hidden.
+        always_include={
+            "id",
+            "contact_email",
+            "delivery_user_id",
+            "delivery_method",
+            "delivery_date",
+            "delivery_time",
+            "handed_off_at",
+        },
     )
 
 
@@ -264,7 +278,11 @@ def list_deleted_families(
     ctx = load_family_list_context(db, families, cols, scope=None, include_claim=False, include_deleted_children=True)
 
     items = [
-        FamilyDetail(**build_family_list_item(f, ctx, display_id="DELETED", include_delivery_method=True, include_delivery_schedule=True))
+        FamilyDetail(
+            **build_family_list_item(
+                f, ctx, display_id="DELETED", include_delivery_method=True, include_delivery_schedule=True, include_handed_off=True
+            )
+        )
         for f in families
     ]
 
@@ -628,6 +646,7 @@ def get_family(
             include_contact_email=True,
             include_delivery_method=True,
             include_delivery_schedule=True,
+            include_handed_off=True,
             flat_display_id=True,
         )
     )
@@ -654,6 +673,7 @@ def create_family(
         delivery_method=body.delivery_method,
         delivery_date=body.delivery_date,
         delivery_time=body.delivery_time,
+        handed_off_at=body.handed_off_at,
         verification_status=FamilyVerificationStatus.verified,
     )
     db.add(fam)
@@ -664,7 +684,13 @@ def create_family(
     logger.info("Admin created family '%s' (id=%s)", fam.family_name, fam.id)
     return FamilyDetail(
         **build_family_detail(
-            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+            fam,
+            db,
+            include_referrer_notes=True,
+            include_delivery_method=True,
+            include_delivery_schedule=True,
+            include_handed_off=True,
+            flat_display_id=True,
         )
     )
 
@@ -689,6 +715,7 @@ def update_family(
     previous_delivery_method = fam.delivery_method
     previous_delivery_date = fam.delivery_date
     previous_delivery_time = fam.delivery_time
+    previous_handed_off_at = fam.handed_off_at
     partial_update(fam, body, exclude={"family_wish"})
     if body.family_wish is not None:
         attach_family_wish(db, fam, body.family_wish)
@@ -738,10 +765,28 @@ def update_family(
                     "to_delivery_time": new_delivery_time.value if new_delivery_time is not None else None,
                 },
             )
+    if body.handed_off_at is not None:
+        new_handed_off_at = None if body.handed_off_at is _CLEAR else body.handed_off_at
+        if previous_handed_off_at != new_handed_off_at:
+            logger.info(
+                "Family handed off changed",
+                extra={
+                    "event": "family_handed_off_changed",
+                    "family_id": fam_id,
+                    "from_handed_off_at": previous_handed_off_at.isoformat() if previous_handed_off_at is not None else None,
+                    "to_handed_off_at": new_handed_off_at.isoformat() if new_handed_off_at is not None else None,
+                },
+            )
     logger.info("Admin updated family (id=%s)", fam_id)
     return FamilyDetail(
         **build_family_detail(
-            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+            fam,
+            db,
+            include_referrer_notes=True,
+            include_delivery_method=True,
+            include_delivery_schedule=True,
+            include_handed_off=True,
+            flat_display_id=True,
         )
     )
 
@@ -764,7 +809,13 @@ def restore_family(
     logger.info("Admin restored family '%s' (id=%s)", fam.family_name, fam_id)
     return FamilyDetail(
         **build_family_detail(
-            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+            fam,
+            db,
+            include_referrer_notes=True,
+            include_delivery_method=True,
+            include_delivery_schedule=True,
+            include_handed_off=True,
+            flat_display_id=True,
         )
     )
 
@@ -818,7 +869,13 @@ def admin_approve_wishes(
     logger.info("Admin fully approved wishes for family '%s' (id=%s)", fam.family_name, fam_id)
     return FamilyDetail(
         **build_family_detail(
-            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+            fam,
+            db,
+            include_referrer_notes=True,
+            include_delivery_method=True,
+            include_delivery_schedule=True,
+            include_handed_off=True,
+            flat_display_id=True,
         )
     )
 
@@ -858,7 +915,13 @@ def admin_reject_wishes(
     logger.info("Admin rejected wishes for family '%s' (id=%s)", fam.family_name, fam_id)
     return FamilyDetail(
         **build_family_detail(
-            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+            fam,
+            db,
+            include_referrer_notes=True,
+            include_delivery_method=True,
+            include_delivery_schedule=True,
+            include_handed_off=True,
+            flat_display_id=True,
         )
     )
 
@@ -885,6 +948,12 @@ def admin_reset_wish_state(
     logger.info("Admin reset wish state for family '%s' (id=%s)", fam.family_name, fam_id)
     return FamilyDetail(
         **build_family_detail(
-            fam, db, include_referrer_notes=True, include_delivery_method=True, include_delivery_schedule=True, flat_display_id=True
+            fam,
+            db,
+            include_referrer_notes=True,
+            include_delivery_method=True,
+            include_delivery_schedule=True,
+            include_handed_off=True,
+            flat_display_id=True,
         )
     )

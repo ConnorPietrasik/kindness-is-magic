@@ -465,6 +465,45 @@ describe("FamilyForm", () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ delivery_date: "", delivery_time: "" }));
   });
 
+  it("hides the handed-off picker unless showHandedOff is set", () => {
+    const { container } = render(wrap(<FamilyForm {...defaultProps} title="Edit Family" isEdit={true} initial={mockFamilyDetail} />));
+    expect(container.querySelector('input[type="datetime-local"]')).toBeNull();
+  });
+
+  it("sends the handed-off datetime as ISO UTC when picked", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const { container } = render(
+      wrap(<FamilyForm {...defaultProps} title="Edit Family" isEdit={true} initial={mockFamilyDetail} showHandedOff onSubmit={onSubmit} />)
+    );
+    const picker = container.querySelector('input[type="datetime-local"]') as HTMLInputElement;
+    await user.type(picker, "2026-12-15T14:30");
+    await user.click(screen.getByText("Update"));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ handed_off_at: expect.stringMatching(/^2026-12-15T14:30:00.*Z$/) }));
+  });
+
+  it("pre-fills the handed-off picker from initial data and clears with an empty string", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const { container } = render(
+      wrap(
+        <FamilyForm
+          {...defaultProps}
+          title="Edit Family"
+          isEdit={true}
+          initial={{ ...mockFamilyDetail, handed_off_at: "2026-12-15T14:30:00Z" }}
+          showHandedOff
+          onSubmit={onSubmit}
+        />
+      )
+    );
+    const picker = container.querySelector('input[type="datetime-local"]') as HTMLInputElement;
+    expect(picker.value).toMatch(/^2026-12-15T14:30$/);
+    await user.clear(picker);
+    await user.click(screen.getByText("Update"));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ handed_off_at: "" }));
+  });
+
   it("groups the delivery controls in one row on wide screens", () => {
     render(
       wrap(

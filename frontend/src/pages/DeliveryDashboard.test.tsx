@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../context/AuthContext";
@@ -32,6 +33,7 @@ const mockFamily: DeliveryFamilySummary = {
   delivery_method: null,
   delivery_date: null,
   delivery_time: null,
+  handed_off_at: null,
   person_count: 3,
   gift_count: 3,
 };
@@ -132,6 +134,60 @@ describe("DeliveryDashboard", () => {
     });
 
     expect(screen.getByRole("link", { name: "🚚 View delivery slips" })).toHaveAttribute("href", "/delivery/delivery-slips");
+  });
+
+  it("shows the handed-off time and change/clear actions when set", async () => {
+    vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockDeliveryUser);
+    vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([{ ...mockFamily, handed_off_at: "2026-12-15T14:30:00Z" }]);
+
+    wrap(<DeliveryDashboard />);
+
+    expect(await screen.findByText(/Dec 15, 2026/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change handed-off time" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
+  });
+
+  it("opens the handed-off dialog prefilled with now and stamps the pick", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockDeliveryUser);
+    vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([mockFamily]);
+    const updateSpy = vi.spyOn(api, "deliveryUpdateHandedOff").mockResolvedValue({ ...mockFamily, handed_off_at: "2026-12-15T14:30:00Z" });
+
+    wrap(<DeliveryDashboard />);
+
+    await user.click(await screen.findByRole("button", { name: "Mark handed off" }));
+    const picker = document.querySelector('input[type="datetime-local"]') as HTMLInputElement;
+    expect(picker.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    await user.clear(picker);
+    await user.type(picker, "2026-12-15T14:30");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(updateSpy).toHaveBeenCalledWith(5, { handed_off_at: expect.stringMatching(/^2026-12-15T14:30:00.*Z$/) });
+  });
+
+  it("clears the handed-off time from the card", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockDeliveryUser);
+    vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([{ ...mockFamily, handed_off_at: "2026-12-15T14:30:00Z" }]);
+    const updateSpy = vi.spyOn(api, "deliveryUpdateHandedOff").mockResolvedValue({ ...mockFamily, handed_off_at: null });
+
+    wrap(<DeliveryDashboard />);
+
+    await user.click(await screen.findByRole("button", { name: "Clear" }));
+    expect(updateSpy).toHaveBeenCalledWith(5, { handed_off_at: "" });
+  });
+
+  it("clears the handed-off time from the dialog", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchCurrentUser").mockResolvedValue(mockDeliveryUser);
+    vi.spyOn(api, "deliveryListFamilies").mockResolvedValue([{ ...mockFamily, handed_off_at: "2026-12-15T14:30:00Z" }]);
+    const updateSpy = vi.spyOn(api, "deliveryUpdateHandedOff").mockResolvedValue({ ...mockFamily, handed_off_at: null });
+
+    wrap(<DeliveryDashboard />);
+
+    await user.click(await screen.findByRole("button", { name: "Change handed-off time" }));
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    await user.click(within(dialog).getByRole("button", { name: "Clear" }));
+    expect(updateSpy).toHaveBeenCalledWith(5, { handed_off_at: "" });
   });
 
   it("shows the empty state when no families are assigned", async () => {

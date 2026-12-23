@@ -9,6 +9,7 @@ import type { DeliveryMethod, DeliveryTime, FamilyDetail, FamilyPayload } from "
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { Checkbox } from "./Checkbox";
+import { DatePicker } from "./DatePicker";
 import { defaultFamilyForm, type FamilyFormState } from "./defaults";
 import { FormField } from "./FormField";
 import { OptionalLabel } from "./OptionalLabel";
@@ -34,6 +35,8 @@ interface FamilyFormProps {
   showDeliveryMethod?: boolean;
   /** When true, show the delivery date / time controls (admin mode) */
   showDeliverySchedule?: boolean;
+  /** When true, show the handed-off datetime picker (admin mode) */
+  showHandedOff?: boolean;
   onSubmit: (formData: FamilyPayload) => void;
   onCancel: () => void;
   loading?: boolean;
@@ -47,6 +50,7 @@ interface FamilyFormProps {
  * - `deliveryUserMap` — shows a delivery person selector on edit.
  * - `showDeliveryMethod` — shows the delivery method select (create and edit).
  * - `showDeliverySchedule` — shows the delivery date / time controls (create and edit).
+ * - `showHandedOff` — shows the handed-off datetime picker (create and edit).
  */
 export function FamilyForm({
   title,
@@ -61,6 +65,7 @@ export function FamilyForm({
   showCashOnly,
   showDeliveryMethod,
   showDeliverySchedule,
+  showHandedOff,
   onSubmit,
   onCancel,
   loading,
@@ -89,7 +94,7 @@ export function FamilyForm({
   const hasDeliveryUserMap = !!deliveryUserMap;
   const showDeliveryPerson = hasDeliveryUserMap && !deliveryUsersLoading && deliveryUserOptions.length > 0 && isEdit;
   const hasDeliveryControls =
-    showDeliveryPerson || (hasDeliveryUserMap && deliveryUsersLoading) || showDeliveryMethod || showDeliverySchedule;
+    showDeliveryPerson || (hasDeliveryUserMap && deliveryUsersLoading) || showDeliveryMethod || showDeliverySchedule || showHandedOff;
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
@@ -216,8 +221,8 @@ export function FamilyForm({
             </div>
           )}
 
-          {/* Delivery — admin only. One row at lg (person, method, date, time),
-              2×2 at sm, stacked below; the sub-grid spans the parent's two columns. */}
+          {/* Delivery — admin only. Up to 4 across at lg (the fifth wraps),
+              2 across at sm, stacked below; the sub-grid spans the parent's two columns. */}
           {hasDeliveryControls && (
             <div className="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2 lg:grid-cols-4">
               {hasDeliveryUserMap && deliveryUsersLoading && (
@@ -294,6 +299,9 @@ export function FamilyForm({
                     ))}
                   </FormField>
                 </>
+              )}
+              {showHandedOff && (
+                <DatePicker label="Handed Off" isOptional value={form.handed_off_at || null} onChange={(v) => update("handed_off_at", v)} />
               )}
             </div>
           )}

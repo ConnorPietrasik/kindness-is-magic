@@ -652,6 +652,32 @@ describe("AdminFamilies", () => {
     );
   });
 
+  it("handed-off header is labelled and cycles sort asc → desc", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    localStorage.setItem(
+      "kim:columns:adminFamilies",
+      JSON.stringify(["display_id", "family_name", "family_wish", "contact_name", "referrer_id", "handed_off_at"])
+    );
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    const sortButton = () => screen.getByRole("button", { name: /Handed Off/ });
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "handed_off_at" }));
+    });
+    await user.click(sortButton());
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-handed_off_at" }));
+    });
+  });
+
   it("delivery time header cycles sort asc → desc → cleared", async () => {
     const user = userEvent.setup();
     mockListApis();

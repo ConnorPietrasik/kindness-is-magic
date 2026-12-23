@@ -26,6 +26,7 @@ export const defaultFamilyForm: FamilyFormState = {
   delivery_method: null,
   delivery_date: null,
   delivery_time: null,
+  handed_off_at: null,
 };
 
 /** Shape of the form state used by FamilyForm.
@@ -49,6 +50,8 @@ export interface FamilyFormState {
   // Admin-only delivery schedule; "" from the date/time controls, null when unset
   delivery_date?: string | "" | null;
   delivery_time?: DeliveryTime | "" | null;
+  // Admin-only hand-off timestamp; "" from the picker, null when unset
+  handed_off_at?: string | "" | null;
   // Admin-only fields (present when initial data includes them)
   referrer_id?: number | null;
   delivery_user_id?: number | null;

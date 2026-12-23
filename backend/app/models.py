@@ -267,6 +267,10 @@ class Family(Base):
         SAEnum(DeliveryTime, name="delivery_time", create_constraint=True), nullable=True, default=None
     )
 
+    # When the gifts were handed off (pickup or delivery); set by admins and
+    # delivery-capable users. Visible to admins and delivery-capable users only. NULL = not yet handed off.
+    handed_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+
     wish_lock_level: Mapped[WishLockLevel] = mapped_column(
         SAEnum(WishLockLevel, name="wish_lock_level", create_constraint=True),
         server_default="family",

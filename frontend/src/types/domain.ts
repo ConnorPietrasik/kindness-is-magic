@@ -166,6 +166,8 @@ export interface FamilyDetail {
   /** Delivery schedule; admin-set, populated only by admin endpoints. */
   delivery_date?: string | null;
   delivery_time?: DeliveryTime | null;
+  /** Hand-off timestamp; admin- and delivery-set, populated only by those endpoints. */
+  handed_off_at?: string | null;
   /** Populated only by admin endpoints. */
   contact_email: string | null;
   // Claim info for admin families table
@@ -242,6 +244,8 @@ export interface FamilyPayload {
   /** Admin-only: delivery schedule. */
   delivery_date?: string | null;
   delivery_time?: DeliveryTime | null;
+  /** Admin-only: hand-off timestamp. */
+  handed_off_at?: string | null;
 }
 
 export interface FamilySelfPayload {
@@ -870,6 +874,7 @@ export interface DeliveryFamilySummary {
   delivery_method: DeliveryMethod | null;
   delivery_date: string | null;
   delivery_time: DeliveryTime | null;
+  handed_off_at: string | null;
   person_count: number;
   gift_count: number;
 }

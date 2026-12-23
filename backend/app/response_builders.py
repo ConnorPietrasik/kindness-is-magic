@@ -947,6 +947,7 @@ def build_family_detail(
     include_contact_email: bool = False,
     include_delivery_method: bool = False,
     include_delivery_schedule: bool = False,
+    include_handed_off: bool = False,
     include_delivery: bool = True,
     include_claim: bool = True,
     claim_map: dict[int, FamilyClaim] | None = None,
@@ -959,7 +960,7 @@ def build_family_detail(
     (``person_count``, ``display_id``, ``claim_map`` / ``donor_map``,
     ``family_wish``) or opt admin-only fields in (``include_referrer_notes``,
     ``include_contact_email``, ``include_delivery_method``,
-    ``include_delivery_schedule``, ``flat_display_id``).
+    ``include_delivery_schedule``, ``include_handed_off``, ``flat_display_id``).
     Opt-in keys are always present as None when not opted in, so referrer/family
     responses sharing this schema never carry the values. ``include_delivery=False``
     / ``include_claim=False`` skip those lookups for self-service views.
@@ -1048,6 +1049,7 @@ def build_family_detail(
         "delivery_method": fam.delivery_method if include_delivery_method else None,
         "delivery_date": fam.delivery_date if include_delivery_schedule else None,
         "delivery_time": fam.delivery_time if include_delivery_schedule else None,
+        "handed_off_at": fam.handed_off_at if include_handed_off else None,
         "claim_status": claim_status,
         "claim_commitment_type": claim_commitment_type,
         "claim_donor_name": claim_donor_name,
@@ -1164,6 +1166,7 @@ def build_family_list_item(
     display_id: str | None = None,
     include_delivery_method: bool = False,
     include_delivery_schedule: bool = False,
+    include_handed_off: bool = False,
 ) -> dict:
     """Build a dict suitable for ``FamilyDetail`` (list views).
 
@@ -1173,8 +1176,9 @@ def build_family_list_item(
     the same as when items were built as ``FamilyDetail`` instances directly.
     Pass ``display_id`` to override the context's computed display IDs
     (e.g. ``"DELETED"`` on the soft-deleted list).
-    Pass ``include_delivery_method=True`` / ``include_delivery_schedule=True``
-    to populate the family's delivery method / delivery schedule — admin list
+    Pass ``include_delivery_method=True`` / ``include_delivery_schedule=True`` /
+    ``include_handed_off=True`` to populate the family's delivery method / schedule /
+    handed-off timestamp — admin list
     views only. Neither has a lookup behind it, so the gates are plain flags:
     the keys stay present and are ``None`` when the caller doesn't opt in,
     keeping the referrer list (which shares this builder) from carrying them.
@@ -1205,6 +1209,7 @@ def build_family_list_item(
         "delivery_method": fam.delivery_method if include_delivery_method else None,
         "delivery_date": fam.delivery_date if include_delivery_schedule else None,
         "delivery_time": fam.delivery_time if include_delivery_schedule else None,
+        "handed_off_at": fam.handed_off_at if include_handed_off else None,
         "claim_status": claim_status_for(claim) if claim is not None else None,
         "claim_commitment_type": claim.commitment_type.value if claim is not None else None,
         "claim_donor_name": ctx.donor_map.get(claim.donor_user_id) if claim is not None else None,

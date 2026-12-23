@@ -20,6 +20,7 @@ import { FamilyTableRow } from "../components/FamilyTableRow";
 import { FilterInput } from "../components/FilterInput";
 import { FilterSelect } from "../components/FilterSelect";
 import { FitWidthProvider } from "../components/FitWidthProvider";
+import { HandedOffDialog } from "../components/HandedOffDialog";
 import { HeaderBar } from "../components/HeaderBar";
 import { MutationErrors } from "../components/MutationErrors";
 import { Pagination } from "../components/Pagination";
@@ -191,6 +192,8 @@ const SORT_FIELDS = [
   "-delivery_date",
   "delivery_time",
   "-delivery_time",
+  "handed_off_at",
+  "-handed_off_at",
   "address",
   "-address",
 ] as const;
@@ -263,6 +266,7 @@ export default function AdminFamilies() {
   const [lockEditConfirm, setLockEditConfirm] = useState<boolean>(false);
   // Row whose "Send email" action was chosen (drives the page-level composer)
   const [sendEmailFamily, setSendEmailFamily] = useState<FamilyDetail | null>(null);
+  const [handedOffTarget, setHandedOffTarget] = useState<FamilyDetail | null>(null);
   const pendingPayload = useRef<FamilyPayload | null>(null);
   // Active-tab row selection for the bulk delivery assignment
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -466,6 +470,17 @@ export default function AdminFamilies() {
   // A persisted page can be stale (the list shrank since it was saved) —
   // once the response reports its total, clamp to the last valid page.
   usePageClamp(pageInfo.totalPages, pagination.page, pagination.goToPage);
+
+  const handedOffMut = useMutation({
+    mutationFn: ({ id, handed_off_at }: { id: number; handed_off_at: string }) => adminUpdateFamily(id, { handed_off_at }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminFamilies });
+      void queryClient.invalidateQueries({ queryKey: adminDeletedFamilies });
+      void queryClient.invalidateQueries({ queryKey: adminReferrerFamiliesAll });
+      setHandedOffTarget(null);
+      toast.success("Handed off saved");
+    },
+  });
 
   const { referrerMap, referrersLoading } = useReferrersDropdown();
 
@@ -735,6 +750,16 @@ export default function AdminFamilies() {
         onSearchChange={() => {}}
       />
     ),
+    handed_off_at: (
+      <ColumnHeader
+        label="Handed Off"
+        field="handed_off_at"
+        sortField={view.sortField ?? ""}
+        columnSearch={{}}
+        onSort={handleSortClick}
+        onSearchChange={() => {}}
+      />
+    ),
     claim: "Sponsorship",
     cash_only: "Cash Only",
     referrer_notes: "Referrer Notes",
@@ -949,6 +974,7 @@ export default function AdminFamilies() {
                 showCashOnly
                 showDeliveryMethod
                 showDeliverySchedule
+                showHandedOff
                 onSubmit={handleCreate}
                 onCancel={cancelForm}
                 loading={!!createMut?.isPending}
@@ -1038,6 +1064,8 @@ export default function AdminFamilies() {
                           referrerMap={referrerMap}
                           showPackingSlipAction
                           showDeliverySlipAction
+                          showHandedOffAction
+                          onHandedOff={(fam) => setHandedOffTarget(fam)}
                           onSendEmail={handleSendEmail}
                           onEdit={(id) => (editingId === id ? cancelForm() : openEdit(id))}
                           onDelete={(id) => confirmDelete(id)}
@@ -1073,6 +1101,7 @@ export default function AdminFamilies() {
                                   showCashOnly
                                   showDeliveryMethod
                                   showDeliverySchedule
+                                  showHandedOff
                                   onSubmit={handleUpdate}
                                   onCancel={cancelForm}
                                   loading={!!updateMut?.isPending}
@@ -1328,6 +1357,15 @@ export default function AdminFamilies() {
             />
           </div>
 
+          <HandedOffDialog
+            open={handedOffTarget != null}
+            familyName={handedOffTarget?.family_name ?? ""}
+            initialValue={handedOffTarget?.handed_off_at ?? new Date().toISOString()}
+            onSubmit={(handedOffAt) => handedOffTarget && handedOffMut.mutate({ id: handedOffTarget.id, handed_off_at: handedOffAt })}
+            onClear={handedOffTarget?.handed_off_at ? () => handedOffMut.mutate({ id: handedOffTarget.id, handed_off_at: "" }) : undefined}
+            onCancel={() => setHandedOffTarget(null)}
+            loading={handedOffMut.isPending}
+          />
           {/* Errors */}
           <MutationErrors
             mutations={[
@@ -1340,6 +1378,7 @@ export default function AdminFamilies() {
               batchDeliveryMut,
               batchDeliveryMethodMut,
               batchDeliveryScheduleMut,
+              handedOffMut,
             ].filter((m): m is NonNullable<typeof m> => m != null)}
           />
         </FitWidthProvider>

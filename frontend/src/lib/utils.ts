@@ -82,11 +82,12 @@ const NULLABLE_FIELDS = new Set([
   "delivery_method",
   "delivery_date",
   "delivery_time",
+  "handed_off_at",
   "due_date",
 ]);
 
 /** Datetime fields that need canonical comparison in `normalizeUpdatePayload`. */
-const DATETIME_FIELDS = new Set(["pickup_window", "scheduled_for"]);
+const DATETIME_FIELDS = new Set(["pickup_window", "scheduled_for", "handed_off_at"]);
 
 /** Convert empty strings to `null` on known nullable fields — for **create** (no original to diff against). */
 export function normalizePayload<T>(data: T): T {

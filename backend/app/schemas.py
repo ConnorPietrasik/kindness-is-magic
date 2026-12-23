@@ -1008,6 +1008,7 @@ class FamilyCreate(BaseModel):
     delivery_method: DeliveryMethod | None = None
     delivery_date: date | None = None
     delivery_time: DeliveryTime | None = None
+    handed_off_at: datetime | None = None
 
     @field_validator("family_name", "family_wish", "contact_name", "address", "phone_number")
     @classmethod
@@ -1073,6 +1074,7 @@ class AdminFamilyUpdate(FamilyUpdate):
     delivery_method: clearable_enum(DeliveryMethod)
     delivery_date: clearable_date()
     delivery_time: clearable_enum(DeliveryTime)
+    handed_off_at: clearable_datetime()
 
 
 class FamilyBatchAssignDelivery(BaseModel):
@@ -1095,6 +1097,12 @@ class FamilyBatchSetDeliverySchedule(BaseModel):
     family_ids: list[int] = Field(..., min_length=1)
     delivery_date: date | None
     delivery_time: DeliveryTime | None
+
+
+class DeliveryHandedOffUpdate(BaseModel):
+    """Delivery-capable hand-off stamp. Omitted/null stamps now; empty string clears."""
+
+    handed_off_at: clearable_datetime()
 
 
 class FamilyDetail(BaseModel):
@@ -1125,6 +1133,8 @@ class FamilyDetail(BaseModel):
     # Delivery schedule; populated only by admin endpoints.
     delivery_date: date | None = None
     delivery_time: DeliveryTime | None = None
+    # Handed-off timestamp; populated only by admin and delivery endpoints.
+    handed_off_at: datetime | None = None
     # Admin endpoints only (null elsewhere; referrer self-service shares this schema).
     contact_email: str | None = None
     # Claim info for admin families table

@@ -1,16 +1,20 @@
 /** Delivery — Dashboard */
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { HandedOffDialog } from "../components/HandedOffDialog";
 import { HeaderBar } from "../components/HeaderBar";
+import { MutationErrors } from "../components/MutationErrors";
 import { PageSpinner } from "../components/Spinner";
 import { useAuth } from "../context/AuthContext";
-import { deliveryListFamilies } from "../lib/api";
+import { useToast } from "../context/ToastContext";
+import { deliveryListFamilies, deliveryUpdateHandedOff } from "../lib/api";
 import { deliveryFamilies } from "../lib/queryKeys";
 import { ROUTES } from "../lib/routes";
-import { deliveryMethodLabel, deliveryTimeLabel, formatApiError, formatDay } from "../lib/utils";
+import { deliveryMethodLabel, deliveryTimeLabel, formatApiError, formatDateTime, formatDay } from "../lib/utils";
 import type { DeliveryFamilySummary } from "../types";
 
 /* ------------------------------------------------------------------ */
@@ -18,6 +22,9 @@ import type { DeliveryFamilySummary } from "../types";
 /* ------------------------------------------------------------------ */
 export default function DeliveryDashboard() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [handedOffTarget, setHandedOffTarget] = useState<DeliveryFamilySummary | null>(null);
 
   const {
     data: families,
@@ -27,6 +34,16 @@ export default function DeliveryDashboard() {
   } = useQuery({
     queryKey: deliveryFamilies,
     queryFn: deliveryListFamilies,
+  });
+
+  const handedOffMut = useMutation({
+    mutationFn: ({ familyId, handed_off_at }: { familyId: number; handed_off_at?: string | null }) =>
+      deliveryUpdateHandedOff(familyId, { handed_off_at }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: deliveryFamilies });
+      setHandedOffTarget(null);
+      toast.success("Handed off saved");
+    },
   });
 
   if (isLoading) return <PageSpinner />;
@@ -65,11 +82,29 @@ export default function DeliveryDashboard() {
         ) : (
           <div className="space-y-3">
             {families.map((family) => (
-              <FamilyCard key={family.id} family={family} />
+              <FamilyCard
+                key={family.id}
+                family={family}
+                onMarkHandedOff={() => setHandedOffTarget(family)}
+                onClearHandedOff={() => handedOffMut.mutate({ familyId: family.id, handed_off_at: "" })}
+                clearing={handedOffMut.isPending}
+              />
             ))}
           </div>
         )}
       </main>
+      <MutationErrors mutations={[handedOffMut]} />
+      <HandedOffDialog
+        open={handedOffTarget != null}
+        familyName={handedOffTarget?.family_name ?? ""}
+        initialValue={handedOffTarget?.handed_off_at ?? new Date().toISOString()}
+        onSubmit={(handedOffAt) => handedOffTarget && handedOffMut.mutate({ familyId: handedOffTarget.id, handed_off_at: handedOffAt })}
+        onClear={
+          handedOffTarget?.handed_off_at ? () => handedOffMut.mutate({ familyId: handedOffTarget.id, handed_off_at: "" }) : undefined
+        }
+        onCancel={() => setHandedOffTarget(null)}
+        loading={handedOffMut.isPending}
+      />
     </div>
   );
 }
@@ -80,9 +115,12 @@ export default function DeliveryDashboard() {
 
 interface FamilyCardProps {
   family: DeliveryFamilySummary;
+  onMarkHandedOff: () => void;
+  onClearHandedOff: () => void;
+  clearing: boolean;
 }
 
-function FamilyCard({ family }: FamilyCardProps) {
+function FamilyCard({ family, onMarkHandedOff, onClearHandedOff, clearing }: FamilyCardProps) {
   return (
     <Card>
       <div className="flex items-start justify-between gap-4">
@@ -111,6 +149,21 @@ function FamilyCard({ family }: FamilyCardProps) {
                 .join(" ")}
             </p>
           )}
+          {family.handed_off_at && (
+            <p className="mt-1 text-sm text-gray-500">
+              <span className="font-normal text-slate-500">Handed off:</span> {formatDateTime(family.handed_off_at)}
+            </p>
+          )}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" onClick={onMarkHandedOff}>
+              {family.handed_off_at ? "Change handed-off time" : "Mark handed off"}
+            </Button>
+            {family.handed_off_at && (
+              <Button type="button" variant="secondary" onClick={onClearHandedOff} loading={clearing}>
+                Clear
+              </Button>
+            )}
+          </div>
           <div className="mt-1 space-y-0.5 text-sm text-gray-500">
             <p className="truncate">{family.address}</p>
             <div className="flex flex-wrap gap-x-4 gap-y-1">

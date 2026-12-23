@@ -37,6 +37,12 @@ export default function HelpDelivery() {
                 (like 1-1) is how you match a packed bag to a family. When an admin has set a delivery method, the card shows it beside the
                 display ID. When an admin has set a delivery date or time, the card shows them too.
               </p>
+              <h3>Marking a family handed off</h3>
+              <p>
+                When a family picks up their gifts or you deliver them, use <strong>Mark handed off</strong> on the card. It stamps the
+                current date and time — change it in the picker first if the handoff happened earlier. A handed-off family shows its
+                hand-off time on the card, with <strong>Change handed-off time</strong> and <strong>Clear</strong> if you need to fix it.
+              </p>
             </>
           ),
         },
