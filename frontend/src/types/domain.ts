@@ -746,6 +746,31 @@ export interface EmailImage {
   size_bytes: number;
   created_at: string;
   created_by_name: string | null;
+  /** Set on family thank-you uploads (null for admin library pictures). */
+  family_id: number | null;
+  family_name: string | null;
+  /** The family's own message text, on family uploads. */
+  note: string | null;
+}
+
+export interface FamilyThankYouPhoto {
+  id: number;
+  url_token: string;
+  label: string;
+  note: string | null;
+  content_type: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface FamilyThankYouPhotoListResponse {
+  photos: FamilyThankYouPhoto[];
+}
+
+export interface FamilyThankYouPhotoCreatePayload {
+  note?: string | null;
+  /** Base64 (no data-URI prefix) — the app has no multipart support. */
+  data_base64: string;
 }
 
 export interface EmailImageListResponse {
@@ -1071,6 +1096,16 @@ export interface ThankYouDonor {
   latest_activity_at: string | null;
   thanked_at: string | null;
   thanked_by_name: string | null;
+  /** Family thank-you uploads from the sponsored families, chronological. */
+  thank_you_photos: ThankYouPhotoRef[];
+}
+
+export interface ThankYouPhotoRef {
+  id: number;
+  url_token: string;
+  note: string | null;
+  family_name: string;
+  created_at: string;
 }
 
 export interface ThankYouDonorsResponse {

@@ -49,6 +49,7 @@ function makeDonor(overrides: Partial<ThankYouDonor> = {}): ThankYouDonor {
     latest_activity_at: "2025-12-01T00:00:00Z",
     thanked_at: null,
     thanked_by_name: null,
+    thank_you_photos: [],
     ...overrides,
   };
 }

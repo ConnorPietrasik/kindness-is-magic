@@ -8,6 +8,9 @@ bcrypt==5.1.0
 slowapi==0.1.10
 fastapi-mail==1.6.8
 imap-tools==1.17.2
+# Image re-encoding only: family thank-you uploads are re-encoded without
+# their metadata (EXIF GPS and friends) before storage. Nothing else imports it.
+pillow==13.0.0
 httpx==0.29.0
 concurrent-log-handler==0.9.31
 # Pinned transitives: the prod image is built from this file alone

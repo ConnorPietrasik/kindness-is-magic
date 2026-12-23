@@ -1,24 +1,32 @@
-"""Family self-service routes: own info, people collection.
+"""Family self-service routes: own info, people collection, thank-you photos.
 
 All endpoints are guarded with ``require_family``.
 
 Donor anonymity: responses use ``FamilySelfServiceDetail`` (no claim fields)
 and always pass ``include_claim=False`` — families never see sponsor data.
+The thank-you photos ride that rule too: a family uploads them generically
+("share with your sponsor") and only admins tie them to a donor.
 """
 
 import logging
+import secrets
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.config import EMAIL_IMAGE_MAX_BYTES, MAX_FAMILY_THANK_YOU_PHOTOS
 from app.database import get_db
 from app.display_ids import compute_display_ids
-from app.models import Family, Person, User, WishLockLevel
+from app.email_images import URL_TOKEN_BYTES, decode_upload, strip_image_metadata
+from app.models import EMAIL_IMAGE_LABEL_MAX_LENGTH, EmailImage, Family, Person, User, WishLockLevel
 from app.permissions import check_wish_edit_lock, require_family
+from app.rate_limit import limiter
 from app.response_builders import (
     attach_family_wish,
     batch_load_person_wishes,
     build_family_detail,
+    build_family_thank_you_photo_item,
+    build_family_thank_you_photo_list,
     build_person_detail,
     build_person_list_item,
     check_family_person_cap,
@@ -28,6 +36,9 @@ from app.response_builders import (
 )
 from app.schemas import (
     FamilySelfServiceDetail,
+    FamilyThankYouPhotoCreate,
+    FamilyThankYouPhotoItem,
+    FamilyThankYouPhotoListResponse,
     FamilyUpdate,
     PersonCreateInFamily,
     PersonDetail,
@@ -127,6 +138,92 @@ def cancel_review(
     db.refresh(fam)
     logger.info("Family user cancelled review request (family id=%s)", fam.id)
     return FamilySelfServiceDetail(**build_family_detail(fam, db, include_delivery=False, include_claim=False))
+
+
+# Family — Thank-you photos
+
+
+@router.get("/thank-you-photos")
+def list_thank_you_photos(
+    user: User = Depends(require_family),
+    db: Session = Depends(get_db),
+) -> FamilyThankYouPhotoListResponse:
+    """The family's thank-you uploads, newest first."""
+    fam = get_active_or_404(db, Family, user.family_id, "Family record not found")
+    return build_family_thank_you_photo_list(db, fam.id)
+
+
+@router.post("/thank-you-photos", status_code=201)
+@limiter.limit("10/minute")
+def create_thank_you_photo(
+    request: Request,
+    body: FamilyThankYouPhotoCreate,
+    user: User = Depends(require_family),
+    db: Session = Depends(get_db),
+) -> FamilyThankYouPhotoItem:
+    """Upload one thank-you photo; the optional note rides into the admin's
+    thank-you draft. Metadata (EXIF GPS and friends) is stripped before the
+    bytes are stored; the library label is the note when there is one, else a
+    generic label (the admin library identifies the family by its own chip).
+    """
+    # Lock the family row across the cap check and insert so concurrent
+    # uploads can't both pass the count and exceed the cap. Existence and
+    # cap are judged before the bytes are decoded, so a missing family or a
+    # full album answers 404/400 rather than an image-validation error.
+    fam = db.query(Family).filter(Family.id == user.family_id, Family.deleted_at.is_(None)).with_for_update().first()
+    if fam is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family record not found")
+    current = db.query(EmailImage).filter(EmailImage.family_id == fam.id).count()
+    if current >= MAX_FAMILY_THANK_YOU_PHOTOS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"You can share up to {MAX_FAMILY_THANK_YOU_PHOTOS} thank-you photos",
+        )
+    data, content_type = decode_upload(body.data_base64)
+    data = strip_image_metadata(data)
+    # Re-encoding can grow the bytes (JPEG quality 90), so the cap applies
+    # to what gets stored, not just what was sent.
+    if len(data) > EMAIL_IMAGE_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"That image is too large — the limit is {EMAIL_IMAGE_MAX_BYTES // (1024 * 1024)} MB.",
+        )
+    label = (body.note or "Thank-you photo")[:EMAIL_IMAGE_LABEL_MAX_LENGTH]
+    image = EmailImage(
+        url_token=secrets.token_urlsafe(URL_TOKEN_BYTES),
+        label=label,
+        note=body.note,
+        content_type=content_type,
+        size_bytes=len(data),
+        data=data,
+        family_id=fam.id,
+        created_by=user.id,
+    )
+    db.add(image)
+    db.commit()
+    db.refresh(image)
+    logger.info("Family user %s uploaded thank-you photo (id=%s, family id=%s, %s bytes)", user.id, image.id, fam.id, image.size_bytes)
+    return build_family_thank_you_photo_item(image)
+
+
+@router.delete("/thank-you-photos/{photo_id}", status_code=204)
+def delete_thank_you_photo(
+    photo_id: int,
+    user: User = Depends(require_family),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Hard-delete one of the family's own photos (404 for anyone else's).
+
+    Takedown, not amnesia: a mail client that already fetched the bytes keeps
+    its own copy — same posture as the admin library delete.
+    """
+    photo = db.query(EmailImage).filter(EmailImage.id == photo_id, EmailImage.family_id == user.family_id).first()
+    if photo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Photo not found")
+    db.delete(photo)
+    db.commit()
+    logger.info("Family user %s deleted thank-you photo (id=%s, family id=%s)", user.id, photo_id, user.family_id)
+    return Response(status_code=204)
 
 
 # Family — People

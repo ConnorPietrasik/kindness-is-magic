@@ -65,7 +65,13 @@ jobs:
         # resolved to the latest satisfying version — the same one CI's pip
         # install picks up. --strict makes tool warnings (e.g. an entry that
         # stops resolving) fail the gate instead of degrading silently.
-        run: ../.venv/bin/pip-audit --strict -r requirements.txt -r requirements-test.txt
+        # --ignore-vuln CVE-2026-137940: pillow 13.0.0 (ImageMath INT32_MIN / -1
+        # SIGFPE) has no fixed PyPI release yet — 13.1.0 is unpublished. Not
+        # exploitable here: the flaw needs ImageMath divide/modulo on mode-I
+        # pixels, which this app never calls, and the upload allowlist rejects
+        # TIFF (the delivery vector). Drop the ignore and bump the pin once a
+        # fixed pillow ships.
+        run: ../.venv/bin/pip-audit --strict --ignore-vuln CVE-2026-137940 -r requirements.txt -r requirements-test.txt
       - name: Ruff check
         working-directory: backend
         run: ../.venv/bin/ruff check .

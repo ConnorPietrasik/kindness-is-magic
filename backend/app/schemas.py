@@ -976,7 +976,11 @@ class EmailImageUpdate(BaseModel):
 
 
 class EmailImageItem(BaseModel):
-    """One library row (the image bytes are never part of an API response)."""
+    """One library row (the image bytes are never part of an API response).
+
+    ``family_id``/``family_name`` are set on family thank-you uploads; ``note``
+    is the family's own message text when there is one.
+    """
 
     id: int
     url_token: str
@@ -985,12 +989,51 @@ class EmailImageItem(BaseModel):
     size_bytes: int
     created_at: datetime
     created_by_name: str | None = None
+    family_id: int | None = None
+    family_name: str | None = None
+    note: str | None = None
 
 
 class EmailImageListResponse(BaseModel):
     """No pagination/columns — a settings list of a handful of pictures."""
 
     images: list[EmailImageItem]
+
+
+# Family thank-you photos (self-service uploads of email-image rows)
+
+
+class FamilyThankYouPhotoCreate(BaseModel):
+    """One family thank-you upload. ``note`` is the family's own words for
+    their sponsor: optional, sanitized, and it rides into the admin's
+    thank-you draft; the library label is derived from it.
+    """
+
+    note: Optional[str] = Field(None, max_length=500)
+    data_base64: str = Field(..., min_length=1)
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return sanitize_plain_text(v) or None
+
+
+class FamilyThankYouPhotoItem(BaseModel):
+    """One family thank-you upload (the bytes never ride API responses)."""
+
+    id: int
+    url_token: str
+    label: str
+    note: str | None = None
+    content_type: str
+    size_bytes: int
+    created_at: datetime
+
+
+class FamilyThankYouPhotoListResponse(BaseModel):
+    photos: list[FamilyThankYouPhotoItem]
 
 
 # Admin CRUD schemas — Families
@@ -2305,6 +2348,18 @@ class AdminZeffyUnmatchResponse(BaseModel):
 # Admin thank-you emails (fulfilled sponsors + general-donation donors)
 
 
+class ThankYouPhotoRef(BaseModel):
+    """A family thank-you upload riding on a donor row: the marker token the
+    draft inserts, plus what the admin sees alongside it.
+    """
+
+    id: int
+    url_token: str
+    note: str | None = None
+    family_name: str
+    created_at: datetime
+
+
 class ThankYouDonor(BaseModel):
     """One donor on the thank-you list.
 
@@ -2312,6 +2367,7 @@ class ThankYouDonor(BaseModel):
     ``general`` (one or more general-donation payments), or ``both`` —
     the opposite side's fields stay zero/null. Names: the donor account's
     display name (claim donors) or the newest general-donation buyer name.
+    ``thank_you_photos`` carries the family uploads of the sponsored families.
     """
 
     email: str
@@ -2331,6 +2387,8 @@ class ThankYouDonor(BaseModel):
     # Thanked state — null until the admin marks it (manual or via send).
     thanked_at: datetime | None = None
     thanked_by_name: str | None = None
+    # Family thank-you uploads from the sponsored families, chronological.
+    thank_you_photos: list[ThankYouPhotoRef] = []
 
 
 class ThankYouDonorsResponse(BaseModel):

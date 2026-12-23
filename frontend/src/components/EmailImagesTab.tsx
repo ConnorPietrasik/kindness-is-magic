@@ -57,7 +57,7 @@ export function EmailImagesTab() {
       <p className="mb-4 text-sm text-gray-500">
         Pictures you can drop into an email you compose — a photo of the dropoff location, say. Uploading asks for the picture's name first:
         it becomes the picture's description in the email. They're hosted on our site, so a mail client fetches one when the recipient opens
-        the email.
+        the email. Family thank-you photos land here too (chipped with the family's name), so you can rename or remove one here.
       </p>
 
       {library.isError && <ErrorBox message="Could not load the image library." className="mb-4" />}

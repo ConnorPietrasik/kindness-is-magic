@@ -15,6 +15,7 @@ const BASE: ThankYouDonor = {
   latest_activity_at: null,
   thanked_at: null,
   thanked_by_name: null,
+  thank_you_photos: [],
 };
 
 describe("buildThankYouDraft", () => {
@@ -115,5 +116,39 @@ describe("buildThankYouDraft", () => {
       general_total_cents: 10_000,
     });
     expect(draft.message).toContain("The Kindness Is Magic team");
+  });
+
+  it("embeds family thank-you photos with their notes, never the family name", () => {
+    const draft = buildThankYouDraft({
+      ...BASE,
+      display_name: "Ada Lovelace",
+      source: "claims",
+      claim_count: 1,
+      claim_family_names: ["The Adams"],
+      thank_you_photos: [
+        { id: 1, url_token: "tok_a", note: "The kids loved the coats!", family_name: "The Adams", created_at: "2026-12-01T12:00:00Z" },
+        { id: 2, url_token: "tok_b", note: null, family_name: "The Adams", created_at: "2026-12-02T12:00:00Z" },
+      ],
+    });
+    expect(draft.message).toContain("The kids loved the coats!");
+    expect(draft.message).toContain("{{image:tok_a}}");
+    expect(draft.message).toContain("{{image:tok_b}}");
+    expect(draft.message).not.toContain("The Adams");
+  });
+
+  it("collapses consecutive identical notes to one paragraph", () => {
+    const draft = buildThankYouDraft({
+      ...BASE,
+      source: "claims",
+      claim_count: 1,
+      claim_family_names: ["The Adams"],
+      thank_you_photos: [
+        { id: 1, url_token: "tok_a", note: "Same note", family_name: "The Adams", created_at: "2026-12-01T12:00:00Z" },
+        { id: 2, url_token: "tok_b", note: "Same note", family_name: "The Adams", created_at: "2026-12-02T12:00:00Z" },
+      ],
+    });
+    expect(draft.message.split("Same note").length - 1).toBe(1);
+    expect(draft.message).toContain("{{image:tok_a}}");
+    expect(draft.message).toContain("{{image:tok_b}}");
   });
 });

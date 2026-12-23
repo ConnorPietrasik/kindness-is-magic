@@ -8,6 +8,10 @@ APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost").rstrip("/")
 
 MAX_FAMILY_PERSONS = 10
 
+# Cap on a family's thank-you photo uploads; the admin picture library is the
+# damage-control surface if one has to come down.
+MAX_FAMILY_THANK_YOU_PHOTOS = 6
+
 GIFT_CLAIM_CAP = 5
 
 # Ceiling on the page_size query param; must match PAGE_SIZE_OPTIONS in

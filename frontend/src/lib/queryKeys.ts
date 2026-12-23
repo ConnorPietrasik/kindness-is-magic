@@ -116,6 +116,10 @@ export const referrerReviewQueue = ["referrerReviewQueue"] as const;
 
 export const familyMe = ["familyMe"] as const;
 
+// Family — Thank-you photos
+
+export const familyThankYouPhotos = ["familyThankYouPhotos"] as const;
+
 // Family — People
 
 export const familyPeople = ["familyPeople"] as const;

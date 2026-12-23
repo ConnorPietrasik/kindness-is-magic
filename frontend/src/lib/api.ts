@@ -67,6 +67,9 @@ import type {
   FamilySelfRegisterPayload,
   FamilySelfRegisterResponse,
   FamilySelfServiceDetail,
+  FamilyThankYouPhoto,
+  FamilyThankYouPhotoCreatePayload,
+  FamilyThankYouPhotoListResponse,
   FamilyWishListResponse,
   InviteListParams,
   InviteListResponse,
@@ -1058,6 +1061,19 @@ export function adminUnmatchZeffyPayment(paymentId: string): Promise<ZeffyUnmatc
 // Family — Self
 export function getFamilyMe(): Promise<FamilySelfServiceDetail> {
   return apiGet("/api/family/me");
+}
+
+// Family — Thank-you photos
+export function familyListThankYouPhotos(): Promise<FamilyThankYouPhotoListResponse> {
+  return apiGet("/api/family/thank-you-photos");
+}
+
+export function familyCreateThankYouPhoto(data: FamilyThankYouPhotoCreatePayload): Promise<FamilyThankYouPhoto> {
+  return apiPost("/api/family/thank-you-photos", normalizePayload(data));
+}
+
+export function familyDeleteThankYouPhoto(id: number): Promise<void> {
+  return apiDelete(`/api/family/thank-you-photos/${id}`);
 }
 
 export function patchFamilyMe(data: FamilySelfPayload): Promise<FamilySelfServiceDetail> {

@@ -1,25 +1,41 @@
 /** Family Dashboard */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DeadlineBanner } from "../components/DeadlineBanner";
 import { defaultFamilyForm } from "../components/defaults";
+import { ErrorBox } from "../components/ErrorBox";
 import { FamilyForm } from "../components/FamilyForm";
 import { FamilyLockBanner } from "../components/FamilyLockBanner";
+import { FormField } from "../components/FormField";
 import { BackLink, HeaderBar } from "../components/HeaderBar";
 import { InfoRow } from "../components/InfoRow";
 import { MutationErrors } from "../components/MutationErrors";
-import { PageSpinner } from "../components/Spinner";
+import { InlineSpinner, PageSpinner } from "../components/Spinner";
 import { useToast } from "../context/ToastContext";
 import { useDeadlineBanner } from "../hooks/useDeadlineBanner";
-import { cancelFamilyReview, getFamilyMe, patchFamilyMe, requestFamilyReview } from "../lib/api";
-import { familyMe } from "../lib/queryKeys";
+import {
+  cancelFamilyReview,
+  familyCreateThankYouPhoto,
+  familyDeleteThankYouPhoto,
+  familyListThankYouPhotos,
+  getFamilyMe,
+  patchFamilyMe,
+  requestFamilyReview,
+} from "../lib/api";
+import { emailImageSrc } from "../lib/emailPreview";
+import { imageTypeError, prepareEmailImage } from "../lib/imageUpload";
+import { familyMe, familyThankYouPhotos } from "../lib/queryKeys";
 import { ROUTES } from "../lib/routes";
 import { isFamilyLocked, normalizeUpdatePayload } from "../lib/utils";
 import type { FamilyDetail, FamilyPayload, FamilySelfPayload } from "../types";
+
+// COUPLING: mirrors MAX_FAMILY_THANK_YOU_PHOTOS in backend/app/config.py.
+const MAX_FAMILY_THANK_YOU_PHOTOS = 6;
 
 /* ------------------------------------------------------------------ */
 /* Page                                                                */
@@ -63,6 +79,77 @@ export default function FamilyDashboard() {
   const [showEdit, setShowEdit] = useState(false);
 
   const isLocked = isFamilyLocked(familyInfo);
+
+  // Thank-you photos — the family's own uploads; admins forward them to sponsors.
+  const photosQuery = useQuery({
+    queryKey: familyThankYouPhotos,
+    queryFn: familyListThankYouPhotos,
+  });
+  const photos = photosQuery.data?.photos ?? [];
+  const [noteDraft, setNoteDraft] = useState("");
+  const [deletingPhotoId, setDeletingPhotoId] = useState<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const uploadMut = useMutation({
+    // Per-file: one bad file must not hide the ones that already landed.
+    mutationFn: async (vars: { files: File[]; note: string }) => {
+      let uploaded = 0;
+      for (const file of vars.files) {
+        try {
+          const prepared = await prepareEmailImage(file);
+          await familyCreateThankYouPhoto({ note: vars.note.trim() || null, data_base64: prepared.data_base64 });
+          uploaded += 1;
+        } catch {
+          // Counted below; the next file still gets its turn.
+        }
+      }
+      return { uploaded, failed: vars.files.length - uploaded };
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: familyThankYouPhotos });
+    },
+    onSuccess: (result) => {
+      if (result.uploaded > 0) {
+        toast.success(result.uploaded === 1 ? "Thank-you photo added" : `${result.uploaded} thank-you photos added`);
+        if (result.failed === 0) setNoteDraft("");
+      }
+      if (result.failed > 0) {
+        toast.error(result.failed === 1 ? "1 photo could not be added" : `${result.failed} photos could not be added`);
+      }
+    },
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: number) => familyDeleteThankYouPhoto(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: familyThankYouPhotos });
+      setDeletingPhotoId(null);
+      toast.info("Thank-you photo removed");
+    },
+  });
+
+  function handlePhotoFiles(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.target;
+    // Reset first so picking the same file twice still fires onChange.
+    const picked = Array.from(input.files ?? []);
+    input.value = "";
+    if (!picked.length) return;
+    const remaining = MAX_FAMILY_THANK_YOU_PHOTOS - photos.length;
+    if (remaining <= 0) return;
+    const valid = picked.filter((file) => {
+      const problem = imageTypeError(file);
+      if (problem) {
+        toast.error(problem);
+        return false;
+      }
+      return true;
+    });
+    if (valid.length > remaining) {
+      toast.error(`You can share up to ${MAX_FAMILY_THANK_YOU_PHOTOS} thank-you photos — only ${remaining} more fit.`);
+    }
+    const accepted = valid.slice(0, remaining);
+    if (accepted.length) uploadMut.mutate({ files: accepted, note: noteDraft });
+  }
 
   function handleUpdateSelf(formData: FamilyPayload) {
     const normalized = normalizeUpdatePayload(formData, familyInfo as FamilyDetail);
@@ -139,6 +226,92 @@ export default function FamilyDashboard() {
           </Link>
         </p>
 
+        {/* ── Thank-you photos card ───────────────────────────── */}
+        <Card className="mb-6">
+          <div className="mb-1 flex flex-wrap items-end justify-between gap-3">
+            <h3 className="text-base font-semibold text-gray-900">Thank-you photos</h3>
+            <div className="flex items-end gap-2">
+              <FormField
+                label="Note for your sponsor"
+                labelSuffix="(optional)"
+                fieldProps={{
+                  value: noteDraft,
+                  onChange: (event: React.ChangeEvent<HTMLInputElement>) => setNoteDraft(event.target.value),
+                  placeholder: "Optional — we'll pass it along",
+                  autoComplete: "off",
+                  // Keep in sync with max_length=500 on FamilyThankYouPhotoCreate.note (backend/app/schemas.py)
+                  maxLength: 500,
+                  className: "h-9 w-56 rounded-lg border border-gray-300 px-3 text-sm",
+                }}
+              />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/gif,image/webp"
+                multiple
+                onChange={handlePhotoFiles}
+                className="hidden"
+              />
+              <Button
+                variant="secondary"
+                className="h-9 px-3 text-xs"
+                loading={uploadMut.isPending}
+                disabled={uploadMut.isPending || photos.length >= MAX_FAMILY_THANK_YOU_PHOTOS}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploadMut.isPending ? "Uploading…" : "Add photos"}
+              </Button>
+            </div>
+          </div>
+          <p className="mb-4 text-sm text-gray-500">
+            Optional: share a photo or a card with your sponsor — the team will pass it along with a thank-you note. Location data is
+            stripped from every photo before we store it.
+          </p>
+          {!photosQuery.isLoading && !photosQuery.isError && (
+            <p className="mb-3 text-sm text-gray-500">
+              {photos.length} of {MAX_FAMILY_THANK_YOU_PHOTOS} thank-you photos
+            </p>
+          )}
+          {photosQuery.isLoading ? (
+            <InlineSpinner />
+          ) : photosQuery.isError ? (
+            <ErrorBox message="Could not load your thank-you photos." />
+          ) : photos.length === 0 ? (
+            <p className="text-sm text-gray-400">No photos yet.</p>
+          ) : (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {photos.map((photo) => (
+                <li key={photo.id} className="rounded-lg border border-gray-200 p-2">
+                  <img
+                    src={emailImageSrc(photo.url_token)}
+                    alt={photo.label}
+                    className="mb-1 h-28 w-full rounded object-cover"
+                    loading="lazy"
+                  />
+                  {photo.note && (
+                    <span className="block truncate text-xs text-gray-600" title={photo.note}>
+                      {photo.note}
+                    </span>
+                  )}
+                  <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => setDeletingPhotoId(photo.id)}>
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <ConfirmDialog
+          open={deletingPhotoId !== null}
+          title="Remove this photo?"
+          description="It's deleted from your sponsor's thank-you options. Photos already forwarded by the team stay with the donor."
+          loading={deleteMut.isPending}
+          confirmLabel="Yes, remove"
+          onConfirm={() => deletingPhotoId !== null && deleteMut.mutate(deletingPhotoId)}
+          onCancel={() => setDeletingPhotoId(null)}
+        />
+
         {/* ── Family info card ──────────────────────────────── */}
         <Card className="mb-6">
           <div className="mb-4 flex items-center justify-between">
@@ -175,7 +348,7 @@ export default function FamilyDashboard() {
         </Card>
 
         {/* ── Errors ────────────────────────────────────────── */}
-        <MutationErrors mutations={[updateSelfMut, requestReviewMut, cancelReviewMut]} />
+        <MutationErrors mutations={[updateSelfMut, requestReviewMut, cancelReviewMut, uploadMut, deleteMut]} />
       </main>
     </div>
   );

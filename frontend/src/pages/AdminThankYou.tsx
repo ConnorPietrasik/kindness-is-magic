@@ -124,6 +124,14 @@ function DonorContextBlock({ donor }: { donor: ThankYouDonor }) {
           </span>
         </p>
       )}
+      {donor.thank_you_photos.length > 0 && (
+        <p>
+          <span className="font-medium text-gray-700">
+            Family thank-you photo{donor.thank_you_photos.length === 1 ? "" : "s"} ({donor.thank_you_photos.length}):
+          </span>{" "}
+          <span className="text-gray-600">{[...new Set(donor.thank_you_photos.map((photo) => photo.family_name))].join(", ")}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -339,6 +347,12 @@ export default function AdminThankYou() {
                           <div className="mt-0.5 text-[11px] text-gray-500">{donor.claim_family_names.join(", ")}</div>
                           {donor.latest_fulfilled_at && (
                             <div className="mt-0.5 text-[11px] text-gray-400">Fulfilled {formatDateTime(donor.latest_fulfilled_at)}</div>
+                          )}
+                          {donor.thank_you_photos.length > 0 && (
+                            <div className="mt-0.5 text-[11px] font-medium text-violet-700">
+                              {donor.thank_you_photos.length} thank-you photo{donor.thank_you_photos.length === 1 ? "" : "s"} — rides in the
+                              draft
+                            </div>
                           )}
                         </Td>
                       ),

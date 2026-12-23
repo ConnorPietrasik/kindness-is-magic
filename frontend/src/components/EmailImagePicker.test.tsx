@@ -15,6 +15,9 @@ const IMAGE: EmailImage = {
   size_bytes: 2048,
   created_at: "2026-12-01T12:00:00Z",
   created_by_name: "Admin",
+  family_id: null,
+  family_name: null,
+  note: null,
 };
 
 const OTHER: EmailImage = { ...IMAGE, id: 2, url_token: "tok_other02", label: "Parking lot", size_bytes: 512 * 1024 };

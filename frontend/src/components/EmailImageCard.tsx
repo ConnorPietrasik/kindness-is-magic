@@ -29,6 +29,11 @@ export function EmailImageCard({ image, library, onSelect, showMeta = false, thu
       <span className="block truncate text-sm font-medium text-gray-800" title={image.label}>
         {image.label}
       </span>
+      {image.family_name && (
+        <span className="mt-0.5 inline-block truncate rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-medium text-violet-700">
+          Family: {image.family_name}
+        </span>
+      )}
       <span className="block text-xs text-gray-500">
         {formatBytes(image.size_bytes)}
         {showMeta && image.created_by_name ? ` · ${image.created_by_name}` : ""}

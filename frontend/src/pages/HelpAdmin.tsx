@@ -514,7 +514,7 @@ export default function HelpAdmin() {
                 </li>
                 <li>
                   <strong>Sponsorships</strong> lists how many are fulfilled and the families sponsored, with the most recent fulfillment
-                  date.
+                  date — and when a sponsored family has uploaded thank-you photos, how many (they ride in the draft).
                 </li>
                 <li>
                   <strong>General Donations</strong> shows the payment count, the total given, and the newest donation date — including a
@@ -533,8 +533,10 @@ export default function HelpAdmin() {
               <h3>Drafting a thank-you</h3>
               <p>
                 Click <strong>Draft email</strong> on a row: the composer opens pre-filled with the donor's address, a subject, and a
-                personalized message confirming their sponsorship (without naming the family) or the total of their general donations. Edit
-                anything you like, then send — a successful send marks the donor thanked automatically, so the list keeps track for you.
+                personalized message confirming their sponsorship (without naming the family) or the total of their general donations. If a
+                sponsored family has uploaded thank-you photos, the draft already includes them — each photo's own note as a paragraph
+                followed by the picture; the family's name still never appears in the message. Edit anything you like, then send — a
+                successful send marks the donor thanked automatically, so the list keeps track for you.
               </p>
               <h3>Out-of-band thanking</h3>
               <p>
@@ -712,6 +714,11 @@ export default function HelpAdmin() {
                 already using it shows a friendly placeholder instead — a copy a recipient already opened may linger in their mail app's
                 cache, though. Pictures are hosted on our site and fetched when the email is opened, so keep them reasonably sized — large
                 photos are resized on upload.
+              </p>
+              <p>
+                Thank-you photos families share from their dashboard land here too, chipped with the family's name so you can tell whose
+                they are — you can rename or remove one here just like your own uploads. They usually ride along in the thank-you draft
+                instead (see <strong>Thank-you emails</strong> above), but the library is where they live.
               </p>
               <figure className="my-4 flex items-center gap-4">
                 <img

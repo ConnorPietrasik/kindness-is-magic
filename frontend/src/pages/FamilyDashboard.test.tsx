@@ -8,7 +8,7 @@ import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
 import { auth } from "../lib/queryKeys";
 import { headerUser } from "../test/fixtures";
-import type { Deadline, FamilySelfServiceDetail } from "../types";
+import type { Deadline, FamilySelfServiceDetail, FamilyThankYouPhoto } from "../types";
 import FamilyDashboard from "./FamilyDashboard";
 
 /* ------------------------------------------------------------------ */
@@ -35,9 +35,19 @@ const familyBase: FamilySelfServiceDetail = {
   wish_rejection_reason: null,
 };
 
-function renderDashboard(family: FamilySelfServiceDetail, deadlines: Deadline[] = []) {
+function renderDashboard(
+  family: FamilySelfServiceDetail,
+  deadlines: Deadline[] = [],
+  photos: FamilyThankYouPhoto[] = [],
+  photosError?: Error
+) {
   vi.spyOn(api, "getFamilyMe").mockResolvedValue(family);
   vi.spyOn(api, "listDeadlines").mockResolvedValue({ deadlines });
+  if (photosError) {
+    vi.spyOn(api, "familyListThankYouPhotos").mockRejectedValue(photosError);
+  } else {
+    vi.spyOn(api, "familyListThankYouPhotos").mockResolvedValue({ photos });
+  }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(auth, headerUser);
   return render(
@@ -125,5 +135,84 @@ describe("FamilyDashboard", () => {
     expect(screen.getByText("Dec 15, 2099")).toBeInTheDocument();
     // The row is in the future → upcoming wording ("due", not "deadline was")
     expect(screen.getByText("due", { exact: true })).toBeInTheDocument();
+  });
+});
+
+describe("FamilyDashboard thank-you photos", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const photo: FamilyThankYouPhoto = {
+    id: 7,
+    url_token: "tok_fam1",
+    label: "The kids loved the coats!",
+    note: "The kids loved the coats!",
+    content_type: "image/jpeg",
+    size_bytes: 2048,
+    created_at: "2026-12-01T12:00:00Z",
+  };
+
+  it("lists the family's uploads with their notes", async () => {
+    renderDashboard(familyBase, [], [photo]);
+    expect(await screen.findByText("The kids loved the coats!")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+  });
+
+  it("caps the sponsor note at the backend's 500-char limit", async () => {
+    renderDashboard(familyBase);
+    await screen.findByText("No photos yet.");
+    expect(screen.getByLabelText(/Note for your sponsor/)).toHaveAttribute("maxLength", "500");
+  });
+
+  it("uploads the picked photos with the note", async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(api, "familyCreateThankYouPhoto").mockResolvedValue(photo);
+    renderDashboard(familyBase);
+    await screen.findByText("No photos yet.");
+    await user.type(screen.getByLabelText(/Note for your sponsor/), "Thank you!");
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File([new Uint8Array([1, 2, 3])], "card.jpg", { type: "image/jpeg" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ note: "Thank you!" });
+    expect(create.mock.calls[0]?.[0].data_base64).toBeTruthy();
+  });
+
+  it("keeps the photos that landed when one upload fails", async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(api, "familyCreateThankYouPhoto").mockResolvedValueOnce(photo).mockRejectedValueOnce(new Error("boom"));
+    renderDashboard(familyBase);
+    await screen.findByText("No photos yet.");
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, [
+      new File([new Uint8Array([1, 2, 3])], "card-a.jpg", { type: "image/jpeg" }),
+      new File([new Uint8Array([4, 5, 6])], "card-b.jpg", { type: "image/jpeg" }),
+    ]);
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Thank-you photo added")).toBeInTheDocument();
+    expect(await screen.findByText("1 photo could not be added")).toBeInTheDocument();
+  });
+
+  it("shows the count and disables adding at the cap", async () => {
+    const six = Array.from({ length: 6 }, (_, i) => ({ ...photo, id: i + 1 }));
+    renderDashboard(familyBase, [], six);
+    expect(await screen.findByText("6 of 6 thank-you photos")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add photos" })).toBeDisabled();
+  });
+
+  it("shows a load error instead of an empty list when photos fail to load", async () => {
+    renderDashboard(familyBase, [], [], new Error("boom"));
+    expect(await screen.findByText("Could not load your thank-you photos.")).toBeInTheDocument();
+    expect(screen.queryByText("No photos yet.")).not.toBeInTheDocument();
+  });
+
+  it("removes a photo after confirmation", async () => {
+    const user = userEvent.setup();
+    const remove = vi.spyOn(api, "familyDeleteThankYouPhoto").mockResolvedValue(undefined);
+    renderDashboard(familyBase, [], [photo]);
+    await screen.findByText("The kids loved the coats!");
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(await screen.findByRole("button", { name: "Yes, remove" }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(7));
   });
 });

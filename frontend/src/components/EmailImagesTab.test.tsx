@@ -16,6 +16,9 @@ const IMAGE: EmailImage = {
   size_bytes: 2048,
   created_at: "2026-12-01T12:00:00Z",
   created_by_name: "Admin",
+  family_id: null,
+  family_name: null,
+  note: null,
 };
 
 function wrap(images: EmailImage[] = [IMAGE]) {

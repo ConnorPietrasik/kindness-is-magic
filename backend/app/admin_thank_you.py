@@ -8,6 +8,11 @@
 * ``POST /thanked`` / ``POST /unthanked`` — the per-donor thanked state
   (``DonorThank`` row), idempotent. The email rides in the body, not the
   path, so donor addresses stay out of the request logs (PII minimization).
+
+Rows also carry ``thank_you_photos``: the family thank-you uploads of the
+donor's sponsored families, so the draft composer can forward them to the
+donor. Family names stay on the admin side — a donor-facing draft carries the
+family's own note text, never the family name.
 """
 
 import logging
@@ -21,13 +26,14 @@ from sqlalchemy.orm import Session
 from app.column_filter import ColumnRequest, column_filtered_page
 from app.config import MAX_PAGE_SIZE, THANK_YOU_DONATION_CUTOFF
 from app.database import get_db
-from app.models import DonorThank, Family, FamilyClaim, User, ZeffyPaymentRecord
+from app.models import DonorThank, EmailImage, Family, FamilyClaim, User, ZeffyPaymentRecord
 from app.permissions import require_admin
 from app.response_builders import build_thank_you_donor
 from app.schemas import (
     ThankYouDonor,
     ThankYouDonorsResponse,
     ThankYouMarkRequest,
+    ThankYouPhotoRef,
     ThankYouThankedResponse,
 )
 from app.search_sort import parse_sort_field
@@ -59,7 +65,8 @@ _EPOCH_MIN = datetime.min.replace(tzinfo=timezone.utc)
 
 def _fulfilled_claim_rows(db: Session):
     """One row per fulfilled active claim on or after the donation cutoff:
-    donor (email, display name), family name, fulfillment time — oldest first.
+    donor (email, display name), family (id, name), fulfillment time — oldest
+    first.
 
     Deliberate exceptions to the soft-delete rule: the donor account and
     the family are read even when soft-deleted — the claim is the
@@ -71,6 +78,7 @@ def _fulfilled_claim_rows(db: Session):
             User.email,
             User.display_name,
             Family.family_name,
+            FamilyClaim.family_id,
             FamilyClaim.fulfilled_at,
         )
         .join(User, User.id == FamilyClaim.donor_user_id)
@@ -135,6 +143,7 @@ def _collect_candidates(db: Session) -> dict[str, dict]:
                 "buyer_name": None,
                 "claim_count": 0,
                 "claim_family_names": [],
+                "claim_family_ids": [],
                 "latest_fulfilled_at": None,
                 "general_payment_count": 0,
                 "general_total_cents": 0,
@@ -143,10 +152,11 @@ def _collect_candidates(db: Session) -> dict[str, dict]:
             },
         )
 
-    for email, display_name, family_name, fulfilled_at in _fulfilled_claim_rows(db):
+    for email, display_name, family_name, family_id, fulfilled_at in _fulfilled_claim_rows(db):
         s = slot(email)
         s["claim_count"] += 1
         s["claim_family_names"].append(family_name)
+        s["claim_family_ids"].append(family_id)
         s["latest_fulfilled_at"] = fulfilled_at
         if display_name:
             s["display_name"] = display_name
@@ -306,11 +316,29 @@ def list_thank_you_donors(
     start = (page - 1) * page_size
     page_rows = rows[start : start + page_size]
 
+    # Family thank-you uploads for the page's sponsored families, chronological
+    # per family (the draft inserts them in that order).
+    family_ids = {fam_id for candidate, _ in page_rows for fam_id in candidate["claim_family_ids"]}
+    photos_by_family: dict[int, list[ThankYouPhotoRef]] = {}
+    if family_ids:
+        photo_rows = (
+            db.query(EmailImage.family_id, Family.family_name, EmailImage.id, EmailImage.url_token, EmailImage.note, EmailImage.created_at)
+            .join(Family, Family.id == EmailImage.family_id)
+            .filter(EmailImage.family_id.in_(family_ids))
+            .order_by(EmailImage.created_at, EmailImage.id)
+            .all()
+        )
+        for fam_id, fam_name, photo_id, token, note, created_at in photo_rows:
+            photos_by_family.setdefault(fam_id, []).append(
+                ThankYouPhotoRef(id=photo_id, url_token=token, note=note, family_name=fam_name, created_at=created_at)
+            )
+
     items = [
         build_thank_you_donor(
             candidate,
             thanks,
             actor_names.get(thanks.thanked_by) if thanks is not None and thanks.thanked_by is not None else None,
+            [ref for fam_id in candidate["claim_family_ids"] for ref in photos_by_family.get(fam_id, [])],
         )
         for candidate, thanks in page_rows
     ]
@@ -332,6 +360,7 @@ def list_thank_you_donors(
             "display_name",
             "claim_count",
             "claim_family_names",
+            "thank_you_photos",
             "general_payment_count",
             "general_total_cents",
             "latest_donation_at",

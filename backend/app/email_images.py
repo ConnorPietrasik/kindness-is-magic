@@ -1,5 +1,6 @@
-"""Email images — the admin picture library, its public serving URL, and the
-``{{image:<url_token>}}`` marker contract.
+"""Email images — the picture library (admin uploads plus family thank-you
+uploads), its public serving URL, and the ``{{image:<url_token>}}`` marker
+contract.
 
 A composed message references library pictures with a marker line;
 ``mail.render_custom_message_html`` swaps it for an ``<img>`` at the public
@@ -7,10 +8,15 @@ URL, so messages stay plain text wherever they are stored. Serving is public
 and unauthenticated — the URL carries the row's unguessable ``url_token``
 (not the integer id) and nothing sensitive may ever ride on this route. A
 token that no longer names a row serves a friendly placeholder.
+
+Family thank-you uploads ride the same table with ``family_id`` set; their
+bytes go through ``strip_image_metadata`` before storage (phone photos embed
+GPS EXIF). The admin library path stores bytes as-is.
 """
 
 import base64
 import binascii
+import io
 import logging
 import re
 import secrets
@@ -20,11 +26,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from PIL import Image, ImageOps
 from sqlalchemy.orm import Session
 
 from app.config import APP_BASE_URL, EMAIL_IMAGE_MAX_BYTES
 from app.database import get_db
-from app.models import EmailImage, User
+from app.models import EMAIL_IMAGE_LABEL_MAX_LENGTH, EmailImage, Family, User
 from app.permissions import require_admin
 from app.rate_limit import limiter
 from app.response_builders import build_email_image_item, build_email_image_list, get_or_404, partial_update
@@ -82,13 +89,26 @@ def placeholder_bytes() -> bytes:
     return (Path(__file__).parent / "email_image_placeholder.jpg").read_bytes()
 
 
+def _image_alt(row: EmailImage) -> str:
+    """Alt text for a rendered marker.
+
+    Family thank-you uploads never use ``label`` here: it is admin-facing
+    (an admin rename may put the family name in it), and donor anonymity
+    forbids the name reaching a donor's email. The family's own note is
+    safe; without one, a generic label.
+    """
+    if row.family_id is not None:
+        return (row.note or "Thank-you photo")[:EMAIL_IMAGE_LABEL_MAX_LENGTH]
+    return row.label
+
+
 def _refs_for_tokens(db: Session, tokens: list[str]) -> dict[str, ImageRef]:
     """One query for the tokens a message references; a token that names
     nothing is simply absent from the result."""
     if not tokens:
         return {}
     rows = db.query(EmailImage).filter(EmailImage.url_token.in_(tokens)).all()
-    return {row.url_token: ImageRef(url=image_public_url(row.url_token), alt=row.label) for row in rows}
+    return {row.url_token: ImageRef(url=image_public_url(row.url_token), alt=_image_alt(row)) for row in rows}
 
 
 def image_refs_for_message(db: Session, message: str) -> dict[str, ImageRef]:
@@ -173,6 +193,100 @@ def decode_upload(data_base64: str) -> tuple[bytes, str]:
     return data, content_type
 
 
+# ``info`` entries Pillow's savers re-emit verbatim (EXIF, XMP, ICC profile,
+# free-text comments) — the carriers that must go. Frame timing and
+# transparency live in other ``info`` keys and stay.
+_METADATA_INFO_KEYS = ("icc_profile", "exif", "xmp", "comment", "xml:com.adobe.xmp")
+
+
+def _strip_info(im: Image.Image) -> None:
+    """Drop metadata carriers from *im* before re-encoding."""
+    for key in _METADATA_INFO_KEYS:
+        im.info.pop(key, None)
+    if hasattr(im, "text"):
+        im.text = {}
+
+
+def _webp_is_lossless(data: bytes) -> bool:
+    """Whether a WebP's frames are VP8L (lossless) rather than VP8 (lossy).
+
+    Simple WebP names the frame type in its first chunk; extended/animated
+    WebP nests it inside the first ANMF's frame header. Unparseable bytes
+    fall back to lossy — the decode that follows refuses them anyway.
+    """
+    try:
+        if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+            return False
+        pos = 12
+        while pos + 8 <= len(data):
+            chunk_id = data[pos : pos + 4]
+            size = int.from_bytes(data[pos + 4 : pos + 8], "little")
+            payload = pos + 8
+            if chunk_id == b"VP8L":
+                return True
+            if chunk_id == b"VP8 ":
+                return False
+            if chunk_id == b"ANMF":
+                # 16-byte frame header, then the nested chunk's FourCC.
+                return data[payload + 16 : payload + 20] == b"VP8L"
+            pos = payload + size + (size & 1)
+    except Exception:
+        pass
+    return False
+
+
+def strip_image_metadata(data: bytes) -> bytes:
+    """Re-encode *data* without any of its metadata (EXIF, XMP, ICC, text chunks).
+
+    Family thank-you uploads come from phones and cameras whose EXIF can carry
+    GPS coordinates; what gets stored and served must not. The EXIF
+    orientation is applied to the pixels first (dropping the tag alone would
+    leave phone photos sideways). Animation survives (frames and their
+    per-frame timing ride along in each frame's info and the savers pick them
+    up from there). A lossless WebP stays lossless and a lossy one re-encodes
+    at quality 90 — re-encoding must not degrade what was uploaded. Bytes
+    that sniff as an image but Pillow can't decode are refused rather than
+    stored raw.
+    """
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            fmt = im.format
+            if fmt is None:
+                raise ValueError("unrecognized image format")
+            save_kwargs: dict[str, object] = {"format": fmt}
+            if fmt == "JPEG":
+                save_kwargs["quality"] = 90
+            elif fmt == "WEBP":
+                if _webp_is_lossless(data):
+                    save_kwargs["lossless"] = True
+                else:
+                    save_kwargs["quality"] = 90
+            out = io.BytesIO()
+            if getattr(im, "n_frames", 1) > 1:
+                frames: list[Image.Image] = []
+                while True:
+                    frame = ImageOps.exif_transpose(im.copy())
+                    _strip_info(frame)
+                    frames.append(frame)
+                    try:
+                        im.seek(im.tell() + 1)
+                    except EOFError:
+                        break
+                frames[0].save(out, save_all=True, append_images=frames[1:], **save_kwargs)
+            else:
+                cleaned = ImageOps.exif_transpose(im)
+                _strip_info(cleaned)
+                cleaned.save(out, **save_kwargs)
+            return out.getvalue()
+    except HTTPException:
+        raise
+    except Exception as exc:  # any Pillow failure on sniffable-but-broken bytes
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="That image could not be read — try a different file.",
+        ) from exc
+
+
 # Admin routes — the library
 
 email_image_admin_router = APIRouter(
@@ -233,7 +347,11 @@ def update_email_image(
     if image.created_by is not None:
         uploader = db.query(User).filter(User.id == image.created_by, User.deleted_at.is_(None)).first()
         created_by_name = uploader.display_name if uploader else None
-    return build_email_image_item(image, created_by_name=created_by_name)
+    family_name = None
+    if image.family_id is not None:
+        family = db.get(Family, image.family_id)
+        family_name = family.family_name if family else None
+    return build_email_image_item(image, created_by_name=created_by_name, family_name=family_name)
 
 
 @email_image_admin_router.delete("/{image_id}", status_code=204)

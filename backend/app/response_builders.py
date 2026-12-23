@@ -54,9 +54,12 @@ from app.schemas import (
     EmailImageListResponse,
     FamilyClaimSummary,
     FamilyInfo,
+    FamilyThankYouPhotoItem,
+    FamilyThankYouPhotoListResponse,
     PackingSlipItem,
     PackingSlipPersonItem,
     ThankYouDonor,
+    ThankYouPhotoRef,
     WishCardFamily,
     WishCardPerson,
     WishCardWish,
@@ -176,11 +179,15 @@ def build_zeffy_payment_item(record: ZeffyPaymentRecord, claim_ids: list[int]) -
     )
 
 
-def build_thank_you_donor(candidate: dict, thanks: DonorThank | None, thanked_by_name: str | None) -> ThankYouDonor:
+def build_thank_you_donor(
+    candidate: dict, thanks: DonorThank | None, thanked_by_name: str | None, photos: list[ThankYouPhotoRef]
+) -> ThankYouDonor:
     """One thank-you list row from the endpoint's merged candidate dict.
 
     ``source`` is derived from the two sides' counts; ``thanked_at``/actor
-    come from the donor's ``DonorThank`` row (None while unthanked).
+    come from the donor's ``DonorThank`` row (None while unthanked);
+    ``photos`` are the family thank-you uploads of the candidate's sponsored
+    families, chronological.
     """
     has_claims = candidate["claim_count"] > 0
     has_general = candidate["general_payment_count"] > 0
@@ -197,6 +204,7 @@ def build_thank_you_donor(candidate: dict, thanks: DonorThank | None, thanked_by
         latest_activity_at=candidate["latest_activity_at"],
         thanked_at=thanks.thanked_at if thanks is not None else None,
         thanked_by_name=thanked_by_name,
+        thank_you_photos=photos,
     )
 
 
@@ -360,7 +368,7 @@ def build_campaign_recipient_item(
 # Email image library builders (admin picture library)
 
 
-def build_email_image_item(image: EmailImage, *, created_by_name: str | None = None) -> EmailImageItem:
+def build_email_image_item(image: EmailImage, *, created_by_name: str | None = None, family_name: str | None = None) -> EmailImageItem:
     """One library row — never the bytes (``data`` is deferred for exactly this)."""
     return EmailImageItem(
         id=image.id,
@@ -370,24 +378,57 @@ def build_email_image_item(image: EmailImage, *, created_by_name: str | None = N
         size_bytes=image.size_bytes,
         created_at=image.created_at,
         created_by_name=created_by_name,
+        family_id=image.family_id,
+        family_name=family_name,
+        note=image.note,
     )
 
 
 def build_email_image_list(db: Session) -> EmailImageListResponse:
     """The library, newest first.
 
-    One query for the rows and one for the uploaders (no N+1); ``data`` is
-    deferred on the model, so the picture bytes stay out of this query.
+    One query for the rows and one each for the uploaders and the sponsored
+    families (no N+1); ``data`` is deferred on the model, so the picture
+    bytes stay out of this query.
     """
     images = db.query(EmailImage).order_by(EmailImage.created_at.desc(), EmailImage.id.desc()).all()
     user_ids = {image.created_by for image in images if image.created_by is not None}
     users = db.query(User).filter(User.id.in_(user_ids), User.deleted_at.is_(None)).all() if user_ids else []
     name_map = {user.id: user.display_name for user in users}
+    family_ids = {image.family_id for image in images if image.family_id is not None}
+    families = db.query(Family).filter(Family.id.in_(family_ids)).all() if family_ids else []
+    family_names = {family.id: family.family_name for family in families}
     return EmailImageListResponse(
         images=[
-            build_email_image_item(image, created_by_name=name_map.get(image.created_by) if image.created_by else None) for image in images
+            build_email_image_item(
+                image,
+                created_by_name=name_map.get(image.created_by) if image.created_by else None,
+                family_name=family_names.get(image.family_id) if image.family_id else None,
+            )
+            for image in images
         ]
     )
+
+
+def build_family_thank_you_photo_item(image: EmailImage) -> FamilyThankYouPhotoItem:
+    """One family thank-you upload — never the bytes."""
+    return FamilyThankYouPhotoItem(
+        id=image.id,
+        url_token=image.url_token,
+        label=image.label,
+        note=image.note,
+        content_type=image.content_type,
+        size_bytes=image.size_bytes,
+        created_at=image.created_at,
+    )
+
+
+def build_family_thank_you_photo_list(db: Session, family_id: int) -> FamilyThankYouPhotoListResponse:
+    """The family's thank-you uploads, newest first."""
+    photos = (
+        db.query(EmailImage).filter(EmailImage.family_id == family_id).order_by(EmailImage.created_at.desc(), EmailImage.id.desc()).all()
+    )
+    return FamilyThankYouPhotoListResponse(photos=[build_family_thank_you_photo_item(photo) for photo in photos])
 
 
 # Detail builders (computed fields)
