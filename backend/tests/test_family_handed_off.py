@@ -173,6 +173,76 @@ class TestAdminReads:
         assert [f["id"] for f in resp.json()["families"]] == [late.id, early.id]
 
 
+class TestAdminListHandedOffFilters:
+    def _seed(self, db: Session):
+        # 14:30Z is 06:30 Pacific — inside the 2026-12-15 Pacific day.
+        stamped = make_family(
+            db,
+            family_name="Filter Stamped Handed Off",
+            family_wish="A coat",
+            contact_name="C",
+            phone_number="555-000-0320",
+            verification_status=FamilyVerificationStatus.verified,
+            handed_off_at=datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc),
+        )
+        unstamped = make_family(
+            db,
+            family_name="Filter Unstamped Handed Off",
+            family_wish="A coat",
+            contact_name="C",
+            phone_number="555-000-0321",
+            verification_status=FamilyVerificationStatus.verified,
+        )
+        db.commit()
+        return stamped, unstamped
+
+    def test_handed_off_boolean_true_and_false(self, test_client: TestClient, db: Session, admin_user):
+        stamped, unstamped = self._seed(db)
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families", params={"search_name": "Filter", "handed_off": "true"})
+        assert [f["id"] for f in resp.json()["families"]] == [stamped.id]
+        resp = test_client.get("/api/admin/families", params={"search_name": "Filter", "handed_off": "false"})
+        assert [f["id"] for f in resp.json()["families"]] == [unstamped.id]
+        resp = test_client.get("/api/admin/families", params={"search_name": "Filter"})
+        assert {f["id"] for f in resp.json()["families"]} == {stamped.id, unstamped.id}
+
+    def test_handed_off_at_date_range_uses_pacific_days(self, test_client: TestClient, db: Session, admin_user):
+        stamped, _ = self._seed(db)
+        # 07:30Z on 2026-12-15 is 23:30 Pacific on 2026-12-14 — the two stamps
+        # share a UTC day but fall on different Pacific days.
+        pacific_prev_day = make_family(
+            db,
+            family_name="Filter Pacific Previous Day Handed Off",
+            family_wish="A coat",
+            contact_name="C",
+            phone_number="555-000-0322",
+            verification_status=FamilyVerificationStatus.verified,
+            handed_off_at=datetime(2026, 12, 15, 7, 30, tzinfo=timezone.utc),
+        )
+        db.commit()
+        _admin_login(test_client)
+        resp = test_client.get(
+            "/api/admin/families", params={"search_name": "Filter", "handed_off_at_from": "2026-12-14", "handed_off_at_to": "2026-12-14"}
+        )
+        assert [f["id"] for f in resp.json()["families"]] == [pacific_prev_day.id]
+        resp = test_client.get(
+            "/api/admin/families", params={"search_name": "Filter", "handed_off_at_from": "2026-12-15", "handed_off_at_to": "2026-12-15"}
+        )
+        assert [f["id"] for f in resp.json()["families"]] == [stamped.id]
+        resp = test_client.get("/api/admin/families", params={"search_name": "Filter", "handed_off_at_from": "2026-12-16"})
+        assert resp.json()["families"] == []
+        resp = test_client.get("/api/admin/families", params={"search_name": "Filter", "handed_off_at_to": "2026-12-14"})
+        assert [f["id"] for f in resp.json()["families"]] == [pacific_prev_day.id]
+
+    def test_deleted_list_supports_handed_off_filters(self, test_client: TestClient, db: Session, admin_user):
+        stamped, _ = self._seed(db)
+        stamped.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        _admin_login(test_client)
+        resp = test_client.get("/api/admin/families/deleted", params={"handed_off": "true", "handed_off_at_from": "2026-12-15"})
+        assert [f["id"] for f in resp.json()["families"]] == [stamped.id]
+
+
 class TestRoleBoundary:
     def test_referrer_never_sees_the_value(self, test_client: TestClient, db: Session, referrer_user, referrer_with_families):
         fam = referrer_with_families["families"][0]

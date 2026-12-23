@@ -392,13 +392,16 @@ def apply_family_list_filters(
     delivery_date_from: date | None = None,
     delivery_date_to: date | None = None,
     delivery_time: DeliveryTimeFilter | None = None,
+    handed_off: bool | None = None,
+    handed_off_at_from: date | None = None,
+    handed_off_at_to: date | None = None,
     wish_expr: ColumnElement = FAMILY_WISH,
     person_count_expr: ColumnElement = FAMILY_PERSON_COUNT,
 ) -> Query:
-    """Apply the admin family list's search/status/count/cash-only/delivery-method/delivery-person filters to
-    *query* (provided filters ANDed; ``search`` ORs across name, contact, phone,
-    address, wish, and people). *wish_expr* / *person_count_expr* default to the
-    active-only expressions; the /deleted list passes the INCL_DELETED variants.
+    """Apply the admin family list filters to *query* (provided filters ANDed;
+    ``search`` ORs across name, contact, phone, address, wish, and people).
+    *wish_expr* / *person_count_expr* default to the active-only expressions;
+    the /deleted list passes the INCL_DELETED variants.
     """
     if search is not None:
         pattern = f"%{escape_like(search)}%"
@@ -462,6 +465,17 @@ def apply_family_list_filters(
             query = query.filter(Family.delivery_time.is_(None))
         else:
             query = query.filter(Family.delivery_time == delivery_time)
+    if handed_off is not None:
+        if handed_off:
+            query = query.filter(Family.handed_off_at.isnot(None))
+        else:
+            query = query.filter(Family.handed_off_at.is_(None))
+    # Datetime column: from = start of that Pacific day (inclusive),
+    # to = end of that Pacific day (exclusive next-day bound).
+    if handed_off_at_from is not None:
+        query = query.filter(Family.handed_off_at >= _pacific_day_start(handed_off_at_from))
+    if handed_off_at_to is not None:
+        query = query.filter(Family.handed_off_at < _pacific_day_start(handed_off_at_to + timedelta(days=1)))
     return query
 
 

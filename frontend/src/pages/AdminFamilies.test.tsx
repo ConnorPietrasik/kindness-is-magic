@@ -652,6 +652,38 @@ describe("AdminFamilies", () => {
     );
   });
 
+  it("handed off filter sends the handed_off param and persists the choice", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+
+    const select = screen.getByLabelText("Handed off filter") as HTMLSelectElement;
+    await user.selectOptions(select, "true");
+
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ handed_off: true }));
+    });
+    expect(JSON.parse(localStorage.getItem("kim:listView:adminFamilies:filters")!)).toEqual(expect.objectContaining({ handedOff: "true" }));
+
+    // The param change remounts the filter bar — re-query before the next interaction
+    await user.selectOptions(await screen.findByLabelText("Handed off filter"), "false");
+
+    await waitFor(() => {
+      expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ handed_off: false }));
+    });
+
+    await user.selectOptions(await screen.findByLabelText("Handed off filter"), "");
+    await waitFor(() => {
+      const lastCall = vi.mocked(api.adminListFamilies).mock.lastCall?.[0];
+      expect(lastCall?.handed_off).toBeUndefined();
+    });
+  });
+
   it("handed-off header is labelled and cycles sort asc → desc", async () => {
     const user = userEvent.setup();
     mockListApis();
@@ -676,6 +708,19 @@ describe("AdminFamilies", () => {
     await waitFor(() => {
       expect(api.adminListFamilies).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-handed_off_at" }));
     });
+
+    await user.type(screen.getByLabelText("Handed Off from"), "2026-12-15");
+    await user.type(screen.getByLabelText("Handed Off to"), "2026-12-16");
+    // The date boxes debounce (1000ms) after the last keystroke, so allow
+    // more than the default waitFor window for the refetch.
+    await waitFor(
+      () => {
+        expect(api.adminListFamilies).toHaveBeenLastCalledWith(
+          expect.objectContaining({ handed_off_at_from: "2026-12-15", handed_off_at_to: "2026-12-16" })
+        );
+      },
+      { timeout: 3000 }
+    );
   });
 
   it("delivery time header cycles sort asc → desc → cleared", async () => {
@@ -1909,6 +1954,9 @@ describe("AdminFamilies — persisted view state", () => {
       deliveryDateFrom: "",
       deliveryDateTo: "",
       deliveryTime: "",
+      handedOff: "",
+      handedOffFrom: "",
+      handedOffTo: "",
       sortField: null,
       newestFirst: false,
     });

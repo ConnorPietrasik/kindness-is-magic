@@ -66,6 +66,11 @@ export interface AdminFamiliesListParams extends AdminListParams {
   delivery_time?: string;
   /** User id, or "assigned" / "unassigned" for any / no delivery person. */
   delivery_person?: string;
+  /** Whether the family has a handed-off timestamp. */
+  handed_off?: boolean;
+  /** Inclusive handed-off date range bounds (Pacific days). */
+  handed_off_at_from?: string;
+  handed_off_at_to?: string;
 }
 
 /** Query params for the admin people list endpoint. */

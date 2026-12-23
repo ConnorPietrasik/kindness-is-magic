@@ -109,6 +109,9 @@ def list_families(
     delivery_date_from: date | None = Query(None),
     delivery_date_to: date | None = Query(None),
     delivery_time: DeliveryTimeFilter | None = Query(None),
+    handed_off: bool | None = Query(None),
+    handed_off_at_from: date | None = Query(None),
+    handed_off_at_to: date | None = Query(None),
     sort: str | None = Query(None),
     # Not a column: the family's display ID, filtered by a segment-aware prefix.
     display_id: str | None = Query(None),
@@ -155,6 +158,9 @@ def list_families(
         delivery_date_from=delivery_date_from,
         delivery_date_to=delivery_date_to,
         delivery_time=delivery_time,
+        handed_off=handed_off,
+        handed_off_at_from=handed_off_at_from,
+        handed_off_at_to=handed_off_at_to,
     )
 
     if display_id is not None:
@@ -231,6 +237,9 @@ def list_deleted_families(
     delivery_date_from: date | None = Query(None),
     delivery_date_to: date | None = Query(None),
     delivery_time: DeliveryTimeFilter | None = Query(None),
+    handed_off: bool | None = Query(None),
+    handed_off_at_from: date | None = Query(None),
+    handed_off_at_to: date | None = Query(None),
     sort: str | None = Query(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
@@ -265,6 +274,9 @@ def list_deleted_families(
         delivery_date_from=delivery_date_from,
         delivery_date_to=delivery_date_to,
         delivery_time=delivery_time,
+        handed_off=handed_off,
+        handed_off_at_from=handed_off_at_from,
+        handed_off_at_to=handed_off_at_to,
         wish_expr=FAMILY_WISH_INCL_DELETED,
         person_count_expr=FAMILY_PERSON_COUNT_INCL_DELETED,
     )

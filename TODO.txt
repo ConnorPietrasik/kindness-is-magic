@@ -1,6 +1,4 @@
 Make a way for families to upload thank you pictures / cards if they want to (which admins can forward to their donor). Make sure to strip EXIF tags like location
-Add batch mark handed_off
-Add filtering by handed_off
 Escape to cancel all dialogs
 
 Add an automatic email for donors who canceled a gift sponsorship

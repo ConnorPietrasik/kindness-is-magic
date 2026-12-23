@@ -121,6 +121,9 @@ interface AdminFamiliesView {
   deliveryDateFrom: string;
   deliveryDateTo: string;
   deliveryTime: string;
+  handedOff: string;
+  handedOffFrom: string;
+  handedOffTo: string;
   sortField: string | null;
   newestFirst: boolean;
 }
@@ -143,6 +146,9 @@ const DEFAULT_VIEW: AdminFamiliesView = {
   deliveryDateFrom: "",
   deliveryDateTo: "",
   deliveryTime: "",
+  handedOff: "",
+  handedOffFrom: "",
+  handedOffTo: "",
   sortField: null,
   newestFirst: false,
 };
@@ -181,6 +187,13 @@ const DELIVERY_TIME_FILTERS: FilterSelectOption[] = [
   { value: "", label: "All" },
   ...DELIVERY_TIMES.map((time) => ({ value: time, label: deliveryTimeLabel(time) })),
   { value: "unset", label: "Unset" },
+];
+// Stored as "" | "true" | "false" — mapped to the boolean query param on the request
+const HANDED_OFF_STATUSES = ["", "true", "false"] as const;
+const HANDED_OFF_FILTERS: FilterSelectOption[] = [
+  { value: "", label: "All" },
+  { value: "true", label: "Handed off" },
+  { value: "false", label: "Not handed off" },
 ];
 const SORT_FIELDS = [
   "person_count",
@@ -252,6 +265,9 @@ function sanitizeView(raw: unknown): Partial<AdminFamiliesView> {
     deliveryDateFrom: isDateString(r.deliveryDateFrom) ? r.deliveryDateFrom : undefined,
     deliveryDateTo: isDateString(r.deliveryDateTo) ? r.deliveryDateTo : undefined,
     deliveryTime: (DELIVERY_TIME_VALUES as readonly string[]).includes(r.deliveryTime as string) ? (r.deliveryTime as string) : undefined,
+    handedOff: (HANDED_OFF_STATUSES as readonly string[]).includes(r.handedOff as string) ? (r.handedOff as string) : undefined,
+    handedOffFrom: isDateString(r.handedOffFrom) ? r.handedOffFrom : undefined,
+    handedOffTo: isDateString(r.handedOffTo) ? r.handedOffTo : undefined,
     sortField: (SORT_FIELDS as readonly string[]).includes(r.sortField as string) ? (r.sortField as string) : null,
     newestFirst: r.newestFirst === true,
   };
@@ -316,6 +332,8 @@ export default function AdminFamilies() {
   const debouncedMaxPersonCount = useDebouncedState(view.maxPersonCount, 1000, () => pagination.goToPage(1));
   const debouncedDeliveryDateFrom = useDebouncedState(view.deliveryDateFrom, 1000, () => pagination.goToPage(1));
   const debouncedDeliveryDateTo = useDebouncedState(view.deliveryDateTo, 1000, () => pagination.goToPage(1));
+  const debouncedHandedOffFrom = useDebouncedState(view.handedOffFrom, 1000, () => pagination.goToPage(1));
+  const debouncedHandedOffTo = useDebouncedState(view.handedOffTo, 1000, () => pagination.goToPage(1));
 
   function handleSortClick(field: string) {
     setView((prev) => {
@@ -355,6 +373,9 @@ export default function AdminFamilies() {
     view.deliveryDateFrom !== "" ||
     view.deliveryDateTo !== "" ||
     view.deliveryTime !== "" ||
+    view.handedOff !== "" ||
+    view.handedOffFrom !== "" ||
+    view.handedOffTo !== "" ||
     view.sortField !== null ||
     view.newestFirst ||
     isDeletedView ||
@@ -380,6 +401,9 @@ export default function AdminFamilies() {
       delivery_date_from: debouncedDeliveryDateFrom || undefined,
       delivery_date_to: debouncedDeliveryDateTo || undefined,
       delivery_time: view.deliveryTime || undefined,
+      handed_off: view.handedOff === "" ? undefined : view.handedOff === "true",
+      handed_off_at_from: debouncedHandedOffFrom || undefined,
+      handed_off_at_to: debouncedHandedOffTo || undefined,
       sort: view.newestFirst
         ? "-created_at"
         : isDeletedView && (view.sortField === "display_id" || view.sortField === "-display_id")
@@ -406,6 +430,9 @@ export default function AdminFamilies() {
       debouncedDeliveryDateFrom,
       debouncedDeliveryDateTo,
       view.deliveryTime,
+      view.handedOff,
+      debouncedHandedOffFrom,
+      debouncedHandedOffTo,
       view.sortField,
       view.newestFirst,
       isDeletedView,
@@ -689,6 +716,8 @@ export default function AdminFamilies() {
     address: view.searchAddress,
     delivery_date_from: view.deliveryDateFrom,
     delivery_date_to: view.deliveryDateTo,
+    handed_off_at_from: view.handedOffFrom,
+    handed_off_at_to: view.handedOffTo,
   };
   const setColumnSearch = (key: string, value: string) => {
     if (key === "display_id") setView((v) => ({ ...v, searchDisplayId: value }));
@@ -699,6 +728,8 @@ export default function AdminFamilies() {
     else if (key === "address") setView((v) => ({ ...v, searchAddress: value }));
     else if (key === "delivery_date_from") setView((v) => ({ ...v, deliveryDateFrom: value }));
     else if (key === "delivery_date_to") setView((v) => ({ ...v, deliveryDateTo: value }));
+    else if (key === "handed_off_at_from") setView((v) => ({ ...v, handedOffFrom: value }));
+    else if (key === "handed_off_at_to") setView((v) => ({ ...v, handedOffTo: value }));
   };
   const familyHeaders: Record<string, React.ReactNode> = {
     display_id: isDeletedView ? (
@@ -791,10 +822,11 @@ export default function AdminFamilies() {
       <ColumnHeader
         label="Handed Off"
         field="handed_off_at"
+        searchKind="date"
         sortField={view.sortField ?? ""}
-        columnSearch={{}}
+        columnSearch={columnSearch}
         onSort={handleSortClick}
-        onSearchChange={() => {}}
+        onSearchChange={setColumnSearch}
       />
     ),
     claim: "Sponsorship",
@@ -963,6 +995,18 @@ export default function AdminFamilies() {
                       pagination.goToPage(1);
                     }}
                     options={DELIVERY_TIME_FILTERS}
+                  />
+                </FilterField>
+
+                <FilterField label="Handed off">
+                  <FilterSelect
+                    ariaLabel="Handed off filter"
+                    value={view.handedOff}
+                    onChange={(handedOff) => {
+                      setView((v) => ({ ...v, handedOff }));
+                      pagination.goToPage(1);
+                    }}
+                    options={HANDED_OFF_FILTERS}
                   />
                 </FilterField>
 

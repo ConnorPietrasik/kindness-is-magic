@@ -173,11 +173,12 @@ export default function HelpAdmin() {
               <p>
                 Search across all fields — the search box also matches each family's people by name, role, and note — or narrow the table
                 with the filters: verification status, wish approval status, cash-only status, delivery method (including unset), delivery
-                person (a specific person, or whether they have one at all), and a minimum or maximum number of people. The Delivery Method
-                column header also sorts the list alphabetically by method, the Delivery Person column header sorts alphabetically by
-                person, and the Address column header sorts by address. The family name, family wish, contact, phone, and address columns
-                each have their own filter box too. Row colors track wish review: a green row is fully approved and visible to donors, and a
-                yellow row cleared its referrer and is waiting on you.
+                person (a specific person, or whether they have one at all), whether the family has been handed off, and a minimum or
+                maximum number of people. The Handed Off column header also filters by a handed-off date range. The Delivery Method column
+                header also sorts the list alphabetically by method, the Delivery Person column header sorts alphabetically by person, and
+                the Address column header sorts by address. The family name, family wish, contact, phone, and address columns each have
+                their own filter box too. Row colors track wish review: a green row is fully approved and visible to donors, and a yellow
+                row cleared its referrer and is waiting on you.
               </p>
               <h3>Working with a family</h3>
               <ul>
