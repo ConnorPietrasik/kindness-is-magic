@@ -388,6 +388,23 @@ describe("AdminZeffyPayments", () => {
     expect(screen.getByRole("checkbox", { name: "Match sponsorship 40 (family 3-3)" }).closest("label")).toHaveTextContent("Family 3-3");
   });
 
+  it("closes the match modal on Escape", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListZeffyPayments").mockResolvedValue(pageResponse([unmatchedPayment]));
+    vi.spyOn(api, "adminListZeffyPendingClaims").mockResolvedValue(pendingClaims);
+
+    wrap();
+
+    await screen.findByText("Alice Donor");
+    await user.click(screen.getByRole("button", { name: "Match manually" }));
+    expect(await screen.findByText("Match payment manually")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByText("Match payment manually")).not.toBeInTheDocument();
+    });
+  });
+
   it('shows the raw family PK when a claim\'s family is non-enumerable (display ID "0")', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListZeffyPayments").mockResolvedValue(pageResponse([unmatchedPayment]));

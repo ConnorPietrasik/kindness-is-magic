@@ -18,6 +18,7 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { type UseColumnOrderResult, useColumnOrder } from "../hooks/useColumnOrder";
 import { useDeadlineBanner } from "../hooks/useDeadlineBanner";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { donorCancelClaim, donorFulfillClaim, donorGetClaim, donorUpdateClaim } from "../lib/api";
 import { PAYMENT_REASSURANCE_COPY } from "../lib/constants";
 import {
@@ -293,6 +294,7 @@ function ClaimActionsMenu({ claim, isOwner, isAdmin }: { claim: FamilyClaimDetai
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showFulfillConfirm, setShowFulfillConfirm] = useState(false);
   const [showEditNotes, setShowEditNotes] = useState(false);
+  useDialogEscape(showEditNotes, () => setShowEditNotes(false));
   const [notesValue, setNotesValue] = useState(claim.notes ?? "");
   const [commitmentValue, setCommitmentValue] = useState<CommitmentType>(claim.commitment_type);
   const queryClient = useQueryClient();

@@ -402,6 +402,30 @@ describe("AdminUsers", () => {
     });
   });
 
+  it("reset password dialog closes on Escape", async () => {
+    const user = userEvent.setup();
+    mockListApis();
+
+    wrap(<AdminUsers />);
+
+    await waitFor(() => {
+      expect(screen.getByText("ref@example.org")).toBeInTheDocument();
+    });
+
+    const triggers = screen.getAllByRole("button", { name: "More actions" });
+    await user.click(triggers[1]!);
+    await user.click(screen.getByRole("menuitem", { name: "Reset password" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Reset password for user/)).toBeInTheDocument();
+    });
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByText(/Reset password for user/)).not.toBeInTheDocument();
+    });
+  });
+
   it("delete flow confirms and calls API", async () => {
     const user = userEvent.setup();
     mockListApis();

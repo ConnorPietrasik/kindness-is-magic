@@ -12,6 +12,7 @@ import { MutationErrors } from "../components/MutationErrors";
 import { PageSpinner } from "../components/Spinner";
 import { Table, TableBody, TableHead, Td, Th, Tr } from "../components/Table";
 import { useToast } from "../context/ToastContext";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import {
   getReferrerMe,
   listPendingFamilies,
@@ -77,6 +78,8 @@ function InviteSection() {
     setSendError("");
     setEmail("");
   };
+
+  useDialogEscape(dialogOpen, handleCloseDialog);
 
   const code = referrerInfo?.family_invite_code;
 

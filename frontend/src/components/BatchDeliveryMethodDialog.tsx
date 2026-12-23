@@ -1,4 +1,5 @@
 import { type ChangeEvent, useState } from "react";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { DELIVERY_METHODS } from "../lib/constants";
 import { deliveryMethodLabel } from "../lib/utils";
 import type { DeliveryMethod } from "../types";
@@ -37,6 +38,8 @@ export function BatchDeliveryMethodDialog({ open, count, itemOne, itemMany, onSu
     setWasOpen(open);
     if (open) setPicked("");
   }
+
+  useDialogEscape(open, onCancel);
 
   if (!open) return null;
 

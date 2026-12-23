@@ -1,4 +1,5 @@
 import { type ChangeEvent, useState } from "react";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { DELIVERY_TIMES } from "../lib/constants";
 import { deliveryTimeLabel } from "../lib/utils";
 import type { DeliveryTime } from "../types";
@@ -57,6 +58,8 @@ export function BatchDeliveryScheduleDialog({
       setPickedTime("");
     }
   }
+
+  useDialogEscape(open, onCancel);
 
   if (!open) return null;
 

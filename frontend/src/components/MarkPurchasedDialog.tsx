@@ -1,4 +1,5 @@
 import { type ChangeEvent, useEffect, useState } from "react";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { formatApiError, nowDate } from "../lib/utils";
 import type { WishPurchaseMark } from "../types";
 import { Button } from "./Button";
@@ -58,6 +59,8 @@ export function MarkPurchasedDialog({ open, wish, error, onRetry, onSubmit, onCa
       setReceivedAt(wish.received_at ?? "");
     }
   }, [wish, open]);
+
+  useDialogEscape(open, onCancel);
 
   if (!open) return null;
 

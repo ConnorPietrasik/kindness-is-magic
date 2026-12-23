@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { Button } from "./Button";
 import { DatePicker } from "./DatePicker";
 
@@ -34,6 +35,8 @@ export function HandedOffDialog({ open, familyName, initialValue, onSubmit, onCl
     setWasOpen(open);
     if (open) setPicked(initialValue);
   }
+
+  useDialogEscape(open, onCancel);
 
   if (!open) return null;
 

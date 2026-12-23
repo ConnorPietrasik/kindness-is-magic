@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { nowDate } from "../lib/utils";
 import type { WishBatchReceivedMark } from "../types";
 import { Button } from "./Button";
@@ -45,6 +46,8 @@ export function BatchMarkReceivedDialog({ open, wishIds, onSubmit, onCancel, loa
 
   const submitLabel = clearing ? "Unmark" : "Mark received";
   const loadingLabel = clearing ? "Unmarking…" : "Marking…";
+
+  useDialogEscape(open, onCancel);
 
   if (!open) return null;
 

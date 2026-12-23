@@ -144,4 +144,13 @@ describe("MarkPurchasedDialog", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it("cancels on Escape", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(<MarkPurchasedDialog {...defaultProps} onCancel={onCancel} />);
+
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
 });

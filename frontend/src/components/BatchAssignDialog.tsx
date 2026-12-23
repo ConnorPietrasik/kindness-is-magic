@@ -1,4 +1,5 @@
 import { type ChangeEvent, useState } from "react";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { Button } from "./Button";
 import { FormField } from "./FormField";
 import { Spinner } from "./Spinner";
@@ -61,6 +62,8 @@ export function BatchAssignDialog({
     setWasOpen(open);
     if (open) setPicked("");
   }
+
+  useDialogEscape(open, onCancel);
 
   if (!open) return null;
 

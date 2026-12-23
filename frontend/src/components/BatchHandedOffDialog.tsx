@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { Button } from "./Button";
 import { DatePicker } from "./DatePicker";
 
@@ -36,6 +37,8 @@ export function BatchHandedOffDialog({ open, count, itemOne, itemMany, onSubmit,
     setWasOpen(open);
     if (open) setPicked(nowIso());
   }
+
+  useDialogEscape(open, onCancel);
 
   if (!open) return null;
 

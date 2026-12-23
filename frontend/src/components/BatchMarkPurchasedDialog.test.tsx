@@ -227,4 +227,28 @@ describe("BatchMarkPurchasedDialog", () => {
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
+
+  it("cancels on Escape", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(<BatchMarkPurchasedDialog {...defaultProps} onCancel={onCancel} />);
+
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape dismisses the clearing confirm first, not the dialog", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(<BatchMarkPurchasedDialog {...defaultProps} receivedDateCount={1} onCancel={onCancel} />);
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Mark purchased" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
 });

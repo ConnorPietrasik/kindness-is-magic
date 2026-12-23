@@ -336,6 +336,24 @@ describe("DonorClaimDetail", () => {
     expect(screen.getByText(/locked once the sponsorship is paid/)).toBeInTheDocument();
   });
 
+  it("closes the edit dialog on Escape", async () => {
+    const user = userEvent.setup();
+    renderClaim(mockDonorUser);
+
+    await waitFor(() => {
+      expect(screen.getByText("2-1")).toBeInTheDocument();
+    });
+
+    await openActionsMenu(user);
+    await user.click(await screen.findByRole("menuitem", { name: "Edit details" }));
+    await screen.findByText("Edit Sponsorship Details");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByText("Edit Sponsorship Details")).not.toBeInTheDocument();
+    });
+  });
+
   it("renders the claim details for the owner", async () => {
     renderClaim(mockDonorUser);
 

@@ -157,6 +157,25 @@ describe("ReferrerFamilyInvites — invite email limit", () => {
     });
   });
 
+  it("closes the dialog on Escape", async () => {
+    const user = userEvent.setup();
+    renderPage(makeReferrer({ family_limit: 5, invite_count: 4 }));
+
+    await waitFor(() => {
+      expect(screen.getByText("4 of 5 invites used")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Send invite" }));
+    await waitFor(() => {
+      expect(screen.getByText("Send Family Invite")).toBeInTheDocument();
+    });
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByText("Send Family Invite")).not.toBeInTheDocument();
+    });
+  });
+
   it("closes the dialog, shows a toast, and refreshes referrerMe on successful send", async () => {
     const user = userEvent.setup();
     renderPage(makeReferrer({ family_limit: 5, invite_count: 2 }));

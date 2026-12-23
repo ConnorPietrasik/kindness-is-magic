@@ -210,4 +210,29 @@ describe("BatchMarkReceivedDialog", () => {
 
     expect(onSubmit).toHaveBeenCalledWith({ wish_ids: [1, 2], received_at: expect.any(String) });
   });
+
+  it("cancels on Escape", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(<BatchMarkReceivedDialog {...defaultProps} onCancel={onCancel} />);
+
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape dismisses the unmark confirm first, not the dialog", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(<BatchMarkReceivedDialog {...defaultProps} onCancel={onCancel} />);
+
+    await user.clear(screen.getByLabelText("Received At"));
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Unmark" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
 });

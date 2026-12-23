@@ -1,6 +1,7 @@
 /** RejectReasonModal — modal asking the user to provide a rejection reason. */
 
 import { useEffect, useState } from "react";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { Button } from "./Button";
 
 interface RejectReasonModalProps {
@@ -31,6 +32,8 @@ export function RejectReasonModal({
   useEffect(() => {
     if (open) setReason("");
   }, [open]);
+
+  useDialogEscape(open, onCancel);
 
   if (!open) return null;
 

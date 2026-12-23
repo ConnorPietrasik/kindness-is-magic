@@ -118,4 +118,13 @@ describe("BatchAssignDialog", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalled();
   });
+
+  it("cancels on Escape", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(<BatchAssignDialog {...defaultProps} onCancel={onCancel} />);
+
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
 });

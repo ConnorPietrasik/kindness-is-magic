@@ -28,6 +28,7 @@ import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
 import { useCrudManager } from "../hooks/useCrudManager";
 import { useCrudTabs } from "../hooks/useCrudTabs";
 import { useDebouncedState } from "../hooks/useDebouncedState";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { useFamiliesDropdown, useReferrersDropdown } from "../hooks/useDropdowns";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
 import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
@@ -808,6 +809,8 @@ interface ResetPasswordDialogProps {
 }
 
 function ResetPasswordDialog({ open, userId, form, setForm, onSubmit, onCancel, loading, passwordError }: ResetPasswordDialogProps) {
+  useDialogEscape(open, onCancel);
+
   if (!open) return null;
 
   return (

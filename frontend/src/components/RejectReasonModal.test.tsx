@@ -188,4 +188,13 @@ describe("RejectReasonModal", () => {
     expect(screen.getByText("The Joneses", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getByPlaceholderText("e.g. Please add more details...")).toHaveValue("");
   });
+
+  it("cancels on Escape", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(<RejectReasonModal {...defaultProps} onCancel={onCancel} />);
+
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
 });

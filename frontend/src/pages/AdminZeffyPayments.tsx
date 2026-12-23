@@ -23,6 +23,7 @@ import { useToast } from "../context/ToastContext";
 import { useColumnOrder } from "../hooks/useColumnOrder";
 import { useColumnVisibility } from "../hooks/useColumnVisibility";
 import { columnLabels, useColumnWidths } from "../hooks/useColumnWidths";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { getPaginationInfo, usePageClamp, usePagination } from "../hooks/usePagination";
 import { listViewKey, usePersistentState } from "../hooks/usePersistentState";
 import { useTableWidth } from "../hooks/useTableWidth";
@@ -411,6 +412,9 @@ export default function AdminZeffyPayments() {
 /* ------------------------------------------------------------------ */
 
 function MatchPaymentModal({ payment, onClose, onMatched }: { payment: ZeffyPayment; onClose: () => void; onMatched: () => void }) {
+  // Rendered only while a match target is set.
+  useDialogEscape(true, onClose);
+
   const queryClient = useQueryClient();
   const toast = useToast();
   const [selected, setSelected] = useState<Set<number>>(() => new Set());

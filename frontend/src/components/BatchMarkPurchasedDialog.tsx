@@ -1,4 +1,5 @@
 import { type ChangeEvent, useEffect, useState } from "react";
+import { useDialogEscape } from "../hooks/useDialogEscape";
 import { nowDate } from "../lib/utils";
 import type { WishBatchMarkPurchased } from "../types";
 import { Button } from "./Button";
@@ -58,6 +59,8 @@ export function BatchMarkPurchasedDialog({ open, wishIds, receivedDateCount, onS
       received_at: receivedAt,
     });
   };
+
+  useDialogEscape(open, onCancel);
 
   if (!open) return null;
 
