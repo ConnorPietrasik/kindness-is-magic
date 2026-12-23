@@ -1099,6 +1099,13 @@ class FamilyBatchSetDeliverySchedule(BaseModel):
     delivery_time: DeliveryTime | None
 
 
+class FamilyBatchSetHandedOff(BaseModel):
+    """Set one handed-off time on many families at once (``null`` clears it)."""
+
+    family_ids: list[int] = Field(..., min_length=1)
+    handed_off_at: datetime | None
+
+
 class DeliveryHandedOffUpdate(BaseModel):
     """Delivery-capable hand-off stamp. Omitted/null stamps now; empty string clears."""
 

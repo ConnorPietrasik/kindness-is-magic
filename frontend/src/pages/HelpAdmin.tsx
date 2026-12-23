@@ -199,6 +199,11 @@ export default function HelpAdmin() {
                   method in a single step — pick <strong>No delivery method</strong> there to take the method back off all of them.
                 </li>
                 <li>
+                  Check several rows and use <strong>Mark handed off</strong> in the bulk actions bar to stamp one handed-off time on a
+                  whole selection at once — it starts at the current time, so change it first if the handoff happened earlier. Use
+                  <strong> Clear</strong> there to take the hand-off time back off all of them.
+                </li>
+                <li>
                   Check several rows and use <strong>Print delivery slips</strong> or <strong>Print packing slips</strong> in the bulk
                   actions bar to open the slip pages for just that selection, ready to print. Unverified families are left off the slips, as
                   with the single-family actions.

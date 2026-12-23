@@ -197,6 +197,12 @@ export interface FamilyBatchSetDeliverySchedule {
   delivery_time: DeliveryTime | null;
 }
 
+export interface FamilyBatchSetHandedOff {
+  family_ids: number[];
+  /** ISO datetime stamped on every selected family; `null` clears it. */
+  handed_off_at: string | null;
+}
+
 /** Family detail returned to family self-service endpoints (no referrer_notes). */
 export interface FamilySelfServiceDetail {
   id: number;

@@ -7,6 +7,7 @@ import { AdminEmailComposer } from "../components/AdminEmailComposer";
 import { BatchAssignDialog } from "../components/BatchAssignDialog";
 import { BatchDeliveryMethodDialog } from "../components/BatchDeliveryMethodDialog";
 import { BatchDeliveryScheduleDialog } from "../components/BatchDeliveryScheduleDialog";
+import { BatchHandedOffDialog } from "../components/BatchHandedOffDialog";
 import { BulkActionsBar } from "../components/BulkActionsBar";
 import { Button } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
@@ -45,6 +46,7 @@ import {
   adminBatchAssignFamilyDelivery,
   adminBatchSetFamilyDeliveryMethod,
   adminBatchSetFamilyDeliverySchedule,
+  adminBatchSetFamilyHandedOff,
   adminCreateFamily,
   adminDeleteFamily,
   adminGetFamily,
@@ -86,6 +88,7 @@ import type {
   FamilyBatchAssignDelivery,
   FamilyBatchSetDeliveryMethod,
   FamilyBatchSetDeliverySchedule,
+  FamilyBatchSetHandedOff,
   FamilyDetail,
   FamilyPayload,
   FilterSelectOption,
@@ -273,6 +276,7 @@ export default function AdminFamilies() {
   const [batchDeliveryOpen, setBatchDeliveryOpen] = useState(false);
   const [batchDeliveryMethodOpen, setBatchDeliveryMethodOpen] = useState(false);
   const [batchDeliveryScheduleOpen, setBatchDeliveryScheduleOpen] = useState(false);
+  const [batchHandedOffOpen, setBatchHandedOffOpen] = useState(false);
   // Snapshot of a bulk assignment that would replace/clear an existing driver —
   // the mutation only fires after the admin confirms.
   const [pendingAssign, setPendingAssign] = useState<{ payload: FamilyBatchAssignDelivery; overwriteCount: number } | null>(null);
@@ -284,6 +288,11 @@ export default function AdminFamilies() {
   // Same gate for a bulk delivery-schedule set that would replace/clear an existing schedule.
   const [pendingDeliverySchedule, setPendingDeliverySchedule] = useState<{
     payload: FamilyBatchSetDeliverySchedule;
+    overwriteCount: number;
+  } | null>(null);
+  // Same gate for a bulk handed-off set that would replace/clear an existing hand-off.
+  const [pendingHandedOff, setPendingHandedOff] = useState<{
+    payload: FamilyBatchSetHandedOff;
     overwriteCount: number;
   } | null>(null);
   const queryClient = useQueryClient();
@@ -574,6 +583,14 @@ export default function AdminFamilies() {
     ).length;
   };
 
+  /** How many of `familyIds` already carry a handed-off time other than `target` — the count the bulk set would overwrite (or clear, for target null). Compared by instant, so the same time in a different representation doesn't gate. */
+  const overwritingHandedOff = (familyIds: number[], target: string | null): number => {
+    const ids = new Set(familyIds);
+    return families.filter(
+      (f) => ids.has(f.id) && f.handed_off_at != null && (target === null || Date.parse(f.handed_off_at) !== Date.parse(target))
+    ).length;
+  };
+
   // One request for the whole selection (0 unassigns); the slips page refetches with the list.
   const batchDeliveryMut = useMutation({
     mutationFn: (payload: FamilyBatchAssignDelivery) => adminBatchAssignFamilyDelivery(payload),
@@ -631,6 +648,26 @@ export default function AdminFamilies() {
         cleared
           ? `Delivery method cleared for ${count} famil${count > 1 ? "ies" : "y"}`
           : `Delivery method set for ${count} famil${count > 1 ? "ies" : "y"}`
+      );
+    },
+  });
+
+  // One request for the whole selection (null clears).
+  const batchHandedOffMut = useMutation({
+    mutationFn: (payload: FamilyBatchSetHandedOff) => adminBatchSetFamilyHandedOff(payload),
+    onSuccess: (data, payload) => {
+      queryClient.invalidateQueries({ queryKey: adminFamilies });
+      queryClient.invalidateQueries({ queryKey: adminDeletedFamilies });
+      queryClient.invalidateQueries({ queryKey: adminReferrerFamiliesAll });
+      setSelectedIds(new Set());
+      setBatchHandedOffOpen(false);
+      setPendingHandedOff(null);
+      const cleared = payload.handed_off_at === null;
+      const count = data.updated_count;
+      toast.success(
+        cleared
+          ? `Handed-off time cleared for ${count} famil${count > 1 ? "ies" : "y"}`
+          : `Handed off saved for ${count} famil${count > 1 ? "ies" : "y"}`
       );
     },
   });
@@ -999,6 +1036,9 @@ export default function AdminFamilies() {
                 >
                   Set delivery schedule ({selectedIds.size})
                 </Button>
+                <Button onClick={() => setBatchHandedOffOpen(true)} disabled={selectedIds.size === 0 || batchHandedOffMut.isPending}>
+                  Mark handed off ({selectedIds.size})
+                </Button>
                 <Button onClick={() => navigate(route.adminDeliverySlips(Array.from(selectedIds)))} disabled={selectedIds.size === 0}>
                   Print delivery slips ({selectedIds.size})
                 </Button>
@@ -1309,6 +1349,51 @@ export default function AdminFamilies() {
               onCancel={() => setPendingDeliverySchedule(null)}
             />
 
+            {/* Bulk handed-off — one dialog for the whole selection */}
+            <BatchHandedOffDialog
+              open={batchHandedOffOpen}
+              count={selectedIds.size}
+              itemOne="family"
+              itemMany="families"
+              onSubmit={(handedOffAt) => {
+                const payload: FamilyBatchSetHandedOff = { family_ids: Array.from(selectedIds), handed_off_at: handedOffAt };
+                const overwriteCount = overwritingHandedOff(payload.family_ids, handedOffAt);
+                if (overwriteCount > 0) {
+                  setPendingHandedOff({ payload, overwriteCount });
+                  return;
+                }
+                batchHandedOffMut.mutate(payload);
+              }}
+              onCancel={() => setBatchHandedOffOpen(false)}
+              loading={batchHandedOffMut.isPending}
+            />
+
+            {/* Overwrite confirm — must render AFTER the dialog above: both
+              are `fixed inset-0 z-50`, so the later sibling wins stacking. */}
+            <ConfirmDialog
+              open={pendingHandedOff != null}
+              title="Some of these families already have a handed-off time"
+              description={
+                pendingHandedOff != null
+                  ? `${pendingHandedOff.overwriteCount} of ${pendingHandedOff.payload.family_ids.length} selected famil${
+                      pendingHandedOff.payload.family_ids.length > 1 ? "ies" : "y"
+                    } ${pendingHandedOff.overwriteCount === 1 ? "has" : "have"} ${
+                      pendingHandedOff.payload.handed_off_at === null
+                        ? "a handed-off time and will be cleared."
+                        : "a different handed-off time and will be changed."
+                    }`
+                  : undefined
+              }
+              confirmLabel={pendingHandedOff?.payload.handed_off_at === null ? "Yes, clear" : "Yes, set"}
+              loadingLabel={pendingHandedOff?.payload.handed_off_at === null ? "Clearing…" : "Setting…"}
+              loading={batchHandedOffMut.isPending}
+              confirmVariant={pendingHandedOff?.payload.handed_off_at === null ? "danger" : "warning-soft"}
+              onConfirm={() => {
+                if (pendingHandedOff != null) batchHandedOffMut.mutate(pendingHandedOff.payload);
+              }}
+              onCancel={() => setPendingHandedOff(null)}
+            />
+
             {/* Lock edit confirmation */}
             <ConfirmDialog
               open={lockEditConfirm}
@@ -1378,6 +1463,7 @@ export default function AdminFamilies() {
               batchDeliveryMut,
               batchDeliveryMethodMut,
               batchDeliveryScheduleMut,
+              batchHandedOffMut,
               handedOffMut,
             ].filter((m): m is NonNullable<typeof m> => m != null)}
           />

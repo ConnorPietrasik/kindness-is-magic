@@ -189,3 +189,117 @@ test.describe.serial("Handed-off timestamp", () => {
     await context.close();
   });
 });
+
+// ── Bulk handed-off (families created via API) ─────────────────────────────
+
+const BULK_SUFFIX = Math.random().toString(36).slice(2, 8);
+// Both names share the searchable prefix below — the list search is a plain
+// substring match, so one term narrows the table to exactly these two rows.
+const BULK_FAMILY_A = `E2E Bulk Handed Off ${BULK_SUFFIX} A`;
+const BULK_FAMILY_B = `E2E Bulk Handed Off ${BULK_SUFFIX} B`;
+const BULK_HANDOFF = "2026-12-15T14:30";
+const bulkData: { referrerId?: number; referrerUserId?: number; familyIds: number[] } = { familyIds: [] };
+
+test.describe.serial("Admin bulk handed-off", () => {
+  test.beforeAll(async ({ request }) => {
+    const api = await loginViaApi(request);
+
+    const referrer = await createReferrerWithUser(api, {
+      name: `E2E Bulk HO Ref ${BULK_SUFFIX}`,
+      familyLimit: 5,
+      phoneNumber: "555-000-7788",
+      email: `e2e-bulk-ho-ref-${BULK_SUFFIX}@example.com`,
+      password: PASSWORD,
+    });
+    bulkData.referrerId = referrer.referrerId;
+    bulkData.referrerUserId = referrer.userId;
+
+    /* A already carries a hand-off (so setting the batch one is an overwrite),
+       B carries none. */
+    const { familyId: familyAId } = await createFamilyViaApi(api, referrer.referrerId, {
+      familyName: BULK_FAMILY_A,
+      familyWish: "Bulk handed-off wish",
+      contactName: "Bulk Handed Off Contact",
+      phoneNumber: "5551234567",
+      address: "none",
+      handedOffAt: "2026-12-14T09:00:00Z",
+    });
+    const { familyId: familyBId } = await createFamilyViaApi(api, referrer.referrerId, {
+      familyName: BULK_FAMILY_B,
+      familyWish: "Bulk handed-off wish",
+      contactName: "Bulk Handed Off Contact",
+      phoneNumber: "5551234567",
+      address: "none",
+    });
+    bulkData.familyIds = [familyAId, familyBId];
+    await api.dispose();
+  });
+
+  test.afterAll(async ({ request }) => {
+    const api = await loginViaApi(request);
+    for (const id of bulkData.familyIds) await deleteFamilyViaApi(api, id);
+    if (bulkData.referrerUserId) await deleteUserViaApi(api, bulkData.referrerUserId);
+    if (bulkData.referrerId) await deleteReferrerViaApi(api, bulkData.referrerId);
+    await api.dispose();
+  });
+
+  async function selectBoth(browser: import("@playwright/test").Browser) {
+    const context = await browser.newContext({ storageState: "storage/admin.json" });
+    const page = await context.newPage();
+    await page.goto("/admin/families");
+    await page.getByLabel("Search families and people").fill(`E2E Bulk Handed Off ${BULK_SUFFIX}`);
+    await expect(page.getByRole("row").filter({ hasText: BULK_FAMILY_A }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("row").filter({ hasText: BULK_FAMILY_B }).first()).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("checkbox", { name: `Select ${BULK_FAMILY_A}` }).check();
+    await page.getByRole("checkbox", { name: `Select ${BULK_FAMILY_B}` }).check();
+    await page.getByRole("button", { name: "Mark handed off (2)" }).click();
+    return { context, page };
+  }
+
+  test("admin marks several families handed off with one time, then clears it", async ({ browser }) => {
+    const { context, page } = await selectBoth(browser);
+
+    /* Stamp both at the shared time — only A has a hand-off, so it confirms */
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Mark 2 families handed off");
+    await page.locator('input[type="datetime-local"]').fill(BULK_HANDOFF);
+    await dialog.getByRole("button", { name: "Save" }).click();
+
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("1 of 2 selected families has a different handed-off time and will be changed.");
+    await confirm.getByRole("button", { name: "Yes, set" }).click();
+
+    await expect(page.getByText("Handed off saved for 2 families")).toBeVisible({ timeout: 10_000 });
+
+    /* The Handed Off column is the read-back: both rows show the shared time */
+    await page.getByRole("button", { name: "Table settings" }).click();
+    await page.getByLabel("Handed Off", { exact: true }).check();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    for (const familyName of [BULK_FAMILY_A, BULK_FAMILY_B]) {
+      const row = page.getByRole("row").filter({ hasText: familyName });
+      await expect(row).toContainText("Dec 15, 2026, 2:30 PM", { timeout: 10_000 });
+    }
+
+    await context.close();
+
+    /* Clearing the selection takes the hand-off off both — same dialog, Clear */
+    const cleared = await selectBoth(browser);
+    await cleared.page.getByRole("dialog").getByRole("button", { name: "Clear" }).click();
+
+    const clearConfirm = cleared.page.getByRole("alertdialog");
+    await expect(clearConfirm).toContainText("2 of 2 selected families have a handed-off time and will be cleared.");
+    await clearConfirm.getByRole("button", { name: "Yes, clear" }).click();
+
+    await expect(cleared.page.getByText("Handed-off time cleared for 2 families")).toBeVisible({ timeout: 10_000 });
+
+    /* Both rows offer Mark again, not Change — the hand-off is gone */
+    for (const familyName of [BULK_FAMILY_A, BULK_FAMILY_B]) {
+      const row = cleared.page.getByRole("row").filter({ hasText: familyName });
+      await row.getByRole("button", { name: "More actions" }).click();
+      await expect(cleared.page.getByRole("menuitem", { name: "Mark handed off" })).toBeVisible({ timeout: 10_000 });
+      await cleared.page.keyboard.press("Escape");
+    }
+
+    await cleared.context.close();
+  });
+});

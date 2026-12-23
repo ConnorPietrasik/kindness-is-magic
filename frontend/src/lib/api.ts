@@ -54,6 +54,7 @@ import type {
   FamilyBatchAssignDelivery,
   FamilyBatchSetDeliveryMethod,
   FamilyBatchSetDeliverySchedule,
+  FamilyBatchSetHandedOff,
   FamilyClaimDetail,
   FamilyClaimSummary,
   FamilyClaimUpdate,
@@ -357,6 +358,11 @@ export function adminBatchSetFamilyDeliveryMethod(payload: FamilyBatchSetDeliver
 /** Set one delivery schedule on many families at once (`null` clears each field). */
 export function adminBatchSetFamilyDeliverySchedule(payload: FamilyBatchSetDeliverySchedule): Promise<{ updated_count: number }> {
   return apiPost("/api/admin/families/batch-set-delivery-schedule", payload);
+}
+
+/** Set one handed-off time on many families at once (`handed_off_at: null` clears it). */
+export function adminBatchSetFamilyHandedOff(payload: FamilyBatchSetHandedOff): Promise<{ updated_count: number }> {
+  return apiPost("/api/admin/families/batch-set-handed-off", payload);
 }
 
 export function adminDeleteFamily(id: number): Promise<void> {

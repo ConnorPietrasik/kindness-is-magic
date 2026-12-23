@@ -46,6 +46,7 @@ from app.schemas import (
     FamilyBatchAssignDelivery,
     FamilyBatchSetDeliveryMethod,
     FamilyBatchSetDeliverySchedule,
+    FamilyBatchSetHandedOff,
     FamilyCreate,
     FamilyDetail,
     FamilyDropdownItem,
@@ -512,6 +513,59 @@ def batch_set_delivery_schedule(
         len(family_ids),
         body.delivery_date.isoformat() if body.delivery_date is not None else "(no date)",
         body.delivery_time.value if body.delivery_time is not None else "(no time)",
+    )
+    return {"updated_count": len(family_ids)}
+
+
+@family_admin_router.post("/batch-set-handed-off")
+def batch_set_handed_off(
+    body: FamilyBatchSetHandedOff,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Set one handed-off time on many families at once (``null`` clears it).
+
+    Fail-fast like ``batch-set-delivery-schedule``: every family id is checked
+    before anything is written, so an invalid batch leaves no partial
+    updates. A deleted family is refused, as there.
+    """
+    # Deduplicate so repeated ids don't inflate the count
+    seen: set[int] = set()
+    family_ids = [fid for fid in body.family_ids if not (fid in seen or seen.add(fid))]
+
+    families = db.query(Family).filter(Family.id.in_(family_ids)).all()
+    family_map = {f.id: f for f in families}
+
+    for fid in family_ids:
+        if fid not in family_map:
+            raise HTTPException(status_code=400, detail=f"Family {fid} not found")
+        if family_map[fid].deleted_at is not None:
+            raise HTTPException(status_code=400, detail=f"Family {fid} is deleted")
+
+    previous_handed_off = {fid: family_map[fid].handed_off_at for fid in family_ids}
+    for fid in family_ids:
+        family_map[fid].handed_off_at = body.handed_off_at
+
+    db.commit()
+
+    for fid in family_ids:
+        if previous_handed_off[fid] == body.handed_off_at:
+            continue  # no-op — nothing changed, nothing to audit
+        logger.info(
+            "Family handed off changed",
+            extra={
+                "event": "family_handed_off_changed",
+                "family_id": fid,
+                "from_handed_off_at": previous_handed_off[fid].isoformat() if previous_handed_off[fid] is not None else None,
+                "to_handed_off_at": body.handed_off_at.isoformat() if body.handed_off_at is not None else None,
+            },
+        )
+
+    logger.info(
+        "Admin %s batch-set handed-off time for %d families to %s",
+        admin.id,
+        len(family_ids),
+        "(cleared)" if body.handed_off_at is None else body.handed_off_at.isoformat(),
     )
     return {"updated_count": len(family_ids)}
 

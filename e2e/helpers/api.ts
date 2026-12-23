@@ -409,6 +409,8 @@ export async function createFamilyViaApi(
     /** Admin-set delivery schedule shown to the delivery person. */
     deliveryDate?: string;
     deliveryTime?: "morning" | "afternoon" | "evening";
+    /** Admin-set hand-off timestamp (ISO datetime). */
+    handedOffAt?: string;
   },
 ): Promise<{ familyId: number }> {
   const resp = await request.post("/api/admin/families", {
@@ -423,6 +425,7 @@ export async function createFamilyViaApi(
       delivery_method: data.deliveryMethod,
       delivery_date: data.deliveryDate,
       delivery_time: data.deliveryTime,
+      handed_off_at: data.handedOffAt,
     },
   });
   if (!resp.ok()) {

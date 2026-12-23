@@ -99,6 +99,7 @@ export type {
   FamilyBatchAssignDelivery,
   FamilyBatchSetDeliveryMethod,
   FamilyBatchSetDeliverySchedule,
+  FamilyBatchSetHandedOff,
   FamilyClaimCreate,
   FamilyClaimDetail,
   FamilyClaimSummary,

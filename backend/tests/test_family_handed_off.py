@@ -277,3 +277,142 @@ class TestAuditLog:
         with caplog.at_level(logging.INFO, logger="app.delivery_routes"):
             test_client.patch(f"/api/delivery/families/{assigned_family.id}", json={"handed_off_at": HANDOFF})
         assert _handoff_events(caplog) == [(assigned_family.id, None, HANDOFF_ISO)]
+
+
+@pytest.fixture()
+def families_for_batch(db: Session, referrer_record):
+    """Three verified families, one already handed off."""
+    families = [
+        make_family(
+            db,
+            referrer_id=referrer_record.id,
+            family_name=f"Batch Handed Off Family {i}",
+            family_wish="A blanket",
+            contact_name="Test Contact",
+            phone_number=f"555-400-300{i}",
+            verification_status=FamilyVerificationStatus.verified,
+        )
+        for i in range(3)
+    ]
+    families[0].handed_off_at = datetime(2026, 12, 14, tzinfo=timezone.utc)
+    db.commit()
+    for fam in families:
+        db.refresh(fam)
+    return families
+
+
+class TestBatchSetHandedOff:
+    def test_sets_on_all(self, test_client: TestClient, admin_user, families_for_batch):
+        _admin_login(test_client)
+        resp = test_client.post(
+            "/api/admin/families/batch-set-handed-off",
+            json={"family_ids": [f.id for f in families_for_batch], "handed_off_at": HANDOFF},
+        )
+        assert resp.status_code == 200, resp.json()
+        assert resp.json() == {"updated_count": 3}
+        for fam in families_for_batch:
+            assert test_client.get(f"/api/admin/families/{fam.id}").json()["handed_off_at"] == HANDOFF
+
+    def test_null_clears_all(self, test_client: TestClient, admin_user, families_for_batch):
+        _admin_login(test_client)
+        resp = test_client.post(
+            "/api/admin/families/batch-set-handed-off",
+            json={"family_ids": [f.id for f in families_for_batch], "handed_off_at": None},
+        )
+        assert resp.status_code == 200, resp.json()
+        assert resp.json() == {"updated_count": 3}
+        for fam in families_for_batch:
+            assert test_client.get(f"/api/admin/families/{fam.id}").json()["handed_off_at"] is None
+
+    def test_dedupes_repeated_ids(self, test_client: TestClient, admin_user, families_for_batch):
+        fam = families_for_batch[1]
+        _admin_login(test_client)
+        resp = test_client.post(
+            "/api/admin/families/batch-set-handed-off",
+            json={"family_ids": [fam.id, fam.id, fam.id], "handed_off_at": HANDOFF},
+        )
+        assert resp.status_code == 200, resp.json()
+        assert resp.json() == {"updated_count": 1}
+
+    def test_empty_family_ids_422(self, test_client: TestClient, admin_user):
+        _admin_login(test_client)
+        assert (
+            test_client.post(
+                "/api/admin/families/batch-set-handed-off",
+                json={"family_ids": [], "handed_off_at": HANDOFF},
+            ).status_code
+            == 422
+        )
+
+    def test_invalid_datetime_422(self, test_client: TestClient, admin_user, families_for_batch):
+        _admin_login(test_client)
+        assert (
+            test_client.post(
+                "/api/admin/families/batch-set-handed-off",
+                json={"family_ids": [families_for_batch[0].id], "handed_off_at": "tomorrow"},
+            ).status_code
+            == 422
+        )
+
+    def test_missing_handed_off_at_422(self, test_client: TestClient, admin_user, families_for_batch):
+        _admin_login(test_client)
+        assert (
+            test_client.post(
+                "/api/admin/families/batch-set-handed-off",
+                json={"family_ids": [families_for_batch[0].id]},
+            ).status_code
+            == 422
+        )
+
+    def test_rejects_unknown_id_and_writes_nothing(self, test_client: TestClient, admin_user, families_for_batch):
+        _admin_login(test_client)
+        resp = test_client.post(
+            "/api/admin/families/batch-set-handed-off",
+            json={"family_ids": [families_for_batch[1].id, 999_999], "handed_off_at": HANDOFF},
+        )
+        assert resp.status_code == 400
+        assert test_client.get(f"/api/admin/families/{families_for_batch[1].id}").json()["handed_off_at"] is None
+
+    def test_rejects_deleted_family(self, test_client: TestClient, db: Session, admin_user, families_for_batch):
+        deleted = families_for_batch[0]
+        deleted.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        _admin_login(test_client)
+        resp = test_client.post(
+            "/api/admin/families/batch-set-handed-off",
+            json={"family_ids": [deleted.id], "handed_off_at": HANDOFF},
+        )
+        assert resp.status_code == 400
+
+    def test_non_admin_403(self, test_client: TestClient, referrer_user, families_for_batch):
+        login_as(test_client, "referrer@test.com", "RefPass1234!")
+        resp = test_client.post(
+            "/api/admin/families/batch-set-handed-off",
+            json={"family_ids": [families_for_batch[0].id], "handed_off_at": HANDOFF},
+        )
+        assert resp.status_code == 403
+
+    def test_noop_counts_but_logs_nothing(self, test_client: TestClient, admin_user, families_for_batch, caplog):
+        _admin_login(test_client)
+        with caplog.at_level(logging.INFO, logger="app.admin_families"):
+            resp = test_client.post(
+                "/api/admin/families/batch-set-handed-off",
+                json={"family_ids": [families_for_batch[0].id], "handed_off_at": "2026-12-14T00:00:00Z"},
+            )
+        assert resp.status_code == 200
+        assert resp.json() == {"updated_count": 1}
+        assert _handoff_events(caplog) == []
+
+    def test_logs_one_line_per_changed_family(self, test_client: TestClient, admin_user, families_for_batch, caplog):
+        _admin_login(test_client)
+        with caplog.at_level(logging.INFO, logger="app.admin_families"):
+            resp = test_client.post(
+                "/api/admin/families/batch-set-handed-off",
+                json={"family_ids": [f.id for f in families_for_batch], "handed_off_at": HANDOFF},
+            )
+        assert resp.status_code == 200
+        assert _handoff_events(caplog) == [
+            (families_for_batch[0].id, "2026-12-14T00:00:00+00:00", HANDOFF_ISO),
+            (families_for_batch[1].id, None, HANDOFF_ISO),
+            (families_for_batch[2].id, None, HANDOFF_ISO),
+        ]

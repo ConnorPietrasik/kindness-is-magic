@@ -1465,6 +1465,137 @@ describe("AdminFamilies — bulk delivery assignment", () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Bulk handed-off                                                     */
+/* ------------------------------------------------------------------ */
+
+describe("AdminFamilies — bulk handed-off", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    cleanup();
+    localStorage.clear();
+  });
+
+  async function renderWithFamilies() {
+    mockListApis();
+    wrap(<AdminFamilies />);
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+  }
+
+  const rowCheckbox = (name: string) => screen.getByRole("checkbox", { name: `Select ${name}` });
+
+  /** One family already handed off — the overwrite gates. */
+  async function renderWithHandedOffFamily() {
+    vi.spyOn(api, "adminListFamilies").mockResolvedValue({
+      ...mockListResponse,
+      families: [makeFamily({ id: 1, family_name: "The Johnsons", handed_off_at: "2026-12-14T09:00:00Z" })],
+    });
+    vi.spyOn(api, "adminListDeletedFamilies").mockResolvedValue(mockDeletedResponse);
+    vi.spyOn(api, "adminGetReferrersDropdown").mockResolvedValue([mockReferrer]);
+    vi.spyOn(api, "adminGetUsersDropdown").mockResolvedValue([mockDeliveryUser]);
+    wrap(<AdminFamilies />);
+
+    await waitFor(() => {
+      expect(screen.getByText("The Johnsons")).toBeInTheDocument();
+    });
+  }
+
+  it("marks the checked families handed off in one request", async () => {
+    const user = userEvent.setup();
+    const handedOffSpy = vi.spyOn(api, "adminBatchSetFamilyHandedOff").mockResolvedValue({ updated_count: 2 });
+    await renderWithFamilies();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(rowCheckbox("The Smiths"));
+    expect(screen.getByRole("button", { name: "Mark handed off (2)" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Mark handed off (2)" }));
+    const picker = screen.getByLabelText("Handed Off") as HTMLInputElement;
+    await user.clear(picker);
+    await user.type(picker, "2026-12-15T14:30");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(handedOffSpy).toHaveBeenCalledWith({
+        family_ids: [1, 2],
+        handed_off_at: expect.stringMatching(/^2026-12-15T14:30:00.*Z$/),
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Handed off saved for 2 families")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Nothing selected")).toBeInTheDocument();
+  });
+
+  it("clearing sends null", async () => {
+    const user = userEvent.setup();
+    const handedOffSpy = vi.spyOn(api, "adminBatchSetFamilyHandedOff").mockResolvedValue({ updated_count: 1 });
+    await renderWithFamilies();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Mark handed off (1)" }));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+
+    await waitFor(() => {
+      expect(handedOffSpy).toHaveBeenCalledWith({ family_ids: [1], handed_off_at: null });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Handed-off time cleared for 1 family")).toBeInTheDocument();
+    });
+  });
+
+  it("confirms before changing a family that already has a handed-off time", async () => {
+    const user = userEvent.setup();
+    const handedOffSpy = vi.spyOn(api, "adminBatchSetFamilyHandedOff").mockResolvedValue({ updated_count: 1 });
+    await renderWithHandedOffFamily();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Mark handed off (1)" }));
+    const picker = screen.getByLabelText("Handed Off") as HTMLInputElement;
+    await user.clear(picker);
+    await user.type(picker, "2026-12-15T14:30");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm).toHaveTextContent("1 of 1 selected family has a different handed-off time and will be changed.");
+    expect(handedOffSpy).not.toHaveBeenCalled();
+
+    await user.click(within(confirm).getByRole("button", { name: "Yes, set" }));
+
+    await waitFor(() => {
+      expect(handedOffSpy).toHaveBeenCalledWith({
+        family_ids: [1],
+        handed_off_at: expect.stringMatching(/^2026-12-15T14:30:00.*Z$/),
+      });
+    });
+  });
+
+  it("confirms before clearing a handed-off time a family already has", async () => {
+    const user = userEvent.setup();
+    const handedOffSpy = vi.spyOn(api, "adminBatchSetFamilyHandedOff").mockResolvedValue({ updated_count: 1 });
+    await renderWithHandedOffFamily();
+
+    await user.click(rowCheckbox("The Johnsons"));
+    await user.click(screen.getByRole("button", { name: "Mark handed off (1)" }));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm).toHaveTextContent("1 of 1 selected family has a handed-off time and will be cleared.");
+    expect(handedOffSpy).not.toHaveBeenCalled();
+
+    await user.click(within(confirm).getByRole("button", { name: "Yes, clear" }));
+
+    await waitFor(() => {
+      expect(handedOffSpy).toHaveBeenCalledWith({ family_ids: [1], handed_off_at: null });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Handed-off time cleared for 1 family")).toBeInTheDocument();
+    });
+  });
+});
+
+/* ------------------------------------------------------------------ */
 /* Persisted view state                                                */
 /* ------------------------------------------------------------------ */
 
