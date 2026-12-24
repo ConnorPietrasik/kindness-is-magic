@@ -33,20 +33,29 @@ const familyBase: FamilySelfServiceDetail = {
   wish_approval_status: "entering_wishes",
   wish_review_requested_at: null,
   wish_rejection_reason: null,
+  sponsorship_fulfilled: true,
 };
 
 function renderDashboard(
   family: FamilySelfServiceDetail,
   deadlines: Deadline[] = [],
   photos: FamilyThankYouPhoto[] = [],
-  photosError?: Error
+  photosError?: Error,
+  fulfilled: boolean = true,
+  noteError?: Error
 ) {
+  family = { ...family, sponsorship_fulfilled: fulfilled };
   vi.spyOn(api, "getFamilyMe").mockResolvedValue(family);
   vi.spyOn(api, "listDeadlines").mockResolvedValue({ deadlines });
   if (photosError) {
     vi.spyOn(api, "familyListThankYouPhotos").mockRejectedValue(photosError);
   } else {
     vi.spyOn(api, "familyListThankYouPhotos").mockResolvedValue({ photos });
+  }
+  if (noteError) {
+    vi.spyOn(api, "getFamilyThankYouNote").mockRejectedValue(noteError);
+  } else {
+    vi.spyOn(api, "getFamilyThankYouNote").mockResolvedValue({ note: null });
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(auth, headerUser);
@@ -146,35 +155,146 @@ describe("FamilyDashboard thank-you photos", () => {
   const photo: FamilyThankYouPhoto = {
     id: 7,
     url_token: "tok_fam1",
-    label: "The kids loved the coats!",
-    note: "The kids loved the coats!",
+    label: "Thank-you photo",
+    donor_consent: true,
+    public_consent: false,
     content_type: "image/jpeg",
     size_bytes: 2048,
     created_at: "2026-12-01T12:00:00Z",
   };
 
-  it("lists the family's uploads with their notes", async () => {
+  it("hides the thank-you card until the sponsorship is fulfilled", async () => {
+    const listSpy = vi.spyOn(api, "familyListThankYouPhotos");
+    const noteSpy = vi.spyOn(api, "getFamilyThankYouNote");
+    renderDashboard(familyBase, [], [], undefined, false);
+    await screen.findByText("My Family Profile");
+    expect(screen.queryByText("Thank-you photos")).not.toBeInTheDocument();
+    expect(listSpy).not.toHaveBeenCalled();
+    expect(noteSpy).not.toHaveBeenCalled();
+  });
+
+  it("lists the family's uploads", async () => {
     renderDashboard(familyBase, [], [photo]);
-    expect(await screen.findByText("The kids loved the coats!")).toBeInTheDocument();
+    expect(await screen.findByText("1 of 6 thank-you photos")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
   });
 
-  it("caps the sponsor note at the backend's 500-char limit", async () => {
+  it("saves the family's thank-you note", async () => {
+    const user = userEvent.setup();
+    const save = vi.spyOn(api, "patchFamilyThankYouNote").mockResolvedValue({ note: "Thank you!" });
     renderDashboard(familyBase);
     await screen.findByText("No photos yet.");
-    expect(screen.getByLabelText(/Note for your sponsor/)).toHaveAttribute("maxLength", "500");
+    await user.type(screen.getByLabelText(/Thank-you note/), "Thank you!");
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("Thank you!"));
   });
 
-  it("uploads the picked photos with the note", async () => {
+  it("shows a note load error and disables saving so a failed load cannot clear the note", async () => {
+    const save = vi.spyOn(api, "patchFamilyThankYouNote").mockResolvedValue({ note: null });
+    renderDashboard(familyBase, [], [], undefined, true, new Error("boom"));
+    expect(await screen.findByText("Could not load your thank-you note.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save note" })).toBeDisabled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("changes a photo's public-use consent after upload", async () => {
+    const user = userEvent.setup();
+    const patch = vi.spyOn(api, "patchFamilyThankYouPhoto").mockResolvedValue({ ...photo, public_consent: true });
+    renderDashboard(familyBase, [], [photo]);
+    await screen.findByText("1 of 6 thank-you photos");
+    await user.click(screen.getByLabelText(/Public use allowed/));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(7, true));
+  });
+
+  it("keeps unsaved note edits when the note refetches after saving", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "patchFamilyThankYouNote").mockResolvedValue({ note: "Thank you!" });
+    renderDashboard(familyBase);
+    await screen.findByText("No photos yet.");
+    const note = screen.getByLabelText(/Thank-you note/);
+    await user.type(note, "Thank you!");
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+    // The save invalidates the note query; the refetched (stale mock) value
+    // must not reset the draft the family just typed.
+    await waitFor(() => expect(note).toHaveValue("Thank you!"));
+  });
+
+  it("disables Save note until the draft differs from the saved note", async () => {
+    renderDashboard(familyBase);
+    await screen.findByText("No photos yet.");
+    const save = screen.getByRole("button", { name: "Save note" });
+    expect(save).toBeDisabled();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/Thank-you note/), "Hi");
+    expect(save).toBeEnabled();
+    await user.clear(screen.getByLabelText(/Thank-you note/));
+    expect(save).toBeDisabled();
+  });
+
+  it("reconciles the draft to the server-sanitized note on save", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "patchFamilyThankYouNote").mockResolvedValue({ note: "Hello" });
+    renderDashboard(familyBase);
+    await screen.findByText("No photos yet.");
+    const note = screen.getByLabelText(/Thank-you note/);
+    await user.type(note, "Hello ");
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+    await waitFor(() => expect(note).toHaveValue("Hello"));
+    expect(screen.getByRole("button", { name: "Save note" })).toBeDisabled();
+  });
+
+  it("flips the public-use checkbox immediately, before the patch resolves", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "patchFamilyThankYouPhoto").mockImplementation(() => new Promise<FamilyThankYouPhoto>(() => undefined));
+    renderDashboard(familyBase, [], [photo]);
+    await screen.findByText("1 of 6 thank-you photos");
+    const checkbox = screen.getByLabelText(/Public use allowed/);
+    expect(checkbox).not.toBeChecked();
+    await user.click(checkbox);
+    await waitFor(() => expect(checkbox).toBeChecked());
+  });
+
+  it("rolls the public-use checkbox back when the patch fails", async () => {
+    const user = userEvent.setup();
+    const patch = vi.spyOn(api, "patchFamilyThankYouPhoto").mockRejectedValue(new Error("boom"));
+    renderDashboard(familyBase, [], [photo]);
+    await screen.findByText("1 of 6 thank-you photos");
+    const checkbox = screen.getByLabelText(/Public use allowed/);
+    await user.click(checkbox);
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(7, true));
+    await waitFor(() => expect(checkbox).not.toBeChecked());
+  });
+
+  it("caps the thank-you note at the backend's 1500-char limit", async () => {
+    renderDashboard(familyBase);
+    await screen.findByText("No photos yet.");
+    const note = screen.getByLabelText(/Thank-you note/);
+    expect(note).toHaveAttribute("maxLength", "1500");
+    expect(note.tagName).toBe("TEXTAREA");
+  });
+
+  it("refuses to open the picker until donor consent is checked", async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(api, "familyCreateThankYouPhoto");
+    renderDashboard(familyBase);
+    await screen.findByText("No photos yet.");
+    await user.click(screen.getByRole("button", { name: "Add photo" }));
+    expect(await screen.findByText(/confirm you have permission/)).toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("uploads the picked photos with consent, no note on the upload", async () => {
     const user = userEvent.setup();
     const create = vi.spyOn(api, "familyCreateThankYouPhoto").mockResolvedValue(photo);
     renderDashboard(familyBase);
     await screen.findByText("No photos yet.");
-    await user.type(screen.getByLabelText(/Note for your sponsor/), "Thank you!");
+    await user.click(screen.getByLabelText(/parent\/guardian/));
+    await user.click(screen.getByLabelText(/Also allow public use/));
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(input, new File([new Uint8Array([1, 2, 3])], "card.jpg", { type: "image/jpeg" }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ note: "Thank you!" });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ donor_consent: true, public_consent: true });
+    expect(create.mock.calls[0]?.[0]).not.toHaveProperty("note");
     expect(create.mock.calls[0]?.[0].data_base64).toBeTruthy();
   });
 
@@ -183,6 +303,7 @@ describe("FamilyDashboard thank-you photos", () => {
     const create = vi.spyOn(api, "familyCreateThankYouPhoto").mockResolvedValueOnce(photo).mockRejectedValueOnce(new Error("boom"));
     renderDashboard(familyBase);
     await screen.findByText("No photos yet.");
+    await user.click(screen.getByLabelText(/parent\/guardian/));
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(input, [
       new File([new Uint8Array([1, 2, 3])], "card-a.jpg", { type: "image/jpeg" }),
@@ -197,7 +318,7 @@ describe("FamilyDashboard thank-you photos", () => {
     const six = Array.from({ length: 6 }, (_, i) => ({ ...photo, id: i + 1 }));
     renderDashboard(familyBase, [], six);
     expect(await screen.findByText("6 of 6 thank-you photos")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add photos" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add photo" })).toBeDisabled();
   });
 
   it("shows a load error instead of an empty list when photos fail to load", async () => {
@@ -210,7 +331,7 @@ describe("FamilyDashboard thank-you photos", () => {
     const user = userEvent.setup();
     const remove = vi.spyOn(api, "familyDeleteThankYouPhoto").mockResolvedValue(undefined);
     renderDashboard(familyBase, [], [photo]);
-    await screen.findByText("The kids loved the coats!");
+    await screen.findByText("1 of 6 thank-you photos");
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await user.click(await screen.findByRole("button", { name: "Yes, remove" }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith(7));

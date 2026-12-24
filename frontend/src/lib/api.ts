@@ -67,6 +67,7 @@ import type {
   FamilySelfRegisterPayload,
   FamilySelfRegisterResponse,
   FamilySelfServiceDetail,
+  FamilyThankYouNoteResponse,
   FamilyThankYouPhoto,
   FamilyThankYouPhotoCreatePayload,
   FamilyThankYouPhotoListResponse,
@@ -1070,6 +1071,18 @@ export function familyListThankYouPhotos(): Promise<FamilyThankYouPhotoListRespo
 
 export function familyCreateThankYouPhoto(data: FamilyThankYouPhotoCreatePayload): Promise<FamilyThankYouPhoto> {
   return apiPost("/api/family/thank-you-photos", normalizePayload(data));
+}
+
+export function getFamilyThankYouNote(): Promise<FamilyThankYouNoteResponse> {
+  return apiGet("/api/family/thank-you-note");
+}
+
+export function patchFamilyThankYouNote(note: string | null): Promise<FamilyThankYouNoteResponse> {
+  return apiPatch("/api/family/thank-you-note", { note });
+}
+
+export function patchFamilyThankYouPhoto(id: number, publicConsent: boolean): Promise<FamilyThankYouPhoto> {
+  return apiPatch(`/api/family/thank-you-photos/${id}`, { public_consent: publicConsent });
 }
 
 export function familyDeleteThankYouPhoto(id: number): Promise<void> {

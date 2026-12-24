@@ -243,6 +243,9 @@ class Family(Base):
         nullable=True,
     )
     family_name: Mapped[str] = mapped_column(String(FAMILY_NAME_MAX_LENGTH), nullable=False)
+    # The family's thank-you message for their sponsor/donor: one value per
+    # family, editable anytime, included with any thank-you photos.
+    thank_you_note: Mapped[str | None] = mapped_column(String(1500), nullable=True, default=None)
     bio: Mapped[str | None] = mapped_column(String(FAMILY_BIO_MAX_LENGTH), nullable=True)
     address: Mapped[str] = mapped_column(String(ADDRESS_MAX_LENGTH), nullable=False, server_default="none")
     phone_number: Mapped[str] = mapped_column(String(PHONE_NUMBER_MAX_LENGTH), nullable=False, server_default="")
@@ -572,9 +575,8 @@ EMAIL_IMAGE_LABEL_MAX_LENGTH = 120
 
 class EmailImage(Base):
     """A picture usable in composed emails: an admin library upload
-    (``family_id`` NULL) or a family's thank-you upload (``family_id`` set,
-    ``note`` optional — the family's own words for their sponsor, which ride
-    into the admin's thank-you draft).
+    (``family_id`` NULL) or a family's thank-you upload (``family_id`` set;
+    the family's thank-you note lives on the family, not the photo).
 
     Messages carry ``{{image:<url_token>}}`` markers that the renderer swaps
     for an ``<img>`` at the public URL. ``url_token`` (not the sequential
@@ -598,7 +600,11 @@ class EmailImage(Base):
     created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # Set for family thank-you uploads (NULL for admin library pictures).
     family_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("family.id", ondelete="SET NULL"), nullable=True, index=True)
-    note: Mapped[str | None] = mapped_column(String(500), nullable=True, default=None)
+    # Family thank-you uploads only: donor_consent (required at upload — the
+    # photo may be forwarded privately to the sponsor/donor) and the separate
+    # public_consent opt-in (website, social media, fundraising materials).
+    donor_consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    public_consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

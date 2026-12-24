@@ -17,7 +17,8 @@ const IMAGE: EmailImage = {
   created_by_name: "Admin",
   family_id: null,
   family_name: null,
-  note: null,
+  donor_consent: false,
+  public_consent: false,
 };
 
 const OTHER: EmailImage = { ...IMAGE, id: 2, url_token: "tok_other02", label: "Parking lot", size_bytes: 512 * 1024 };

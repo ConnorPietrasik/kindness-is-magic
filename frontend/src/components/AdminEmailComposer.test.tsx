@@ -666,7 +666,8 @@ describe("AdminEmailComposer — pictures", () => {
     created_by_name: "Admin",
     family_id: null,
     family_name: null,
-    note: null,
+    donor_consent: false,
+    public_consent: false,
   };
 
   afterEach(() => {

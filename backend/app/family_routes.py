@@ -18,7 +18,7 @@ from app.config import EMAIL_IMAGE_MAX_BYTES, MAX_FAMILY_THANK_YOU_PHOTOS
 from app.database import get_db
 from app.display_ids import compute_display_ids
 from app.email_images import URL_TOKEN_BYTES, decode_upload, strip_image_metadata
-from app.models import EMAIL_IMAGE_LABEL_MAX_LENGTH, EmailImage, Family, Person, User, WishLockLevel
+from app.models import EmailImage, Family, FamilyClaim, Person, User, WishLockLevel
 from app.permissions import check_wish_edit_lock, require_family
 from app.rate_limit import limiter
 from app.response_builders import (
@@ -36,8 +36,11 @@ from app.response_builders import (
 )
 from app.schemas import (
     FamilySelfServiceDetail,
+    FamilyThankYouNoteResponse,
+    FamilyThankYouNoteUpdate,
     FamilyThankYouPhotoCreate,
     FamilyThankYouPhotoItem,
+    FamilyThankYouPhotoUpdate,
     FamilyThankYouPhotoListResponse,
     FamilyUpdate,
     PersonCreateInFamily,
@@ -58,7 +61,9 @@ def get_self(
     db: Session = Depends(get_db),
 ) -> FamilySelfServiceDetail:
     fam = get_active_or_404(db, Family, user.family_id, "Family record not found")
-    return FamilySelfServiceDetail(**build_family_detail(fam, db, include_delivery=False, include_claim=False))
+    return FamilySelfServiceDetail(
+        **build_family_detail(fam, db, include_delivery=False, include_claim=False, include_sponsorship_fulfilled=True)
+    )
 
 
 @router.patch("/me")
@@ -79,7 +84,9 @@ def update_self(
     db.commit()
     db.refresh(fam)
     logger.info("Family user updated own profile (family id=%s)", fam.id)
-    return FamilySelfServiceDetail(**build_family_detail(fam, db, include_delivery=False, include_claim=False))
+    return FamilySelfServiceDetail(
+        **build_family_detail(fam, db, include_delivery=False, include_claim=False, include_sponsorship_fulfilled=True)
+    )
 
 
 # Family — Review workflow
@@ -110,7 +117,9 @@ def request_review(
     db.commit()
     db.refresh(fam)
     logger.info("Family user requested review (family id=%s)", fam.id)
-    return FamilySelfServiceDetail(**build_family_detail(fam, db, include_delivery=False, include_claim=False))
+    return FamilySelfServiceDetail(
+        **build_family_detail(fam, db, include_delivery=False, include_claim=False, include_sponsorship_fulfilled=True)
+    )
 
 
 @router.post("/me/cancel-review")
@@ -137,10 +146,24 @@ def cancel_review(
     db.commit()
     db.refresh(fam)
     logger.info("Family user cancelled review request (family id=%s)", fam.id)
-    return FamilySelfServiceDetail(**build_family_detail(fam, db, include_delivery=False, include_claim=False))
+    return FamilySelfServiceDetail(
+        **build_family_detail(fam, db, include_delivery=False, include_claim=False, include_sponsorship_fulfilled=True)
+    )
 
 
 # Family — Thank-you photos
+
+
+def _require_fulfilled_sponsorship(db: Session, family_id: int) -> None:
+    """Thank-you photos unlock once any sponsorship of the family is
+    fulfilled (deliberately ignores deleted_at: a fulfilled-then-cancelled
+    claim still unlocks)."""
+    fulfilled = db.query(FamilyClaim.id).filter(FamilyClaim.family_id == family_id, FamilyClaim.fulfilled_at.isnot(None)).first()
+    if fulfilled is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Thank-you photos are available once your sponsorship is fulfilled.",
+        )
 
 
 @router.get("/thank-you-photos")
@@ -150,6 +173,7 @@ def list_thank_you_photos(
 ) -> FamilyThankYouPhotoListResponse:
     """The family's thank-you uploads, newest first."""
     fam = get_active_or_404(db, Family, user.family_id, "Family record not found")
+    _require_fulfilled_sponsorship(db, fam.id)
     return build_family_thank_you_photo_list(db, fam.id)
 
 
@@ -161,18 +185,25 @@ def create_thank_you_photo(
     user: User = Depends(require_family),
     db: Session = Depends(get_db),
 ) -> FamilyThankYouPhotoItem:
-    """Upload one thank-you photo; the optional note rides into the admin's
-    thank-you draft. Metadata (EXIF GPS and friends) is stripped before the
-    bytes are stored; the library label is the note when there is one, else a
-    generic label (the admin library identifies the family by its own chip).
+    """Upload one thank-you photo. Metadata (EXIF GPS and friends) is
+    stripped before the bytes are stored. The family's thank-you note
+    lives on the family, not the photo. Donor consent is required;
+    public consent is a separate opt-in recorded on the photo.
     """
     # Lock the family row across the cap check and insert so concurrent
-    # uploads can't both pass the count and exceed the cap. Existence and
-    # cap are judged before the bytes are decoded, so a missing family or a
-    # full album answers 404/400 rather than an image-validation error.
+    # uploads can't both pass the count and exceed the cap. Existence,
+    # fulfillment, consent and cap are judged before the bytes are decoded,
+    # so a missing family or a full album answers 404/403/422/400 rather
+    # than an image-validation error.
     fam = db.query(Family).filter(Family.id == user.family_id, Family.deleted_at.is_(None)).with_for_update().first()
     if fam is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family record not found")
+    _require_fulfilled_sponsorship(db, fam.id)
+    if not body.donor_consent:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Please confirm you have permission to share this photo with your sponsor.",
+        )
     current = db.query(EmailImage).filter(EmailImage.family_id == fam.id).count()
     if current >= MAX_FAMILY_THANK_YOU_PHOTOS:
         raise HTTPException(
@@ -188,15 +219,15 @@ def create_thank_you_photo(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"That image is too large — the limit is {EMAIL_IMAGE_MAX_BYTES // (1024 * 1024)} MB.",
         )
-    label = (body.note or "Thank-you photo")[:EMAIL_IMAGE_LABEL_MAX_LENGTH]
     image = EmailImage(
         url_token=secrets.token_urlsafe(URL_TOKEN_BYTES),
-        label=label,
-        note=body.note,
+        label="Thank-you photo",
         content_type=content_type,
         size_bytes=len(data),
         data=data,
         family_id=fam.id,
+        donor_consent=True,
+        public_consent=body.public_consent,
         created_by=user.id,
     )
     db.add(image)
@@ -204,6 +235,56 @@ def create_thank_you_photo(
     db.refresh(image)
     logger.info("Family user %s uploaded thank-you photo (id=%s, family id=%s, %s bytes)", user.id, image.id, fam.id, image.size_bytes)
     return build_family_thank_you_photo_item(image)
+
+
+@router.get("/thank-you-note")
+def get_thank_you_note(
+    user: User = Depends(require_family),
+    db: Session = Depends(get_db),
+) -> FamilyThankYouNoteResponse:
+    """The family's one thank-you note for their sponsor/donor."""
+    fam = get_active_or_404(db, Family, user.family_id, "Family record not found")
+    _require_fulfilled_sponsorship(db, fam.id)
+    return FamilyThankYouNoteResponse(note=fam.thank_you_note)
+
+
+@router.patch("/thank-you-note")
+def update_thank_you_note(
+    body: FamilyThankYouNoteUpdate,
+    user: User = Depends(require_family),
+    db: Session = Depends(get_db),
+) -> FamilyThankYouNoteResponse:
+    """Set (or clear, with a null/blank note) the family's thank-you note.
+    An omitted field or a re-send of the current value is a no-op."""
+    fam = get_active_or_404(db, Family, user.family_id, "Family record not found")
+    _require_fulfilled_sponsorship(db, fam.id)
+    if "note" in body.model_fields_set and body.note != fam.thank_you_note:
+        fam.thank_you_note = body.note
+        db.commit()
+        db.refresh(fam)
+        logger.info("Family user %s updated thank-you note (family id=%s)", user.id, fam.id)
+    return FamilyThankYouNoteResponse(note=fam.thank_you_note)
+
+
+@router.patch("/thank-you-photos/{photo_id}")
+def update_thank_you_photo(
+    photo_id: int,
+    body: FamilyThankYouPhotoUpdate,
+    user: User = Depends(require_family),
+    db: Session = Depends(get_db),
+) -> FamilyThankYouPhotoItem:
+    """Change one of the family's own photos' public-use consent."""
+    fam = get_active_or_404(db, Family, user.family_id, "Family record not found")
+    _require_fulfilled_sponsorship(db, fam.id)
+    photo = db.query(EmailImage).filter(EmailImage.id == photo_id, EmailImage.family_id == fam.id).first()
+    if photo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Photo not found")
+    if photo.public_consent != body.public_consent:
+        photo.public_consent = body.public_consent
+        db.commit()
+        db.refresh(photo)
+        logger.info("Family user %s updated thank-you photo public consent (id=%s, family id=%s)", user.id, photo_id, fam.id)
+    return build_family_thank_you_photo_item(photo)
 
 
 @router.delete("/thank-you-photos/{photo_id}", status_code=204)
@@ -217,12 +298,14 @@ def delete_thank_you_photo(
     Takedown, not amnesia: a mail client that already fetched the bytes keeps
     its own copy — same posture as the admin library delete.
     """
-    photo = db.query(EmailImage).filter(EmailImage.id == photo_id, EmailImage.family_id == user.family_id).first()
+    fam = get_active_or_404(db, Family, user.family_id, "Family record not found")
+    _require_fulfilled_sponsorship(db, fam.id)
+    photo = db.query(EmailImage).filter(EmailImage.id == photo_id, EmailImage.family_id == fam.id).first()
     if photo is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Photo not found")
     db.delete(photo)
     db.commit()
-    logger.info("Family user %s deleted thank-you photo (id=%s, family id=%s)", user.id, photo_id, user.family_id)
+    logger.info("Family user %s deleted thank-you photo (id=%s, family id=%s)", user.id, photo_id, fam.id)
     return Response(status_code=204)
 
 

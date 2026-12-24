@@ -59,6 +59,7 @@ from app.schemas import (
     PackingSlipItem,
     PackingSlipPersonItem,
     ThankYouDonor,
+    ThankYouNoteRef,
     ThankYouPhotoRef,
     WishCardFamily,
     WishCardPerson,
@@ -180,14 +181,19 @@ def build_zeffy_payment_item(record: ZeffyPaymentRecord, claim_ids: list[int]) -
 
 
 def build_thank_you_donor(
-    candidate: dict, thanks: DonorThank | None, thanked_by_name: str | None, photos: list[ThankYouPhotoRef]
+    candidate: dict,
+    thanks: DonorThank | None,
+    thanked_by_name: str | None,
+    photos: list[ThankYouPhotoRef],
+    notes: list[ThankYouNoteRef],
 ) -> ThankYouDonor:
     """One thank-you list row from the endpoint's merged candidate dict.
 
     ``source`` is derived from the two sides' counts; ``thanked_at``/actor
     come from the donor's ``DonorThank`` row (None while unthanked);
     ``photos`` are the family thank-you uploads of the candidate's sponsored
-    families, chronological.
+    families, chronological, and ``notes`` the notes of sponsored families
+    with no photos.
     """
     has_claims = candidate["claim_count"] > 0
     has_general = candidate["general_payment_count"] > 0
@@ -205,6 +211,7 @@ def build_thank_you_donor(
         thanked_at=thanks.thanked_at if thanks is not None else None,
         thanked_by_name=thanked_by_name,
         thank_you_photos=photos,
+        thank_you_notes=notes,
     )
 
 
@@ -380,7 +387,8 @@ def build_email_image_item(image: EmailImage, *, created_by_name: str | None = N
         created_by_name=created_by_name,
         family_id=image.family_id,
         family_name=family_name,
-        note=image.note,
+        donor_consent=image.donor_consent,
+        public_consent=image.public_consent,
     )
 
 
@@ -416,7 +424,8 @@ def build_family_thank_you_photo_item(image: EmailImage) -> FamilyThankYouPhotoI
         id=image.id,
         url_token=image.url_token,
         label=image.label,
-        note=image.note,
+        donor_consent=image.donor_consent,
+        public_consent=image.public_consent,
         content_type=image.content_type,
         size_bytes=image.size_bytes,
         created_at=image.created_at,
@@ -991,6 +1000,7 @@ def build_family_detail(
     include_handed_off: bool = False,
     include_delivery: bool = True,
     include_claim: bool = True,
+    include_sponsorship_fulfilled: bool = False,
     claim_map: dict[int, FamilyClaim] | None = None,
     donor_map: dict[int, str] | None = None,
     family_wish: str | None = None,
@@ -1002,9 +1012,11 @@ def build_family_detail(
     ``family_wish``) or opt admin-only fields in (``include_referrer_notes``,
     ``include_contact_email``, ``include_delivery_method``,
     ``include_delivery_schedule``, ``include_handed_off``, ``flat_display_id``).
-    Opt-in keys are always present as None when not opted in, so referrer/family
-    responses sharing this schema never carry the values. ``include_delivery=False``
-    / ``include_claim=False`` skip those lookups for self-service views.
+    Opt-in fields appear as None when not opted in, except ``referrer_notes``
+    and ``sponsorship_fulfilled``, which are omitted entirely unless opted in.
+    ``include_delivery=False`` / ``include_claim=False`` skip those lookups
+    for self-service views. ``include_sponsorship_fulfilled`` opts in to the
+    fulfilled-claim lookup (family self-service only).
     """
     if family_wish is None:
         family_wish = (
@@ -1039,6 +1051,14 @@ def build_family_detail(
         del_user = db.get(User, fam.delivery_user_id)
         if del_user is not None and del_user.deleted_at is None:
             delivery_user_name = del_user.display_name
+
+    # Whether any sponsorship of this family has been fulfilled (deliberately
+    # ignores deleted_at: a fulfilled-then-cancelled claim still unlocks).
+    sponsorship_fulfilled = (
+        (db.query(FamilyClaim.id).filter(FamilyClaim.family_id == fam.id, FamilyClaim.fulfilled_at.isnot(None)).first() is not None)
+        if include_sponsorship_fulfilled
+        else None
+    )
 
     # Resolve active claim info
     claim_status: str | None = None
@@ -1096,6 +1116,9 @@ def build_family_detail(
         "claim_donor_name": claim_donor_name,
         "claim_id": claim_id,
     }
+
+    if include_sponsorship_fulfilled:
+        result["sponsorship_fulfilled"] = sponsorship_fulfilled
 
     if include_referrer_notes:
         result["referrer_notes"] = fam.referrer_notes

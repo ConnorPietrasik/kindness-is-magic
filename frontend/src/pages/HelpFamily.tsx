@@ -29,7 +29,7 @@ export default function HelpFamily() {
               <p>Your dashboard has one instruction: add everyone in your family, then click DONE.</p>
               <HelpImage
                 src={familyDashboard}
-                alt="The family dashboard with the DONE banner, a Manage People card, a Thank-you photos card, and the family profile"
+                alt="The family dashboard with the DONE banner, a Manage People card, and the family profile"
                 caption="The purple DONE button at the top right of the banner is the one to click when you are finished."
               />
               <h3>The banner</h3>
@@ -48,9 +48,11 @@ export default function HelpFamily() {
                   wish, bio, address, or phone.
                 </li>
                 <li>
-                  <strong>Thank-you photos</strong> (optional): share a photo or a card with your sponsor — the team passes it along with a
-                  thank-you note. You can share up to 6 photos. Add an optional note to go with the photos, and <strong>Remove</strong>{" "}
-                  takes one down again. Location data is stripped from every photo before we store it.
+                  <strong>Thank-you photos</strong> (optional, appears once your sponsorship is fulfilled): share a photo or a card with
+                  your sponsor — the team passes it along with a thank-you note. You can share up to 6 photos. Write one thank-you note for
+                  your sponsor and save it, confirm you have permission to share photos with your sponsor (and, separately, whether public
+                  use is OK), and <strong>Remove</strong> takes one down again. Location data is stripped from every photo before we store
+                  it.
                 </li>
               </ul>
             </>

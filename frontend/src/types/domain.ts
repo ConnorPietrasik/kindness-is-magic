@@ -221,6 +221,8 @@ export interface FamilySelfServiceDetail {
   wish_approval_status: WishApprovalStatus;
   wish_review_requested_at: string | null;
   wish_rejection_reason: string | null;
+  /** Whether any sponsorship of this family has been fulfilled — gates the thank-you photos card. */
+  sponsorship_fulfilled: boolean;
 }
 
 export interface ReferrerPayload {
@@ -749,15 +751,18 @@ export interface EmailImage {
   /** Set on family thank-you uploads (null for admin library pictures). */
   family_id: number | null;
   family_name: string | null;
-  /** The family's own message text, on family uploads. */
-  note: string | null;
+  /** Family uploads only: consent to forward privately to the sponsor/donor. */
+  donor_consent: boolean;
+  /** Family uploads only: separate opt-in for public use. */
+  public_consent: boolean;
 }
 
 export interface FamilyThankYouPhoto {
   id: number;
   url_token: string;
   label: string;
-  note: string | null;
+  donor_consent: boolean;
+  public_consent: boolean;
   content_type: string;
   size_bytes: number;
   created_at: string;
@@ -768,9 +773,17 @@ export interface FamilyThankYouPhotoListResponse {
 }
 
 export interface FamilyThankYouPhotoCreatePayload {
-  note?: string | null;
+  /** Required: permission to forward privately to the sponsor/donor. */
+  donor_consent: boolean;
+  /** Separate opt-in for public use (website, social media, fundraising). */
+  public_consent?: boolean;
   /** Base64 (no data-URI prefix) — the app has no multipart support. */
   data_base64: string;
+}
+
+/** The family's one thank-you note for their sponsor/donor. */
+export interface FamilyThankYouNoteResponse {
+  note: string | null;
 }
 
 export interface EmailImageListResponse {
@@ -1098,14 +1111,27 @@ export interface ThankYouDonor {
   thanked_by_name: string | null;
   /** Family thank-you uploads from the sponsored families, chronological. */
   thank_you_photos: ThankYouPhotoRef[];
+  /** Notes from sponsored families with no photos, in sponsorship order. */
+  thank_you_notes: ThankYouNoteRef[];
 }
 
 export interface ThankYouPhotoRef {
   id: number;
   url_token: string;
   note: string | null;
+  family_id: number;
   family_name: string;
+  /** Public display ID — the draft labels each family's section with it. "0" when not enumerated. */
+  display_id: string;
   created_at: string;
+}
+
+export interface ThankYouNoteRef {
+  family_id: number;
+  family_name: string;
+  note: string;
+  /** Public display ID — the draft labels the note's section with it. "0" when not enumerated. */
+  display_id: string;
 }
 
 export interface ThankYouDonorsResponse {

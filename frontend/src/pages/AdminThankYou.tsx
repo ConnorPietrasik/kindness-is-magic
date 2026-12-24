@@ -101,6 +101,17 @@ function sanitizeView(raw: unknown): Partial<AdminThankYouView> {
   };
 }
 
+/** Families with a thank-you note — note-only families, plus photo
+ * families whose note rides on their photo refs. */
+function thankYouNoteFamilyNames(donor: ThankYouDonor): string[] {
+  return [
+    ...new Set([
+      ...donor.thank_you_notes.map((note) => note.family_name),
+      ...donor.thank_you_photos.filter((photo) => photo.note?.trim()).map((photo) => photo.family_name),
+    ]),
+  ];
+}
+
 /** Read-only reference under the composer title: what the donor gave. */
 function DonorContextBlock({ donor }: { donor: ThankYouDonor }) {
   return (
@@ -130,6 +141,12 @@ function DonorContextBlock({ donor }: { donor: ThankYouDonor }) {
             Family thank-you photo{donor.thank_you_photos.length === 1 ? "" : "s"} ({donor.thank_you_photos.length}):
           </span>{" "}
           <span className="text-gray-600">{[...new Set(donor.thank_you_photos.map((photo) => photo.family_name))].join(", ")}</span>
+        </p>
+      )}
+      {thankYouNoteFamilyNames(donor).length > 0 && (
+        <p>
+          <span className="font-medium text-gray-700">Family thank-you note{thankYouNoteFamilyNames(donor).length === 1 ? "" : "s"}:</span>{" "}
+          <span className="text-gray-600">{thankYouNoteFamilyNames(donor).join(", ")}</span>
         </p>
       )}
     </div>
@@ -353,6 +370,9 @@ export default function AdminThankYou() {
                               {donor.thank_you_photos.length} thank-you photo{donor.thank_you_photos.length === 1 ? "" : "s"} — rides in the
                               draft
                             </div>
+                          )}
+                          {thankYouNoteFamilyNames(donor).length > 0 && (
+                            <div className="mt-0.5 text-[11px] font-medium text-violet-700">Thank-you note — rides in the draft</div>
                           )}
                         </Td>
                       ),

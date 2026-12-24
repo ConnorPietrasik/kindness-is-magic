@@ -120,6 +120,8 @@ export const familyMe = ["familyMe"] as const;
 
 export const familyThankYouPhotos = ["familyThankYouPhotos"] as const;
 
+export const familyThankYouNote = ["familyThankYouNote"] as const;
+
 // Family — People
 
 export const familyPeople = ["familyPeople"] as const;

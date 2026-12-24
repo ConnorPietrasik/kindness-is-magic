@@ -50,7 +50,7 @@ from app.models import (
     WishType,
 )
 from app.auth import PASSWORD_MAX_LENGTH
-from app.user_validation import MAX_EMAIL_LENGTH, sanitize_plain_text, validate_email, validate_phone_number
+from app.user_validation import MAX_EMAIL_LENGTH, sanitize_multiline_text, sanitize_plain_text, validate_email, validate_phone_number
 
 
 def _validate_password_bytes(value: str) -> str:
@@ -978,8 +978,9 @@ class EmailImageUpdate(BaseModel):
 class EmailImageItem(BaseModel):
     """One library row (the image bytes are never part of an API response).
 
-    ``family_id``/``family_name`` are set on family thank-you uploads; ``note``
-    is the family's own message text when there is one.
+    ``family_id``/``family_name`` are set on family thank-you uploads;
+    ``donor_consent``/``public_consent`` record the family's consent for
+    those uploads (both false for admin library pictures).
     """
 
     id: int
@@ -991,7 +992,8 @@ class EmailImageItem(BaseModel):
     created_by_name: str | None = None
     family_id: int | None = None
     family_name: str | None = None
-    note: str | None = None
+    donor_consent: bool = False
+    public_consent: bool = False
 
 
 class EmailImageListResponse(BaseModel):
@@ -1004,20 +1006,16 @@ class EmailImageListResponse(BaseModel):
 
 
 class FamilyThankYouPhotoCreate(BaseModel):
-    """One family thank-you upload. ``note`` is the family's own words for
-    their sponsor: optional, sanitized, and it rides into the admin's
-    thank-you draft; the library label is derived from it.
+    """One family thank-you photo upload. The family's thank-you note lives
+    on the family, not the photo. ``donor_consent`` (parent/guardian or
+    permission for everyone identifiable, for private forwarding to the
+    sponsor/donor) is required; ``public_consent`` is the separate opt-in
+    for public use.
     """
 
-    note: Optional[str] = Field(None, max_length=500)
+    donor_consent: bool = False
+    public_consent: bool = False
     data_base64: str = Field(..., min_length=1)
-
-    @field_validator("note")
-    @classmethod
-    def clean_note(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        return sanitize_plain_text(v) or None
 
 
 class FamilyThankYouPhotoItem(BaseModel):
@@ -1026,7 +1024,8 @@ class FamilyThankYouPhotoItem(BaseModel):
     id: int
     url_token: str
     label: str
-    note: str | None = None
+    donor_consent: bool = False
+    public_consent: bool = False
     content_type: str
     size_bytes: int
     created_at: datetime
@@ -1034,6 +1033,33 @@ class FamilyThankYouPhotoItem(BaseModel):
 
 class FamilyThankYouPhotoListResponse(BaseModel):
     photos: list[FamilyThankYouPhotoItem]
+
+
+class FamilyThankYouPhotoUpdate(BaseModel):
+    """Change a family thank-you upload's public-use consent. Donor consent
+    is given at upload and is not editable here."""
+
+    public_consent: bool
+
+
+class FamilyThankYouNoteUpdate(BaseModel):
+    """The family's one thank-you note for their sponsor/donor.
+
+    Omitted → no-op; null/blank → clear (see the handler's
+    ``model_fields_set`` check)."""
+
+    note: Optional[str] = Field(None, max_length=1500)
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return sanitize_multiline_text(v) or None
+
+
+class FamilyThankYouNoteResponse(BaseModel):
+    note: str | None = None
 
 
 # Admin CRUD schemas — Families
@@ -1215,6 +1241,9 @@ class FamilySelfServiceDetail(BaseModel):
     wish_approval_status: WishApprovalStatus
     wish_review_requested_at: datetime | None = None
     wish_rejection_reason: Optional[str] = None
+    # Whether any sponsorship of this family has been fulfilled — gates the
+    # thank-you photos card. Boolean only; no sponsor data.
+    sponsorship_fulfilled: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -2356,8 +2385,25 @@ class ThankYouPhotoRef(BaseModel):
     id: int
     url_token: str
     note: str | None = None
+    family_id: int
     family_name: str
+    # The family's public display ID — the draft labels each family's
+    # section with it ("From Family #3-2:"). "0" when the family is not
+    # in the active enumeration (pending / deleted).
+    display_id: str
     created_at: datetime
+
+
+class ThankYouNoteRef(BaseModel):
+    """A sponsored family's thank-you note riding on a donor row, for a
+    family with no photos — the draft labels it with the family's
+    display ID, exactly as it labels a photo section."""
+
+    family_id: int
+    family_name: str
+    note: str
+    # "From Family #3-2:" in the draft; "0" when not enumerated.
+    display_id: str
 
 
 class ThankYouDonor(BaseModel):
@@ -2367,7 +2413,9 @@ class ThankYouDonor(BaseModel):
     ``general`` (one or more general-donation payments), or ``both`` —
     the opposite side's fields stay zero/null. Names: the donor account's
     display name (claim donors) or the newest general-donation buyer name.
-    ``thank_you_photos`` carries the family uploads of the sponsored families.
+    ``thank_you_photos`` carries the family uploads of the sponsored families;
+    ``thank_you_notes`` carries notes from sponsored families with no photos
+    (a photo family's note rides on its photo refs instead).
     """
 
     email: str
@@ -2389,6 +2437,8 @@ class ThankYouDonor(BaseModel):
     thanked_by_name: str | None = None
     # Family thank-you uploads from the sponsored families, chronological.
     thank_you_photos: list[ThankYouPhotoRef] = []
+    # Notes from sponsored families with no photos, in sponsorship order.
+    thank_you_notes: list[ThankYouNoteRef] = []
 
 
 class ThankYouDonorsResponse(BaseModel):

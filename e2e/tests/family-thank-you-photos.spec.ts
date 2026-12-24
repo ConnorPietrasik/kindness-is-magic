@@ -140,14 +140,18 @@ test.describe.serial("Family thank-you photos", () => {
   test("the family uploads photos with a note and can remove one", async ({ browser }) => {
     const { context, page } = await familyPage(browser);
     try {
-      await page.getByLabel(/Note for your sponsor/).fill(NOTE);
+      // The note is one value per family, saved independently of the photos.
+      await page.getByLabel(/Thank-you note/).fill(NOTE);
+      await page.getByRole("button", { name: "Save note" }).click();
+      await expect(page.getByRole("alert").filter({ hasText: "Thank-you note saved" })).toBeVisible({ timeout: 10_000 });
+      await page.getByLabel(/parent\/guardian/).check();
       await page.setInputFiles('input[type="file"]', [
         { name: `card-a-${SUFFIX}.png`, mimeType: "image/png", buffer: PNG_BYTES },
         { name: `card-b-${SUFFIX}.png`, mimeType: "image/png", buffer: PNG_BYTES },
       ]);
       const thumbs = page.locator('img[src*="/api/email-images/"]');
       await expect(thumbs).toHaveCount(2, { timeout: 15_000 });
-      await expect(page.getByText(NOTE).first()).toBeVisible();
+      await expect(page.getByLabel(/Thank-you note/)).toHaveValue(NOTE);
 
       await page.getByRole("button", { name: "Remove" }).first().click();
       await page.getByRole("button", { name: "Yes, remove" }).click();

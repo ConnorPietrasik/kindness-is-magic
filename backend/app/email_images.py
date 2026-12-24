@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from app.config import APP_BASE_URL, EMAIL_IMAGE_MAX_BYTES
 from app.database import get_db
-from app.models import EMAIL_IMAGE_LABEL_MAX_LENGTH, EmailImage, Family, User
+from app.models import EmailImage, Family, User
 from app.permissions import require_admin
 from app.rate_limit import limiter
 from app.response_builders import build_email_image_item, build_email_image_list, get_or_404, partial_update
@@ -92,13 +92,13 @@ def placeholder_bytes() -> bytes:
 def _image_alt(row: EmailImage) -> str:
     """Alt text for a rendered marker.
 
-    Family thank-you uploads never use ``label`` here: it is admin-facing
-    (an admin rename may put the family name in it), and donor anonymity
-    forbids the name reaching a donor's email. The family's own note is
-    safe; without one, a generic label.
+    Family thank-you uploads always use a generic label: ``label`` is
+    admin-facing (an admin rename may put the family name in it), and
+    donor anonymity forbids the name reaching a donor's email. The
+    family's thank-you note rides in the draft as text, not as alt.
     """
     if row.family_id is not None:
-        return (row.note or "Thank-you photo")[:EMAIL_IMAGE_LABEL_MAX_LENGTH]
+        return "Thank-you photo"
     return row.label
 
 

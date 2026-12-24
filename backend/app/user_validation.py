@@ -25,6 +25,29 @@ def sanitize_plain_text(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip()
 
 
+def sanitize_multiline_text(value: str) -> str:
+    """Like :func:`sanitize_plain_text` but line breaks survive.
+
+    Normalizes CRLF/CR to LF, collapses horizontal whitespace within each
+    line, and caps runs of blank lines at one. Raises ``ValueError`` on
+    HTML-like content.
+    """
+    if _HTML_TAG_RE.search(value):
+        raise ValueError("HTML tags are not allowed")
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in value.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    out: list[str] = []
+    blank = False
+    for line in lines:
+        if not line:
+            if not blank:
+                out.append("")
+                blank = True
+        else:
+            out.append(line)
+            blank = False
+    return "\n".join(out).strip()
+
+
 # Phone number
 
 

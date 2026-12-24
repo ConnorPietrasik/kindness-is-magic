@@ -1,10 +1,11 @@
 /** Family Dashboard */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { Checkbox } from "../components/Checkbox";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DeadlineBanner } from "../components/DeadlineBanner";
 import { defaultFamilyForm } from "../components/defaults";
@@ -24,15 +25,18 @@ import {
   familyDeleteThankYouPhoto,
   familyListThankYouPhotos,
   getFamilyMe,
+  getFamilyThankYouNote,
   patchFamilyMe,
+  patchFamilyThankYouNote,
+  patchFamilyThankYouPhoto,
   requestFamilyReview,
 } from "../lib/api";
 import { emailImageSrc } from "../lib/emailPreview";
 import { imageTypeError, prepareEmailImage } from "../lib/imageUpload";
-import { familyMe, familyThankYouPhotos } from "../lib/queryKeys";
+import { familyMe, familyThankYouNote, familyThankYouPhotos } from "../lib/queryKeys";
 import { ROUTES } from "../lib/routes";
 import { isFamilyLocked, normalizeUpdatePayload } from "../lib/utils";
-import type { FamilyDetail, FamilyPayload, FamilySelfPayload } from "../types";
+import type { FamilyPayload, FamilySelfPayload, FamilyThankYouPhotoListResponse } from "../types";
 
 // COUPLING: mirrors MAX_FAMILY_THANK_YOU_PHOTOS in backend/app/config.py.
 const MAX_FAMILY_THANK_YOU_PHOTOS = 6;
@@ -84,20 +88,57 @@ export default function FamilyDashboard() {
   const photosQuery = useQuery({
     queryKey: familyThankYouPhotos,
     queryFn: familyListThankYouPhotos,
+    enabled: familyInfo?.sponsorship_fulfilled ?? false,
   });
   const photos = photosQuery.data?.photos ?? [];
+
+  // The family's one thank-you note — independent of the photos, saved on its own.
+  const noteQuery = useQuery({
+    queryKey: familyThankYouNote,
+    queryFn: getFamilyThankYouNote,
+    enabled: familyInfo?.sponsorship_fulfilled ?? false,
+  });
   const [noteDraft, setNoteDraft] = useState("");
+  // Last server-confirmed value; Save stays disabled until the draft differs
+  // from it. Seed once from the server value; refetches must not clobber
+  // unsaved typing. A save reconciles both to what the server stored.
+  const [savedNote, setSavedNote] = useState("");
+  const noteSeeded = useRef(false);
+  useEffect(() => {
+    if (noteQuery.data && !noteSeeded.current) {
+      noteSeeded.current = true;
+      setNoteDraft(noteQuery.data.note ?? "");
+      setSavedNote(noteQuery.data.note ?? "");
+    }
+  }, [noteQuery.data]);
+  const noteDirty = noteDraft !== savedNote;
+  const noteSaveMut = useMutation({
+    mutationFn: () => patchFamilyThankYouNote(noteDraft.trim() || null),
+    onSuccess: (data) => {
+      setNoteDraft(data.note ?? "");
+      setSavedNote(data.note ?? "");
+      queryClient.invalidateQueries({ queryKey: familyThankYouNote });
+      toast.success("Thank-you note saved");
+    },
+  });
+
+  const [donorConsent, setDonorConsent] = useState(false);
+  const [publicConsent, setPublicConsent] = useState(false);
   const [deletingPhotoId, setDeletingPhotoId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const uploadMut = useMutation({
     // Per-file: one bad file must not hide the ones that already landed.
-    mutationFn: async (vars: { files: File[]; note: string }) => {
+    mutationFn: async (vars: { files: File[]; donorConsent: boolean; publicConsent: boolean }) => {
       let uploaded = 0;
       for (const file of vars.files) {
         try {
           const prepared = await prepareEmailImage(file);
-          await familyCreateThankYouPhoto({ note: vars.note.trim() || null, data_base64: prepared.data_base64 });
+          await familyCreateThankYouPhoto({
+            donor_consent: vars.donorConsent,
+            public_consent: vars.publicConsent,
+            data_base64: prepared.data_base64,
+          });
           uploaded += 1;
         } catch {
           // Counted below; the next file still gets its turn.
@@ -111,11 +152,39 @@ export default function FamilyDashboard() {
     onSuccess: (result) => {
       if (result.uploaded > 0) {
         toast.success(result.uploaded === 1 ? "Thank-you photo added" : `${result.uploaded} thank-you photos added`);
-        if (result.failed === 0) setNoteDraft("");
+        if (result.failed === 0) {
+          setDonorConsent(false);
+          setPublicConsent(false);
+        }
       }
       if (result.failed > 0) {
         toast.error(result.failed === 1 ? "1 photo could not be added" : `${result.failed} photos could not be added`);
       }
+    },
+  });
+
+  const consentMut = useMutation({
+    mutationFn: ({ id, publicConsent }: { id: number; publicConsent: boolean }) => patchFamilyThankYouPhoto(id, publicConsent),
+    // Optimistic: flip the checkbox immediately, roll back on failure.
+    onMutate: async ({ id, publicConsent }) => {
+      await queryClient.cancelQueries({ queryKey: familyThankYouPhotos });
+      const previous = queryClient.getQueryData<FamilyThankYouPhotoListResponse>(familyThankYouPhotos);
+      if (previous) {
+        queryClient.setQueryData<FamilyThankYouPhotoListResponse>(familyThankYouPhotos, {
+          ...previous,
+          photos: previous.photos.map((photo) => (photo.id === id ? { ...photo, public_consent: publicConsent } : photo)),
+        });
+      }
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.previous) queryClient.setQueryData(familyThankYouPhotos, context.previous);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: familyThankYouPhotos });
+    },
+    onSuccess: () => {
+      toast.success("Public use updated");
     },
   });
 
@@ -134,6 +203,10 @@ export default function FamilyDashboard() {
     const picked = Array.from(input.files ?? []);
     input.value = "";
     if (!picked.length) return;
+    if (!donorConsent) {
+      toast.error("Please confirm you have permission to share these photos with your sponsor first.");
+      return;
+    }
     const remaining = MAX_FAMILY_THANK_YOU_PHOTOS - photos.length;
     if (remaining <= 0) return;
     const valid = picked.filter((file) => {
@@ -148,11 +221,19 @@ export default function FamilyDashboard() {
       toast.error(`You can share up to ${MAX_FAMILY_THANK_YOU_PHOTOS} thank-you photos — only ${remaining} more fit.`);
     }
     const accepted = valid.slice(0, remaining);
-    if (accepted.length) uploadMut.mutate({ files: accepted, note: noteDraft });
+    if (accepted.length) uploadMut.mutate({ files: accepted, donorConsent, publicConsent });
+  }
+
+  function handleAddPhotosClick() {
+    if (!donorConsent) {
+      toast.error("Please confirm you have permission to share these photos with your sponsor first.");
+      return;
+    }
+    fileInputRef.current?.click();
   }
 
   function handleUpdateSelf(formData: FamilyPayload) {
-    const normalized = normalizeUpdatePayload(formData, familyInfo as FamilyDetail);
+    const normalized = normalizeUpdatePayload(formData, familyInfo ?? null);
     // Strip referrer_notes — family self-service endpoints don't accept it
     const { referrer_notes: _rn, ...safe } = normalized as { referrer_notes?: string | null };
     updateSelfMut.mutate(safe as FamilySelfPayload);
@@ -226,24 +307,71 @@ export default function FamilyDashboard() {
           </Link>
         </p>
 
-        {/* ── Thank-you photos card ───────────────────────────── */}
-        <Card className="mb-6">
-          <div className="mb-1 flex flex-wrap items-end justify-between gap-3">
-            <h3 className="text-base font-semibold text-gray-900">Thank-you photos</h3>
-            <div className="flex items-end gap-2">
+        {/* ── Thank-you photos card (fulfilled sponsorships only) ── */}
+        {familyInfo?.sponsorship_fulfilled && (
+          <Card className="mb-6">
+            <h3 className="mb-1 text-base font-semibold text-gray-900">Thank-you photos</h3>
+            <p className="mb-4 text-sm text-gray-500">
+              Optional: If you'd like, you can share a message or photo(s) with your sponsor; the team will pass them along with a thank-you
+              note. Sharing is not required and it's totally up to you.
+            </p>
+            <div className="mb-4 space-y-3">
               <FormField
-                label="Note for your sponsor"
+                as="textarea"
+                label="Thank-you note"
                 labelSuffix="(optional)"
                 fieldProps={{
                   value: noteDraft,
-                  onChange: (event: React.ChangeEvent<HTMLInputElement>) => setNoteDraft(event.target.value),
-                  placeholder: "Optional — we'll pass it along",
+                  onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => setNoteDraft(event.target.value),
+                  placeholder: "Your words for your sponsor",
                   autoComplete: "off",
-                  // Keep in sync with max_length=500 on FamilyThankYouPhotoCreate.note (backend/app/schemas.py)
-                  maxLength: 500,
-                  className: "h-9 w-56 rounded-lg border border-gray-300 px-3 text-sm",
+                  // Keep in sync with max_length=1500 on FamilyThankYouNoteUpdate.note (backend/app/schemas.py)
+                  maxLength: 1500,
+                  rows: 3,
                 }}
               />
+              {noteQuery.isError && <ErrorBox message="Could not load your thank-you note." />}
+              <div>
+                <Button
+                  variant="secondary"
+                  className="h-9 px-3 text-xs"
+                  loading={noteSaveMut.isPending}
+                  disabled={noteQuery.isLoading || noteQuery.isError || !noteDirty}
+                  onClick={() => noteSaveMut.mutate()}
+                >
+                  Save note
+                </Button>
+              </div>
+            </div>
+            <div className="mb-4 border-t border-gray-200 pt-4">
+              <h4 className="mb-2 text-sm font-medium text-gray-700">Add photo</h4>
+              <div className="mb-3 space-y-3 rounded-lg border border-gray-200 bg-slate-50 p-3">
+                <label htmlFor="thank-you-donor-consent" className="flex cursor-pointer items-start gap-2 text-sm text-gray-700">
+                  <Checkbox
+                    id="thank-you-donor-consent"
+                    checked={donorConsent}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => setDonorConsent(event.target.checked)}
+                  />
+                  <span>
+                    <span className="text-red-600" aria-hidden="true">
+                      *
+                    </span>{" "}
+                    I confirm I’m a parent/guardian, or I have permission from, every person identifiable in these photos, and I agree
+                    Kindness Is Magic may send them privately to our sponsor/donor.
+                  </span>
+                </label>
+                <label htmlFor="thank-you-public-consent" className="flex cursor-pointer items-start gap-2 text-sm text-gray-700">
+                  <Checkbox
+                    id="thank-you-public-consent"
+                    checked={publicConsent}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => setPublicConsent(event.target.checked)}
+                  />
+                  <span>
+                    Extra if you're okay with it (this checkbox is not needed for sending to sponsor): Also allow public use — website,
+                    social media, and fundraising materials.
+                  </span>
+                </label>
+              </div>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -257,55 +385,60 @@ export default function FamilyDashboard() {
                 className="h-9 px-3 text-xs"
                 loading={uploadMut.isPending}
                 disabled={uploadMut.isPending || photos.length >= MAX_FAMILY_THANK_YOU_PHOTOS}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={handleAddPhotosClick}
               >
-                {uploadMut.isPending ? "Uploading…" : "Add photos"}
+                {uploadMut.isPending ? "Uploading…" : "Add photo"}
               </Button>
             </div>
-          </div>
-          <p className="mb-4 text-sm text-gray-500">
-            Optional: share a photo or a card with your sponsor — the team will pass it along with a thank-you note. Location data is
-            stripped from every photo before we store it.
-          </p>
-          {!photosQuery.isLoading && !photosQuery.isError && (
-            <p className="mb-3 text-sm text-gray-500">
-              {photos.length} of {MAX_FAMILY_THANK_YOU_PHOTOS} thank-you photos
-            </p>
-          )}
-          {photosQuery.isLoading ? (
-            <InlineSpinner />
-          ) : photosQuery.isError ? (
-            <ErrorBox message="Could not load your thank-you photos." />
-          ) : photos.length === 0 ? (
-            <p className="text-sm text-gray-400">No photos yet.</p>
-          ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {photos.map((photo) => (
-                <li key={photo.id} className="rounded-lg border border-gray-200 p-2">
-                  <img
-                    src={emailImageSrc(photo.url_token)}
-                    alt={photo.label}
-                    className="mb-1 h-28 w-full rounded object-cover"
-                    loading="lazy"
-                  />
-                  {photo.note && (
-                    <span className="block truncate text-xs text-gray-600" title={photo.note}>
-                      {photo.note}
-                    </span>
-                  )}
-                  <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => setDeletingPhotoId(photo.id)}>
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+            {!photosQuery.isLoading && !photosQuery.isError && (
+              <p className="mb-3 text-sm text-gray-500">
+                {photos.length} of {MAX_FAMILY_THANK_YOU_PHOTOS} thank-you photos
+              </p>
+            )}
+            {photosQuery.isLoading ? (
+              <InlineSpinner />
+            ) : photosQuery.isError ? (
+              <ErrorBox message="Could not load your thank-you photos." />
+            ) : photos.length === 0 ? (
+              <p className="text-sm text-gray-400">No photos yet.</p>
+            ) : (
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {photos.map((photo) => (
+                  <li key={photo.id} className="rounded-lg border border-gray-200 p-2">
+                    <img
+                      src={emailImageSrc(photo.url_token)}
+                      alt={photo.label}
+                      className="mb-1 h-28 w-full rounded object-cover"
+                      loading="lazy"
+                    />
+                    <label
+                      htmlFor={`thank-you-public-consent-${photo.id}`}
+                      className="mb-1 flex cursor-pointer items-center gap-1.5 text-xs text-gray-700"
+                    >
+                      <Checkbox
+                        id={`thank-you-public-consent-${photo.id}`}
+                        checked={photo.public_consent}
+                        disabled={consentMut.isPending && consentMut.variables?.id === photo.id}
+                        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                          consentMut.mutate({ id: photo.id, publicConsent: event.target.checked })
+                        }
+                      />
+                      Public use allowed
+                    </label>
+                    <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => setDeletingPhotoId(photo.id)}>
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
 
         <ConfirmDialog
           open={deletingPhotoId !== null}
           title="Remove this photo?"
-          description="It's deleted from your sponsor's thank-you options. Photos already forwarded by the team stay with the donor."
+          description="It's deleted from your sponsor's thank-you options. Photos already forwarded by the team may stay with the donor."
           loading={deleteMut.isPending}
           confirmLabel="Yes, remove"
           onConfirm={() => deletingPhotoId !== null && deleteMut.mutate(deletingPhotoId)}
@@ -348,7 +481,7 @@ export default function FamilyDashboard() {
         </Card>
 
         {/* ── Errors ────────────────────────────────────────── */}
-        <MutationErrors mutations={[updateSelfMut, requestReviewMut, cancelReviewMut, uploadMut, deleteMut]} />
+        <MutationErrors mutations={[updateSelfMut, requestReviewMut, cancelReviewMut, uploadMut, deleteMut, noteSaveMut, consentMut]} />
       </main>
     </div>
   );

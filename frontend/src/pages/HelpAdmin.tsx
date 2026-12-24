@@ -514,7 +514,8 @@ export default function HelpAdmin() {
                 </li>
                 <li>
                   <strong>Sponsorships</strong> lists how many are fulfilled and the families sponsored, with the most recent fulfillment
-                  date — and when a sponsored family has uploaded thank-you photos, how many (they ride in the draft).
+                  date — and, when a sponsored family has shared anything, a flag for thank-you photos (with the count) and/or a thank-you
+                  note, since either rides in the draft.
                 </li>
                 <li>
                   <strong>General Donations</strong> shows the payment count, the total given, and the newest donation date — including a
@@ -534,9 +535,10 @@ export default function HelpAdmin() {
               <p>
                 Click <strong>Draft email</strong> on a row: the composer opens pre-filled with the donor's address, a subject, and a
                 personalized message confirming their sponsorship (without naming the family) or the total of their general donations. If a
-                sponsored family has uploaded thank-you photos, the draft already includes them — each photo's own note as a paragraph
-                followed by the picture; the family's name still never appears in the message. Edit anything you like, then send — a
-                successful send marks the donor thanked automatically, so the list keeps track for you.
+                sponsored family has shared anything, the draft already includes it — grouped by family under a “From Family #…” header,
+                with the family's one thank-you note (once per family) followed by its pictures; a family with a note but no photos still
+                gets its note. The family's name still never appears in the message. Edit anything you like, then send — a successful send
+                marks the donor thanked automatically, so the list keeps track for you.
               </p>
               <h3>Out-of-band thanking</h3>
               <p>
@@ -717,7 +719,9 @@ export default function HelpAdmin() {
               </p>
               <p>
                 Thank-you photos families share from their dashboard land here too, chipped with the family's name so you can tell whose
-                they are — you can rename or remove one here just like your own uploads. They usually ride along in the thank-you draft
+                they are — you can rename or remove one here just like your own uploads. Family photos also carry consent chips: “Sponsor
+                OK” when the family agreed to private forwarding to their sponsor, and “Public use OK” when they separately opted into
+                public use (families can change that public-use choice from their dashboard). They usually ride along in the thank-you draft
                 instead (see <strong>Thank-you emails</strong> above), but the library is where they live.
               </p>
               <figure className="my-4 flex items-center gap-4">

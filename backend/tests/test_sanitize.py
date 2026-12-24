@@ -22,7 +22,7 @@ from app.schemas import (
     WishPurchaseMark,
 )
 from app.models import PersonRole, UserRole, WishType
-from app.user_validation import sanitize_plain_text
+from app.user_validation import sanitize_multiline_text, sanitize_plain_text
 
 # Unit tests for sanitize_plain_text
 
@@ -67,6 +67,24 @@ class TestSanitizePlainText:
     def test_rejects_iframe_tag(self):
         with pytest.raises(ValueError, match="HTML tags are not allowed"):
             sanitize_plain_text('<iframe src="evil.com"></iframe>')
+
+
+class TestSanitizeMultilineText:
+    def test_preserves_line_breaks(self):
+        assert sanitize_multiline_text("Line one\nLine two") == "Line one\nLine two"
+
+    def test_normalizes_crlf_and_caps_blank_runs(self):
+        assert sanitize_multiline_text("Line one\r\n\r\n\r\nLine two") == "Line one\n\nLine two"
+
+    def test_strips_blank_edges_and_collapses_horizontal_whitespace(self):
+        assert sanitize_multiline_text("\n  hello   world  \n\n") == "hello world"
+
+    def test_blank_is_empty(self):
+        assert sanitize_multiline_text("   \n \n") == ""
+
+    def test_rejects_html(self):
+        with pytest.raises(ValueError, match="HTML tags are not allowed"):
+            sanitize_multiline_text("Hello <b>world</b>")
 
 
 # Integration tests — Pydantic schema validators reject HTML

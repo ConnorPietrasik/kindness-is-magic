@@ -14,8 +14,10 @@ skip) and is intentionally not asserted.
 
 import base64
 import io
+import logging
 from datetime import datetime, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 from PIL.TiffImagePlugin import IFDRational
@@ -30,6 +32,16 @@ from tests.conftest import login_as, make_family
 
 FAMILY_BASE = "/api/family/thank-you-photos"
 NOW = datetime.now(timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def fulfilled_sponsorship(db: Session, family_record):
+    """Thank-you photos unlock only once a sponsorship is fulfilled."""
+    _fulfilled_claim(db, _donor(db, "fulfilled-sponsor@example.com"), family_record)
+    # The commit inside _fulfilled_claim expires family_record; rebind it
+    # before the family_user fixture reads its id.
+    db.refresh(family_record)
+
 
 # A 1x1 red PNG — the smallest real picture there is. Decodable, not just
 # sniffable: the family upload path re-encodes what it stores.
@@ -48,19 +60,20 @@ def _admin_login(client: TestClient) -> dict:
 
 
 def _upload(client: TestClient, data: bytes = PNG_BYTES, **extra) -> dict:
-    payload = {"data_base64": base64.b64encode(data).decode(), **extra}
+    payload = {"data_base64": base64.b64encode(data).decode(), "donor_consent": True, **extra}
     return client.post(FAMILY_BASE, json=payload)
 
 
-def _photo(db: Session, family: Family, *, note: str | None = None, token: str = "tok_family_photo") -> EmailImage:
+def _photo(db: Session, family: Family, *, token: str = "tok_family_photo", public_consent: bool = False) -> EmailImage:
     image = EmailImage(
         url_token=token,
-        label=note or f"Thank-you photo from {family.family_name}",
-        note=note,
+        label=f"Thank-you photo from {family.family_name}",
         content_type="image/png",
         size_bytes=len(PNG_BYTES),
         data=PNG_BYTES,
         family_id=family.id,
+        donor_consent=True,
+        public_consent=public_consent,
     )
     db.add(image)
     db.commit()
@@ -193,39 +206,57 @@ class TestFamilyThankYouPhotoAuth:
         assert test_client.delete(f"{FAMILY_BASE}/1").status_code == 403
 
 
-class TestFamilyThankYouPhotos:
-    """The family's own upload list: labels, notes, scoping, cap."""
+class TestThankYouPhotosRequireFulfillment:
+    """Before any sponsorship is fulfilled, every thank-you endpoint is 403."""
 
-    def test_upload_with_note_drives_label(self, test_client: TestClient, family_user, family_record):
+    def test_unfulfilled_family_is_locked_out(self, test_client: TestClient, db: Session):
+        fam = make_family(
+            db,
+            family_name="UnfulfilledFamily",
+            family_wish="Blankets",
+            contact_name="Contact",
+            phone_number="555-000-0009",
+        )
+        db.add(fam)
+        db.commit()
+        db.refresh(fam)
+        user = User(
+            email="unfulfilled@test.com",
+            hashed_password=get_password_hash("FamPass1234!"),
+            role=UserRole.family,
+            family_id=fam.id,
+            display_name="Unfulfilled Family",
+        )
+        db.add(user)
+        db.commit()
+        login_as(test_client, "unfulfilled@test.com", "FamPass1234!")
+
+        assert test_client.get(FAMILY_BASE).status_code == 403
+        assert test_client.get("/api/family/me").json()["sponsorship_fulfilled"] is False
+        assert test_client.get("/api/family/thank-you-note").status_code == 403
+        assert test_client.patch("/api/family/thank-you-note", json={"note": "Hi"}).status_code == 403
+        assert _upload(test_client).status_code == 403
+        assert test_client.delete(f"{FAMILY_BASE}/1").status_code == 403
+        # Consent is judged after fulfillment: unfulfilled + no consent is 403, not 422.
+        assert test_client.post(FAMILY_BASE, json={"data_base64": base64.b64encode(PNG_BYTES).decode()}).status_code == 403
+
+
+class TestFamilyThankYouPhotos:
+    """The family's own upload list: labels, scoping, cap."""
+
+    def test_upload_uses_generic_label_and_no_note_field(self, test_client: TestClient, family_user, family_record):
         _family_login(test_client)
-        resp = _upload(test_client, note="The kids loved the coats!")
+        resp = _upload(test_client)
         assert resp.status_code == 201
         item = resp.json()
-        assert item["label"] == "The kids loved the coats!"
-        assert item["note"] == "The kids loved the coats!"
+        # Never the family name: the label can surface in donor-facing alt text.
+        assert item["label"] == "Thank-you photo"
+        assert "note" not in item
         assert item["content_type"] == "image/png"
         assert item["url_token"]
 
         listed = test_client.get(FAMILY_BASE).json()["photos"]
         assert [p["id"] for p in listed] == [item["id"]]
-
-    def test_upload_without_note_uses_generic_label(self, test_client: TestClient, family_user, family_record):
-        _family_login(test_client)
-        item = _upload(test_client).json()
-        assert item["note"] is None
-        # Never the family name: the label can surface in donor-facing alt text.
-        assert item["label"] == "Thank-you photo"
-
-    def test_blank_note_is_dropped(self, test_client: TestClient, family_user, family_record):
-        _family_login(test_client)
-        item = _upload(test_client, note="   ").json()
-        assert item["note"] is None
-        assert item["label"] == "Thank-you photo"
-
-    def test_note_rejects_html(self, test_client: TestClient, family_user, family_record):
-        _family_login(test_client)
-        resp = _upload(test_client, note="<script>alert(1)</script>")
-        assert resp.status_code == 422
 
     def test_delete_is_own_family_only(self, test_client: TestClient, db: Session, family_user, family_record):
         _family_login(test_client)
@@ -271,6 +302,48 @@ class TestFamilyThankYouPhotos:
         _family_login(test_client)
         assert _upload(test_client).status_code == 413
 
+    def test_upload_without_donor_consent_is_refused(self, test_client: TestClient, family_user, family_record):
+        _family_login(test_client)
+        payload = {"data_base64": base64.b64encode(PNG_BYTES).decode()}
+        assert test_client.post(FAMILY_BASE, json=payload).status_code == 422
+        payload["donor_consent"] = False
+        assert test_client.post(FAMILY_BASE, json=payload).status_code == 422
+        assert test_client.get(FAMILY_BASE).json()["photos"] == []
+
+    def test_public_consent_is_recorded_per_photo(self, test_client: TestClient, family_user, family_record):
+        _family_login(test_client)
+        private = _upload(test_client).json()
+        public = _upload(test_client, public_consent=True).json()
+        assert private["donor_consent"] is True and private["public_consent"] is False
+        assert public["donor_consent"] is True and public["public_consent"] is True
+        listed = {p["id"]: p for p in test_client.get(FAMILY_BASE).json()["photos"]}
+        assert listed[private["id"]]["public_consent"] is False
+        assert listed[public["id"]]["public_consent"] is True
+
+    def test_public_consent_can_be_changed_after_upload(self, test_client: TestClient, family_user, family_record):
+        _family_login(test_client)
+        photo = _upload(test_client).json()
+        resp = test_client.patch(f"{FAMILY_BASE}/{photo['id']}", json={"public_consent": True})
+        assert resp.status_code == 200
+        assert resp.json()["public_consent"] is True and resp.json()["donor_consent"] is True
+        resp = test_client.patch(f"{FAMILY_BASE}/{photo['id']}", json={"public_consent": False})
+        assert resp.json()["public_consent"] is False
+        assert test_client.get(FAMILY_BASE).json()["photos"][0]["public_consent"] is False
+
+    def test_public_consent_change_is_own_family_only(self, test_client: TestClient, db: Session, family_user, family_record, admin_user):
+        _family_login(test_client)
+        other_family = make_family(
+            db, family_name="OtherConsentFamily", family_wish="Blankets", contact_name="Contact", phone_number="555-000-0003"
+        )
+        db.add(other_family)
+        db.commit()
+        db.refresh(other_family)
+        theirs = _photo(db, other_family, token="tok_consent_other")
+        assert test_client.patch(f"{FAMILY_BASE}/{theirs.id}", json={"public_consent": True}).status_code == 404
+        assert test_client.patch(f"{FAMILY_BASE}/999999", json={"public_consent": True}).status_code == 404
+        _admin_login(test_client)
+        assert test_client.patch(f"{FAMILY_BASE}/{theirs.id}", json={"public_consent": True}).status_code == 403
+
     def test_cap_is_judged_before_image_validation(self, test_client: TestClient, family_user, family_record):
         _family_login(test_client)
         for _ in range(MAX_FAMILY_THANK_YOU_PHOTOS):
@@ -278,6 +351,69 @@ class TestFamilyThankYouPhotos:
         # A corrupt upload at cap answers 400 (cap), not 422 (bad image).
         broken = _upload(test_client, data=b"\xff\xd8\xff\xe0" + b"0" * 32)
         assert broken.status_code == 400
+
+
+class TestFamilyThankYouNote:
+    """The family's one thank-you note: set, read, clear, sanitized."""
+
+    NOTE_BASE = "/api/family/thank-you-note"
+
+    def test_note_starts_empty_and_round_trips(self, test_client: TestClient, family_user, family_record):
+        _family_login(test_client)
+        assert test_client.get(self.NOTE_BASE).json() == {"note": None}
+        resp = test_client.patch(self.NOTE_BASE, json={"note": "The kids loved the coats!"})
+        assert resp.status_code == 200
+        assert resp.json() == {"note": "The kids loved the coats!"}
+        assert test_client.get(self.NOTE_BASE).json() == {"note": "The kids loved the coats!"}
+
+    def test_omitted_note_is_a_no_op(self, test_client: TestClient, family_user, family_record):
+        _family_login(test_client)
+        test_client.patch(self.NOTE_BASE, json={"note": "Hello"})
+        assert test_client.patch(self.NOTE_BASE, json={}).json() == {"note": "Hello"}
+        assert test_client.get(self.NOTE_BASE).json() == {"note": "Hello"}
+
+    def test_resending_the_current_note_is_a_no_op(self, test_client: TestClient, family_user, family_record, caplog):
+        _family_login(test_client)
+        with caplog.at_level(logging.INFO, logger="app.family_routes"):
+            test_client.patch(self.NOTE_BASE, json={"note": "Hello"})
+            assert test_client.patch(self.NOTE_BASE, json={"note": "Hello"}).json() == {"note": "Hello"}
+        assert len([r for r in caplog.records if "updated thank-you note" in r.getMessage()]) == 1
+
+    def test_blank_note_clears(self, test_client: TestClient, family_user, family_record):
+        _family_login(test_client)
+        test_client.patch(self.NOTE_BASE, json={"note": "Hello"})
+        assert test_client.patch(self.NOTE_BASE, json={"note": "   "}).json() == {"note": None}
+
+    def test_note_rejects_html(self, test_client: TestClient, family_user, family_record):
+        _family_login(test_client)
+        assert test_client.patch(self.NOTE_BASE, json={"note": "<script>alert(1)</script>"}).status_code == 422
+
+    def test_note_preserves_line_breaks(self, test_client: TestClient, family_user, family_record):
+        _family_login(test_client)
+        resp = test_client.patch(self.NOTE_BASE, json={"note": "Line one\r\nLine two"})
+        assert resp.status_code == 200
+        assert resp.json() == {"note": "Line one\nLine two"}
+        assert test_client.get(self.NOTE_BASE).json() == {"note": "Line one\nLine two"}
+
+    def test_note_rejects_over_1500_chars(self, test_client: TestClient, family_user, family_record):
+        _family_login(test_client)
+        assert test_client.patch(self.NOTE_BASE, json={"note": "x" * 1501}).status_code == 422
+        assert test_client.patch(self.NOTE_BASE, json={"note": "x" * 1500}).status_code == 200
+
+    def test_me_reports_fulfilled_sponsorship(self, test_client: TestClient, family_user, family_record):
+        _family_login(test_client)
+        assert test_client.get("/api/family/me").json()["sponsorship_fulfilled"] is True
+
+    def test_sponsorship_fulfilled_key_is_family_self_service_only(self, db: Session, family_record):
+        from app.response_builders import build_family_detail
+
+        assert "sponsorship_fulfilled" not in build_family_detail(family_record, db)
+        assert build_family_detail(family_record, db, include_sponsorship_fulfilled=True)["sponsorship_fulfilled"] is True
+
+    def test_note_requires_family(self, test_client: TestClient, admin_user):
+        _admin_login(test_client)
+        assert test_client.get(self.NOTE_BASE).status_code == 403
+        assert test_client.patch(self.NOTE_BASE, json={"note": "Hi"}).status_code == 403
 
 
 class TestFamilyUploadMetadataStripping:
@@ -292,7 +428,7 @@ class TestFamilyUploadMetadataStripping:
         _family_login(test_client)
         data = _jpeg_with_gps_exif()
         assert b"Exif" in data  # the upload really carries metadata
-        item = _upload(test_client, data=data, note="thank you")
+        item = _upload(test_client, data=data)
         body, content_type = self._served(test_client, item.json()["url_token"])
         assert content_type == "image/jpeg"
         assert b"Exif" not in body
@@ -379,17 +515,19 @@ class TestFamilyUploadMetadataStripping:
 class TestFamilyPhotoAltText:
     """A family photo's rendered alt never carries the family name."""
 
-    def test_no_note_uses_generic_alt(self, db: Session, family_record):
+    def test_family_photo_alt_is_generic_even_with_a_family_note(self, db: Session, family_record):
+        family_record.thank_you_note = "The kids loved the coats!"
+        db.commit()
         _photo(db, family_record, token="tok_alt_nonote")  # label carries the family name
         refs = image_refs_for_message(db, "{{image:tok_alt_nonote}}")
         assert refs["tok_alt_nonote"].alt == "Thank-you photo"
 
-    def test_note_beats_admin_renamed_label(self, db: Session, family_record):
-        photo = _photo(db, family_record, note="The kids loved the coats!", token="tok_alt_note")
+    def test_admin_renamed_label_never_reaches_alt(self, db: Session, family_record):
+        photo = _photo(db, family_record, token="tok_alt_note")
         photo.label = f"Thank-you photo from {family_record.family_name}"  # admin rename
         db.commit()
         refs = image_refs_for_message(db, "{{image:tok_alt_note}}")
-        assert refs["tok_alt_note"].alt == "The kids loved the coats!"
+        assert refs["tok_alt_note"].alt == "Thank-you photo"
 
     def test_admin_library_alt_stays_the_label(self, db: Session):
         image = EmailImage(url_token="tok_alt_library", label="Dropoff", content_type="image/png", size_bytes=1, data=PNG_BYTES)
@@ -409,22 +547,26 @@ class TestThankYouPhotoEmbedding:
         return resp.json()["donors"]
 
     def test_sponsored_family_uploads_appear_on_the_donor_row(self, test_client: TestClient, db: Session, family_record, admin_user):
-        donor = _donor(db, "sponsor-e2e@example.com")
-        _fulfilled_claim(db, donor, family_record)
-        _photo(db, family_record, note="The kids loved the coats!", token="tok_embed_a")
+        # Bulk update: the shared test session's instance state is unreliable
+        # after the TestClient lifespan runs.
+        db.query(Family).filter(Family.id == family_record.id).update({"thank_you_note": "The kids loved the coats!"})
+        db.commit()
+        _photo(db, family_record, token="tok_embed_a")
         _photo(db, family_record, token="tok_embed_b")
 
-        rows = self._rows(test_client, db, "sponsor-e2e@example.com")
+        rows = self._rows(test_client, db, "fulfilled-sponsor@example.com")
         assert len(rows) == 1
         photos = rows[0]["thank_you_photos"]
         assert [(p["note"], p["family_name"], p["url_token"]) for p in photos] == [
             ("The kids loved the coats!", family_record.family_name, "tok_embed_a"),
-            (None, family_record.family_name, "tok_embed_b"),
+            ("The kids loved the coats!", family_record.family_name, "tok_embed_b"),
         ]
+        assert photos[0]["family_id"] == family_record.id
+        # The draft labels each family's section with its public display ID.
+        assert photos[0]["display_id"] and photos[0]["display_id"] != "0"
+        assert photos[0]["display_id"] == photos[1]["display_id"]
 
     def test_other_families_and_unfulfilled_claims_stay_out(self, test_client: TestClient, db: Session, family_record, admin_user):
-        donor = _donor(db, "sponsor-other-e2e@example.com")
-        _fulfilled_claim(db, donor, family_record)
         unrelated = make_family(
             db,
             family_name="UnrelatedFamily",
@@ -435,19 +577,35 @@ class TestThankYouPhotoEmbedding:
         db.add(unrelated)
         db.commit()
         db.refresh(unrelated)
-        _photo(db, unrelated, note="not yours", token="tok_unrelated")
+        _photo(db, unrelated, token="tok_unrelated")
         _photo(db, family_record, token="tok_mine")
 
-        rows = self._rows(test_client, db, "sponsor-other-e2e@example.com")
+        rows = self._rows(test_client, db, "fulfilled-sponsor@example.com")
         assert [p["url_token"] for p in rows[0]["thank_you_photos"]] == ["tok_mine"]
 
     def test_photos_survive_column_selection(self, test_client: TestClient, db: Session, family_record, admin_user):
-        donor = _donor(db, "sponsor-columns-e2e@example.com")
-        _fulfilled_claim(db, donor, family_record)
         _photo(db, family_record, token="tok_columns")
 
-        rows = self._rows(test_client, db, "sponsor-columns-e2e@example.com", columns="email")
+        rows = self._rows(test_client, db, "fulfilled-sponsor@example.com", columns="email")
         assert rows[0]["thank_you_photos"][0]["url_token"] == "tok_columns"
+
+    def test_note_without_photos_appears_on_the_donor_row(self, test_client: TestClient, db: Session, family_record, admin_user):
+        db.query(Family).filter(Family.id == family_record.id).update({"thank_you_note": "No photos, just words!"})
+        db.commit()
+        rows = self._rows(test_client, db, "fulfilled-sponsor@example.com")
+        assert rows[0]["thank_you_photos"] == []
+        assert [(n["note"], n["family_id"], n["family_name"]) for n in rows[0]["thank_you_notes"]] == [
+            ("No photos, just words!", family_record.id, family_record.family_name)
+        ]
+        assert rows[0]["thank_you_notes"][0]["display_id"] != "0"
+
+    def test_photo_family_note_is_not_duplicated_in_thank_you_notes(self, test_client: TestClient, db: Session, family_record, admin_user):
+        db.query(Family).filter(Family.id == family_record.id).update({"thank_you_note": "With photos!"})
+        db.commit()
+        _photo(db, family_record, token="tok_note_dedupe")
+        rows = self._rows(test_client, db, "fulfilled-sponsor@example.com")
+        assert rows[0]["thank_you_photos"][0]["note"] == "With photos!"
+        assert rows[0]["thank_you_notes"] == []
 
     def test_library_rows_carry_the_family_name(self, test_client: TestClient, db: Session, family_record, admin_user):
         _photo(db, family_record, token="tok_library")
@@ -456,3 +614,5 @@ class TestThankYouPhotoEmbedding:
         row = next(image for image in images if image["url_token"] == "tok_library")
         assert row["family_id"] == family_record.id
         assert row["family_name"] == family_record.family_name
+        assert row["donor_consent"] is True
+        assert row["public_consent"] is False

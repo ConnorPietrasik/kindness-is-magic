@@ -1,6 +1,6 @@
 /** buildThankYouDraft — a personalized thank-you email draft for one donor row on the thank-you list. */
 
-import type { ThankYouDonor, ThankYouPhotoRef } from "../types";
+import type { ThankYouDonor, ThankYouNoteRef, ThankYouPhotoRef } from "../types";
 import { imageMarker } from "./emailPreview";
 import { formatUsd } from "./utils";
 
@@ -31,19 +31,48 @@ function generalParagraph(donor: ThankYouDonor): string {
   return `Thank you for your donations to Kindness Is Magic (${total} in total); 100% of them went straight to gifts for families.`;
 }
 
+/** The section header for one family's forwarded message. */
+function familyHeader(displayId: string): string {
+  return displayId && displayId !== "0" ? `From Family #${displayId}:` : "From the family:";
+}
+
 /**
- * The photo block for one donor: each family upload contributes its note (the
- * family's own words — never the family name) followed by its picture marker.
- * Consecutive photos sharing a note collapse to one paragraph.
+ * The photo blocks for one donor, grouped by family: each family gets a
+ * "From Family #<display_id>:" header (the public ID the donor used on
+ * their wish cards — capitalized, since it names a specific family), then
+ * its note (the family's own words) followed by each picture marker.
+ * Consecutive photos sharing a note collapse to one paragraph. A family
+ * outside the active enumeration (display_id "0") falls back to the
+ * generic "From the family:" header.
  */
 function thankYouPhotoBlocks(photos: ThankYouPhotoRef[]): string[] {
   const blocks: string[] = [];
+  // Group by family identity, not display_id: un-enumerated families all
+  // share "0" and must still get separate sections.
+  let lastFamilyId: number | null = null;
   let lastNote: string | null = null;
   for (const photo of photos) {
+    if (photo.family_id !== lastFamilyId) {
+      blocks.push(familyHeader(photo.display_id));
+      lastFamilyId = photo.family_id;
+      lastNote = null;
+    }
     const note = photo.note?.trim() || null;
     if (note && note !== lastNote) blocks.push(note);
     lastNote = note;
     blocks.push(imageMarker(photo.url_token));
+  }
+  return blocks;
+}
+
+/** Note-only families (no photos): header + the family's own words. */
+function thankYouNoteBlocks(notes: ThankYouNoteRef[], photoFamilyIds: Set<number>): string[] {
+  const blocks: string[] = [];
+  for (const note of notes) {
+    if (photoFamilyIds.has(note.family_id)) continue;
+    const text = note.note.trim();
+    if (!text) continue;
+    blocks.push(familyHeader(note.display_id), text);
   }
   return blocks;
 }
@@ -62,10 +91,13 @@ export function buildThankYouDraft(donor: ThankYouDonor): ThankYouDraft {
   const paragraphs: string[] = [];
   if (donor.claim_count > 0) paragraphs.push(claimParagraph(donor));
   if (donor.general_payment_count > 0) paragraphs.push(generalParagraph(donor));
-  paragraphs.push(...thankYouPhotoBlocks(donor.thank_you_photos));
+  // The org's sign-off comes before the family sections so the family's
+  // note and photos read as a separate, forwarded message.
   paragraphs.push(
     "Your generosity is what makes this program possible. Thank you for being part of something wonderful.\n\nWith gratitude,\nThe Kindness Is Magic team"
   );
+  paragraphs.push(...thankYouPhotoBlocks(donor.thank_you_photos));
+  paragraphs.push(...thankYouNoteBlocks(donor.thank_you_notes ?? [], new Set(donor.thank_you_photos.map((photo) => photo.family_id))));
 
   return { subject: subjectBySource[donor.source], message: `Hi ${first ?? "there"},\n\n${paragraphs.join("\n\n")}` };
 }

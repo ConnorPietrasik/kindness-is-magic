@@ -50,6 +50,7 @@ function makeDonor(overrides: Partial<ThankYouDonor> = {}): ThankYouDonor {
     thanked_at: null,
     thanked_by_name: null,
     thank_you_photos: [],
+    thank_you_notes: [],
     ...overrides,
   };
 }
@@ -193,6 +194,38 @@ describe("AdminThankYou", () => {
     await waitFor(() => {
       expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ source: "general" }));
     });
+  });
+
+  it("flags the note on a row when a photo family has a note, and lists it in the composer context", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListThankYouDonors").mockResolvedValue(
+      listWith(
+        makeDonor({
+          thank_you_photos: [
+            {
+              id: 1,
+              family_id: 10,
+              url_token: "tok_a",
+              note: "The kids loved the coats!",
+              family_name: "The Example Family",
+              display_id: "3-2",
+              created_at: "2026-12-01T12:00:00Z",
+            },
+          ],
+        })
+      )
+    );
+
+    wrap();
+
+    const row = (await screen.findByText("alice@example.com")).closest("tr")!;
+    expect(row).toHaveTextContent("1 thank-you photo");
+    expect(row).toHaveTextContent("Thank-you note — rides in the draft");
+
+    await user.click(within(row).getByRole("button", { name: "Draft email" }));
+    const dialog = await screen.findByRole("dialog", { name: "Send email" });
+    expect(dialog).toHaveTextContent("Family thank-you note:");
+    expect(dialog).toHaveTextContent("The Example Family");
   });
 
   it("draft email opens the composer pre-filled with the personalized draft", async () => {

@@ -18,7 +18,8 @@ const IMAGE: EmailImage = {
   created_by_name: "Admin",
   family_id: null,
   family_name: null,
-  note: null,
+  donor_consent: false,
+  public_consent: false,
 };
 
 function wrap(images: EmailImage[] = [IMAGE]) {

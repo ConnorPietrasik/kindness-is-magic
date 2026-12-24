@@ -34,6 +34,16 @@ export function EmailImageCard({ image, library, onSelect, showMeta = false, thu
           Family: {image.family_name}
         </span>
       )}
+      {image.donor_consent && (
+        <span className="mt-0.5 inline-block truncate rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-medium text-sky-700">
+          Sponsor OK
+        </span>
+      )}
+      {image.public_consent && (
+        <span className="mt-0.5 inline-block truncate rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+          Public use OK
+        </span>
+      )}
       <span className="block text-xs text-gray-500">
         {formatBytes(image.size_bytes)}
         {showMeta && image.created_by_name ? ` · ${image.created_by_name}` : ""}
