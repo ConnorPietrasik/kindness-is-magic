@@ -364,6 +364,13 @@ export const COLUMNS: Record<string, ColumnDef[]> = {
     { key: "latest_activity", label: "Latest Activity", visible: false },
     { key: "thanked", label: "Thanked", visible: true },
   ],
+  adminFamilyThanks: [
+    { key: "display_id", label: "ID", visible: true },
+    { key: "family_name", label: "Family", visible: true },
+    { key: "sponsor", label: "Sponsor", visible: true },
+    { key: "material", label: "Shared", visible: true },
+    { key: "forwarded", label: "Forwarded", visible: true },
+  ],
   adminEmailCampaigns: [
     { key: "subject", label: "Subject", visible: true },
     { key: "roles", label: "Roles", visible: true },
@@ -437,6 +444,11 @@ export const COLUMN_FIELD_MAP: Record<string, string[]> = {
   general_donations: ["general_payment_count", "general_total_cents", "latest_donation_at"],
   latest_activity: ["latest_activity_at"],
   thanked: ["thanked_at", "thanked_by_name"],
+  // Admin family thank-yous — the Shared cell counts the photos and flags the
+  // note (with the newest upload's date), and the Forwarded cell shows the mark
+  // or the derived "owes a forward" state.
+  material: ["photos", "note", "latest_material_at"],
+  forwarded: ["forwarded_at", "pending"],
 };
 
 /** Renamed/split column keys: legacy stored key → replacement keys (in place). */

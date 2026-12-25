@@ -428,6 +428,7 @@ from app.email_images import email_image_admin_router  # noqa: E402
 from app.admin_deadlines import deadline_admin_router  # noqa: E402
 from app.admin_zeffy import zeffy_admin_router  # noqa: E402
 from app.admin_thank_you import thank_you_admin_router  # noqa: E402
+from app.admin_family_thanks import family_thanks_admin_router  # noqa: E402
 
 app.include_router(referrer_admin_router)
 app.include_router(family_admin_router)
@@ -442,6 +443,7 @@ app.include_router(email_image_admin_router)
 app.include_router(deadline_admin_router)
 app.include_router(zeffy_admin_router)
 app.include_router(thank_you_admin_router)
+app.include_router(family_thanks_admin_router)
 
 from app.referrer_routes import router as referrer_router  # noqa: E402
 from app.family_routes import router as family_router  # noqa: E402

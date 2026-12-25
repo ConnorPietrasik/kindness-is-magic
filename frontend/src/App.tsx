@@ -47,6 +47,7 @@ const AdminEmails: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => 
 const AdminZeffyPayments: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminZeffyPayments"));
 const AdminSponsorships: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminSponsorships"));
 const AdminThankYou: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminThankYou"));
+const AdminFamilyThanks: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/AdminFamilyThanks"));
 const FamilyWishList: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/FamilyWishList"));
 const FamilyWishCards: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/FamilyWishCards"));
 const PurchaserAssignedGifts: LazyExoticComponent<ComponentType<unknown>> = lazyPage(() => import("./pages/PurchaserAssignedGifts"));
@@ -279,6 +280,14 @@ export default function App() {
             element={
               <ProtectedRoute roles={["admin"] as UserRole[]}>
                 <AdminThankYou />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path={ROUTES.ADMIN_FAMILY_THANKS}
+            element={
+              <ProtectedRoute roles={["admin"] as UserRole[]}>
+                <AdminFamilyThanks />
               </ProtectedRoute>
             }
           />

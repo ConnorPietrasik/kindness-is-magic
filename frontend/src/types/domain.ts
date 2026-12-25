@@ -1109,29 +1109,57 @@ export interface ThankYouDonor {
   latest_activity_at: string | null;
   thanked_at: string | null;
   thanked_by_name: string | null;
-  /** Family thank-you uploads from the sponsored families, chronological. */
-  thank_you_photos: ThankYouPhotoRef[];
-  /** Notes from sponsored families with no photos, in sponsorship order. */
-  thank_you_notes: ThankYouNoteRef[];
 }
 
-export interface ThankYouPhotoRef {
+// Admin family thank-you forwarding (families that shared a note or photos)
+
+export interface FamilyThanksPhotoRef {
   id: number;
   url_token: string;
-  note: string | null;
-  family_id: number;
-  family_name: string;
-  /** Public display ID — the draft labels each family's section with it. "0" when not enumerated. */
-  display_id: string;
   created_at: string;
 }
 
-export interface ThankYouNoteRef {
-  family_id: number;
-  family_name: string;
-  note: string;
-  /** Public display ID — the draft labels the note's section with it. "0" when not enumerated. */
+/** The family's current sponsor, for the forward's pre-filled recipient.
+ *  Absent when the family has no active claim — those families still list and
+ *  still forward; the admin supplies the address. */
+export interface FamilyThanksSponsor {
+  email: string;
+  display_name: string | null;
+}
+
+export interface FamilyThanksItem {
+  id: number;
+  /** Public display ID — the forward's subject names the family with it. "0" when not enumerated. */
   display_id: string;
+  family_name: string;
+  /** The family's uploads, chronological — the forward inserts them in this order. */
+  photos: FamilyThanksPhotoRef[];
+  note: string | null;
+  /** Newest upload, or the note's last edit. */
+  latest_material_at: string | null;
+  sponsor: FamilyThanksSponsor | null;
+  forwarded_at: string | null;
+  /** Never forwarded, or material newer than the forward. */
+  pending: boolean;
+}
+
+export interface FamilyThanksListResponse {
+  families: FamilyThanksItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface FamilyThanksForwardedResponse {
+  family_id: number;
+  forwarded_at: string | null;
+}
+
+/** The admin dashboard banner payload. */
+export interface FamilyThanksUnforwardedSummary {
+  count: number;
+  newest_material_at: string | null;
 }
 
 export interface ThankYouDonorsResponse {

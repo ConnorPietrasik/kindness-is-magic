@@ -15,6 +15,7 @@ import adminEmailTemplates from "../assets/help/admin-email-templates.png";
 import adminEmailUnsubscribes from "../assets/help/admin-email-unsubscribes.png";
 import adminEmails from "../assets/help/admin-emails.png";
 import adminFamilies from "../assets/help/admin-families.png";
+import adminFamilyThanks from "../assets/help/admin-family-thanks.png";
 import adminInviteCodes from "../assets/help/admin-invite-codes.png";
 import adminPackingSlips from "../assets/help/admin-packing-slips.png";
 import adminPeople from "../assets/help/admin-people.png";
@@ -514,8 +515,7 @@ export default function HelpAdmin() {
                 </li>
                 <li>
                   <strong>Sponsorships</strong> lists how many are fulfilled and the families sponsored, with the most recent fulfillment
-                  date — and, when a sponsored family has shared anything, a flag for thank-you photos (with the count) and/or a thank-you
-                  note, since either rides in the draft.
+                  date.
                 </li>
                 <li>
                   <strong>General Donations</strong> shows the payment count, the total given, and the newest donation date — including a
@@ -534,11 +534,13 @@ export default function HelpAdmin() {
               <h3>Drafting a thank-you</h3>
               <p>
                 Click <strong>Draft email</strong> on a row: the composer opens pre-filled with the donor's address, a subject, and a
-                personalized message confirming their sponsorship (without naming the family) or the total of their general donations. If a
-                sponsored family has shared anything, the draft already includes it — grouped by family under a “From Family #…” header,
-                with the family's one thank-you note (once per family) followed by its pictures; a family with a note but no photos still
-                gets its note. The family's name still never appears in the message. Edit anything you like, then send — a successful send
-                marks the donor thanked automatically, so the list keeps track for you.
+                personalized message confirming their sponsorship (without naming the family) or the total of their general donations. Edit
+                anything you like, then send — a successful send marks the donor thanked automatically, so the list keeps track for you.
+              </p>
+              <p>
+                This is the org's own thank-you, and it says nothing about any family. A family's note and photos go out separately, per
+                family, from the <strong>Family Thank-Yous</strong> page — send this one first, then forward the family's thanks whenever
+                they get around to sharing it.
               </p>
               <h3>Out-of-band thanking</h3>
               <p>
@@ -550,6 +552,65 @@ export default function HelpAdmin() {
               <p>
                 The list is newest-first by default. Search by donor email, name, or a sponsored family name, filter by thanked state and
                 source, and click a column header to sort — all to work through what's left.
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "family-thanks",
+          title: "Family Thank-Yous",
+          body: (
+            <>
+              <p>
+                Every family that has shared a thank-you — a note, photos, or both. Each one forwards to its own sponsor as a separate
+                email, so a family that shares weeks after the event still reaches its donor. The org's own thank-yous live on the{" "}
+                <strong>Thank-You Emails</strong> page and are sent first; this page is the follow-up.
+              </p>
+              <HelpImage
+                src={adminFamilyThanks}
+                alt="The family thank-yous page with a sponsored family that shared a note and a photo, owing a forward"
+                caption="One row per family, with its sponsor and what it shared."
+              />
+              <h3>Reading a row</h3>
+              <ul>
+                <li>
+                  <strong>Family</strong> names the family and its public ID — the same “Family #…” number the family saw on its wish cards,
+                  which is what the forward's subject uses.
+                </li>
+                <li>
+                  <strong>Sponsor</strong> is the family's current sponsor, from its active sponsorship. A family whose gifts were covered
+                  by general donations has no sponsor on file; it reads “No sponsor on file” and still forwards — you type the recipient.
+                </li>
+                <li>
+                  <strong>Shared</strong> counts the family's photos and flags its note, with the date of the newest material — the latest
+                  upload, or the note's last edit.
+                </li>
+                <li>
+                  <strong>Forwarded</strong> shows when the forward went out, or “Owes a forward”. A family that adds a photo or edits its
+                  note after you forwarded reappears here as owing again — the queue compares material times against the forward rather than
+                  being reset by hand.
+                </li>
+              </ul>
+              <h3>Forwarding a thank-you</h3>
+              <p>
+                Click <strong>Forward</strong> on a row: the composer opens pre-filled with the sponsor's address (when there is one), a
+                subject naming the family by its ID, and a message carrying the family's own note followed by its pictures. The family's
+                name never appears in the message — only the ID. Edit anything you like, then send; a successful send marks the family
+                forwarded.
+              </p>
+              <p>
+                With no sponsor on file the recipient starts blank. Forward to whoever the gift came from — a large general donor, say — and
+                the composer accepts any address you type.
+              </p>
+              <h3>Out-of-band forwarding</h3>
+              <p>
+                If you forward a family's thanks from your own email client, use <strong>Mark forwarded</strong> on the row so the queue
+                stays honest. <strong>Mark unforwarded</strong> clears the mark and brings the family back.
+              </p>
+              <h3>The dashboard banner</h3>
+              <p>
+                While any family owes a forward, the admin dashboard shows a banner counting them and linking here. It stays until the work
+                is done — clicking it does not clear it.
               </p>
             </>
           ),
@@ -721,8 +782,8 @@ export default function HelpAdmin() {
                 Thank-you photos families share from their dashboard land here too, chipped with the family's name so you can tell whose
                 they are — you can rename or remove one here just like your own uploads. Family photos also carry consent chips: “Sponsor
                 OK” when the family agreed to private forwarding to their sponsor, and “Public use OK” when they separately opted into
-                public use (families can change that public-use choice from their dashboard). They usually ride along in the thank-you draft
-                instead (see <strong>Thank-you emails</strong> above), but the library is where they live.
+                public use (families can change that public-use choice from their dashboard). They usually forward to their sponsor from the{" "}
+                <strong>Family Thank-Yous</strong> page instead (see above), but the library is where they live.
               </p>
               <figure className="my-4 flex items-center gap-4">
                 <img

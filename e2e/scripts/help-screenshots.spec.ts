@@ -59,6 +59,12 @@ const HELP_ZEFFY_EMAIL = "help-zeffy@example.com";
 /** The general-donation-campaign payment for the thank-you capture's
  * general-donor row (the org's real setup: the general link's own campaign). */
 const HELP_GENERAL_EMAIL = "help-general@example.com";
+/** A 1x1 PNG that actually decodes — the upload path re-encodes what it
+ * stores, so a sniff-only stub would be refused. */
+const THANKS_PNG_BYTES = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 /** Data created by the setup phase, used for cleanup in afterAll. */
 const d: {
@@ -89,6 +95,10 @@ const d: {
   zeffyGate: string | null;
   /** True once the thank-you capture marked the general donor thanked (afterAll unmarks it). */
   thankYouMarked: boolean;
+  /** The family user that shared the Martinez family's thank-you (afterAll deletes it). */
+  thanksFamilyUserId?: number;
+  /** The family thank-you photo the capture seeded (afterAll deletes it). */
+  thanksImageIds: number[];
 } = {
   adminApi: null,
   queueFamilyEmail: "queue.contact@example.com",
@@ -102,6 +112,7 @@ const d: {
   inviteCodes: [],
   zeffyGate: null,
   thankYouMarked: false,
+  thanksImageIds: [],
 };
 
 test.describe.serial("help page screenshots", () => {
@@ -235,6 +246,29 @@ test.describe.serial("help page screenshots", () => {
        (fulfillment is email-silent, so the email-log shot stays clean) */
     const fulfill = await api.post(`/api/donor/claims/${d.donorGiftClaimId}/fulfill`);
     expect(fulfill.ok(), `fulfill failed (${fulfill.status()}): ${await fulfill.text()}`).toBeTruthy();
+
+    /* ── Family thank-you: the Martinez family shares a note + one photo, so
+       the Family Thank-Yous capture has a sponsored row to show. The family
+       user owns the upload (only they can set their own note/photos). ── */
+    const thanksUser = await createFamilyUserViaApi(api, {
+      email: "martinez.thanks@example.com",
+      password: PASSWORD,
+      familyId: martinez.id,
+      displayName: "Martinez Contact",
+    });
+    d.thanksFamilyUserId = thanksUser.userId;
+    const thanksApi = await playwrightRequest.newContext({ baseURL: getBaseUrl() });
+    await thanksApi.post("/api/auth/login", { data: { email: "martinez.thanks@example.com", password: PASSWORD } });
+    const thanksNote = await thanksApi.patch("/api/family/thank-you-note", {
+      data: { note: "The kids loved the coats this year — thank you so much!" },
+    });
+    expect(thanksNote.ok(), `thank-you note failed (${thanksNote.status()}): ${await thanksNote.text()}`).toBeTruthy();
+    const thanksUpload = await thanksApi.post("/api/family/thank-you-photos", {
+      data: { data_base64: THANKS_PNG_BYTES.toString("base64"), donor_consent: true, public_consent: false },
+    });
+    expect(thanksUpload.ok(), `thank-you photo failed (${thanksUpload.status()}): ${await thanksUpload.text()}`).toBeTruthy();
+    d.thanksImageIds.push(((await thanksUpload.json()) as { id: number }).id);
+    await thanksApi.dispose();
 
     d.zeffyGate = await zeffyMockGate();
     if (d.zeffyGate === null) {
@@ -545,6 +579,7 @@ test.describe.serial("help page screenshots", () => {
           [DONOR_EMAIL, HELP_GENERAL_EMAIL],
         );
       } }],
+      ["admin-family-thanks", "/admin/family-thanks", { heading: "Family Thank-Yous" }],
     ];
     for (const [slug, url, wait] of shots) {
       await capture(page, slug, url, wait);
@@ -689,6 +724,24 @@ test.describe.serial("help page screenshots", () => {
       for (const id of d.demoImageIds) {
         const removed = await api.delete(`/api/admin/email-images/${id}`);
         if (!removed.ok()) console.warn(`[help-screenshots] demo image delete (${id}) returned ${removed.status()}`);
+      }
+      /* The family thank-you the Family Thank-Yous capture shows */
+      for (const id of d.thanksImageIds) {
+        const removed = await api.delete(`/api/admin/email-images/${id}`);
+        if (!removed.ok()) console.warn(`[help-screenshots] family thank-you image delete (${id}) returned ${removed.status()}`);
+      }
+      if (d.thanksFamilyUserId != null) {
+        /* Clear the note as the family user first — only they can edit it,
+           and deleting the user would strand it on the seeded family. */
+        const thanksApi = await playwrightRequest.newContext({ baseURL: getBaseUrl() });
+        try {
+          await thanksApi.post("/api/auth/login", { data: { email: "martinez.thanks@example.com", password: PASSWORD } });
+          const cleared = await thanksApi.patch("/api/family/thank-you-note", { data: { note: null } });
+          if (!cleared.ok()) console.warn(`[help-screenshots] thank-you note clear returned ${cleared.status()}`);
+        } finally {
+          await thanksApi.dispose();
+        }
+        await deleteUserViaApi(api, d.thanksFamilyUserId);
       }
       /* Seeded mock payment (tag-scoped reset) */
       if (d.zeffyGate === null) await mockReset("help-screenshots");

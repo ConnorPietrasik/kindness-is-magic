@@ -260,6 +260,9 @@ def update_thank_you_note(
     _require_fulfilled_sponsorship(db, fam.id)
     if "note" in body.model_fields_set and body.note != fam.thank_you_note:
         fam.thank_you_note = body.note
+        # Stamped on a real change only: the family-thanks queue compares it
+        # against the forward to re-surface an edited note.
+        fam.thank_you_note_updated_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(fam)
         logger.info("Family user %s updated thank-you note (family id=%s)", user.id, fam.id)

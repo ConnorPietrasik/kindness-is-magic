@@ -1,12 +1,12 @@
-"""Tests for family thank-you photo uploads and their thank-you-list embedding.
+"""Tests for family thank-you photo uploads and their family-thanks listing.
 
 Covers the family self-service CRUD (list / upload / delete, ownership
 scoping, the per-family cap), the metadata stripping on the family upload
 path (EXIF GPS, orientation, ICC profiles, comments, PNG text chunks,
 animation preservation — and the admin library path staying byte-exact),
 the donor-facing alt text for family photos (never the family name), and
-the embedding of a family's uploads on the thank-you list rows of their
-sponsors.
+the surfacing of a family's uploads on the family-thanks list — one row
+per family, not per sponsored donor.
 
 Tests run with SUPPRESS_SEND=1. The rate limiter is a no-op in tests (DEBUG
 skip) and is intentionally not asserted.
@@ -538,15 +538,16 @@ class TestFamilyPhotoAltText:
 
 
 class TestThankYouPhotoEmbedding:
-    """Family uploads ride the donor rows of the thank-you list."""
+    """Family uploads surface on the family-thanks list — one row per family,
+    not per sponsored donor."""
 
-    def _rows(self, test_client: TestClient, db: Session, email: str, **params) -> list[dict]:
+    def _rows(self, test_client: TestClient, db: Session, family_name: str, **params) -> list[dict]:
         _admin_login(test_client)
-        resp = test_client.get("/api/admin/thank-you", params={"search": email, **params})
+        resp = test_client.get("/api/admin/family-thanks", params={"search": family_name, **params})
         assert resp.status_code == 200
-        return resp.json()["donors"]
+        return resp.json()["families"]
 
-    def test_sponsored_family_uploads_appear_on_the_donor_row(self, test_client: TestClient, db: Session, family_record, admin_user):
+    def test_family_uploads_appear_on_its_row(self, test_client: TestClient, db: Session, family_record, admin_user):
         # Bulk update: the shared test session's instance state is unreliable
         # after the TestClient lifespan runs.
         db.query(Family).filter(Family.id == family_record.id).update({"thank_you_note": "The kids loved the coats!"})
@@ -554,19 +555,15 @@ class TestThankYouPhotoEmbedding:
         _photo(db, family_record, token="tok_embed_a")
         _photo(db, family_record, token="tok_embed_b")
 
-        rows = self._rows(test_client, db, "fulfilled-sponsor@example.com")
+        rows = self._rows(test_client, db, family_record.family_name)
         assert len(rows) == 1
-        photos = rows[0]["thank_you_photos"]
-        assert [(p["note"], p["family_name"], p["url_token"]) for p in photos] == [
-            ("The kids loved the coats!", family_record.family_name, "tok_embed_a"),
-            ("The kids loved the coats!", family_record.family_name, "tok_embed_b"),
-        ]
-        assert photos[0]["family_id"] == family_record.id
-        # The draft labels each family's section with its public display ID.
-        assert photos[0]["display_id"] and photos[0]["display_id"] != "0"
-        assert photos[0]["display_id"] == photos[1]["display_id"]
+        # Chronological — the forward inserts the pictures in this order.
+        assert [p["url_token"] for p in rows[0]["photos"]] == ["tok_embed_a", "tok_embed_b"]
+        assert rows[0]["note"] == "The kids loved the coats!"
+        # The forward's subject labels the family with its public display ID.
+        assert rows[0]["display_id"] and rows[0]["display_id"] != "0"
 
-    def test_other_families_and_unfulfilled_claims_stay_out(self, test_client: TestClient, db: Session, family_record, admin_user):
+    def test_each_familys_uploads_stay_on_its_own_row(self, test_client: TestClient, db: Session, family_record, admin_user):
         unrelated = make_family(
             db,
             family_name="UnrelatedFamily",
@@ -580,32 +577,32 @@ class TestThankYouPhotoEmbedding:
         _photo(db, unrelated, token="tok_unrelated")
         _photo(db, family_record, token="tok_mine")
 
-        rows = self._rows(test_client, db, "fulfilled-sponsor@example.com")
-        assert [p["url_token"] for p in rows[0]["thank_you_photos"]] == ["tok_mine"]
+        rows = self._rows(test_client, db, family_record.family_name)
+        assert [p["url_token"] for p in rows[0]["photos"]] == ["tok_mine"]
 
     def test_photos_survive_column_selection(self, test_client: TestClient, db: Session, family_record, admin_user):
         _photo(db, family_record, token="tok_columns")
 
-        rows = self._rows(test_client, db, "fulfilled-sponsor@example.com", columns="email")
-        assert rows[0]["thank_you_photos"][0]["url_token"] == "tok_columns"
+        rows = self._rows(test_client, db, family_record.family_name, columns="family_name")
+        assert rows[0]["photos"][0]["url_token"] == "tok_columns"
 
-    def test_note_without_photos_appears_on_the_donor_row(self, test_client: TestClient, db: Session, family_record, admin_user):
+    def test_note_without_photos_appears_on_its_row(self, test_client: TestClient, db: Session, family_record, admin_user):
         db.query(Family).filter(Family.id == family_record.id).update({"thank_you_note": "No photos, just words!"})
         db.commit()
-        rows = self._rows(test_client, db, "fulfilled-sponsor@example.com")
-        assert rows[0]["thank_you_photos"] == []
-        assert [(n["note"], n["family_id"], n["family_name"]) for n in rows[0]["thank_you_notes"]] == [
-            ("No photos, just words!", family_record.id, family_record.family_name)
-        ]
-        assert rows[0]["thank_you_notes"][0]["display_id"] != "0"
+        rows = self._rows(test_client, db, family_record.family_name)
+        assert rows[0]["photos"] == []
+        assert rows[0]["note"] == "No photos, just words!"
+        assert rows[0]["display_id"] != "0"
 
-    def test_photo_family_note_is_not_duplicated_in_thank_you_notes(self, test_client: TestClient, db: Session, family_record, admin_user):
+    def test_note_appears_once_alongside_photos(self, test_client: TestClient, db: Session, family_record, admin_user):
         db.query(Family).filter(Family.id == family_record.id).update({"thank_you_note": "With photos!"})
         db.commit()
         _photo(db, family_record, token="tok_note_dedupe")
-        rows = self._rows(test_client, db, "fulfilled-sponsor@example.com")
-        assert rows[0]["thank_you_photos"][0]["note"] == "With photos!"
-        assert rows[0]["thank_you_notes"] == []
+        rows = self._rows(test_client, db, family_record.family_name)
+        # One note per family now that the row is the family — it cannot be
+        # duplicated across its photos the way it once could on a donor row.
+        assert rows[0]["note"] == "With photos!"
+        assert len(rows[0]["photos"]) == 1
 
     def test_library_rows_carry_the_family_name(self, test_client: TestClient, db: Session, family_record, admin_user):
         _photo(db, family_record, token="tok_library")

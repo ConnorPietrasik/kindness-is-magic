@@ -67,6 +67,10 @@ import type {
   FamilySelfRegisterPayload,
   FamilySelfRegisterResponse,
   FamilySelfServiceDetail,
+  FamilyThanksForwardedResponse,
+  FamilyThanksListParams,
+  FamilyThanksListResponse,
+  FamilyThanksUnforwardedSummary,
   FamilyThankYouNoteResponse,
   FamilyThankYouPhoto,
   FamilyThankYouPhotoCreatePayload,
@@ -992,6 +996,29 @@ export function adminMarkDonorThanked(email: string): Promise<ThankYouThankedRes
 /** Clear the thanked mark (correction). */
 export function adminUnmarkDonorThanked(email: string): Promise<ThankYouThankedResponse> {
   return apiPost("/api/admin/thank-you/unthanked", { email });
+}
+
+// Admin — Family thank-you forwarding (families that shared a note or photos)
+
+/** The families that have shared a thank-you, pending forwards first. */
+export function adminListFamilyThanks(params?: FamilyThanksListParams): Promise<FamilyThanksListResponse> {
+  const p = params ? { ...params, columns: params.columns?.join(",") } : undefined;
+  return apiGet("/api/admin/family-thanks", p);
+}
+
+/** Mark a family's thank-you forwarded (also the auto-mark after a forward sends). */
+export function adminMarkFamilyForwarded(familyId: number): Promise<FamilyThanksForwardedResponse> {
+  return apiPost(`/api/admin/family-thanks/${familyId}/forwarded`);
+}
+
+/** Clear the forwarded mark — the family re-enters the queue. */
+export function adminClearFamilyForwarded(familyId: number): Promise<FamilyThanksForwardedResponse> {
+  return apiDelete(`/api/admin/family-thanks/${familyId}/forwarded`);
+}
+
+/** How many families still owe a forward — the admin dashboard banner. */
+export function adminGetFamilyThanksUnforwardedSummary(): Promise<FamilyThanksUnforwardedSummary> {
+  return apiGet("/api/admin/family-thanks/unforwarded-summary");
 }
 
 // Donor — Cart (cash sponsorship checkout)

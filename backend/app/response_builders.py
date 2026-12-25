@@ -56,11 +56,12 @@ from app.schemas import (
     FamilyInfo,
     FamilyThankYouPhotoItem,
     FamilyThankYouPhotoListResponse,
+    FamilyThanksItem,
+    FamilyThanksPhotoRef,
+    FamilyThanksSponsor,
     PackingSlipItem,
     PackingSlipPersonItem,
     ThankYouDonor,
-    ThankYouNoteRef,
-    ThankYouPhotoRef,
     WishCardFamily,
     WishCardPerson,
     WishCardWish,
@@ -184,16 +185,11 @@ def build_thank_you_donor(
     candidate: dict,
     thanks: DonorThank | None,
     thanked_by_name: str | None,
-    photos: list[ThankYouPhotoRef],
-    notes: list[ThankYouNoteRef],
 ) -> ThankYouDonor:
     """One thank-you list row from the endpoint's merged candidate dict.
 
     ``source`` is derived from the two sides' counts; ``thanked_at``/actor
-    come from the donor's ``DonorThank`` row (None while unthanked);
-    ``photos`` are the family thank-you uploads of the candidate's sponsored
-    families, chronological, and ``notes`` the notes of sponsored families
-    with no photos.
+    come from the donor's ``DonorThank`` row (None while unthanked).
     """
     has_claims = candidate["claim_count"] > 0
     has_general = candidate["general_payment_count"] > 0
@@ -210,8 +206,42 @@ def build_thank_you_donor(
         latest_activity_at=candidate["latest_activity_at"],
         thanked_at=thanks.thanked_at if thanks is not None else None,
         thanked_by_name=thanked_by_name,
-        thank_you_photos=photos,
-        thank_you_notes=notes,
+    )
+
+
+def build_family_thanks_item(
+    family: Family,
+    display_id: str,
+    photos: list[FamilyThanksPhotoRef],
+    sponsor: FamilyThanksSponsor | None,
+) -> FamilyThanksItem:
+    """One family-thanks list row.
+
+    ``display_id`` is named by the caller for the same reason
+    :func:`build_person_detail`'s is — an admin route must not fall back to a
+    scoped form by accident.
+
+    ``pending`` compares the family's upload times against ``forwarded_at``
+    rather than storing a second flag, so material that lands after a forward
+    re-surfaces the family on its own.
+    """
+    note = family.thank_you_note
+    note = note.strip() if note else None
+    material_times = [photo.created_at for photo in photos]
+    if note and family.thank_you_note_updated_at is not None:
+        material_times.append(family.thank_you_note_updated_at)
+    forwarded = family.thank_you_forwarded_at
+    pending = forwarded is None or any(t > forwarded for t in material_times)
+    return FamilyThanksItem(
+        id=family.id,
+        display_id=display_id,
+        family_name=family.family_name,
+        photos=photos,
+        note=note or None,
+        latest_material_at=max(material_times) if material_times else None,
+        sponsor=sponsor,
+        forwarded_at=forwarded,
+        pending=pending,
     )
 
 

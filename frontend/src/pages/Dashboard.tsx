@@ -17,6 +17,7 @@ import { useToast } from "../context/ToastContext";
 import { useDashboardTiles } from "../hooks/useDashboardTiles";
 import { useDeadlineBanner } from "../hooks/useDeadlineBanner";
 import {
+  adminGetFamilyThanksUnforwardedSummary,
   adminGetReceivedUnreadSummary,
   adminListZeffyUnmatchedSummary,
   changePasswordRequest,
@@ -34,6 +35,7 @@ import {
   adminZeffyUnmatchedSummary,
   auth,
   donorClaims,
+  familyThanksUnforwardedSummary,
   pendingFamilies as PENDING_FAMILIES_KEY,
   referrerMe,
   referrerReviewQueue,
@@ -87,6 +89,14 @@ export default function Dashboard() {
     queryFn: adminGetReceivedUnreadSummary,
     enabled: user?.role === "admin",
     refetchInterval: 60_000, // the ingestion poller lands new mail without a reload
+  });
+
+  // Families whose thank-you still owes a forward (the admin banner)
+  const { data: familyThanksSummary } = useQuery({
+    queryKey: familyThanksUnforwardedSummary,
+    queryFn: adminGetFamilyThanksUnforwardedSummary,
+    enabled: user?.role === "admin",
+    refetchInterval: 60_000, // families upload without a reload
   });
 
   const { data: donorClaimsData, isLoading: donorClaimsLoading } = useQuery({
@@ -157,6 +167,11 @@ export default function Dashboard() {
         {/* Admin unread-emails alert */}
         {user?.role === "admin" && receivedUnreadSummary && receivedUnreadSummary.count > 0 && (
           <NewEmailsAlert count={receivedUnreadSummary.count} newest={receivedUnreadSummary.newest} />
+        )}
+
+        {/* Admin family thank-yous awaiting a forward */}
+        {user?.role === "admin" && familyThanksSummary && familyThanksSummary.count > 0 && (
+          <FamilyThanksAlert count={familyThanksSummary.count} />
         )}
 
         {/* Admin wish review queue alert */}
@@ -996,6 +1011,7 @@ interface QueueAlertProps {
 const queueAlertTones = {
   amber: "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100",
   blue: "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100",
+  violet: "border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100",
 } as const;
 
 function QueueAlert({ count, label, to, tone = "blue" }: QueueAlertProps) {
@@ -1031,6 +1047,19 @@ function NewEmailsAlert({ count, newest }: { count: number; newest: ReceivedUnre
     >
       {count} new email{count === 1 ? "" : "s"}
       {detail ? ` — latest: “${detail}”` : ""} →
+    </Link>
+  );
+}
+
+/** Admin banner: families whose thank-you note or photos still owe a forward.
+ *  Sticky — it clears when the work is done, not when it is clicked. */
+function FamilyThanksAlert({ count }: { count: number }) {
+  return (
+    <Link
+      to={ROUTES.ADMIN_FAMILY_THANKS}
+      className={`mb-6 block rounded-xl border px-6 py-4 text-sm font-semibold shadow-sm transition-colors ${queueAlertTones.violet}`}
+    >
+      {count} famil{count > 1 ? "ies" : "y"} shared a thank-you waiting to be forwarded →
     </Link>
   );
 }

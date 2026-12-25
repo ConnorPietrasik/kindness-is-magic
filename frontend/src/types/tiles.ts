@@ -129,6 +129,14 @@ export const DASHBOARD_TILES: Record<string, DashboardTileDef[]> = {
       visible: true,
     },
     {
+      key: "family-thanks",
+      route: ROUTES.ADMIN_FAMILY_THANKS,
+      icon: "💌",
+      label: "Family Thank-Yous",
+      desc: "Forward a family's note & photos to its sponsor",
+      visible: true,
+    },
+    {
       key: "zeffy-payments",
       route: ROUTES.ADMIN_ZEFFY_PAYMENTS,
       icon: "💳",

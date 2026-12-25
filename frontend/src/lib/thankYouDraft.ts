@@ -1,6 +1,12 @@
-/** buildThankYouDraft — a personalized thank-you email draft for one donor row on the thank-you list. */
+/** The two thank-you drafts: the org's own message to a donor, and the
+ *  separate forward of one family's thank-you to its sponsor.
+ *
+ *  They are separate emails on purpose — the org thanks its donors first, and
+ *  a family's note and photos go out later, per family, only if the family
+ *  chose to share them.
+ */
 
-import type { ThankYouDonor, ThankYouNoteRef, ThankYouPhotoRef } from "../types";
+import type { FamilyThanksItem, ThankYouDonor } from "../types";
 import { imageMarker } from "./emailPreview";
 import { formatUsd } from "./utils";
 
@@ -31,52 +37,7 @@ function generalParagraph(donor: ThankYouDonor): string {
   return `Thank you for your donations to Kindness Is Magic (${total} in total); 100% of them went straight to gifts for families.`;
 }
 
-/** The section header for one family's forwarded message. */
-function familyHeader(displayId: string): string {
-  return displayId && displayId !== "0" ? `From Family #${displayId}:` : "From the family:";
-}
-
-/**
- * The photo blocks for one donor, grouped by family: each family gets a
- * "From Family #<display_id>:" header (the public ID the donor used on
- * their wish cards — capitalized, since it names a specific family), then
- * its note (the family's own words) followed by each picture marker.
- * Consecutive photos sharing a note collapse to one paragraph. A family
- * outside the active enumeration (display_id "0") falls back to the
- * generic "From the family:" header.
- */
-function thankYouPhotoBlocks(photos: ThankYouPhotoRef[]): string[] {
-  const blocks: string[] = [];
-  // Group by family identity, not display_id: un-enumerated families all
-  // share "0" and must still get separate sections.
-  let lastFamilyId: number | null = null;
-  let lastNote: string | null = null;
-  for (const photo of photos) {
-    if (photo.family_id !== lastFamilyId) {
-      blocks.push(familyHeader(photo.display_id));
-      lastFamilyId = photo.family_id;
-      lastNote = null;
-    }
-    const note = photo.note?.trim() || null;
-    if (note && note !== lastNote) blocks.push(note);
-    lastNote = note;
-    blocks.push(imageMarker(photo.url_token));
-  }
-  return blocks;
-}
-
-/** Note-only families (no photos): header + the family's own words. */
-function thankYouNoteBlocks(notes: ThankYouNoteRef[], photoFamilyIds: Set<number>): string[] {
-  const blocks: string[] = [];
-  for (const note of notes) {
-    if (photoFamilyIds.has(note.family_id)) continue;
-    const text = note.note.trim();
-    if (!text) continue;
-    blocks.push(familyHeader(note.display_id), text);
-  }
-  return blocks;
-}
-
+/** The org's thank-you to a donor — their gift, and nothing about any family. */
 export function buildThankYouDraft(donor: ThankYouDonor): ThankYouDraft {
   const first = firstNameOf(donor.display_name);
   // Closing comma completes the vocative ("Thank you, Ada, for…").
@@ -91,13 +52,38 @@ export function buildThankYouDraft(donor: ThankYouDonor): ThankYouDraft {
   const paragraphs: string[] = [];
   if (donor.claim_count > 0) paragraphs.push(claimParagraph(donor));
   if (donor.general_payment_count > 0) paragraphs.push(generalParagraph(donor));
-  // The org's sign-off comes before the family sections so the family's
-  // note and photos read as a separate, forwarded message.
   paragraphs.push(
     "Your generosity is what makes this program possible. Thank you for being part of something wonderful.\n\nWith gratitude,\nThe Kindness Is Magic team"
   );
-  paragraphs.push(...thankYouPhotoBlocks(donor.thank_you_photos));
-  paragraphs.push(...thankYouNoteBlocks(donor.thank_you_notes ?? [], new Set(donor.thank_you_photos.map((photo) => photo.family_id))));
 
   return { subject: subjectBySource[donor.source], message: `Hi ${first ?? "there"},\n\n${paragraphs.join("\n\n")}` };
+}
+
+/** The forward of one family's thank-you to its sponsor.
+ *
+ *  The family is named by its public display ID — the same ID the family saw
+ *  on its wish cards — never by name, which stays on the admin side.
+ *
+ *  Returns null when the family has nothing to forward, so the caller can hide
+ *  the action rather than open an empty composer.
+ */
+export function buildFamilyForwardDraft(family: FamilyThanksItem): ThankYouDraft | null {
+  const note = family.note?.trim();
+  if (!note && family.photos.length === 0) return null;
+
+  const first = firstNameOf(family.sponsor?.display_name ?? null);
+  const greeting = first ? `Hi ${first},` : "Hi,";
+  const label = family.display_id && family.display_id !== "0" ? `Family #${family.display_id}` : "a family";
+
+  const paragraphs: string[] = [`Thank you for your kindness — ${label} wanted to pass along a message for you.`];
+  if (note) paragraphs.push(note);
+  // Each picture on its own line; the renderer swaps the marker for the image.
+  paragraphs.push(...family.photos.map((photo) => imageMarker(photo.url_token)));
+
+  paragraphs.push("With gratitude,\nThe Kindness Is Magic team");
+
+  return {
+    subject: family.display_id && family.display_id !== "0" ? `Thank you from ${label}` : "A thank-you from a family",
+    message: `${greeting}\n\n${paragraphs.join("\n\n")}`,
+  };
 }

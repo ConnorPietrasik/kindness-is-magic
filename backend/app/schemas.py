@@ -2377,35 +2377,6 @@ class AdminZeffyUnmatchResponse(BaseModel):
 # Admin thank-you emails (fulfilled sponsors + general-donation donors)
 
 
-class ThankYouPhotoRef(BaseModel):
-    """A family thank-you upload riding on a donor row: the marker token the
-    draft inserts, plus what the admin sees alongside it.
-    """
-
-    id: int
-    url_token: str
-    note: str | None = None
-    family_id: int
-    family_name: str
-    # The family's public display ID — the draft labels each family's
-    # section with it ("From Family #3-2:"). "0" when the family is not
-    # in the active enumeration (pending / deleted).
-    display_id: str
-    created_at: datetime
-
-
-class ThankYouNoteRef(BaseModel):
-    """A sponsored family's thank-you note riding on a donor row, for a
-    family with no photos — the draft labels it with the family's
-    display ID, exactly as it labels a photo section."""
-
-    family_id: int
-    family_name: str
-    note: str
-    # "From Family #3-2:" in the draft; "0" when not enumerated.
-    display_id: str
-
-
 class ThankYouDonor(BaseModel):
     """One donor on the thank-you list.
 
@@ -2413,9 +2384,10 @@ class ThankYouDonor(BaseModel):
     ``general`` (one or more general-donation payments), or ``both`` —
     the opposite side's fields stay zero/null. Names: the donor account's
     display name (claim donors) or the newest general-donation buyer name.
-    ``thank_you_photos`` carries the family uploads of the sponsored families;
-    ``thank_you_notes`` carries notes from sponsored families with no photos
-    (a photo family's note rides on its photo refs instead).
+
+    A sponsored family's thank-you note and photos are not carried here —
+    they forward to the sponsor as their own email, per family, from the
+    family thank-you section.
     """
 
     email: str
@@ -2435,10 +2407,6 @@ class ThankYouDonor(BaseModel):
     # Thanked state — null until the admin marks it (manual or via send).
     thanked_at: datetime | None = None
     thanked_by_name: str | None = None
-    # Family thank-you uploads from the sponsored families, chronological.
-    thank_you_photos: list[ThankYouPhotoRef] = []
-    # Notes from sponsored families with no photos, in sponsorship order.
-    thank_you_notes: list[ThankYouNoteRef] = []
 
 
 class ThankYouDonorsResponse(BaseModel):
@@ -2464,3 +2432,73 @@ class ThankYouThankedResponse(BaseModel):
 
     email: str
     thanked_at: datetime | None = None
+
+
+# Admin family thank-you forwarding (families that shared a note or photos)
+
+
+class FamilyThanksPhotoRef(BaseModel):
+    """A family thank-you upload riding on a family-thanks row: the marker
+    token the forward inserts, plus its upload time."""
+
+    id: int
+    url_token: str
+    created_at: datetime
+
+
+class FamilyThanksSponsor(BaseModel):
+    """The family's current sponsor, for the forward's pre-filled recipient.
+
+    Absent when the family has no active claim — its gifts were covered by
+    general donations, or the claim was since deleted. Those families still
+    list and still forward; the admin supplies the address.
+    """
+
+    email: str
+    display_name: str | None = None
+
+
+class FamilyThanksItem(BaseModel):
+    """One family that has shared a thank-you (a photo upload or a note).
+
+    ``pending`` is the actionable state: never forwarded, or material newer
+    than the forward. It is derived server-side so the rule lives in one
+    place — the row's freshness compares upload times against
+    ``forwarded_at`` rather than being reset in code.
+    """
+
+    id: int
+    # The family's public display ID ("From Family #3-2"), "0" when the
+    # family is not in the active enumeration.
+    display_id: str
+    family_name: str
+    photos: list[FamilyThanksPhotoRef] = []
+    note: str | None = None
+    # Newest upload, or the note's last edit — the list's default sort input.
+    latest_material_at: datetime | None = None
+    sponsor: FamilyThanksSponsor | None = None
+    forwarded_at: datetime | None = None
+    pending: bool = True
+
+
+class FamilyThanksListResponse(BaseModel):
+    families: list[FamilyThanksItem]
+    total: int = 0
+    page: int = 1
+    page_size: int = 50
+    total_pages: int = 0
+
+
+class FamilyThanksForwardedResponse(BaseModel):
+    """Result of marking a family's thank-you forwarded / clearing the mark."""
+
+    family_id: int
+    forwarded_at: datetime | None = None
+
+
+class FamilyThanksUnforwardedSummary(BaseModel):
+    """The admin dashboard banner: how many families have thank-you material
+    still pending a forward, plus the newest material."""
+
+    count: int = 0
+    newest_material_at: datetime | None = None

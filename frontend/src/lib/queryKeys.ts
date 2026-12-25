@@ -198,3 +198,10 @@ export const adminClaimSponsors = ["adminClaimSponsors"] as const;
 // Admin — Thank-you emails (fulfilled sponsors + general-donation donors)
 
 export const thankYouDonors = ["thankYouDonors"] as const;
+
+// Admin — Family thank-you forwarding (families that shared a note or photos)
+
+export const familyThanks = ["familyThanks"] as const;
+
+/** The dashboard banner's un-forwarded count. */
+export const familyThanksUnforwardedSummary = ["familyThanksUnforwardedSummary"] as const;

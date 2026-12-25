@@ -77,7 +77,7 @@ test.describe.serial("Family thank-you photos", () => {
       data.donorUserId = donor.userId;
 
       // The donor gift-claims the family, then the admin fulfils it — the
-      // fulfillment is what puts the family's photos on the donor's row.
+      // fulfillment unlocks the family's thank-you uploads.
       const donorCtx = await playwrightRequest.newContext({ baseURL: getBaseUrl() });
       try {
         await donorCtx.post("/api/auth/login", { data: { email: DONOR_EMAIL, password: PASSWORD } });
@@ -110,8 +110,6 @@ test.describe.serial("Family thank-you photos", () => {
       } else {
         console.warn(`[family-thank-you-photos] library list returned ${listResp.status()} — uploaded photos left behind`);
       }
-      const unmark = await admin.post("/api/admin/thank-you/unthanked", { data: { email: DONOR_EMAIL } });
-      if (!unmark.ok()) console.warn(`[family-thank-you-photos] unmark returned ${unmark.status()}`);
       if (data.claimId) await deleteClaimViaApi(admin, data.claimId);
       // Family user before the family: deleting the family cascade-disables
       // its user accounts, which would make this a 404 no-op.
@@ -161,29 +159,16 @@ test.describe.serial("Family thank-you photos", () => {
     }
   });
 
-  test("the donor row shows the photo and the draft carries it to the donor", async ({ browser }) => {
+  test("the family's upload reaches the forward queue", async ({ browser }) => {
     const context = await browser.newContext({ storageState: "storage/admin.json" });
     const page = await context.newPage();
     try {
-      await page.goto("/admin/thank-you");
-      const row = page.locator("tr").filter({ hasText: DONOR_EMAIL });
-      await expect(row).toContainText(FAMILY_NAME, { timeout: 10_000 });
-      await expect(row).toContainText("1 thank-you photo");
-
-      await row.getByRole("button", { name: "Draft email" }).click();
-      const dialog = page.getByRole("dialog", { name: "Send email" });
-      await expect(dialog).toBeVisible({ timeout: 10_000 });
-      const message = dialog.getByLabel("Message");
-      // The family's own words and the picture ride in the draft; the family
-      // name never reaches the donor.
-      const value = await message.inputValue();
-      expect(value).toContain(NOTE);
-      expect(value).toMatch(/\{\{image:[A-Za-z0-9_-]+\}\}/);
-      expect(value).not.toContain(FAMILY_NAME);
-
-      await dialog.getByRole("button", { name: "Send" }).click();
-      await expect(page.getByRole("alert").filter({ hasText: "Email sent" })).toBeVisible({ timeout: 15_000 });
-      await expect(row).toContainText("Thanked", { timeout: 10_000 });
+      // What the family shared through the UI lands on the family thank-you
+      // queue; forwarding it from there is covered by admin-family-thanks.spec.ts.
+      await page.goto("/admin/family-thanks");
+      const row = page.locator("tr").filter({ hasText: FAMILY_NAME });
+      await expect(row).toContainText("1 photo", { timeout: 10_000 });
+      await expect(row).toContainText("a note");
     } finally {
       await context.close();
     }

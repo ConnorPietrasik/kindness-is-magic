@@ -44,6 +44,7 @@ export const ROUTES = {
   ADMIN_ZEFFY_PAYMENTS: "/admin/zeffy-payments",
   ADMIN_SPONSORSHIPS: "/admin/sponsorships",
   ADMIN_THANK_YOU: "/admin/thank-you",
+  ADMIN_FAMILY_THANKS: "/admin/family-thanks",
 
   // ── Referrer self-service ─────────────────────────────────
   REFERRER_FAMILIES: "/referrer/families",

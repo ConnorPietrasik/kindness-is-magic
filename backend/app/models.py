@@ -246,6 +246,13 @@ class Family(Base):
     # The family's thank-you message for their sponsor/donor: one value per
     # family, editable anytime, included with any thank-you photos.
     thank_you_note: Mapped[str | None] = mapped_column(String(1500), nullable=True, default=None)
+    # When the family's thank-you was forwarded to its sponsor. NULL = never.
+    # Material newer than this (a later photo, or an edited note) re-surfaces
+    # the family, so freshness is compared rather than reset.
+    thank_you_forwarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+    # When the note last changed, for the same comparison. Set only on an
+    # actual change — a re-send of the current value leaves it alone.
+    thank_you_note_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     bio: Mapped[str | None] = mapped_column(String(FAMILY_BIO_MAX_LENGTH), nullable=True)
     address: Mapped[str] = mapped_column(String(ADDRESS_MAX_LENGTH), nullable=False, server_default="none")
     phone_number: Mapped[str] = mapped_column(String(PHONE_NUMBER_MAX_LENGTH), nullable=False, server_default="")

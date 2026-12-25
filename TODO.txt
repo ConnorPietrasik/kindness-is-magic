@@ -1,4 +1,4 @@
-Make a way for families to upload thank you pictures / cards if they want to (which admins can forward to their donor). Make sure to strip EXIF tags like location
+Include the ability for families without specific donors to upload thank-you stuff - key it off having a received gift instead of a fulfilled sponsorship
 
 Add an automatic email for donors who canceled a gift sponsorship
 Make the sponsorship cancel buttons and such easier to find on the individual sponsorship page; individual buttons instead of the menu

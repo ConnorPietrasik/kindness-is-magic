@@ -95,7 +95,7 @@ def _image_alt(row: EmailImage) -> str:
     Family thank-you uploads always use a generic label: ``label`` is
     admin-facing (an admin rename may put the family name in it), and
     donor anonymity forbids the name reaching a donor's email. The
-    family's thank-you note rides in the draft as text, not as alt.
+    family's thank-you note rides in the forward as text, not as alt.
     """
     if row.family_id is not None:
         return "Thank-you photo"

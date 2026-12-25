@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ThankYouDonor } from "../types";
-import { buildThankYouDraft } from "./thankYouDraft";
+import type { FamilyThanksItem, ThankYouDonor } from "../types";
+import { buildFamilyForwardDraft, buildThankYouDraft } from "./thankYouDraft";
 
 const BASE: ThankYouDonor = {
   email: "donor@test.com",
@@ -15,8 +15,18 @@ const BASE: ThankYouDonor = {
   latest_activity_at: null,
   thanked_at: null,
   thanked_by_name: null,
-  thank_you_photos: [],
-  thank_you_notes: [],
+};
+
+const FAMILY: FamilyThanksItem = {
+  id: 10,
+  display_id: "3-2",
+  family_name: "The Adams",
+  photos: [],
+  note: null,
+  latest_material_at: null,
+  sponsor: null,
+  forwarded_at: null,
+  pending: true,
 };
 
 describe("buildThankYouDraft", () => {
@@ -37,12 +47,7 @@ describe("buildThankYouDraft", () => {
   });
 
   it("falls back to a neutral greeting without a name", () => {
-    const draft = buildThankYouDraft({
-      ...BASE,
-      source: "claims",
-      claim_count: 1,
-      claim_family_names: ["The Adams"],
-    });
+    const draft = buildThankYouDraft({ ...BASE, source: "claims", claim_count: 1 });
     expect(draft.subject).toBe("Thank you for your sponsorship");
     expect(draft.message).toContain("Hi there,");
   });
@@ -110,216 +115,88 @@ describe("buildThankYouDraft", () => {
   });
 
   it("ends with the program sign-off", () => {
-    const draft = buildThankYouDraft({
-      ...BASE,
-      source: "general",
-      general_payment_count: 1,
-      general_total_cents: 10_000,
-    });
+    const draft = buildThankYouDraft({ ...BASE, source: "general", general_payment_count: 1, general_total_cents: 10_000 });
     expect(draft.message).toContain("The Kindness Is Magic team");
   });
 
-  it("labels each family's section with its display ID", () => {
-    const draft = buildThankYouDraft({
-      ...BASE,
-      source: "claims",
-      claim_count: 2,
-      claim_family_names: ["The Adams", "The Bells"],
-      thank_you_photos: [
-        {
-          id: 1,
-          family_id: 10,
-          url_token: "tok_a",
-          note: "Adams note",
-          family_name: "The Adams",
-          display_id: "3-2",
-          created_at: "2026-12-01T12:00:00Z",
-        },
-        {
-          id: 2,
-          family_id: 20,
-          url_token: "tok_b",
-          note: "Bells note",
-          family_name: "The Bells",
-          display_id: "3-4",
-          created_at: "2026-12-01T12:00:00Z",
-        },
-      ],
-    });
-    expect(draft.message.indexOf("From Family #3-2:")).toBeLessThan(draft.message.indexOf("Adams note"));
-    expect(draft.message.indexOf("From Family #3-4:")).toBeLessThan(draft.message.indexOf("Bells note"));
-    expect(draft.message.indexOf("From Family #3-2:")).toBeLessThan(draft.message.indexOf("From Family #3-4:"));
-    expect(draft.message).not.toContain("The Adams");
-    expect(draft.message).not.toContain("The Bells");
+  it("carries no family material — the forward is a separate email", () => {
+    const draft = buildThankYouDraft({ ...BASE, source: "claims", claim_count: 1 });
+    expect(draft.message).not.toContain("{{image:");
+    expect(draft.message).not.toContain("From Family");
+  });
+});
+
+describe("buildFamilyForwardDraft", () => {
+  it("returns null when the family has nothing to forward", () => {
+    expect(buildFamilyForwardDraft(FAMILY)).toBeNull();
+    expect(buildFamilyForwardDraft({ ...FAMILY, note: "   " })).toBeNull();
   });
 
-  it("puts the org sign-off above the family sections", () => {
-    const draft = buildThankYouDraft({
-      ...BASE,
-      source: "claims",
-      claim_count: 1,
-      thank_you_photos: [
-        {
-          id: 1,
-          family_id: 10,
-          url_token: "tok_a",
-          note: "Hi!",
-          family_name: "The Adams",
-          display_id: "3-2",
-          created_at: "2026-12-01T12:00:00Z",
-        },
-      ],
-    });
-    expect(draft.message.indexOf("With gratitude,")).toBeLessThan(draft.message.indexOf("From Family #3-2:"));
+  it("forwards a note on its own", () => {
+    const draft = buildFamilyForwardDraft({ ...FAMILY, note: "The kids loved the coats!" });
+    expect(draft?.subject).toBe("Thank you from Family #3-2");
+    expect(draft?.message).toContain("The kids loved the coats!");
+    expect(draft?.message).not.toContain("{{image:");
   });
 
-  it("includes a note from a family with no photos", () => {
-    const draft = buildThankYouDraft({
-      ...BASE,
-      source: "claims",
-      claim_count: 1,
-      thank_you_notes: [{ family_id: 10, family_name: "The Adams", note: "Just words, no photos", display_id: "3-2" }],
+  it("forwards photos with no note", () => {
+    const draft = buildFamilyForwardDraft({
+      ...FAMILY,
+      photos: [{ id: 1, url_token: "tok_a", created_at: "2026-12-01T12:00:00Z" }],
     });
-    expect(draft.message).toContain("From Family #3-2:");
-    expect(draft.message).toContain("Just words, no photos");
-    expect(draft.message).not.toContain("The Adams");
+    expect(draft?.message).toContain("{{image:tok_a}}");
   });
 
-  it("does not duplicate a note when the family also has photos", () => {
-    const draft = buildThankYouDraft({
-      ...BASE,
-      source: "claims",
-      claim_count: 1,
-      thank_you_photos: [
-        {
-          id: 1,
-          family_id: 10,
-          url_token: "tok_a",
-          note: "Same note",
-          family_name: "The Adams",
-          display_id: "3-2",
-          created_at: "2026-12-01T12:00:00Z",
-        },
-      ],
-      thank_you_notes: [{ family_id: 10, family_name: "The Adams", note: "Same note", display_id: "3-2" }],
+  it("puts the note before the pictures", () => {
+    const draft = buildFamilyForwardDraft({
+      ...FAMILY,
+      note: "The kids loved the coats!",
+      photos: [{ id: 1, url_token: "tok_a", created_at: "2026-12-01T12:00:00Z" }],
     });
-    expect(draft.message.split("Same note").length - 1).toBe(1);
+    expect(draft?.message.indexOf("The kids loved the coats!") ?? -1).toBeLessThan(draft?.message.indexOf("{{image:tok_a}}") ?? -1);
   });
 
-  it("falls back to the generic header when a family is not enumerated", () => {
-    const draft = buildThankYouDraft({
-      ...BASE,
-      source: "claims",
-      claim_count: 1,
-      thank_you_photos: [
-        {
-          id: 1,
-          family_id: 10,
-          url_token: "tok_a",
-          note: null,
-          family_name: "The Adams",
-          display_id: "0",
-          created_at: "2026-12-01T12:00:00Z",
-        },
+  it("keeps every picture, in order", () => {
+    const draft = buildFamilyForwardDraft({
+      ...FAMILY,
+      photos: [
+        { id: 1, url_token: "tok_a", created_at: "2026-12-01T12:00:00Z" },
+        { id: 2, url_token: "tok_b", created_at: "2026-12-02T12:00:00Z" },
       ],
     });
-    expect(draft.message).toContain("From the family:");
-    expect(buildThankYouDraft({ ...BASE, source: "claims", claim_count: 1 }).message).not.toContain("From the family:");
+    expect(draft?.message.indexOf("{{image:tok_a}}")).toBeLessThan(draft?.message.indexOf("{{image:tok_b}}") ?? -1);
   });
 
-  it('keeps un-enumerated families in separate sections (both display_id "0")', () => {
-    const draft = buildThankYouDraft({
-      ...BASE,
-      source: "claims",
-      claim_count: 2,
-      thank_you_photos: [
-        {
-          id: 1,
-          family_id: 10,
-          url_token: "tok_a",
-          note: "Adams note",
-          family_name: "The Adams",
-          display_id: "0",
-          created_at: "2026-12-01T12:00:00Z",
-        },
-        {
-          id: 2,
-          family_id: 20,
-          url_token: "tok_b",
-          note: "Bells note",
-          family_name: "The Bells",
-          display_id: "0",
-          created_at: "2026-12-01T12:00:00Z",
-        },
-      ],
+  it("greets the sponsor by first name", () => {
+    const draft = buildFamilyForwardDraft({
+      ...FAMILY,
+      note: "Thanks!",
+      sponsor: { email: "sponsor@test.com", display_name: "Ada Lovelace" },
     });
-    expect(draft.message.split("From the family:").length - 1).toBe(2);
-    expect(draft.message.indexOf("Adams note")).toBeLessThan(draft.message.indexOf("Bells note"));
+    expect(draft?.message).toContain("Hi Ada,");
   });
 
-  it("embeds family thank-you photos with their notes, never the family name", () => {
-    const draft = buildThankYouDraft({
-      ...BASE,
-      display_name: "Ada Lovelace",
-      source: "claims",
-      claim_count: 1,
-      claim_family_names: ["The Adams"],
-      thank_you_photos: [
-        {
-          id: 1,
-          family_id: 10,
-          url_token: "tok_a",
-          note: "The kids loved the coats!",
-          family_name: "The Adams",
-          display_id: "3-2",
-          created_at: "2026-12-01T12:00:00Z",
-        },
-        {
-          id: 2,
-          family_id: 10,
-          url_token: "tok_b",
-          note: null,
-          family_name: "The Adams",
-          display_id: "3-2",
-          created_at: "2026-12-02T12:00:00Z",
-        },
-      ],
-    });
-    expect(draft.message).toContain("The kids loved the coats!");
-    expect(draft.message).toContain("{{image:tok_a}}");
-    expect(draft.message).toContain("{{image:tok_b}}");
-    expect(draft.message).not.toContain("The Adams");
+  it("falls back to a neutral greeting with no sponsor", () => {
+    const draft = buildFamilyForwardDraft({ ...FAMILY, note: "Thanks!" });
+    expect(draft?.message).toContain("Hi,");
+    expect(draft?.message).not.toContain("Hi there,");
   });
 
-  it("collapses consecutive identical notes to one paragraph", () => {
-    const draft = buildThankYouDraft({
-      ...BASE,
-      source: "claims",
-      claim_count: 1,
-      claim_family_names: ["The Adams"],
-      thank_you_photos: [
-        {
-          id: 1,
-          family_id: 10,
-          url_token: "tok_a",
-          note: "Same note",
-          family_name: "The Adams",
-          display_id: "3-2",
-          created_at: "2026-12-01T12:00:00Z",
-        },
-        {
-          id: 2,
-          family_id: 10,
-          url_token: "tok_b",
-          note: "Same note",
-          family_name: "The Adams",
-          display_id: "3-2",
-          created_at: "2026-12-02T12:00:00Z",
-        },
-      ],
-    });
-    expect(draft.message.split("Same note").length - 1).toBe(1);
-    expect(draft.message).toContain("{{image:tok_a}}");
-    expect(draft.message).toContain("{{image:tok_b}}");
+  it("names the family by display ID, never by name", () => {
+    const draft = buildFamilyForwardDraft({ ...FAMILY, note: "Thanks!" });
+    expect(draft?.message).toContain("Family #3-2");
+    expect(draft?.message).not.toContain("The Adams");
+  });
+
+  it("falls back when the family is not enumerated", () => {
+    const draft = buildFamilyForwardDraft({ ...FAMILY, display_id: "0", note: "Thanks!" });
+    expect(draft?.subject).toBe("A thank-you from a family");
+    expect(draft?.message).toContain("a family");
+    expect(draft?.message).not.toContain("Family #0");
+  });
+
+  it("signs off from the org", () => {
+    const draft = buildFamilyForwardDraft({ ...FAMILY, note: "Thanks!" });
+    expect(draft?.message).toContain("The Kindness Is Magic team");
   });
 });

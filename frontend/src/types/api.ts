@@ -202,6 +202,13 @@ export interface AdminThankYouDonorsListParams extends AdminListParams {
   thanked?: boolean;
 }
 
+export interface FamilyThanksListParams extends AdminListParams {
+  /** Family name, display ID, or the sponsor's email or name. */
+  search?: string;
+  /** Narrow to rows that still owe a forward (omitted = all). */
+  pending?: boolean;
+}
+
 // Paginated list responses
 
 export interface ReferrerListResponse {

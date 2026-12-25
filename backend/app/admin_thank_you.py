@@ -9,11 +9,10 @@
   (``DonorThank`` row), idempotent. The email rides in the body, not the
   path, so donor addresses stay out of the request logs (PII minimization).
 
-Rows also carry ``thank_you_photos``: the family thank-you uploads of the
-donor's sponsored families, so the draft composer can forward them to the
-donor — plus ``thank_you_notes`` for sponsored families with a note but no
-photos. Family names stay on the admin side — a donor-facing draft carries
-the family's own note text, never the family name.
+Rows are donors only. A family's thank-you note and photos are *not* carried
+here — they forward to the sponsor as their own email, per family, from the
+family thank-you section (``admin_family_thanks``). The draft here is the
+org's own thank-you only: it names no family and carries no family material.
 """
 
 import logging
@@ -25,18 +24,15 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.column_filter import ColumnRequest, column_filtered_page
-from app.display_ids import compute_display_ids
 from app.config import MAX_PAGE_SIZE, THANK_YOU_DONATION_CUTOFF
 from app.database import get_db
-from app.models import DonorThank, EmailImage, Family, FamilyClaim, User, ZeffyPaymentRecord
+from app.models import DonorThank, Family, FamilyClaim, User, ZeffyPaymentRecord
 from app.permissions import require_admin
 from app.response_builders import build_thank_you_donor
 from app.schemas import (
     ThankYouDonor,
     ThankYouDonorsResponse,
     ThankYouMarkRequest,
-    ThankYouNoteRef,
-    ThankYouPhotoRef,
     ThankYouThankedResponse,
 )
 from app.search_sort import parse_sort_field
@@ -319,63 +315,11 @@ def list_thank_you_donors(
     start = (page - 1) * page_size
     page_rows = rows[start : start + page_size]
 
-    # Family thank-you uploads for the page's sponsored families, chronological
-    # per family (the draft inserts them in that order).
-    family_ids = {fam_id for candidate, _ in page_rows for fam_id in candidate["claim_family_ids"]}
-    photos_by_family: dict[int, list[ThankYouPhotoRef]] = {}
-    notes_by_family: dict[int, ThankYouNoteRef] = {}
-    if family_ids:
-        photo_rows = (
-            db.query(
-                EmailImage.family_id,
-                Family.family_name,
-                EmailImage.id,
-                EmailImage.url_token,
-                Family.thank_you_note,
-                EmailImage.created_at,
-            )
-            .join(Family, Family.id == EmailImage.family_id)
-            .filter(EmailImage.family_id.in_(family_ids))
-            .order_by(EmailImage.created_at, EmailImage.id)
-            .all()
-        )
-        families = db.query(Family).filter(Family.id.in_(family_ids)).all()
-        # Only photos and notes carry a display ID; skip the lookup when neither exists.
-        display_ids = (
-            compute_display_ids(db, "family", families, scope=None) if photo_rows or any(fam.thank_you_note for fam in families) else {}
-        )
-        for fam_id, fam_name, photo_id, token, note, created_at in photo_rows:
-            photos_by_family.setdefault(fam_id, []).append(
-                ThankYouPhotoRef(
-                    id=photo_id,
-                    url_token=token,
-                    note=note,
-                    family_id=fam_id,
-                    family_name=fam_name,
-                    display_id=display_ids.get(fam_id, "0"),
-                    created_at=created_at,
-                )
-            )
-        # Notes from families with no photos — a photo family's note rides
-        # on its photo refs, so each note appears exactly once.
-        notes_by_family = {
-            fam.id: ThankYouNoteRef(
-                family_id=fam.id,
-                family_name=fam.family_name,
-                note=fam.thank_you_note,
-                display_id=display_ids.get(fam.id, "0"),
-            )
-            for fam in families
-            if fam.thank_you_note and fam.id not in photos_by_family
-        }
-
     items = [
         build_thank_you_donor(
             candidate,
             thanks,
             actor_names.get(thanks.thanked_by) if thanks is not None and thanks.thanked_by is not None else None,
-            [ref for fam_id in candidate["claim_family_ids"] for ref in photos_by_family.get(fam_id, [])],
-            [notes_by_family[fam_id] for fam_id in dict.fromkeys(candidate["claim_family_ids"]) if fam_id in notes_by_family],
         )
         for candidate, thanks in page_rows
     ]
@@ -397,8 +341,6 @@ def list_thank_you_donors(
             "display_name",
             "claim_count",
             "claim_family_names",
-            "thank_you_photos",
-            "thank_you_notes",
             "general_payment_count",
             "general_total_cents",
             "latest_donation_at",
