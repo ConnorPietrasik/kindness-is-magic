@@ -125,15 +125,7 @@ export const DASHBOARD_TILES: Record<string, DashboardTileDef[]> = {
       route: ROUTES.ADMIN_THANK_YOU,
       icon: "🙏",
       label: "Thank-You Emails",
-      desc: "Draft thanks for fulfilled sponsors & general donors",
-      visible: true,
-    },
-    {
-      key: "family-thanks",
-      route: ROUTES.ADMIN_FAMILY_THANKS,
-      icon: "💌",
-      label: "Family Thank-Yous",
-      desc: "Forward a family's note & photos to its sponsor",
+      desc: "Draft thanks for fulfilled sponsors & general donors; forward family thank-yous",
       visible: true,
     },
     {

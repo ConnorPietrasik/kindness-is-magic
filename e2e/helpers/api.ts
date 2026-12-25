@@ -551,6 +551,24 @@ export async function fullyApproveFamilyViaApi(
 }
 
 /**
+ * Stamp a family's handed-off time via the admin API — the family thank-you
+ * gate. Omit ``at`` to stamp now; pass an ISO string to set a specific time.
+ */
+export async function markFamilyHandedOffViaApi(
+  request: APIRequestContext,
+  familyId: number,
+  at?: string,
+): Promise<void> {
+  const resp = await request.patch(`/api/admin/families/${familyId}`, {
+    data: { handed_off_at: at ?? new Date().toISOString() },
+  });
+  if (!resp.ok()) {
+    const body = await resp.text();
+    throw new Error(`markFamilyHandedOffViaApi failed (${resp.status()}): ${body}`);
+  }
+}
+
+/**
  * Login via API and return an authenticated request context.
  */
 export async function loginViaApi(

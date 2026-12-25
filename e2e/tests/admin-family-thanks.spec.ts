@@ -11,6 +11,7 @@ import {
   deleteUserViaApi,
   fullyApproveFamilyViaApi,
   loginViaApi,
+  markFamilyHandedOffViaApi,
 } from "../helpers/api";
 import { getBaseUrl } from "../helpers/env";
 
@@ -62,6 +63,8 @@ test.describe.serial("Admin family thank-yous", () => {
       });
       data.sponsoredFamilyId = sponsored.familyId;
       await fullyApproveFamilyViaApi(admin, sponsored.familyId);
+      // Handed off so it can share below — the gate is the hand-off stamp, not the claim.
+      await markFamilyHandedOffViaApi(admin, sponsored.familyId);
 
       const sponsoredUser = await createFamilyUserViaApi(admin, {
         email: SPONSORED_FAMILY_EMAIL,
@@ -93,8 +96,6 @@ test.describe.serial("Admin family thank-yous", () => {
       if (!fulfillResp.ok()) throw new Error(`fulfill failed (${fulfillResp.status()}): ${await fulfillResp.text()}`);
 
       // The donor-less family: claimed and fulfilled, then the claim deleted.
-      // The upload gate ignores deleted claims so it can still share; with no
-      // active claim the row resolves no sponsor.
       const donorless = await createFamilyViaApi(admin, referrer.referrerId, {
         familyName: DONORLESS_FAMILY,
         familyWish: `E2E ft donorless wish ${SUFFIX}`,
@@ -128,6 +129,9 @@ test.describe.serial("Admin family thank-yous", () => {
       const dlFulfill = await admin.post(`/api/donor/claims/${donorlessClaimId}/fulfill`);
       if (!dlFulfill.ok()) throw new Error(`donorless fulfill failed (${dlFulfill.status()})`);
       await deleteClaimViaApi(admin, donorlessClaimId);
+      // The claim is gone but the hand-off stamp remains, so the family can
+      // still share below; with no active claim the row resolves no sponsor.
+      await markFamilyHandedOffViaApi(admin, donorless.familyId);
 
       // Both families share their thank-you: a note plus one photo each.
       for (const [email, familyName] of [
@@ -194,7 +198,7 @@ test.describe.serial("Admin family thank-yous", () => {
       // Sticky while anything owes a forward — both scenario families do here.
       const banner = page.getByRole("link", { name: /shared a thank-you waiting to be forwarded/ });
       await expect(banner).toBeVisible({ timeout: 10_000 });
-      await expect(banner).toHaveAttribute("href", /\/admin\/family-thanks$/);
+      await expect(banner).toHaveAttribute("href", /\/admin\/thank-you\?tab=family$/);
     } finally {
       await context.close();
     }
@@ -203,8 +207,9 @@ test.describe.serial("Admin family thank-yous", () => {
   test("lists both families — the sponsored one with its sponsor, the other without", async ({ browser }) => {
     const { context, page } = await adminPage(browser);
     try {
-      await page.goto("/admin/family-thanks");
-      await expect(page.getByRole("heading", { name: "Family Thank-Yous" })).toBeVisible({ timeout: 10_000 });
+      await page.goto("/admin/thank-you?tab=family");
+      await expect(page.getByRole("heading", { name: "Thank-You Emails" })).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByRole("tab", { name: "Family Thank-Yous" })).toHaveAttribute("aria-selected", "true");
 
       const sponsored = page.locator("tr").filter({ hasText: SPONSORED_FAMILY });
       await expect(sponsored).toContainText(SPONSOR_EMAIL, { timeout: 10_000 });
@@ -223,7 +228,7 @@ test.describe.serial("Admin family thank-yous", () => {
   test("the forward opens pre-filled and a successful send marks the family forwarded", async ({ browser }) => {
     const { context, page } = await adminPage(browser);
     try {
-      await page.goto("/admin/family-thanks");
+      await page.goto("/admin/thank-you?tab=family");
       const sponsored = page.locator("tr").filter({ hasText: SPONSORED_FAMILY });
       await expect(sponsored).toContainText("Owes a forward", { timeout: 10_000 });
 
@@ -253,7 +258,7 @@ test.describe.serial("Admin family thank-yous", () => {
   test("a donor-less family forwards to an address the admin types", async ({ browser }) => {
     const { context, page } = await adminPage(browser);
     try {
-      await page.goto("/admin/family-thanks");
+      await page.goto("/admin/thank-you?tab=family");
       const donorless = page.locator("tr").filter({ hasText: DONORLESS_FAMILY });
       await expect(donorless).toContainText("No sponsor on file", { timeout: 10_000 });
 

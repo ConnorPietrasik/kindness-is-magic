@@ -67,6 +67,7 @@ from app.payments import (
 from app.permissions import require_admin, require_claim_capable
 from app.rate_limit import limiter
 from app.response_builders import (
+    active_family_wishes,
     batch_build_family_info,
     batch_load_person_wishes,
     build_claim_summary,
@@ -948,13 +949,7 @@ def _receive_gift_wishes(db: Session, family_id: int) -> list[int]:
     someone else's record) and nothing but ``received_at`` changes. Returns the
     stamped wish IDs. Does **not** commit.
     """
-    family_person_ids = db.query(Person.id).filter(Person.family_id == family_id, Person.deleted_at.is_(None)).scalar_subquery()
-    conditions = (
-        or_(Wish.family_id == family_id, Wish.person_id.in_(family_person_ids)),
-        Wish.deleted_at.is_(None),
-        Wish.received_at.is_(None),
-    )
-    wish_ids = [wid for (wid,) in db.query(Wish.id).filter(*conditions).all()]
+    wish_ids = [wish.id for wish in active_family_wishes(db, family_id).filter(Wish.received_at.is_(None)).all()]
     if wish_ids:
         db.query(Wish).filter(Wish.id.in_(wish_ids)).update({Wish.received_at: pacific_today()}, synchronize_session=False)
     return wish_ids

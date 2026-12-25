@@ -221,8 +221,8 @@ export interface FamilySelfServiceDetail {
   wish_approval_status: WishApprovalStatus;
   wish_review_requested_at: string | null;
   wish_rejection_reason: string | null;
-  /** Whether any sponsorship of this family has been fulfilled — gates the thank-you photos card. */
-  sponsorship_fulfilled: boolean;
+  /** Hand-off timestamp — gates the thank-you photos card; null until the family's gifts have been handed off. */
+  handed_off_at: string | null;
 }
 
 export interface ReferrerPayload {

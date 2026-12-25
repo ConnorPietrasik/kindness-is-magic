@@ -13,7 +13,7 @@ from typing import Type, TypeVar
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_
-from sqlalchemy.orm import DeclarativeBase, Session, joinedload
+from sqlalchemy.orm import DeclarativeBase, Query, Session, joinedload
 
 from datetime import datetime, timedelta, timezone
 
@@ -1016,6 +1016,17 @@ def build_wish_list_item(
     }
 
 
+def active_family_wishes(db: Session, family_id: int) -> Query[Wish]:
+    """Query for a family's active wishes — the family wish or a wish of a
+    non-deleted person, soft-deleted wishes excluded. Callers add their own
+    ``received_at`` condition."""
+    family_person_ids = db.query(Person.id).filter(Person.family_id == family_id, Person.deleted_at.is_(None)).scalar_subquery()
+    return db.query(Wish).filter(
+        or_(Wish.family_id == family_id, Wish.person_id.in_(family_person_ids)),
+        Wish.deleted_at.is_(None),
+    )
+
+
 def build_family_detail(
     fam: Family,
     db: Session,
@@ -1030,7 +1041,6 @@ def build_family_detail(
     include_handed_off: bool = False,
     include_delivery: bool = True,
     include_claim: bool = True,
-    include_sponsorship_fulfilled: bool = False,
     claim_map: dict[int, FamilyClaim] | None = None,
     donor_map: dict[int, str] | None = None,
     family_wish: str | None = None,
@@ -1042,11 +1052,11 @@ def build_family_detail(
     ``family_wish``) or opt admin-only fields in (``include_referrer_notes``,
     ``include_contact_email``, ``include_delivery_method``,
     ``include_delivery_schedule``, ``include_handed_off``, ``flat_display_id``).
-    Opt-in fields appear as None when not opted in, except ``referrer_notes``
-    and ``sponsorship_fulfilled``, which are omitted entirely unless opted in.
-    ``include_delivery=False`` / ``include_claim=False`` skip those lookups
-    for self-service views. ``include_sponsorship_fulfilled`` opts in to the
-    fulfilled-claim lookup (family self-service only).
+    Opt-in fields appear as None when not opted in, except ``referrer_notes``,
+    which is omitted entirely unless opted in. ``include_delivery=False`` /
+    ``include_claim=False`` skip those lookups for self-service views; the
+    family self-service views opt in to ``include_handed_off`` because the
+    hand-off stamp gates thank-you sharing.
     """
     if family_wish is None:
         family_wish = (
@@ -1081,14 +1091,6 @@ def build_family_detail(
         del_user = db.get(User, fam.delivery_user_id)
         if del_user is not None and del_user.deleted_at is None:
             delivery_user_name = del_user.display_name
-
-    # Whether any sponsorship of this family has been fulfilled (deliberately
-    # ignores deleted_at: a fulfilled-then-cancelled claim still unlocks).
-    sponsorship_fulfilled = (
-        (db.query(FamilyClaim.id).filter(FamilyClaim.family_id == fam.id, FamilyClaim.fulfilled_at.isnot(None)).first() is not None)
-        if include_sponsorship_fulfilled
-        else None
-    )
 
     # Resolve active claim info
     claim_status: str | None = None
@@ -1146,9 +1148,6 @@ def build_family_detail(
         "claim_donor_name": claim_donor_name,
         "claim_id": claim_id,
     }
-
-    if include_sponsorship_fulfilled:
-        result["sponsorship_fulfilled"] = sponsorship_fulfilled
 
     if include_referrer_notes:
         result["referrer_notes"] = fam.referrer_notes

@@ -34,7 +34,7 @@ const mockFamily: FamilySelfServiceDetail = {
   wish_approval_status: "entering_wishes",
   wish_review_requested_at: null,
   wish_rejection_reason: null,
-  sponsorship_fulfilled: true,
+  handed_off_at: "2026-01-15T12:00:00Z",
 };
 
 function makeWish(overrides: Partial<WishSummary> & Pick<WishSummary, "id" | "type" | "description">): WishSummary {

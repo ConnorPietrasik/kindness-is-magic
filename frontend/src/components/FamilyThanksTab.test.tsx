@@ -1,31 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthProvider } from "../context/AuthContext";
 import { ToastContainer } from "../context/ToastContext";
 import * as api from "../lib/api";
-import { auth } from "../lib/queryKeys";
-import { headerUser } from "../test/fixtures";
 import type { FamilyThanksItem, FamilyThanksListResponse } from "../types";
-import AdminFamilyThanks from "./AdminFamilyThanks";
+import { FamilyThanksTab } from "./FamilyThanksTab";
 
-const makeQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-const wrap = (queryClient: QueryClient = makeQueryClient()) => {
+const wrap = () => {
   vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
-  queryClient.setQueryData(auth, headerUser);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={["/admin/family-thanks"]}>
-      <QueryClientProvider client={queryClient}>
-        <ToastContainer>
-          <AuthProvider>
-            <AdminFamilyThanks />
-          </AuthProvider>
-        </ToastContainer>
-      </QueryClientProvider>
-    </MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      <ToastContainer>
+        <FamilyThanksTab />
+      </ToastContainer>
+    </QueryClientProvider>
   );
 };
 
@@ -54,7 +44,7 @@ const listWith = (...families: FamilyThanksItem[]): FamilyThanksListResponse => 
 
 const emptyList: FamilyThanksListResponse = { families: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
 
-describe("AdminFamilyThanks", () => {
+describe("FamilyThanksTab", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     cleanup();

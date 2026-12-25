@@ -1241,9 +1241,10 @@ class FamilySelfServiceDetail(BaseModel):
     wish_approval_status: WishApprovalStatus
     wish_review_requested_at: datetime | None = None
     wish_rejection_reason: Optional[str] = None
-    # Whether any sponsorship of this family has been fulfilled — gates the
-    # thank-you photos card. Boolean only; no sponsor data.
-    sponsorship_fulfilled: bool = False
+    # Hand-off timestamp — gates the thank-you photos card; set by admin or
+    # delivery-capable users once the family's gifts have been handed off.
+    # Timestamp only; no sponsor data.
+    handed_off_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 

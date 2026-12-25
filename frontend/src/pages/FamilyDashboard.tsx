@@ -85,10 +85,11 @@ export default function FamilyDashboard() {
   const isLocked = isFamilyLocked(familyInfo);
 
   // Thank-you photos — the family's own uploads; admins forward them to sponsors.
+  const handedOff = familyInfo?.handed_off_at != null;
   const photosQuery = useQuery({
     queryKey: familyThankYouPhotos,
     queryFn: familyListThankYouPhotos,
-    enabled: familyInfo?.sponsorship_fulfilled ?? false,
+    enabled: handedOff,
   });
   const photos = photosQuery.data?.photos ?? [];
 
@@ -96,7 +97,7 @@ export default function FamilyDashboard() {
   const noteQuery = useQuery({
     queryKey: familyThankYouNote,
     queryFn: getFamilyThankYouNote,
-    enabled: familyInfo?.sponsorship_fulfilled ?? false,
+    enabled: handedOff,
   });
   const [noteDraft, setNoteDraft] = useState("");
   // Last server-confirmed value; Save stays disabled until the draft differs
@@ -307,12 +308,12 @@ export default function FamilyDashboard() {
           </Link>
         </p>
 
-        {/* ── Thank-you photos card (fulfilled sponsorships only) ── */}
-        {familyInfo?.sponsorship_fulfilled && (
+        {/* ── Thank-you photos card (handed-off families only) ── */}
+        {handedOff && (
           <Card className="mb-6">
             <h3 className="mb-1 text-base font-semibold text-gray-900">Thank-you photos</h3>
             <p className="mb-4 text-sm text-gray-500">
-              Optional: If you'd like, you can share a message or photo(s) with your sponsor; the team will pass them along with a thank-you
+              Optional: If you'd like, you can share a message / photo(s) with your sponsor; the team will pass them along with a thank-you
               note. Sharing is not required and it's totally up to you.
             </p>
             <div className="mb-4 space-y-3">
@@ -344,7 +345,7 @@ export default function FamilyDashboard() {
               </div>
             </div>
             <div className="mb-4 border-t border-gray-200 pt-4">
-              <h4 className="mb-2 text-sm font-medium text-gray-700">Add photo</h4>
+              <h4 className="mb-2 text-sm font-medium text-gray-700">Add photo(s)</h4>
               <div className="mb-3 space-y-3 rounded-lg border border-gray-200 bg-slate-50 p-3">
                 <label htmlFor="thank-you-donor-consent" className="flex cursor-pointer items-start gap-2 text-sm text-gray-700">
                   <Checkbox
@@ -387,7 +388,7 @@ export default function FamilyDashboard() {
                 disabled={uploadMut.isPending || photos.length >= MAX_FAMILY_THANK_YOU_PHOTOS}
                 onClick={handleAddPhotosClick}
               >
-                {uploadMut.isPending ? "Uploading…" : "Add photo"}
+                {uploadMut.isPending ? "Uploading…" : "Add photo(s)"}
               </Button>
             </div>
             {!photosQuery.isLoading && !photosQuery.isError && (

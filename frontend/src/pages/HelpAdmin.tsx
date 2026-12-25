@@ -539,8 +539,8 @@ export default function HelpAdmin() {
               </p>
               <p>
                 This is the org's own thank-you, and it says nothing about any family. A family's note and photos go out separately, per
-                family, from the <strong>Family Thank-Yous</strong> page — send this one first, then forward the family's thanks whenever
-                they get around to sharing it.
+                family, from the <strong>Family Thank-Yous</strong> tab on this page — send this one first, then forward the family's thanks
+                whenever they get around to sharing it.
               </p>
               <h3>Out-of-band thanking</h3>
               <p>
@@ -564,11 +564,11 @@ export default function HelpAdmin() {
               <p>
                 Every family that has shared a thank-you — a note, photos, or both. Each one forwards to its own sponsor as a separate
                 email, so a family that shares weeks after the event still reaches its donor. The org's own thank-yous live on the{" "}
-                <strong>Thank-You Emails</strong> page and are sent first; this page is the follow-up.
+                <strong>Donors</strong> tab and are sent first; this tab is the follow-up.
               </p>
               <HelpImage
                 src={adminFamilyThanks}
-                alt="The family thank-yous page with a sponsored family that shared a note and a photo, owing a forward"
+                alt="The Family Thank-Yous tab with a sponsored family that shared a note and a photo, owing a forward"
                 caption="One row per family, with its sponsor and what it shared."
               />
               <h3>Reading a row</h3>
@@ -609,8 +609,8 @@ export default function HelpAdmin() {
               </p>
               <h3>The dashboard banner</h3>
               <p>
-                While any family owes a forward, the admin dashboard shows a banner counting them and linking here. It stays until the work
-                is done — clicking it does not clear it.
+                While any family owes a forward, the admin dashboard shows a banner counting them and linking to this tab. It stays until
+                the work is done — clicking it does not clear it.
               </p>
             </>
           ),
@@ -783,7 +783,7 @@ export default function HelpAdmin() {
                 they are — you can rename or remove one here just like your own uploads. Family photos also carry consent chips: “Sponsor
                 OK” when the family agreed to private forwarding to their sponsor, and “Public use OK” when they separately opted into
                 public use (families can change that public-use choice from their dashboard). They usually forward to their sponsor from the{" "}
-                <strong>Family Thank-Yous</strong> page instead (see above), but the library is where they live.
+                <strong>Family Thank-Yous</strong> tab instead (see above), but the library is where they live.
               </p>
               <figure className="my-4 flex items-center gap-4">
                 <img

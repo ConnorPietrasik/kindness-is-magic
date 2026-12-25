@@ -1,23 +1,20 @@
 /** Family thank-you photos — the family uploads, the admin forwards to the donor. */
-import { test, expect, request as playwrightRequest, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import {
-  createDonorWithUser,
   createFamilyUserViaApi,
   createFamilyViaApi,
   createReferrerWithUser,
-  deleteClaimViaApi,
   deleteFamilyViaApi,
   deleteReferrerViaApi,
   deleteUserViaApi,
   fullyApproveFamilyViaApi,
   loginViaApi,
+  markFamilyHandedOffViaApi,
 } from "../helpers/api";
-import { getBaseUrl } from "../helpers/env";
 
 const SUFFIX = Math.random().toString(36).slice(2, 8);
 const PASSWORD = "Password123!";
 const FAMILY_NAME = `E2E ThankYou Photo Family ${SUFFIX}`;
-const DONOR_EMAIL = `e2e-thankyou-photo-donor-${SUFFIX}@example.com`;
 const FAMILY_EMAIL = `e2e-thankyou-photo-family-${SUFFIX}@example.com`;
 const NOTE = `The kids loved the coats (${SUFFIX})!`;
 
@@ -33,8 +30,6 @@ const data: {
   referrerUserId?: number;
   familyId?: number;
   familyUserId?: number;
-  donorUserId?: number;
-  claimId?: number;
 } = {};
 
 test.describe.serial("Family thank-you photos", () => {
@@ -69,28 +64,9 @@ test.describe.serial("Family thank-you photos", () => {
       });
       data.familyUserId = familyUser.userId;
 
-      const donor = await createDonorWithUser(admin, {
-        email: DONOR_EMAIL,
-        password: PASSWORD,
-        displayName: `Photo Sponsor ${SUFFIX}`,
-      });
-      data.donorUserId = donor.userId;
-
-      // The donor gift-claims the family, then the admin fulfils it — the
-      // fulfillment unlocks the family's thank-you uploads.
-      const donorCtx = await playwrightRequest.newContext({ baseURL: getBaseUrl() });
-      try {
-        await donorCtx.post("/api/auth/login", { data: { email: DONOR_EMAIL, password: PASSWORD } });
-        const claimResp = await donorCtx.post(`/api/families/${family.familyId}/claim`, {
-          data: { commitment_type: "gifts" },
-        });
-        if (!claimResp.ok()) throw new Error(`gift claim failed (${claimResp.status()}): ${await claimResp.text()}`);
-        data.claimId = ((await claimResp.json()) as { id: number }).id;
-      } finally {
-        await donorCtx.dispose();
-      }
-      const fulfillResp = await admin.post(`/api/donor/claims/${data.claimId}/fulfill`);
-      if (!fulfillResp.ok()) throw new Error(`fulfill failed (${fulfillResp.status()}): ${await fulfillResp.text()}`);
+      // The hand-off stamp is what unlocks the family's thank-you uploads —
+      // no claim involved, so the forward queue has no sponsor for it either.
+      await markFamilyHandedOffViaApi(admin, family.familyId);
     } finally {
       await admin.dispose();
     }
@@ -110,12 +86,10 @@ test.describe.serial("Family thank-you photos", () => {
       } else {
         console.warn(`[family-thank-you-photos] library list returned ${listResp.status()} — uploaded photos left behind`);
       }
-      if (data.claimId) await deleteClaimViaApi(admin, data.claimId);
       // Family user before the family: deleting the family cascade-disables
       // its user accounts, which would make this a 404 no-op.
       if (data.familyUserId) await deleteUserViaApi(admin, data.familyUserId);
       if (data.familyId) await deleteFamilyViaApi(admin, data.familyId);
-      if (data.donorUserId) await deleteUserViaApi(admin, data.donorUserId);
       if (data.referrerUserId) await deleteUserViaApi(admin, data.referrerUserId);
       if (data.referrerId) await deleteReferrerViaApi(admin, data.referrerId);
     } finally {
@@ -165,10 +139,12 @@ test.describe.serial("Family thank-you photos", () => {
     try {
       // What the family shared through the UI lands on the family thank-you
       // queue; forwarding it from there is covered by admin-family-thanks.spec.ts.
-      await page.goto("/admin/family-thanks");
+      await page.goto("/admin/thank-you?tab=family");
       const row = page.locator("tr").filter({ hasText: FAMILY_NAME });
       await expect(row).toContainText("1 photo", { timeout: 10_000 });
       await expect(row).toContainText("a note");
+      // No claim ever existed for this family — the row still queues, sponsor-less.
+      await expect(row).toContainText("No sponsor on file");
     } finally {
       await context.close();
     }

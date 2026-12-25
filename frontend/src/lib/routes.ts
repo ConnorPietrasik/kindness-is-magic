@@ -43,8 +43,9 @@ export const ROUTES = {
   ADMIN_EMAILS: "/admin/emails",
   ADMIN_ZEFFY_PAYMENTS: "/admin/zeffy-payments",
   ADMIN_SPONSORSHIPS: "/admin/sponsorships",
+  // One page, tabs (donors / family thank-yous) selected
+  // by a ?tab= query param — see pages/AdminThankYou.tsx.
   ADMIN_THANK_YOU: "/admin/thank-you",
-  ADMIN_FAMILY_THANKS: "/admin/family-thanks",
 
   // ── Referrer self-service ─────────────────────────────────
   REFERRER_FAMILIES: "/referrer/families",
@@ -148,4 +149,6 @@ export const route = {
   // key from the backend's `app/email_examples.py`) — the sent log links a row
   // whose body isn't stored to the template it was built from.
   adminEmailTemplate: (key: string) => `${ROUTES.ADMIN_EMAILS}?tab=templates&template=${encodeURIComponent(key)}`,
+  // The Thank-You Emails page's Family Thank-Yous tab.
+  adminFamilyThanks: () => `${ROUTES.ADMIN_THANK_YOU}?tab=family`,
 };

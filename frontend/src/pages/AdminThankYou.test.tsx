@@ -17,13 +17,13 @@ import AdminThankYou from "./AdminThankYou";
 
 const makeQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-const wrap = (queryClient: QueryClient = makeQueryClient()) => {
+const wrap = (initialEntry = "/admin/thank-you", queryClient: QueryClient = makeQueryClient()) => {
   // The composer's preview reads the configured From line — mock the API
   // boundary so no test fires a real (failing) request
   vi.spyOn(api, "adminGetEmailSender").mockResolvedValue({ from_name: "Kindness Is Magic", from_email: "no-reply@example.com" });
   queryClient.setQueryData(auth, headerUser);
   return render(
-    <MemoryRouter initialEntries={["/admin/thank-you"]}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <QueryClientProvider client={queryClient}>
         <ToastContainer>
           <AuthProvider>
@@ -139,12 +139,11 @@ describe("AdminThankYou", () => {
 
     await screen.findByText("alice@example.com");
 
-    // This page defaults to full (its multi-line summary cells plus all
-    // seven columns run past the wide width) — <main> carries no max-width
-    // class
-    const main = document.querySelector("main");
-    expect(main).not.toHaveClass("max-w-7xl");
-    expect(main).not.toHaveClass("max-w-[960px]");
+    // The donors tab defaults to fit (its multi-line summary cells plus all
+    // seven columns run past the wide width) — no container carries a
+    // max-width class
+    expect(document.querySelector(".max-w-7xl")).toBeNull();
+    expect(document.querySelector(".max-w-\\[960px\\]")).toBeNull();
   });
 
   it("shows the empty state when nothing matches", async () => {
@@ -194,7 +193,7 @@ describe("AdminThankYou", () => {
     });
   });
 
-  it("carries no family material — the note and photos forward from their own page", async () => {
+  it("carries no family material — the note and photos forward from the Family Thank-Yous tab", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "adminListThankYouDonors").mockResolvedValue(listWith(makeDonor()));
 
@@ -367,5 +366,43 @@ describe("AdminThankYou", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("shows the donors tab by default and switches to the family tab via the ?tab= param", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "adminListThankYouDonors").mockResolvedValue(listWith(makeDonor()));
+    vi.spyOn(api, "adminListFamilyThanks").mockResolvedValue({ families: [], total: 0, page: 1, page_size: 50, total_pages: 0 });
+
+    wrap();
+
+    // Default tab is donors
+    expect(await screen.findByText("alice@example.com")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Donors" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("id", "thankyou-tabpanel-donors");
+    expect(screen.getByRole("tab", { name: "Family Thank-Yous" })).not.toHaveAttribute("aria-controls");
+
+    // Tabs are exclusive: only the active tab's content is mounted
+    await user.click(screen.getByRole("tab", { name: "Family Thank-Yous" }));
+    expect(await screen.findByText("No family thank-yous to forward yet.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Family Thank-Yous" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("alice@example.com")).not.toBeInTheDocument();
+  });
+
+  it("deep-links straight to the family tab from the ?tab= param", async () => {
+    vi.spyOn(api, "adminListFamilyThanks").mockResolvedValue({ families: [], total: 0, page: 1, page_size: 50, total_pages: 0 });
+
+    wrap("/admin/thank-you?tab=family");
+
+    expect(await screen.findByText("No family thank-yous to forward yet.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Family Thank-Yous" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("falls back to the donors tab for an unknown ?tab= value", async () => {
+    vi.spyOn(api, "adminListThankYouDonors").mockResolvedValue(listWith(makeDonor()));
+
+    wrap("/admin/thank-you?tab=bogus");
+
+    expect(await screen.findByText("alice@example.com")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Donors" })).toHaveAttribute("aria-selected", "true");
   });
 });

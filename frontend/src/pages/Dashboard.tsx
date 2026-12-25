@@ -40,7 +40,7 @@ import {
   referrerMe,
   referrerReviewQueue,
 } from "../lib/queryKeys";
-import { ROUTES } from "../lib/routes";
+import { ROUTES, route } from "../lib/routes";
 import { formatDateTime, humanize, normalizeUpdatePayload } from "../lib/utils";
 import { validatePhoneNumber } from "../lib/validators";
 import type { ReceivedUnreadSummary, ReferrerDetail, ReferrerPayload, UserRole } from "../types";
@@ -1056,7 +1056,7 @@ function NewEmailsAlert({ count, newest }: { count: number; newest: ReceivedUnre
 function FamilyThanksAlert({ count }: { count: number }) {
   return (
     <Link
-      to={ROUTES.ADMIN_FAMILY_THANKS}
+      to={route.adminFamilyThanks()}
       className={`mb-6 block rounded-xl border px-6 py-4 text-sm font-semibold shadow-sm transition-colors ${queueAlertTones.violet}`}
     >
       {count} famil{count > 1 ? "ies" : "y"} shared a thank-you waiting to be forwarded →

@@ -15,7 +15,7 @@ skip) and is intentionally not asserted.
 import base64
 import io
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,7 +27,17 @@ from sqlalchemy.orm import Session
 from app.auth import get_password_hash
 from app.config import EMAIL_IMAGE_MAX_BYTES, MAX_FAMILY_THANK_YOU_PHOTOS
 from app.email_images import image_refs_for_message
-from app.models import ClaimPaymentStatus, CommitmentType, EmailImage, Family, FamilyClaim, User, UserRole
+from app.models import (
+    ClaimPaymentStatus,
+    CommitmentType,
+    EmailImage,
+    Family,
+    FamilyClaim,
+    User,
+    UserRole,
+    Wish,
+    WishType,
+)
 from tests.conftest import login_as, make_family
 
 FAMILY_BASE = "/api/family/thank-you-photos"
@@ -35,11 +45,11 @@ NOW = datetime.now(timezone.utc)
 
 
 @pytest.fixture(autouse=True)
-def fulfilled_sponsorship(db: Session, family_record):
-    """Thank-you photos unlock only once a sponsorship is fulfilled."""
-    _fulfilled_claim(db, _donor(db, "fulfilled-sponsor@example.com"), family_record)
-    # The commit inside _fulfilled_claim expires family_record; rebind it
-    # before the family_user fixture reads its id.
+def handed_off(db: Session, family_record):
+    """Thank-you sharing unlocks once the family is handed off. Stamp the
+    hand-off on the shared family record."""
+    family_record.handed_off_at = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
+    db.commit()
     db.refresh(family_record)
 
 
@@ -206,13 +216,34 @@ class TestFamilyThankYouPhotoAuth:
         assert test_client.delete(f"{FAMILY_BASE}/1").status_code == 403
 
 
-class TestThankYouPhotosRequireFulfillment:
-    """Before any sponsorship is fulfilled, every thank-you endpoint is 403."""
+def _fresh_family_with_login(db: Session, client: TestClient, name: str, email: str, phone: str) -> Family:
+    """A fresh family (with its family wish) plus a logged-in family user."""
+    fam = make_family(db, family_name=name, family_wish="Blankets", contact_name="Contact", phone_number=phone)
+    db.add(fam)
+    db.commit()
+    db.refresh(fam)
+    db.add(
+        User(
+            email=email,
+            hashed_password=get_password_hash("FamPass1234!"),
+            role=UserRole.family,
+            family_id=fam.id,
+            display_name=name,
+        )
+    )
+    db.commit()
+    login_as(client, email, "FamPass1234!")
+    return fam
 
-    def test_unfulfilled_family_is_locked_out(self, test_client: TestClient, db: Session):
+
+class TestThankYouRequiresHandedOff:
+    """Until the family is handed off, every thank-you endpoint is 403 — a
+    fulfilled sponsorship or a received gift alone does not unlock sharing."""
+
+    def test_family_not_handed_off_is_locked_out(self, test_client: TestClient, db: Session):
         fam = make_family(
             db,
-            family_name="UnfulfilledFamily",
+            family_name="NotHandedOffFamily",
             family_wish="Blankets",
             contact_name="Contact",
             phone_number="555-000-0009",
@@ -221,24 +252,49 @@ class TestThankYouPhotosRequireFulfillment:
         db.commit()
         db.refresh(fam)
         user = User(
-            email="unfulfilled@test.com",
+            email="nothandedoff@test.com",
             hashed_password=get_password_hash("FamPass1234!"),
             role=UserRole.family,
             family_id=fam.id,
-            display_name="Unfulfilled Family",
+            display_name="Not Handed Off Family",
         )
         db.add(user)
         db.commit()
-        login_as(test_client, "unfulfilled@test.com", "FamPass1234!")
+        login_as(test_client, "nothandedoff@test.com", "FamPass1234!")
 
         assert test_client.get(FAMILY_BASE).status_code == 403
-        assert test_client.get("/api/family/me").json()["sponsorship_fulfilled"] is False
+        assert test_client.get("/api/family/me").json()["handed_off_at"] is None
         assert test_client.get("/api/family/thank-you-note").status_code == 403
         assert test_client.patch("/api/family/thank-you-note", json={"note": "Hi"}).status_code == 403
         assert _upload(test_client).status_code == 403
         assert test_client.delete(f"{FAMILY_BASE}/1").status_code == 403
-        # Consent is judged after fulfillment: unfulfilled + no consent is 403, not 422.
+        # Consent is judged after the hand-off gate: no hand-off + no consent is 403, not 422.
         assert test_client.post(FAMILY_BASE, json={"data_base64": base64.b64encode(PNG_BYTES).decode()}).status_code == 403
+
+    def test_fulfilled_claim_alone_does_not_unlock(self, test_client: TestClient, db: Session):
+        fam = _fresh_family_with_login(db, test_client, "ClaimOnlyFamily", "claimonly@test.com", "555-000-0010")
+        _fulfilled_claim(db, _donor(db, "claimonly-donor@example.com"), fam)
+
+        assert test_client.get(FAMILY_BASE).status_code == 403
+        assert test_client.get("/api/family/me").json()["handed_off_at"] is None
+        assert test_client.get("/api/family/thank-you-note").status_code == 403
+
+    def test_received_gift_alone_does_not_unlock(self, test_client: TestClient, db: Session):
+        fam = _fresh_family_with_login(db, test_client, "ReceivedFamily", "received@test.com", "555-000-0011")
+        wish = db.query(Wish).filter(Wish.family_id == fam.id, Wish.type == WishType.family).one()
+        wish.received_at = date(2026, 1, 15)
+        db.commit()
+
+        assert test_client.get(FAMILY_BASE).status_code == 403
+        assert test_client.get("/api/family/me").json()["handed_off_at"] is None
+
+    def test_handed_off_unlocks_without_claim(self, test_client: TestClient, db: Session):
+        fam = _fresh_family_with_login(db, test_client, "HandedOffFamily", "handedoff@test.com", "555-000-0012")
+        fam.handed_off_at = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
+        db.commit()
+
+        assert test_client.get(FAMILY_BASE).status_code == 200
+        assert test_client.get("/api/family/me").json()["handed_off_at"] is not None
 
 
 class TestFamilyThankYouPhotos:
@@ -400,15 +456,15 @@ class TestFamilyThankYouNote:
         assert test_client.patch(self.NOTE_BASE, json={"note": "x" * 1501}).status_code == 422
         assert test_client.patch(self.NOTE_BASE, json={"note": "x" * 1500}).status_code == 200
 
-    def test_me_reports_fulfilled_sponsorship(self, test_client: TestClient, family_user, family_record):
+    def test_me_reports_handed_off(self, test_client: TestClient, family_user, family_record):
         _family_login(test_client)
-        assert test_client.get("/api/family/me").json()["sponsorship_fulfilled"] is True
+        assert test_client.get("/api/family/me").json()["handed_off_at"] is not None
 
-    def test_sponsorship_fulfilled_key_is_family_self_service_only(self, db: Session, family_record):
+    def test_handed_off_at_is_opt_in(self, db: Session, family_record):
         from app.response_builders import build_family_detail
 
-        assert "sponsorship_fulfilled" not in build_family_detail(family_record, db)
-        assert build_family_detail(family_record, db, include_sponsorship_fulfilled=True)["sponsorship_fulfilled"] is True
+        assert build_family_detail(family_record, db)["handed_off_at"] is None
+        assert build_family_detail(family_record, db, include_handed_off=True)["handed_off_at"] is not None
 
     def test_note_requires_family(self, test_client: TestClient, admin_user):
         _admin_login(test_client)

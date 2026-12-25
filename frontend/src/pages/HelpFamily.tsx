@@ -48,7 +48,7 @@ export default function HelpFamily() {
                   wish, bio, address, or phone.
                 </li>
                 <li>
-                  <strong>Thank-you photos</strong> (optional, appears once your sponsorship is fulfilled): share a photo or a card with
+                  <strong>Thank-you photos</strong> (optional, appears once your gifts have been handed off): share a photo or a card with
                   your sponsor — the team passes it along with a thank-you note. You can share up to 6 photos. Write one thank-you note for
                   your sponsor and save it, confirm you have permission to share photos with your sponsor (and, separately, whether public
                   use is OK), and <strong>Remove</strong> takes one down again. Location data is stripped from every photo before we store

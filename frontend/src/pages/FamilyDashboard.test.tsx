@@ -33,7 +33,7 @@ const familyBase: FamilySelfServiceDetail = {
   wish_approval_status: "entering_wishes",
   wish_review_requested_at: null,
   wish_rejection_reason: null,
-  sponsorship_fulfilled: true,
+  handed_off_at: "2026-01-15T12:00:00Z",
 };
 
 function renderDashboard(
@@ -41,10 +41,10 @@ function renderDashboard(
   deadlines: Deadline[] = [],
   photos: FamilyThankYouPhoto[] = [],
   photosError?: Error,
-  fulfilled: boolean = true,
+  handedOff: boolean = true,
   noteError?: Error
 ) {
-  family = { ...family, sponsorship_fulfilled: fulfilled };
+  family = { ...family, handed_off_at: handedOff ? "2026-01-15T12:00:00Z" : null };
   vi.spyOn(api, "getFamilyMe").mockResolvedValue(family);
   vi.spyOn(api, "listDeadlines").mockResolvedValue({ deadlines });
   if (photosError) {
@@ -163,7 +163,7 @@ describe("FamilyDashboard thank-you photos", () => {
     created_at: "2026-12-01T12:00:00Z",
   };
 
-  it("hides the thank-you card until the sponsorship is fulfilled", async () => {
+  it("hides the thank-you card until the family is handed off", async () => {
     const listSpy = vi.spyOn(api, "familyListThankYouPhotos");
     const noteSpy = vi.spyOn(api, "getFamilyThankYouNote");
     renderDashboard(familyBase, [], [], undefined, false);
@@ -278,7 +278,7 @@ describe("FamilyDashboard thank-you photos", () => {
     const create = vi.spyOn(api, "familyCreateThankYouPhoto");
     renderDashboard(familyBase);
     await screen.findByText("No photos yet.");
-    await user.click(screen.getByRole("button", { name: "Add photo" }));
+    await user.click(screen.getByRole("button", { name: "Add photo(s)" }));
     expect(await screen.findByText(/confirm you have permission/)).toBeInTheDocument();
     expect(create).not.toHaveBeenCalled();
   });
@@ -318,7 +318,7 @@ describe("FamilyDashboard thank-you photos", () => {
     const six = Array.from({ length: 6 }, (_, i) => ({ ...photo, id: i + 1 }));
     renderDashboard(familyBase, [], six);
     expect(await screen.findByText("6 of 6 thank-you photos")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add photo" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add photo(s)" })).toBeDisabled();
   });
 
   it("shows a load error instead of an empty list when photos fail to load", async () => {

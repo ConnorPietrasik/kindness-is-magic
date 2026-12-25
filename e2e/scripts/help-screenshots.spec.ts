@@ -21,6 +21,7 @@ import {
   listUsersViaApi,
   listWishesViaApi,
   loginViaApi,
+  markFamilyHandedOffViaApi,
   registerFamilyViaInvite,
   resetFamilyWishState,
 } from "../helpers/api";
@@ -248,8 +249,10 @@ test.describe.serial("help page screenshots", () => {
     expect(fulfill.ok(), `fulfill failed (${fulfill.status()}): ${await fulfill.text()}`).toBeTruthy();
 
     /* ── Family thank-you: the Martinez family shares a note + one photo, so
-       the Family Thank-Yous capture has a sponsored row to show. The family
-       user owns the upload (only they can set their own note/photos). ── */
+       the Family Thank-Yous capture has a sponsored row to show. Sharing is
+       gated on the hand-off stamp, so the family is marked handed off first.
+       The family user owns the upload (only they can set their own note/photos). ── */
+    await markFamilyHandedOffViaApi(api, martinez.id);
     const thanksUser = await createFamilyUserViaApi(api, {
       email: "martinez.thanks@example.com",
       password: PASSWORD,
@@ -579,7 +582,7 @@ test.describe.serial("help page screenshots", () => {
           [DONOR_EMAIL, HELP_GENERAL_EMAIL],
         );
       } }],
-      ["admin-family-thanks", "/admin/family-thanks", { heading: "Family Thank-Yous" }],
+      ["admin-family-thanks", "/admin/thank-you?tab=family", { heading: "Thank-You Emails" }],
     ];
     for (const [slug, url, wait] of shots) {
       await capture(page, slug, url, wait);

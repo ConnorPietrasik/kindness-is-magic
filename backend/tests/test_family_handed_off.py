@@ -257,11 +257,13 @@ class TestRoleBoundary:
         db.refresh(fam)
         assert fam.handed_off_at == datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc)
 
-    def test_family_self_service_has_no_handed_off_key(self, test_client: TestClient, family_user):
+    def test_family_self_service_carries_handed_off_at(self, test_client: TestClient, family_user):
         login_as(test_client, "family@test.com", "FamPass1234!")
         resp = test_client.get("/api/family/me")
         assert resp.status_code == 200, resp.json()
-        assert "handed_off_at" not in resp.json()
+        # The hand-off stamp gates the thank-you photos card, so the family
+        # self-service detail carries it (admin- and delivery-set, read-only).
+        assert "handed_off_at" in resp.json()
 
 
 class TestDeliveryWritePath:
