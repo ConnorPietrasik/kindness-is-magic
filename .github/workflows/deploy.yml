@@ -99,9 +99,13 @@ jobs:
           # deploy (see deploy/setup-server.sh), which validates this exact
           # request shape and execs deploy/prod-deploy.sh <tag> on the
           # server. The ssh exit code is this job's status.
+          # ServerAliveCountMax=20 (30s x 20 = 10 min): builds and smoke
+          # checks run for minutes with little output, so transient packet
+          # loss must not kill a deploy the server is still running.
           ssh -o BatchMode=yes \
               -o ConnectTimeout=15 \
               -o ServerAliveInterval=30 \
+              -o ServerAliveCountMax=20 \
               -o StrictHostKeyChecking=accept-new \
               -i ~/.ssh/deploy_key \
               -p "${DEPLOY_SSH_PORT}" \
